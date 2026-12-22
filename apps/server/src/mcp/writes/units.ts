@@ -175,7 +175,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .unknown()
         .optional()
         .describe(
-          'Trip detection settings to change, as `get_unit` answers them under trip.settings; a setting set to null goes back to the install default. A change recomputes the unit from every stored message.',
+          'Trip detection settings to change, as `get_unit` answers them under trip.settings; `moving` is in your speed unit and `least` in your distance unit, and a setting set to null goes back to the install default. A change recomputes the unit from every stored message.',
         ),
     },
     run: async (input, caller) => {

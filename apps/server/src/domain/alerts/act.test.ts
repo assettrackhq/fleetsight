@@ -324,6 +324,32 @@ it('mails people, roles, group people and addresses in its templates, quiet hour
   expect(sent.letters.flatMap((one) => one.to)).not.toContain('quinn@fleet.test');
 });
 
+it('writes each letter recipient their own speed unit, and outside addresses km/h', async () => {
+  await db
+    .update(user)
+    .set({ measurement: { speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' } })
+    .where(eq(user.id, 'olga'));
+  try {
+    const mail: AlertAction = {
+      kind: 'email',
+      to: { userIds: ['olga'], roles: [], groupPeople: false },
+      addresses: ['dispatch@outside.test'],
+      subject: '{unit} at {speed}',
+      body: '',
+    };
+    const id = await made([mail]);
+    await fired(id, { duration: 10, maxSpeed: 97.4 });
+    await runFirings(NOW);
+    const byTo = new Map(
+      sent.letters.flatMap((one) => one.to.map((address) => [address, one.subject] as const)),
+    );
+    expect(byTo.get('olga@fleet.test')).toBe('Van 7 at 61 mph');
+    expect(byTo.get('dispatch@outside.test')).toBe('Van 7 at 97 km/h');
+  } finally {
+    await db.update(user).set({ measurement: null }).where(eq(user.id, 'olga'));
+  }
+});
+
 it('wakes the browsers and says a pop-up to the people named, linking the card made before', async () => {
   await db.insert(pushSubscription).values({
     endpoint: 'https://fcm.googleapis.com/fcm/send/olga',

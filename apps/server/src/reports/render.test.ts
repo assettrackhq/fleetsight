@@ -121,3 +121,27 @@ it('json parses back to the object it was given', () => {
   expect(JSON.parse(render(given, 'json'))).toEqual(given);
   expect(render(given, 'json')).toBe(JSON.stringify(given, null, 2));
 });
+
+it('csv and markdown convert km and km/h columns and name the unit in the header; json stays metric', () => {
+  const given = answer({
+    columns: [
+      { key: 'unit', label: 'Unit' },
+      { key: 'distanceKm', label: 'Distance', align: 'right', shape: 'km' },
+      { key: 'maxSpeedKmh', label: 'Top speed', align: 'right', shape: 'kmh' },
+    ],
+    rows: [{ unit: 'Truck 1', distanceKm: 1.609344, maxSpeedKmh: 80 }],
+    totals: { unit: 'All trips', distanceKm: 1.609344 },
+  });
+  const miles = { speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' } as const;
+
+  const csv = render(given, 'csv', miles).split('\r\n');
+  expect(csv[0]).toBe('Unit,Distance (mi),Top speed (mph)');
+  expect(csv[1]?.split(',')[0]).toBe('Truck 1');
+  expect(Number(csv[1]?.split(',')[1])).toBeCloseTo(1, 10);
+  expect(Number(csv[1]?.split(',')[2])).toBeCloseTo(80 / 1.609344, 10);
+  expect(csv[2]).toBe('All trips,1,');
+  expect(render(given, 'md', miles).split('\n')[0]).toBe(
+    '| Unit | Distance (mi) | Top speed (mph) |',
+  );
+  expect(JSON.parse(render(given, 'json', miles))).toEqual(given);
+});

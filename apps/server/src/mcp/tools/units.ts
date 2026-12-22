@@ -121,7 +121,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
     run: async (input) => {
       const lat = input.lat as number;
       const lon = input.lon as number;
-      const within = input.withinKm as number | undefined;
+      const within = input.within as number | undefined;
       const { offset, limit } = window(
         input.cursor as string | undefined,
         input.limit as number | undefined,

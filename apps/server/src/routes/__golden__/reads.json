@@ -541,6 +541,12 @@
         "shareMostDays": 30,
         "unitSpanDays": 31
       },
+      "measurement": {
+        "distance": "km",
+        "speed": "kmh",
+        "temperature": "c",
+        "volume": "l"
+      },
       "name": "Olga Owner",
       "notifying": null,
       "role": "owner",
@@ -5288,7 +5294,6 @@
         "teltonika": 5027,
         "video": 1078
       },
-      "distance": "km",
       "eventTypes": [
         "forward_collision",
         "lane_departure",

@@ -19,7 +19,6 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
       installName: z.string().optional().describe('What this install calls itself.'),
       fleetName: z.string().optional().describe('What the fleet is called on the screens.'),
       timezone: z.string().optional().describe('An IANA zone: the days every report is drawn in.'),
-      distance: z.enum(['km', 'mi']).optional().describe('Which unit distances are shown in.'),
       sharing: z
         .record(z.string(), z.unknown())
         .optional()

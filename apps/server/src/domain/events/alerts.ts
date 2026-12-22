@@ -1,5 +1,11 @@
 // Which cards are worth a letter, and who gets it. The job next door only writes the letter.
-import { type Notifying, notifyingOf, type Post } from '@routly/contract';
+import {
+  type Measurement,
+  measurementOf,
+  type Notifying,
+  notifyingOf,
+  type Post,
+} from '@routly/contract';
 import { and, asc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
@@ -72,6 +78,8 @@ export interface Reader {
   id: string;
   email: string;
   wants: Notifying;
+  /// The units this reader's letters are written in.
+  measurement: Measurement;
   /// The newest card this person has been written to about, or has been shown and not wanted.
   upTo: Date | null;
   /// The newest critical card that broke through their quiet hours, so the morning letter does
@@ -89,13 +97,18 @@ export async function alertRecipients(posts: Post[]): Promise<Reader[]> {
         id: user.id,
         email: user.email,
         notifying: user.notifying,
+        measurement: user.measurement,
         upTo: user.alertedUpTo,
         criticalUpTo: user.criticalUpTo,
       })
       .from(user)
       .where(inArray(user.role, ['owner', 'operator']))
   )
-    .map(({ notifying, ...row }) => ({ ...row, wants: notifyingOf(notifying) }))
+    .map(({ notifying, measurement, ...row }) => ({
+      ...row,
+      wants: notifyingOf(notifying),
+      measurement: measurementOf(measurement),
+    }))
     .filter((reader) => posts.includes(reader.wants.mail));
 }
 

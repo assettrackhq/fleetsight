@@ -19,7 +19,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | list_commands       | a unit's commands, newest first: name, state, reply, who asked (`vehicleId`)                                                                                                                                                   |
 | list_events         | the cards: harsh braking, a blocked lens, a speeding alert                                                                                                                                                                     |
 | get_idling          | which units burn fuel standing still                                                                                                                                                                                           |
-| find_nearest_units  | who is closest to a point (`lat`, `lon`, optional `withinKm`)                                                                                                                                                                  |
+| find_nearest_units  | who is closest to a point (`lat`, `lon`, optional `within` in your distance unit)                                                                                                                                             |
 | get_fleet_digest    | the whole week in one answer (`days`, default 7)                                                                                                                                                                               |
 | get_event           | one card whole: its clips, its thread, its verdict (`eventId`)                                                                                                                                                                 |
 | get_unit            | one unit's profile, camera and SIM bytes (`unitId`)                                                                                                                                                                            |
@@ -29,7 +29,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | list_sensor_config  | how a unit's sensors are set up: formula, calibration, bounds, validator, how a value reads (`unitId`)                                                                                                                         |
 | read_device_log     | why a camera was offline: sessions closed and why, commands and their outcome (`unitId`, optional `from`, `to`)                                                                                                                |
 | list_people         | who holds an account here, and what each may do                                                                                                                                                                                |
-| get_settings        | the install itself: name, zone, units, retention, sharing                                                                                                                                                                      |
+| get_settings        | the install itself and your measurement units: name, zone, retention, sharing                                                                                                                                                  |
 | list_saved_reports  | the report templates this install keeps: an id, a name and a `spec` with no window                                                                                                                                             |
 | list_audit          | the audit log (optional `action`, `q`, `from`, `to`)                                                                                                                                                                           |
 | run_report          | runs a report (`reportId` or `spec`, with `from`, `to`, optional `unitIds`, `groupIds`)                                                                                                                                        |
@@ -59,9 +59,13 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | save_alert          | makes an alert or replaces one whole (`alertId`, `name`, `level`, `units`, `trigger` (kind `zone` takes `zoneIds` from `list_zones`, `groupIds` from `list_zone_groups` and `inside`), `filters` (a zone filter goes beside any trigger but a connection or a zone), `timing`, `edges`, `actions` of kind `task`, `email`, `push`, `popup`, `video`, `image` or `webhook`)                                                                                                 |
 | test_alert          | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId` or `alert`, `unitId`, `days`) |
 | delete_alert        | drops an alert; its firings stay and what they still owe is cancelled (`alertId`)                                                                                                                                              |
-| update_settings     | changes name, zone, units or sharing; retention is a console write                                                                                                                                                             |
+| update_settings     | changes name, zone, sharing or letters; retention is a console write                                                                                                                                                           |
 
 Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`. Dates are `YYYY-MM-DD` in the install's time zone. A refusal arrives as `{error, code, hint}` — read the hint.
+
+## Units
+
+Every tool answers and takes speed, distance, volume and temperature in the units of the person who owns the key: `get_settings` answers `measurement`. Answers that carry a quantity also carry `units` naming the unit of each quantity in it, and report columns name the unit in the header. Field ids in a report or dashboard spec stay as they are; filter values on `…Km` and `…Kmh` fields are in your units. A sensor's own configuration (formula, calibration, bounds) and its thresholds in alerts stay in the sensor's own unit; sensor readings are converted to your units.
 
 ## The report spec grammar
 

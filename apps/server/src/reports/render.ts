@@ -1,5 +1,12 @@
 // One finished report answer written three ways — the JSON a script reads, the CSV a
 // spreadsheet opens, the Markdown a person pastes — so the route and the CLI never drift.
+import {
+  type Measurement,
+  PLAIN_MEASUREMENT,
+  toDistance,
+  toSpeed,
+  UNIT_TEXT,
+} from '@routly/contract';
 import type { Answer, Column, Row } from './spec.js';
 
 export type Format = 'json' | 'csv' | 'md';
@@ -14,15 +21,54 @@ export const MIME: Record<Format, string> = {
   md: 'text/markdown; charset=utf-8',
 };
 
-export function render(answer: Answer, format: Format): string {
+export function render(
+  answer: Answer,
+  format: Format,
+  measurement: Measurement = PLAIN_MEASUREMENT,
+): string {
   switch (format) {
     case 'json':
       return JSON.stringify(answer, null, 2);
     case 'csv':
-      return toCsv(answer);
+      return toCsv(inUnits(answer, measurement));
     case 'md':
-      return toMarkdown(answer);
+      return toMarkdown(inUnits(answer, measurement));
   }
+}
+
+/// A CSV or Markdown file names the unit in the header and carries the cells in the reader's units;
+/// JSON stays the metric answer a script reads.
+function inUnits(answer: Answer, measurement: Measurement): Answer {
+  const units = new Map<string, 'km' | 'kmh'>();
+  const columns = answer.columns.map((column): Column => {
+    if (column.shape !== 'km' && column.shape !== 'kmh') return column;
+    units.set(column.key, column.shape);
+    const text =
+      column.shape === 'km'
+        ? UNIT_TEXT.distance[measurement.distance]
+        : UNIT_TEXT.speed[measurement.speed];
+    return { ...column, label: `${column.label} (${text})` };
+  });
+  if (units.size === 0) return answer;
+  const row = (one: Row): Row =>
+    Object.fromEntries(
+      Object.entries(one).map(([key, value]) => {
+        const unit = units.get(key);
+        if (unit === undefined || typeof value !== 'number') return [key, value];
+        return [
+          key,
+          unit === 'km'
+            ? toDistance(value, measurement.distance)
+            : toSpeed(value, measurement.speed),
+        ];
+      }),
+    );
+  return {
+    ...answer,
+    columns,
+    rows: answer.rows.map(row),
+    totals: answer.totals === null ? null : row(answer.totals),
+  };
 }
 
 /// A key a row does not carry is an empty cell, never the text "undefined".

@@ -196,7 +196,7 @@ it('walks the units it pages, both by distance and by idling', async () => {
   });
 });
 
-it('answers the nearest units first, to one decimal, and honours withinKm', async () => {
+it('answers the nearest units first, to one decimal, and honours within', async () => {
   const answer = await HANDLERS.find_nearest_units!.run({ lat: 10, lon: 20 }, NOBODY);
   const data = answer.structuredContent as {
     rows: { id: string; distanceKm: number }[];
@@ -207,7 +207,7 @@ it('answers the nearest units first, to one decimal, and honours withinKm', asyn
   expect(data.rows[1]?.distanceKm).toBe(109.5);
   expect(data.rows.every((row) => Number.isInteger(row.distanceKm * 10))).toBe(true);
 
-  const close = await HANDLERS.find_nearest_units!.run({ lat: 10, lon: 20, withinKm: 50 }, NOBODY);
+  const close = await HANDLERS.find_nearest_units!.run({ lat: 10, lon: 20, within: 50 }, NOBODY);
   const near = close.structuredContent as { rows: { id: string }[] };
   expect(near.rows.map((row) => row.id)).toEqual(['a']);
 });
@@ -331,7 +331,10 @@ it("reads one unit's whole profile with its SIM, and refuses a plate in place of
   const shapes = described.structuredContent as {
     shapes: { unit: { fields: Record<string, string> } };
   };
-  expect(Object.keys(shapes.shapes.unit.fields).sort()).toEqual(Object.keys(data.unit).sort());
+  const { answerFor } = await import('./units.js');
+  const { PLAIN_MEASUREMENT } = await import('@routly/contract');
+  const asMcp = answerFor('get_unit', answer, PLAIN_MEASUREMENT).structuredContent as typeof data;
+  expect(Object.keys(shapes.shapes.unit.fields).sort()).toEqual(Object.keys(asMcp.unit).sort());
 
   /// The one mistake worth refusing by name: a model that read a plate off a report and sent it
   /// as an id would otherwise get an empty answer and believe it.

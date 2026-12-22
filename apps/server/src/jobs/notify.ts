@@ -9,7 +9,10 @@ import {
   isQuiet,
   type LetterEvent,
   levelOf,
+  type Measurement,
   type Post,
+  toSpeed,
+  UNIT_TEXT,
   writeLetter,
 } from '@routly/contract';
 import { env } from '../config/env.js';
@@ -29,17 +32,13 @@ import { mailConfigured, sendMail } from '../infra/mail.js';
 import type { Job } from '../ports/index.js';
 import { localAt } from '../reports/day.js';
 
-const KM_PER_MILE = 1.609344;
-
-function letterEvent(alert: Alert, settings: Settings): LetterEvent {
+function letterEvent(alert: Alert, settings: Settings, measurement: Measurement): LetterEvent {
   const ms = alert.occurredAt.getTime();
   const wall = new Date(ms + localAt(ms, settings.timezone).offset);
   const speed =
     alert.speedKmh === null
       ? '—'
-      : settings.distance === 'mi'
-        ? `${Math.round(alert.speedKmh / KM_PER_MILE)} mph`
-        : `${Math.round(alert.speedKmh)} km/h`;
+      : `${Math.round(toSpeed(alert.speedKmh, measurement.speed))} ${UNIT_TEXT.speed[measurement.speed]}`;
   return {
     unit: alert.unit,
     type: alert.type,
@@ -94,7 +93,7 @@ async function send(reader: Reader, alerts: Alert[], settings: Settings): Promis
   const letter = writeLetter(
     settings.letters,
     settings.fleetName,
-    alerts.map((one) => letterEvent(one, settings)),
+    alerts.map((one) => letterEvent(one, settings, reader.measurement)),
     limits.alerts.batch,
     brandOf(settings),
     env.consoleUrl ? `${env.consoleUrl}/events` : '',

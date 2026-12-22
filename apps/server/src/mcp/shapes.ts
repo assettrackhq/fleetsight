@@ -50,9 +50,9 @@ export const SHAPES = {
       status: 'moving, idle, stopped or offline. Ten quiet minutes is offline.',
       stateMs: 'How long it has been in that state, in milliseconds.',
       position:
-        'The last fix: latitude and longitude in degrees, speed in km/h, direction in degrees, satellites in view.',
-      odometerKm:
-        "The odometer shown, in km: the Mileage sensor's reading when it has one, else what the unit stored.",
+        'The last fix: latitude and longitude in degrees, speed in your speed unit, direction in degrees, satellites in view.',
+      odometer:
+        "The odometer shown, in your distance unit: the Mileage sensor's reading when it has one, else what the unit stored.",
       acc: 'Whether the ignition was on in the last message.',
       address: 'The street address of the last fix, or null while it has not been looked up.',
       lastSeenAt: 'When the last batch arrived.',
@@ -61,13 +61,13 @@ export const SHAPES = {
       protocol: 'What the device speaks, from its first session; null until it connects.',
       expectedProtocol: 'What the unit was added as; null when added without one.',
       fix: 'Whether the last message had a satellite fix.',
-      distanceTodayKm: "Driven since midnight in the install's time zone.",
+      distanceToday: "Driven since midnight in your distance unit, in the install's time zone.",
       engineHours: 'Hours with the ignition on, over everything kept.',
       dataMonthBytes: "The camera SIM's bytes this month.",
       dataTotalBytes: 'The same since the unit was installed.',
       openEvents: 'Cards on this unit nobody has closed.',
       channels: 'Every camera channel: its name and whether it may be used.',
-      trip: 'The trip settings it uses, the keys it set itself, and whether it has an Ignition sensor.',
+      trip: 'The trip settings it uses, the keys it set itself, and whether it has an Ignition sensor; `moving` is in your speed unit and `least` in your distance unit.',
       cameraChannels: 'How many camera channels it has; null means no camera.',
       cameraSd: 'The SD card state: ok, missing, failing or unknown.',
       cameraObstructed: 'Whether the camera says the lens is covered.',
@@ -92,6 +92,7 @@ export const SHAPES = {
         "The catalog's types (harsh_brake, fatigue, overspeed and the rest), or any other a camera sends.",
       'event.severity': 'Higher is worse.',
       'event.occurredAt': 'When it happened, which is what the window filters on.',
+      'event.position': 'Latitude, longitude and speed in your speed unit.',
       'event.reviewStatus': 'new, in_review, action_needed or done.',
       'event.assigneeId': 'The user looking at it, or null.',
       'event.outcome': 'What the reviewer wrote, or null.',
@@ -103,7 +104,7 @@ export const SHAPES = {
   },
   report: {
     about:
-      'What a report spec may name: each source and its fields, as `key (Label, kind)`. A dimension groups, a measure aggregates, an attr only shows.',
+      'What a report spec may name: each source and its fields, as `key (Label, kind)`. A dimension groups, a measure aggregates, an attr only shows. Field ids stay as they are; filter values on fields whose name ends Km or Kmh are in your distance or speed unit, and report columns carry the unit in the header.',
     fields: Object.fromEntries(
       SOURCES.map((source) => [
         source,

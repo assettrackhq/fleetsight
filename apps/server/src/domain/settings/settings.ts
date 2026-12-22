@@ -15,7 +15,6 @@ const DEFAULTS = {
   installName: 'Routly Core',
   retentionDays: env.retentionDays,
   timezone: 'UTC',
-  distance: 'km',
   sharing: { defaultExpiryDays: limits.shares.defaultDays, whoMayShare: ['owner', 'operator'] },
 } as const;
 
@@ -37,7 +36,6 @@ export type Settings = {
   /// says otherwise the two are the same, so a fresh install shows a name rather than a blank.
   fleetName: string;
   timezone: string;
-  distance: 'km' | 'mi';
   retentionDays: number;
   sharing: Sharing;
   letters: Letters;
@@ -86,7 +84,6 @@ function settingsFrom(rows: { key: string; value: unknown }[]): Settings {
     installName: String(stored.get('installName') ?? DEFAULTS.installName),
     fleetName: String(stored.get('fleetName') ?? stored.get('installName') ?? DEFAULTS.installName),
     timezone: String(stored.get('timezone') ?? DEFAULTS.timezone),
-    distance: stored.get('distance') === 'mi' ? 'mi' : 'km',
     retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
     letters: lettersFrom(stored.get('letters')),
@@ -147,10 +144,6 @@ export async function changeSettings(
   if (typeof body.timezone === 'string') {
     if (!isZone(body.timezone)) return { error: `no such time zone: ${body.timezone}` };
     writes.push(['timezone', body.timezone]);
-  }
-  if (body.distance !== undefined) {
-    if (body.distance !== 'km' && body.distance !== 'mi') return { error: 'distance is km or mi' };
-    writes.push(['distance', body.distance]);
   }
   if (body.sharing) {
     const sharing = sharingIn(body.sharing);

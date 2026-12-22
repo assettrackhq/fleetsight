@@ -122,7 +122,12 @@ export const schemas = {
   find_nearest_units: {
     lat: z.number().describe('Latitude of the point.'),
     lon: z.number().describe('Longitude of the point.'),
-    withinKm: z.number().optional().describe('Only units within this many kilometres.'),
+    within: z
+      .number()
+      .optional()
+      .describe(
+        'Only units within this distance, in your distance unit (get_settings answers measurement).',
+      ),
     ...listing,
   },
   get_event: {

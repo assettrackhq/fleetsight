@@ -4,8 +4,10 @@
 import {
   type Appearance,
   type Me,
+  type Measurement,
   type Notifying,
   PLAIN_APPEARANCE,
+  PLAIN_MEASUREMENT,
   PLAIN_NOTIFYING,
 } from '@routly/contract';
 import { eq } from 'drizzle-orm';
@@ -33,6 +35,7 @@ const owner: User = {
   totpSecret: null,
   totpBackupHashes: null,
   appearance: null,
+  measurement: null,
   notifying: null,
   alertedUpTo: null,
   criticalUpTo: null,
@@ -102,6 +105,42 @@ it('reads a look saved before the chart style existed, and leaves its dropped fi
 
   const me = await meOf(cookie);
   expect(me.appearance).toEqual({ ...PLAIN_APPEARANCE, accent: 'teal' });
+});
+
+const putMeasurement = (cookie: string, body: unknown) =>
+  app.request('/v1/auth/measurement', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify(body),
+  });
+
+it('reads the plain metric units until a person picks others, and keeps the pick', async () => {
+  const cookie = await signIn();
+  expect((await meOf(cookie)).measurement).toEqual(PLAIN_MEASUREMENT);
+
+  const mine: Measurement = { speed: 'mph', distance: 'mi', volume: 'gal', temperature: 'f' };
+  expect((await putMeasurement(cookie, mine)).status).toBe(200);
+  expect((await meOf(cookie)).measurement).toEqual(mine);
+
+  expect((await putMeasurement(cookie, { ...mine, speed: 'warp' })).status).toBe(400);
+  expect((await putMeasurement(cookie, { speed: 'mph' })).status).toBe(400);
+  expect((await meOf(cookie)).measurement).toEqual(mine);
+});
+
+it('reads a stored measurement missing fields as the defaults for those fields', async () => {
+  const cookie = await signIn();
+  await db
+    .update(user)
+    .set({ measurement: { speed: 'mph', distance: 'mi' } })
+    .where(eq(user.id, owner.id));
+
+  const me = await meOf(cookie);
+  expect(me.measurement).toEqual({
+    speed: 'mph',
+    distance: 'mi',
+    volume: 'l',
+    temperature: 'c',
+  });
 });
 
 const putNotifying = (cookie: string, body: unknown) =>

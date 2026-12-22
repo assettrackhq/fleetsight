@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { appearance } from './appearance.js';
+import { measurement } from './measurement.js';
 import { notifying } from './notifying.js';
 import { ACTIONS, PASSWORD_MIN, ROLES } from './plain/access.js';
 import { answer, apiError, isoDate, okAnswer } from './primitives.js';
@@ -50,6 +51,8 @@ export const me = answer({
   /// Null until this person has saved a look: the console then keeps the one its browser holds
   /// and sends it up, rather than resetting a browser that was already set up.
   appearance: appearance.nullable(),
+  /// Always a whole set: a person who never picked reads the plain one.
+  measurement,
   /// Null until this person has opened the screen: the console then shows the plain set, which is
   /// what the install behaves as.
   notifying: notifying.nullable(),
@@ -175,6 +178,14 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Keep how your own console looks, so the next browser you sign in from matches.',
     action: null,
     body: appearance,
+    answers: { 200: okAnswer, 400: apiError, 401: apiError },
+  },
+  {
+    method: 'put',
+    path: '/v1/auth/measurement',
+    summary: 'Keep the units you read speeds, distances, volumes and temperatures in.',
+    action: null,
+    body: measurement,
     answers: { 200: okAnswer, 400: apiError, 401: apiError },
   },
   {

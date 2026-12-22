@@ -17,6 +17,7 @@ const owner: User = {
   totpSecret: null,
   totpBackupHashes: null,
   appearance: null,
+  measurement: null,
   notifying: null,
   alertedUpTo: null,
   criticalUpTo: null,
@@ -47,29 +48,28 @@ it('answers every field the console asks for, before anything is written', async
     installName: 'Routly Core',
     fleetName: 'Routly Core',
     timezone: 'UTC',
-    distance: 'km',
     sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
   });
+  /// Distances belong to each person now, so the organisation no longer carries a unit.
+  expect(fresh).not.toHaveProperty('distance');
 });
 
-it('keeps the fleet name, the zone and the units', async () => {
+it('keeps the fleet name and the zone, and ignores no-longer-stored distance', async () => {
   const saved = await (await put({ fleetName: 'Demo fleet', timezone: 'Europe/Stockholm' })).json();
   expect(saved).toMatchObject({ fleetName: 'Demo fleet', timezone: 'Europe/Stockholm' });
   /// The install keeps its own name: renaming the fleet is not renaming the server.
   expect(saved).toMatchObject({ installName: 'Routly Core' });
 
   expect((await put({ distance: 'mi' })).status).toBe(200);
-  expect((await get()).distance).toBe('mi');
+  expect(await get()).not.toHaveProperty('distance');
 });
 
-it('refuses a zone and a unit it cannot use, rather than storing them', async () => {
+it('refuses a zone it cannot use, rather than storing it', async () => {
+  const before = (await get()).timezone;
   const zone = await put({ timezone: 'Mars/Olympus' });
   expect(zone.status).toBe(400);
   expect(await zone.json()).toMatchObject({ error: 'no such time zone: Mars/Olympus' });
-
-  const unit = await put({ distance: 'leagues' });
-  expect(unit.status).toBe(400);
-  expect((await get()).distance).toBe('mi');
+  expect((await get()).timezone).toBe(before);
 });
 
 it('narrows who may share, and refuses a role that could never share anyway', async () => {
