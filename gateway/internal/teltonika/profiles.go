@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/teltonika/mapping"
 )
 
 // Profiles says which fix rule each tracker reads, assigned by IMEI the way 808 profiles are.

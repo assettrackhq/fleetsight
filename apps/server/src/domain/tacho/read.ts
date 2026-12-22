@@ -7,7 +7,7 @@ import type {
   TachoFile,
   TachoGeneration,
   TachoSignature,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import {
   type ActivityDay,
   type Card,

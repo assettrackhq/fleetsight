@@ -1,5 +1,5 @@
 // The install's settings over HTTP, and the connection details an owner reads but cannot change.
-import { type StoredSettings, storedSettings } from '@fleetsight/contract';
+import { type StoredSettings, storedSettings } from '@routly/contract';
 import { Hono } from 'hono';
 import { env } from '../config/env.js';
 import {

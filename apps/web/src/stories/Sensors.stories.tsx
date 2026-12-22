@@ -1,9 +1,4 @@
-import {
-  SENSOR_ICONS,
-  SENSOR_TONES,
-  type SensorBody,
-  type SensorPatch,
-} from '@fleetsight/contract';
+import { SENSOR_ICONS, SENSOR_TONES, type SensorBody, type SensorPatch } from '@routly/contract';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { SensorValue } from '@/components/domain/sensors/look';

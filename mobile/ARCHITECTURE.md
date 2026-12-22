@@ -115,7 +115,7 @@ contract change that the app has not followed shows up as a type error in the sc
 route, by name, which is where it is useful.
 
 Role gating is deliberately not generated. `openapi.json` carries the action each route needs
-(`x-fleetsight-action`, kept on `Paths` as `action`), but not the `ALLOW` table that says which role
+(`x-routly-action`, kept on `Paths` as `action`), but not the `ALLOW` table that says which role
 holds it, and hand-copying that table here is what `AGENTS.md` forbids. So the server decides: the
 app offers the write, and a 403 becomes the refusal the server wrote.
 

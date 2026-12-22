@@ -1,7 +1,7 @@
 // What one batch leaves behind, pinned for the statements that write it in bulk: a message later
 // in the batch must not change what an earlier one sees, and a repeat inside the batch is a repeat.
 
-import type { IngestBatch, IngestPosition } from '@fleetsight/contract';
+import type { IngestBatch, IngestPosition } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 

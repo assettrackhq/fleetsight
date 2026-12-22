@@ -1,4 +1,4 @@
-import { keyCeiling } from '@fleetsight/contract';
+import { keyCeiling } from '@routly/contract';
 import type { ApiKey, AuditEntry } from '@/api';
 
 import { drivers } from './drivers.js';

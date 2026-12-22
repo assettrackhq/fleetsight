@@ -112,7 +112,7 @@ const VERSION = '0.2.2';
  */
 export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): McpServer {
   const server = new McpServer(
-    { name: 'fleetsight', version: VERSION },
+    { name: 'routly', version: VERSION },
     { instructions: INSTRUCTIONS },
   );
   /// Over HTTP every request builds its own server, so the handshake that named the client is gone
@@ -149,7 +149,7 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
   /// reads every role may do, which is still a key: the fleet is not public.
   server.registerResource(
     'unit',
-    new ResourceTemplate('fleetsight://unit/{id}', { list: undefined }),
+    new ResourceTemplate('routly://unit/{id}', { list: undefined }),
     { title: 'A unit', description: 'One vehicle with where it is and what it is doing.' },
     addressed('unit', current, async (id) => {
       const found = (await listUnits([id]))[0];
@@ -159,7 +159,7 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
 
   server.registerResource(
     'event',
-    new ResourceTemplate('fleetsight://event/{id}', { list: undefined }),
+    new ResourceTemplate('routly://event/{id}', { list: undefined }),
     { title: 'A card', description: 'One card on the board, with the unit it happened on.' },
     addressed('event', current, async (id) => {
       const row = await findCard(id);

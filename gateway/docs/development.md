@@ -11,7 +11,7 @@ comes with the protocol module: it logs in, sends AVL records and answers Codec 
 ## Layout
 
 ```
-cmd/fleetsight-gateway   wires the listeners and shuts down on a signal
+cmd/routly-gateway   wires the listeners and shuts down on a signal
 cmd/fake-camera          a simulated camera, including an H.264 stream on 0x9101
 cmd/loadgen              N simulated cameras at once, for capacity tests
 internal/admit           the allowlist, the refused numbers, the connection gate every listener shares

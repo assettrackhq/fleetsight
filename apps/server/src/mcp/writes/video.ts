@@ -1,4 +1,4 @@
-import { PULL_MODES, QUALITIES } from '@fleetsight/contract';
+import { PULL_MODES, QUALITIES } from '@routly/contract';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';

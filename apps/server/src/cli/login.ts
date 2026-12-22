@@ -1,11 +1,11 @@
-// `fleetsight login` and `logout`: a key for the remote commands without one in argv or a shell
+// `routly login` and `logout`: a key for the remote commands without one in argv or a shell
 // history. The install hands the key over once a person approves the code in the console.
 
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { DeviceCode, DevicePending, KeyMade } from '@fleetsight/contract';
+import type { DeviceCode, DevicePending, KeyMade } from '@routly/contract';
 import { SECOND_MS } from '../config/time.js';
 import type { Flags } from './fields.js';
 import { agentOf, answer, EXIT, forMachine, note, refuse, usage } from './output.js';
@@ -18,11 +18,11 @@ type Credentials = { current?: string; installs: Record<string, Stored> };
 /**
  * A file the owner alone may read, not the OS keychain: a keychain needs a native module or a
  * shell-out per platform, and has no unlocked session on a headless server or in CI, which is
- * where an agent runs. FLEETSIGHT_KEY stays the way to bring a key from a secret manager.
+ * where an agent runs. ROUTLY_KEY stays the way to bring a key from a secret manager.
  */
 export function credentialsPath(env: NodeJS.ProcessEnv = process.env): string {
   const config = env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  return join(config, 'fleetsight', 'credentials.json');
+  return join(config, 'routly', 'credentials.json');
 }
 
 function read(path: string): Credentials {
@@ -50,14 +50,14 @@ export function installOf(base: string): string {
   return url.href.replace(/\/+$/, '');
 }
 
-/// FLEETSIGHT_URL, else the install `login` last signed in to, else this machine's.
+/// ROUTLY_URL, else the install `login` last signed in to, else this machine's.
 export function installUrl(env: NodeJS.ProcessEnv = process.env): string {
-  return installOf(env.FLEETSIGHT_URL || read(credentialsPath(env)).current || LOCAL);
+  return installOf(env.ROUTLY_URL || read(credentialsPath(env)).current || LOCAL);
 }
 
-/// FLEETSIGHT_KEY wins over a stored key, so a one-off run under another key needs no logout.
+/// ROUTLY_KEY wins over a stored key, so a one-off run under another key needs no logout.
 export function keyFor(install: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env.FLEETSIGHT_KEY || read(credentialsPath(env)).installs[installOf(install)]?.key;
+  return env.ROUTLY_KEY || read(credentialsPath(env)).installs[installOf(install)]?.key;
 }
 
 export function remember(install: string, stored: Stored, env = process.env): string {
@@ -110,7 +110,7 @@ export async function login(_words: string[], flags: Flags): Promise<void> {
     );
 
   const agent = agentOf();
-  const client = `fleetsight-cli on ${hostname()}${agent ? ` (${agent})` : ''}`;
+  const client = `routly-cli on ${hostname()}${agent ? ` (${agent})` : ''}`;
   const started = await post<DeviceCode>(`${install}/v1/device`, { client }).catch(unreached);
   if (started.status !== 201) unreached(new Error(`answered ${started.status}`));
   const { deviceCode, userCode, verifyPath, interval, expiresIn } = started.data;
@@ -141,7 +141,7 @@ export async function login(_words: string[], flags: Flags): Promise<void> {
         {
           error: String(got.data.error ?? `answered ${got.status}`),
           code: got.status === 403 ? 'denied' : 'expired',
-          hint: 'Run `fleetsight login` again for a new code.',
+          hint: 'Run `routly login` again for a new code.',
         },
         EXIT.refused,
       );
@@ -152,8 +152,8 @@ export async function login(_words: string[], flags: Flags): Promise<void> {
       prefix: key.prefix,
       expiresAt: key.expiresAt,
     });
-    if (process.env.FLEETSIGHT_KEY) {
-      note('FLEETSIGHT_KEY is set and wins over the stored key until it is unset.');
+    if (process.env.ROUTLY_KEY) {
+      note('ROUTLY_KEY is set and wins over the stored key until it is unset.');
     }
     answer(machine, {
       url: install,
@@ -171,7 +171,7 @@ export async function login(_words: string[], flags: Flags): Promise<void> {
     {
       error: 'nobody approved the code before it ran out',
       code: 'expired',
-      hint: 'Run `fleetsight login` again for a new code.',
+      hint: 'Run `routly login` again for a new code.',
     },
     EXIT.refused,
   );

@@ -1,7 +1,7 @@
 // Where a zone trigger or a zone filter holds: the zones and zone groups it names, and whether a
 // unit is inside or outside them. The names come from the install's lists, loaded once per panel.
 
-import type { AlertFilter, AlertZone } from '@fleetsight/contract';
+import type { AlertFilter, AlertZone } from '@routly/contract';
 import { useMemo } from 'react';
 import { useLoad, type Zones } from '@/api';
 import { Layers, MapPin } from '@/components/icons';

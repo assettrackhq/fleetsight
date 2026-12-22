@@ -1,6 +1,6 @@
 // The gateway is shared by every organisation of an install, so its batches are cut by owner.
 
-import type { IngestBatch, IngestPosition } from '@fleetsight/contract';
+import type { IngestBatch, IngestPosition } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
 

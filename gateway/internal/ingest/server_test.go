@@ -3,7 +3,7 @@ package ingest
 import (
 	"context"
 	"encoding/json"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 	"io"
 	"net"
 	"net/http"
@@ -15,12 +15,12 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/terminal"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
-	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
+	"github.com/assettrackhq/routly/gateway/internal/pull"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 type platform struct {

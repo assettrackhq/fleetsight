@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { openDatabase } from './src/db/client.js';
 
 export default async function setup() {
-  const root = mkdtempSync(join(tmpdir(), 'fleetsight-tests-'));
+  const root = mkdtempSync(join(tmpdir(), 'routly-tests-'));
   process.env.TMPDIR = root;
   process.env.FS_TEST_DUMP = join(root, 'migrated.tar.gz');
   const database = await openDatabase({ url: '', dir: 'memory://', onError: () => {} });

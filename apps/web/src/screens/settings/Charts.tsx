@@ -1,7 +1,7 @@
 // What this reader's charts look like: the style, the palette, and two sample charts drawn with
 // the real chart parts, so each row shows its effect there.
 
-import { type Appearance as Look, PALETTES } from '@fleetsight/contract';
+import { type Appearance as Look, PALETTES } from '@routly/contract';
 import { setAppearance } from '@/app/appearance';
 import { useLook } from '@/charts/look';
 import { useStyle } from '@/charts/style';

@@ -1,4 +1,4 @@
-import type { CommandName, UnitCommand } from '@fleetsight/contract';
+import type { CommandName, UnitCommand } from '@routly/contract';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { unitCommand } from '../../db/schema.js';

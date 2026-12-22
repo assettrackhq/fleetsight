@@ -1,6 +1,6 @@
 // An alert's state trigger is an engine calculator on the units it covers, and its starts and ends
 // are firings: once per episode, live and in a recompute alike, late when the fixes come late.
-import type { AlertBody, IngestPosition } from '@fleetsight/contract';
+import type { AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');

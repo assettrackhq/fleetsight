@@ -1,7 +1,7 @@
 // Alarms for a browser with no console tab open. The worker in public/sw.js shows them; this file
 // subscribes it and tells the server where to knock.
 
-import type { PushKey } from '@fleetsight/contract';
+import type { PushKey } from '@routly/contract';
 import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 

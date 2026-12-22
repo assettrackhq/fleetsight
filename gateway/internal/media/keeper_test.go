@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 type rows []contract.Media

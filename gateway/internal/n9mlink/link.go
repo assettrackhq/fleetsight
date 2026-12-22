@@ -11,8 +11,8 @@ import (
 
 	"github.com/assettrackhq/n9m"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 // writeWait bounds a write to a recorder whose modem stopped reading.

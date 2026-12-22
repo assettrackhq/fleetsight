@@ -1,6 +1,6 @@
 // The fleet's views of a unit's General tab, kept whole as one settings row: they are only ever
 // read and written together, and their order is the order of the tabs.
-import { type UnitView, unitViews } from '@fleetsight/contract';
+import { type UnitView, unitViews } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';

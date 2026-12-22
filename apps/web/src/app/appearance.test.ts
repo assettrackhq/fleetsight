@@ -1,4 +1,4 @@
-import { PLAIN_APPEARANCE } from '@fleetsight/contract';
+import { PLAIN_APPEARANCE } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import { normalizeAppearance } from './appearance';
 

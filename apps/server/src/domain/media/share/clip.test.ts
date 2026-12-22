@@ -1,4 +1,4 @@
-import type { SensorDef } from '@fleetsight/contract';
+import type { SensorDef } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 
 // `readRows` is what the replay from the first message reads its pages with, `readPage` what the

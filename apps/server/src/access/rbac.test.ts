@@ -64,5 +64,5 @@ it('counts the actions the way the README says', () => {
 it('leaves the console no table of its own', () => {
   const source = readFileSync(new URL('../../../web/src/access.ts', import.meta.url), 'utf8');
   expect(source).not.toMatch(/const ALLOW/);
-  expect(source).toContain("from '@fleetsight/contract'");
+  expect(source).toContain("from '@routly/contract'");
 });

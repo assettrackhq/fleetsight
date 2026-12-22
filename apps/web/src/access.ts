@@ -1,12 +1,6 @@
-// What each role may do, from the one table in @fleetsight/contract: the server refuses by
+// What each role may do, from the one table in @routly/contract: the server refuses by
 // those rows, and the console reads them only to stop offering a button that would be refused.
-import {
-  type Action,
-  can as allows,
-  KEY_ACTIONS,
-  keyCeiling,
-  type Role,
-} from '@fleetsight/contract';
+import { type Action, can as allows, KEY_ACTIONS, keyCeiling, type Role } from '@routly/contract';
 import type { Me } from '@/api';
 import { m } from '@/paraglide/messages.js';
 

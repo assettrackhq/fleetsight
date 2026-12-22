@@ -1,5 +1,5 @@
 // A pull that is already on its way, and the columns every read of a pull shares.
-import type { PullMode, Quality } from '@fleetsight/contract';
+import type { PullMode, Quality } from '@routly/contract';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { sdRequest, vehicle } from '../../db/schema.js';

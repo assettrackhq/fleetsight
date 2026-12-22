@@ -1,7 +1,7 @@
 // The words for the contract's appearance values the console offers; a value without one fails
 // type-check.
 
-import type { Appearance } from '@fleetsight/contract';
+import type { Appearance } from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
 
 /// Values of the fixed base, corners, curve, chart switches, shadow, density, text size and

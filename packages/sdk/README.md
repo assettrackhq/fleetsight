@@ -1,10 +1,10 @@
-# @fleetsight/sdk
+# @routly/sdk
 
-The reviewer's loop as nine calls and a file address, over `@fleetsight/contract`. Apache-2.0, so
+The reviewer's loop as nine calls and a file address, over `@routly/contract`. Apache-2.0, so
 a client of any licence may use it — see `NOTICE`.
 
 ```ts
-import { createClient } from '@fleetsight/sdk';
+import { createClient } from '@routly/sdk';
 
 const api = createClient(); // the install that served the page
 // createClient({ baseUrl: 'https://fleet.example' }) for anything else
@@ -20,7 +20,7 @@ if (first) {
 }
 ```
 
-Every answer is parsed through the contract. A refusal throws `FleetSightError` with its status; an
+Every answer is parsed through the contract. A refusal throws `RoutlyError` with its status; an
 answer that does not match throws `ContractError`, which means the install and the SDK disagree
 about the wire — not something to paper over at the call site.
 

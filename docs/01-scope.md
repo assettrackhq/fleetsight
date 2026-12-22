@@ -1,6 +1,6 @@
 # Scope
 
-FleetSight is the single-tenant end of the product. The hosted edition is built for a
+Routly is the single-tenant end of the product. The hosted edition is built for a
 reseller above a fleet manager above fifty vehicles, with the isolation, the partner screens and the
 mail relay that implies. This repository keeps one install, and spends what it saves on the
 things a small fleet actually asks for: a map, a card for every event an alert asks for, a report
@@ -48,7 +48,7 @@ driver's infringements are read from their card files on request. No tachograph 
 automatically.
 
 **Agents are a first-class caller, not an add-on.** An API key carries a role through the same
-action table, and `/v1/mcp`, or `fleetsight mcp` over stdio, answers fifty-two tools on it: the
+action table, and `/v1/mcp`, or `routly mcp` over stdio, answers fifty-two tools on it: the
 fleet, the cards, trips, sensors, reports and dashboards, and the writes that go with them. Drivers
 and tachograph files are not among them: no key holds a driver or tachograph action. A key
 cannot sign in to the console, cannot create keys, manage people or delete footage whatever role it

@@ -94,7 +94,7 @@ A screen composes these and does not redraw them. If one does not fit, change it
 | A chart                                                   | Recharts with the paint helpers in `charts/style.tsx`                                                                                       |
 | A page reached from outside the console                   | `components/layout/Door.tsx`                                                                                                                |
 
-Storybook (`pnpm --filter @fleetsight/web storybook`) shows each of these in both themes;
+Storybook (`pnpm --filter @routly/web storybook`) shows each of these in both themes;
 Inventory/Icons and Inventory/Texts list every icon and message and where each is used.
 
 ## 6. Words
@@ -166,5 +166,5 @@ A single slip stays a fix in its screen; a slip that repeats becomes a rule here
 
 - Storybook for a kit piece, in light and dark.
 - The screen itself in light and dark, at a desk width and at 375px.
-- `pnpm --filter @fleetsight/web test` and, for a flow, `pnpm --filter @fleetsight/web e2e`.
+- `pnpm --filter @routly/web test` and, for a flow, `pnpm --filter @routly/web e2e`.
 - Against section 8, one item at a time.

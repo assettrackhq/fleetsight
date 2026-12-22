@@ -9,11 +9,11 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/terminal"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 // A BSJ camera set to GMT+1 that states it in 0x0131 has every report read in GMT+1, from the

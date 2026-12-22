@@ -2,7 +2,7 @@
 // opens an alert in the window's own content pane; each alert has its own address inside Settings.
 // Nothing is kept until Save, which sends the whole alert. Its switch turns it on or off at once.
 
-import type { Alert, AlertBody, Alerts } from '@fleetsight/contract';
+import type { Alert, AlertBody, Alerts } from '@routly/contract';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { can } from '@/access';

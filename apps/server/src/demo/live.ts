@@ -15,7 +15,7 @@ import { DEMO_SEED, dayRandom } from './index.js';
 
 /**
  * The job the server runs under `FS_DEMO_LIVE=yes`. It drives the stand the default seed built,
- * which is what `fleetsight demo` without `--seed` writes. A gap while the server was down stays a
+ * which is what `routly demo` without `--seed` writes. A gap while the server was down stays a
  * gap, as it would for a camera out of coverage.
  */
 export function liveJob(seed = DEMO_SEED): Job {

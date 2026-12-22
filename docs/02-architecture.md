@@ -17,7 +17,7 @@ cameras, recorders, trackers ──▶ gateway (Go: JT/T 808 / 1078 / JSATL12, H
 
   .ddd upload, TachoSync ──▶ domain/tacho intake ──▶ tacho_file, driver_assignment
 
-  REST /v1        MCP /v1/mcp        CLI fleetsight
+  REST /v1        MCP /v1/mcp        CLI routly
        └───────────────┴──────────────────┘
                        │  one domain, one actor, one audit log
                  apps/server/src/domain/
@@ -46,7 +46,7 @@ maps every device's values to one set of parameter names ([devices.md](devices.m
 signed batches to `/v1/ingest`; the server sends it commands (card listings, uploads, live video,
 stills, a tracker's Codec 12 text) at `FS_GATEWAY_URL`. A tracker is a unit like a camera, so the
 server holds no code path of its own for it. On the server side the whole link is the ingest route, the
-gateway client in `infra/gateway.ts` and the shapes in `@fleetsight/contract` (`ingest.ts`). Anything that has to
+gateway client in `infra/gateway.ts` and the shapes in `@routly/contract` (`ingest.ts`). Anything that has to
 do with bytes on the wire is added to the gateway, not here.
 
 ## The telematics engine
@@ -145,7 +145,7 @@ and shown only as configured; without that variable the import cannot be linked.
 
 `createFleetMcpServer` in `mcp/server.ts` builds one server with the whole tool list; the
 transport is supplied from outside. `/v1/mcp` serves it over Streamable HTTP inside the same
-process, and `fleetsight mcp` serves it over stdio, so a tool added once answers on both.
+process, and `routly mcp` serves it over stdio, so a tool added once answers on both.
 
 - **Instructions travel with the server.** `initialize` returns the usage rules
   (`mcp/instructions.ts`), so a client connected by URL gets them without installing anything.
@@ -195,7 +195,7 @@ is still the caller's organisation's. Row-level security is forced, so the login
 the tables is held by the policies too: it does not inherit `fs_system`, only may `set role` to it,
 and runs nothing but migrations (`asOwner`). Neither role has `BYPASSRLS`. None of this holds a
 superuser: `FORCE` and the policies bind the owner only when it is not one. `deploy/compose.yaml`
-therefore connects the server as `fleetsight_app`, a login without `SUPERUSER` and `BYPASSRLS`
+therefore connects the server as `routly_app`, a login without `SUPERUSER` and `BYPASSRLS`
 that owns the database and holds `CREATEROLE` (the migrations create `fs_app` and `fs_system`);
 `deploy/postgres-init.sh` creates it on the first start. A connection of it that sets no role, or
 that does `RESET ROLE`, reads no row of an organisation. The owner can still run

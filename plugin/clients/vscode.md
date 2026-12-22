@@ -8,19 +8,19 @@ it out of the file, and fills it into the header.
 ```json
 {
   "servers": {
-    "fleetsight": {
+    "routly": {
       "type": "http",
       "url": "http://localhost:5181/v1/mcp",
       "headers": {
-        "Authorization": "Bearer ${input:fleetsight-key}"
+        "Authorization": "Bearer ${input:routly-key}"
       }
     }
   },
   "inputs": [
     {
-      "id": "fleetsight-key",
+      "id": "routly-key",
       "type": "promptString",
-      "description": "FleetSight API key",
+      "description": "Routly API key",
       "password": true
     }
   ]
@@ -28,5 +28,5 @@ it out of the file, and fills it into the header.
 ```
 
 The file lives at `.vscode/mcp.json` in the workspace root; reload the window, answer the prompt
-with your key, and the fleetsight tools — from `describe_schema` to `share_clip` — appear in the
+with your key, and the routly tools — from `describe_schema` to `share_clip` — appear in the
 Tools picker in Chat.

@@ -1,4 +1,4 @@
-// `fleetsight login`: a terminal asks for a code, a person approves it in the console, and the
+// `routly login`: a terminal asks for a code, a person approves it in the console, and the
 // terminal's next poll is handed a key. Starting and polling answer anyone; deciding needs only a
 // signed-in person, because the key approved is that person's own and acts with their role.
 import type { Context } from 'hono';
@@ -32,7 +32,7 @@ const request = (row: DeviceLogin) => ({
   expiresAt: row.expiresAt,
 });
 
-const NO_CODE = { error: 'no such code, or it has run out: start `fleetsight login` again' };
+const NO_CODE = { error: 'no such code, or it has run out: start `routly login` again' };
 const DECIDED = { error: 'this code was already approved or refused' };
 
 export const device = new Hono<Vars>();

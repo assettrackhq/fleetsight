@@ -1,4 +1,4 @@
-import { EVENT_TYPES } from '@fleetsight/contract';
+import { EVENT_TYPES } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import labels from '../../messages/labels/en.json';
 import { eventName, levelMeta } from './meta';

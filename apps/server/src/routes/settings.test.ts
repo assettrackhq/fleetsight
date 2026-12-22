@@ -44,8 +44,8 @@ it('answers every field the console asks for, before anything is written', async
   /// Until an owner names the fleet it is called what the install is called: a blank field on a
   /// first run looks like a load that failed.
   expect(fresh).toMatchObject({
-    installName: 'FleetSight Core',
-    fleetName: 'FleetSight Core',
+    installName: 'Routly Core',
+    fleetName: 'Routly Core',
     timezone: 'UTC',
     distance: 'km',
     sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
@@ -56,7 +56,7 @@ it('keeps the fleet name, the zone and the units', async () => {
   const saved = await (await put({ fleetName: 'Demo fleet', timezone: 'Europe/Stockholm' })).json();
   expect(saved).toMatchObject({ fleetName: 'Demo fleet', timezone: 'Europe/Stockholm' });
   /// The install keeps its own name: renaming the fleet is not renaming the server.
-  expect(saved).toMatchObject({ installName: 'FleetSight Core' });
+  expect(saved).toMatchObject({ installName: 'Routly Core' });
 
   expect((await put({ distance: 'mi' })).status).toBe(200);
   expect((await get()).distance).toBe('mi');

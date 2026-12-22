@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 func (l *Listener) Do(ctx context.Context, ident string, c device.Command) (device.Answer, error) {

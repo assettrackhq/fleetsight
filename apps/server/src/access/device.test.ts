@@ -1,4 +1,4 @@
-// The terminal's side of `fleetsight login`: a collected code is one transaction, and starting one
+// The terminal's side of `routly login`: a collected code is one transaction, and starting one
 // is rationed per address.
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';

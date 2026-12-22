@@ -7,7 +7,7 @@ import type {
   SensorTemplate,
   SensorTemplateRef,
   SensorTemplates,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { useState } from 'react';
 import { useLoad } from '@/api';
 import { LayoutTemplate } from '@/components/icons';

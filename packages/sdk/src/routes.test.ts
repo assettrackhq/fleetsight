@@ -1,8 +1,8 @@
 // Every call the client can make has to be a row of the contract's table, with the verb and the
 // path template the row names, and a query and a body that the row's schemas accept.
-import { ROUTES, type Route } from '@fleetsight/contract';
+import { ROUTES, type Route } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
-import { createClient, type EventQuery, type FleetSightClient } from './index.js';
+import { createClient, type EventQuery, type RoutlyClient } from './index.js';
 
 type Sent = { method: string; path: string; query: Record<string, string>; body: unknown };
 
@@ -38,7 +38,7 @@ const EVERY_FILTER: Required<EventQuery> = {
 };
 
 /// A method that fetches is called once here; a refused answer is no matter, only the request is.
-const CALLS: Record<keyof FleetSightClient, ((c: FleetSightClient) => unknown) | null> = {
+const CALLS: Record<keyof RoutlyClient, ((c: RoutlyClient) => unknown) | null> = {
   signIn: (c) => c.signIn({ email: 'a@b.c', password: 'x', code: '1' }),
   signOut: (c) => c.signOut(),
   me: (c) => c.me(),

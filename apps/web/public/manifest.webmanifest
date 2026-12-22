@@ -1,6 +1,6 @@
 {
-  "name": "FleetSight Core",
-  "short_name": "FleetSight",
+  "name": "Routly Core",
+  "short_name": "Routly",
   "description": "Live GPS, dash-cam video and alarms for your fleet, on your own server.",
   "start_url": "/",
   "scope": "/",

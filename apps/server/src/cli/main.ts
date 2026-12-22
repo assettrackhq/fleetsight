@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The `fleetsight` command: migrate, seed, backup, issue a key, and serve MCP over stdio.
+// The `routly` command: migrate, seed, backup, issue a key, and serve MCP over stdio.
 // The same domain the console and the HTTP endpoint use, so a box with no browser is enough.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { readApiKey } from '../access/apikey.js';
@@ -22,38 +22,38 @@ import { login, logout } from './login.js';
 import { EXIT, forMachine, usage } from './output.js';
 import { call, REMOTE_FLAGS, schema, tools } from './remote.js';
 
-const HELP = `fleetsight — one fleet, one box
+const HELP = `routly — one fleet, one box
 
-  fleetsight migrate                  bring the database up to date
-  fleetsight seed [--email] [--password] [--ident] [--vehicle]
+  routly migrate                  bring the database up to date
+  routly seed [--email] [--password] [--ident] [--vehicle]
                                       the owner an install needs, and a first vehicle
-  fleetsight password <email> [--password]
+  routly password <email> [--password]
                                       a new password for someone; made up and shown once
                                       if not given, and their sessions end
-  fleetsight twostep clear <email>    take somebody's second step away when their
+  routly twostep clear <email>    take somebody's second step away when their
                                         authenticator is gone; their sessions end
-  fleetsight demo [--units N] [--days N] [--seed N]
+  routly demo [--units N] [--days N] [--seed N]
                                       fill this install with a believable fleet and its
                                       history; the same seed builds the same stand twice
-  fleetsight backup [target]          a checked copy of the database
-  fleetsight key issue <name> --owner <email>
+  routly backup [target]          a checked copy of the database
+  routly key issue <name> --owner <email>
                                       a key for an agent, acting as that person with
                                       their role; the token is shown once
-  fleetsight mcp [--key fsk_…]        speak MCP on stdin and stdout
-  fleetsight intake retry             put the gateway batches set aside back in the
+  routly mcp [--key fsk_…]        speak MCP on stdin and stdout
+  routly intake retry             put the gateway batches set aside back in the
                                       queue, once what failed them is fixed
-  fleetsight recompute <unit>         work a unit's trips out again from every fix kept,
+  routly recompute <unit>         work a unit's trips out again from every fix kept,
                                       on the server's next sweep; by id, ident or name
 
-A running install, over its MCP endpoint (FLEETSIGHT_URL, FLEETSIGHT_KEY):
+A running install, over its MCP endpoint (ROUTLY_URL, ROUTLY_KEY):
 
-  fleetsight login [--url <install>]  print a code to approve in the console, then keep the
-                                      key it hands back in ~/.config/fleetsight (mode 0600);
-                                      FLEETSIGHT_KEY still wins over it
-  fleetsight logout [--url <install>] forget the stored key; revoking it is the console's
-  fleetsight tools                    the tools it serves, and which of them write
-  fleetsight schema <tool>            what a tool takes, as JSON Schema
-  fleetsight call <tool> [--field value …] [--input '{…}' | --input -]
+  routly login [--url <install>]  print a code to approve in the console, then keep the
+                                      key it hands back in ~/.config/routly (mode 0600);
+                                      ROUTLY_KEY still wins over it
+  routly logout [--url <install>] forget the stored key; revoking it is the console's
+  routly tools                    the tools it serves, and which of them write
+  routly schema <tool>            what a tool takes, as JSON Schema
+  routly call <tool> [--field value …] [--input '{…}' | --input -]
                      [--dry-run] [--force]
                                       call a tool; --dry-run answers what a write would
                                       do and writes nothing; a destructive tool needs
@@ -62,9 +62,9 @@ A running install, over its MCP endpoint (FLEETSIGHT_URL, FLEETSIGHT_KEY):
 Output is JSON when stdout is not a terminal, when an agent runs it, or with --json.
 Exit codes: 0 done, 1 refused by the server, 2 usage, 3 the server did not answer.
 
-Environment: FS_DATABASE_URL or FS_DATABASE_DIR, FS_PUBLIC_HOST, FLEETSIGHT_KEY, FLEETSIGHT_URL.`;
+Environment: FS_DATABASE_URL or FS_DATABASE_DIR, FS_PUBLIC_HOST, ROUTLY_KEY, ROUTLY_URL.`;
 
-/// Anything that is not the protocol goes to stderr: `fleetsight mcp` owns stdout, and a single
+/// Anything that is not the protocol goes to stderr: `routly mcp` owns stdout, and a single
 /// stray line on it is a client that cannot parse the handshake.
 const say = (line: string) => process.stderr.write(`${line}\n`);
 
@@ -83,8 +83,8 @@ function misuse(line: string): never {
  * every tool would answer `no_key`, which is a worse way to learn that a key is needed.
  */
 async function speakMcp(given: string | true | undefined): Promise<void> {
-  const token = typeof given === 'string' ? given : (process.env.FLEETSIGHT_KEY ?? '');
-  if (!token) stop('No key. Issue one with `fleetsight key issue <name> --owner <email>`.');
+  const token = typeof given === 'string' ? given : (process.env.ROUTLY_KEY ?? '');
+  if (!token) stop('No key. Issue one with `routly key issue <name> --owner <email>`.');
   const found = await readApiKey(token);
   if (!found || !('key' in found)) stop('That key is not known here, or it was revoked.');
   /// The pipe speaks for one key, so the whole process runs as the key's organisation: a tool call
@@ -111,7 +111,7 @@ async function speakMcp(given: string | true | undefined): Promise<void> {
   process.stdin.once('end', leave);
   process.stdin.once('close', leave);
   server.server.onclose = leave;
-  say(`fleetsight mcp ready as ${found.key.name} (${found.key.role})`);
+  say(`routly mcp ready as ${found.key.name} (${found.key.role})`);
 }
 
 /// Opening the database ran the migrations; there is nothing else to do and saying so is the whole
@@ -143,7 +143,7 @@ async function seed(_words: string[], flags: Flags): Promise<void> {
 
 async function password(words: string[], flags: Flags): Promise<void> {
   const email = (words[0] ?? '').trim();
-  if (!email) misuse('Whose? `fleetsight password <email> [--password …]`');
+  if (!email) misuse('Whose? `routly password <email> [--password …]`');
   const done = await setPassword(
     email,
     typeof flags.password === 'string' ? flags.password : undefined,
@@ -158,7 +158,7 @@ async function password(words: string[], flags: Flags): Promise<void> {
 
 async function twostep(words: string[]): Promise<void> {
   const email = (words[1] ?? '').trim();
-  if (words[0] !== 'clear' || !email) misuse('`fleetsight twostep clear <email>`');
+  if (words[0] !== 'clear' || !email) misuse('`routly twostep clear <email>`');
   const done = await clearTwoFactor(email);
   if (!done.ok) stop(done.why);
   say(`${email.toLowerCase()}  two-step off, signed out everywhere`);
@@ -199,7 +199,7 @@ async function backup(words: string[]): Promise<void> {
 }
 
 async function key(words: string[], flags: Flags): Promise<void> {
-  if (words[0] !== 'issue') misuse('Only `fleetsight key issue <name> --owner <email>` for now.');
+  if (words[0] !== 'issue') misuse('Only `routly key issue <name> --owner <email>` for now.');
   const name = (words[1] ?? '').trim();
   if (!name) misuse('A key needs a name: the thing that will carry it.');
   if (typeof flags.owner !== 'string' || !flags.owner) {
@@ -208,20 +208,20 @@ async function key(words: string[], flags: Flags): Promise<void> {
   const made = await issueKey(name, flags.owner).catch((error: Error) => stop(error.message));
   say(`${name}  ${flags.owner}  ${made.prefix}…`);
   /// The token is the one thing a person came here to copy, so it goes to stdout on its own line
-  /// and nothing else does: `fleetsight key issue … | pbcopy` has to work.
+  /// and nothing else does: `routly key issue … | pbcopy` has to work.
   process.stdout.write(`${made.token}\n`);
   say('Shown once. Paste it into the client now.');
 }
 
 async function intake(words: string[]): Promise<void> {
-  if (words[0] !== 'retry') misuse('Only `fleetsight intake retry` for now.');
+  if (words[0] !== 'retry') misuse('Only `routly intake retry` for now.');
   const back = await retryIntake();
   say(`${back} batches back in the queue; the server's intake takes them on its next tick`);
 }
 
 async function recompute(words: string[]): Promise<void> {
   const word = (words[0] ?? '').trim();
-  if (!word) misuse('Which unit? `fleetsight recompute <id, ident or name>`');
+  if (!word) misuse('Which unit? `routly recompute <id, ident or name>`');
   const asked = await askRecompute(word);
   if (!asked.ok) stop(asked.why);
   say(`${asked.name}  recompute asked; the server's next sweep starts it`);
@@ -266,7 +266,7 @@ const REMOTE: Record<string, (words: string[], flags: Flags) => Promise<void>> =
   logout,
 };
 
-/// A malformed --url or FLEETSIGHT_URL throws from `new URL` wherever it is first read; it is the
+/// A malformed --url or ROUTLY_URL throws from `new URL` wherever it is first read; it is the
 /// caller's typo, not a crash.
 const typo =
   (machine: boolean) =>
@@ -282,15 +282,14 @@ if (Object.hasOwn(REMOTE, command)) {
   const machine = forMachine(flags.json === true);
   /// `call` takes the tool's own fields too, and checks them against the schema it fetches.
   const stray = command === 'call' ? undefined : strayFlag();
-  if (stray)
-    usage(machine, `${command} takes no --${stray}`, `\`fleetsight help\` lists its flags.`);
+  if (stray) usage(machine, `${command} takes no --${stray}`, `\`routly help\` lists its flags.`);
   await REMOTE[command]?.(words, flags).catch(typo(machine));
   process.exit(EXIT.ok);
 }
 const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 if (!run) misuse(`No such command: ${command}\n\n${HELP}`);
 const stray = strayFlag();
-if (stray) misuse(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
+if (stray) misuse(`${command || 'help'} takes no --${stray}. \`routly help\` lists the flags.`);
 const opened = run === help ? null : await openDeps();
 if (opened) install(opened);
 await Promise.resolve(run(words, flags)).catch(typo(forMachine(flags.json === true)));

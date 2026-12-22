@@ -1,7 +1,7 @@
 // The gateway and the engine call a position by different names, and this is the only translation.
 // One field set here, once, so nothing downstream has to know which side a value came from.
 
-import type { IngestPosition } from '@fleetsight/contract';
+import type { IngestPosition } from '@routly/contract';
 import type { IntervalEngine, NormalizedMessage } from 'fleet-telematics-engine';
 import { placeable } from '../../domain/core/index.js';
 

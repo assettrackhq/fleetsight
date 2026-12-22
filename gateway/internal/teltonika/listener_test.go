@@ -14,8 +14,8 @@ import (
 
 	tlt "github.com/assettrackhq/teltonika"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 type platform struct {

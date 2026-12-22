@@ -8,7 +8,7 @@ import (
 
 	"github.com/assettrackhq/howen"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // howenAlarms names the event codes that mean the same thing on every firmware. A code left

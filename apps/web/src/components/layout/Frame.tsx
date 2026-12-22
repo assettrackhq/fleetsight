@@ -36,7 +36,7 @@ export interface SidebarCard {
   to: string;
 }
 
-const KEY = 'fleetsight-nav';
+const KEY = 'routly-nav';
 
 export function Frame({
   me,

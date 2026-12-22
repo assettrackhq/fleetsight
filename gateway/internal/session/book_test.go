@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 // rig is a book whose sink posts to a platform kept in memory, on a clock the test moves.

@@ -2,7 +2,7 @@
 // carries them. Only a whole row is sent: a row being typed stays on screen until it is one, and a
 // saved row keeps its saved value where a cell is blank or not a number.
 
-import type { CalibrationPoint, SensorInterval, SensorTone } from '@fleetsight/contract';
+import type { CalibrationPoint, SensorInterval, SensorTone } from '@routly/contract';
 import { cells, delimiterOf } from '@/lib/csv';
 import { numberOf } from '@/lib/number';
 

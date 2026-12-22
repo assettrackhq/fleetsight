@@ -3,7 +3,7 @@
 // `data-*` attributes on <html> that styles/theme.css answers, and one hook. A screen never reads
 // storage itself, and no part of this asks the server before it paints.
 
-import { type Appearance, PLAIN_APPEARANCE, readAppearanceField } from '@fleetsight/contract';
+import { type Appearance, PLAIN_APPEARANCE, readAppearanceField } from '@routly/contract';
 import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 import { setThousands } from '@/format';
@@ -12,11 +12,11 @@ import { SETTLE_MS } from './settle';
 
 export type { Appearance };
 
-const KEY = 'fleetsight-appearance';
+const KEY = 'routly-appearance';
 
 /// Legacy keys the theme and chart switches were split across. Read only when the current key is
 /// empty, then written under the current key so the fallback is used once.
-const OLD = { theme: 'fleetsight-theme', chart: 'fleetsight-chart-look' };
+const OLD = { theme: 'routly-theme', chart: 'routly-chart-look' };
 
 // The browser chrome follows --background from styles/theme.css; a meta tag cannot read a token.
 const CHROME = { light: '#f2f2f2', dark: '#0f0f0f' };

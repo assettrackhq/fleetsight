@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "FleetSight",
+    "title": "Routly",
     "version": "0.2.2",
     "description": "Every HTTP route this install serves. A session is a cookie set by /v1/auth/sign-in; API keys are served only at /v1/mcp and are not an alternative here.",
     "license": {
@@ -806,7 +806,7 @@
             }
           }
         },
-        "x-fleetsight-action": "users.write"
+        "x-routly-action": "users.write"
       }
     },
     "/v1/users/invites/{id}/link": {
@@ -864,7 +864,7 @@
             }
           }
         },
-        "x-fleetsight-action": "users.write"
+        "x-routly-action": "users.write"
       }
     },
     "/v1/users/invites/{id}": {
@@ -922,7 +922,7 @@
             }
           }
         },
-        "x-fleetsight-action": "users.write"
+        "x-routly-action": "users.write"
       }
     },
     "/v1/users/{id}": {
@@ -1010,7 +1010,7 @@
             }
           }
         },
-        "x-fleetsight-action": "users.write"
+        "x-routly-action": "users.write"
       },
       "delete": {
         "summary": "Remove somebody. Not yourself, and not the last owner.",
@@ -1076,7 +1076,7 @@
             }
           }
         },
-        "x-fleetsight-action": "users.write"
+        "x-routly-action": "users.write"
       }
     },
     "/v1/users/join": {
@@ -1294,7 +1294,7 @@
             }
           }
         },
-        "x-fleetsight-action": "keys.write"
+        "x-routly-action": "keys.write"
       }
     },
     "/v1/keys/{id}": {
@@ -1352,7 +1352,7 @@
             }
           }
         },
-        "x-fleetsight-action": "keys.write"
+        "x-routly-action": "keys.write"
       }
     },
     "/v1/device": {
@@ -1784,7 +1784,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/audit": {
@@ -1921,7 +1921,7 @@
             }
           }
         },
-        "x-fleetsight-action": "audit.read"
+        "x-routly-action": "audit.read"
       }
     },
     "/v1/mcp": {
@@ -2119,7 +2119,7 @@
             }
           }
         },
-        "x-fleetsight-action": "unit.control"
+        "x-routly-action": "unit.control"
       }
     },
     "/v1/vehicles/{vehicleId}/commands/{id}/cancel": {
@@ -2195,7 +2195,7 @@
             }
           }
         },
-        "x-fleetsight-action": "unit.control"
+        "x-routly-action": "unit.control"
       }
     },
     "/v1/unit-views": {
@@ -2280,7 +2280,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/unit-groups": {
@@ -2365,7 +2365,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/unit-groups/{id}": {
@@ -2443,7 +2443,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       },
       "delete": {
         "summary": "The group goes; its units stay, and a scope that named it no longer narrows by it. Refused with 409 while a zone applies to this group alone.",
@@ -2509,7 +2509,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/zones": {
@@ -2594,7 +2594,7 @@
             }
           }
         },
-        "x-fleetsight-action": "zones.write"
+        "x-routly-action": "zones.write"
       }
     },
     "/v1/zones/{id}": {
@@ -2717,7 +2717,7 @@
             }
           }
         },
-        "x-fleetsight-action": "zones.write"
+        "x-routly-action": "zones.write"
       },
       "delete": {
         "summary": "The zone goes, and with it the visits the engine recorded for it.",
@@ -2773,7 +2773,7 @@
             }
           }
         },
-        "x-fleetsight-action": "zones.write"
+        "x-routly-action": "zones.write"
       }
     },
     "/v1/zones/{id}/visits": {
@@ -2960,7 +2960,7 @@
             }
           }
         },
-        "x-fleetsight-action": "zones.write"
+        "x-routly-action": "zones.write"
       }
     },
     "/v1/zone-groups/{id}": {
@@ -3038,7 +3038,7 @@
             }
           }
         },
-        "x-fleetsight-action": "zones.write"
+        "x-routly-action": "zones.write"
       },
       "delete": {
         "summary": "The group goes; its zones stay.",
@@ -3094,7 +3094,7 @@
             }
           }
         },
-        "x-fleetsight-action": "zones.write"
+        "x-routly-action": "zones.write"
       }
     },
     "/v1/drivers": {
@@ -3180,7 +3180,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.read"
+        "x-routly-action": "drivers.read"
       },
       "post": {
         "summary": "Add a driver.",
@@ -3237,7 +3237,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/drivers/{id}": {
@@ -3295,7 +3295,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.read"
+        "x-routly-action": "drivers.read"
       },
       "patch": {
         "summary": "Change a driver's details, or mark them as having left.",
@@ -3371,7 +3371,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/drivers/{id}/erase": {
@@ -3429,7 +3429,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/drivers/{id}/idents": {
@@ -3507,7 +3507,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/drivers/{id}/idents/{identId}/end": {
@@ -3583,7 +3583,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/drivers/{id}/assignments": {
@@ -3659,7 +3659,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.read"
+        "x-routly-action": "drivers.read"
       },
       "post": {
         "summary": "Say by hand that this driver drove a vehicle over a span. Refused when it overlaps another manual assignment of the vehicle or of the driver.",
@@ -3735,7 +3735,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/drivers/{id}/assignments/{assignmentId}": {
@@ -3821,7 +3821,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       },
       "delete": {
         "summary": "Remove a manual assignment made by mistake.",
@@ -3895,7 +3895,7 @@
             }
           }
         },
-        "x-fleetsight-action": "drivers.write"
+        "x-routly-action": "drivers.write"
       }
     },
     "/v1/tacho/files": {
@@ -3998,7 +3998,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.read"
+        "x-routly-action": "tacho.read"
       },
       "post": {
         "summary": "One DDD file in, read, checked and matched. 200 when it was already here.",
@@ -4086,7 +4086,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.upload"
+        "x-routly-action": "tacho.upload"
       }
     },
     "/v1/tacho/files/{id}": {
@@ -4144,7 +4144,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.read"
+        "x-routly-action": "tacho.read"
       },
       "patch": {
         "summary": "Says whose a file is: a vehicle for a VU file, a driver for a card file.",
@@ -4220,7 +4220,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.upload"
+        "x-routly-action": "tacho.upload"
       }
     },
     "/v1/tacho/files/{id}/original": {
@@ -4281,7 +4281,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.read"
+        "x-routly-action": "tacho.read"
       }
     },
     "/v1/tacho/export": {
@@ -4370,7 +4370,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.export"
+        "x-routly-action": "tacho.export"
       }
     },
     "/v1/tacho/due": {
@@ -4456,7 +4456,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.read"
+        "x-routly-action": "tacho.read"
       }
     },
     "/v1/tacho/units/{id}": {
@@ -4534,7 +4534,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.upload"
+        "x-routly-action": "tacho.upload"
       },
       "delete": {
         "summary": "Stops tracking a vehicle unit; its files stay. The next matched VU file tracks it again.",
@@ -4590,7 +4590,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.upload"
+        "x-routly-action": "tacho.upload"
       }
     },
     "/v1/tacho/sync": {
@@ -4629,7 +4629,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.read"
+        "x-routly-action": "tacho.read"
       },
       "put": {
         "summary": "Links a TachoSync company to this organisation.",
@@ -4706,7 +4706,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       },
       "delete": {
         "summary": "Unlinks TachoSync and forgets its key.",
@@ -4743,7 +4743,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/tacho/sync/companies": {
@@ -4812,7 +4812,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/tacho/sync/run": {
@@ -4871,7 +4871,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/tacho/drivers/{id}/compliance": {
@@ -4959,7 +4959,7 @@
             }
           }
         },
-        "x-fleetsight-action": "tacho.read"
+        "x-routly-action": "tacho.read"
       }
     },
     "/v1/alerts": {
@@ -4998,7 +4998,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.read"
+        "x-routly-action": "alerts.read"
       },
       "post": {
         "summary": "Make an alert. It acts on what arrives from now on, never on what came before.",
@@ -5055,7 +5055,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.write"
+        "x-routly-action": "alerts.write"
       }
     },
     "/v1/alerts/{id}": {
@@ -5113,7 +5113,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.read"
+        "x-routly-action": "alerts.read"
       },
       "put": {
         "summary": "Replace an alert whole.",
@@ -5189,7 +5189,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.write"
+        "x-routly-action": "alerts.write"
       },
       "delete": {
         "summary": "The alert goes; its firings stay, and the actions they still owe are cancelled.",
@@ -5245,7 +5245,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.write"
+        "x-routly-action": "alerts.write"
       }
     },
     "/v1/alerts/{id}/firings": {
@@ -5321,7 +5321,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.read"
+        "x-routly-action": "alerts.read"
       }
     },
     "/v1/firings": {
@@ -5379,7 +5379,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.read"
+        "x-routly-action": "alerts.read"
       }
     },
     "/v1/alerts/test": {
@@ -5448,7 +5448,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.write"
+        "x-routly-action": "alerts.write"
       }
     },
     "/v1/webhooks/secret": {
@@ -5517,7 +5517,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.write"
+        "x-routly-action": "alerts.write"
       }
     },
     "/v1/webhooks/roll": {
@@ -5586,7 +5586,7 @@
             }
           }
         },
-        "x-fleetsight-action": "alerts.write"
+        "x-routly-action": "alerts.write"
       }
     },
     "/v1/trash": {
@@ -5739,7 +5739,7 @@
             }
           }
         },
-        "x-fleetsight-action": "users.write"
+        "x-routly-action": "users.write"
       }
     },
     "/v1/vehicles/import": {
@@ -5798,7 +5798,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/vehicles": {
@@ -5893,7 +5893,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/vehicles/{id}": {
@@ -6016,7 +6016,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       },
       "delete": {
         "summary": "The unit goes; its events, clips and positions stay, unclaimed again.",
@@ -6072,7 +6072,7 @@
             }
           }
         },
-        "x-fleetsight-action": "settings.write"
+        "x-routly-action": "settings.write"
       }
     },
     "/v1/vehicles/{id}/vin": {
@@ -6514,7 +6514,7 @@
             }
           }
         },
-        "x-fleetsight-action": "card.write"
+        "x-routly-action": "card.write"
       }
     },
     "/v1/vehicles/{id}/track": {
@@ -7131,7 +7131,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/sensors/config/{sensorId}": {
@@ -7217,7 +7217,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       },
       "delete": {
         "summary": "Remove a sensor no other sensor reads; a system sensor is fixed.",
@@ -7291,7 +7291,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/sensors/config/order": {
@@ -7369,7 +7369,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/sensors/config/preview": {
@@ -7447,7 +7447,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/sensor-templates": {
@@ -7542,7 +7542,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/sensor-templates/{id}": {
@@ -7620,7 +7620,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       },
       "delete": {
         "summary": "Remove a template no unit follows.",
@@ -7686,7 +7686,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/sensor-templates/{id}/entries": {
@@ -7764,7 +7764,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/sensor-templates/{id}/entries/order": {
@@ -7842,7 +7842,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/sensor-templates/{id}/entries/{entryId}": {
@@ -7928,7 +7928,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       },
       "delete": {
         "summary": "Remove an entry. Every unit on the template is checked with it; the first that would break is named.",
@@ -8002,7 +8002,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/sensors/template": {
@@ -8080,7 +8080,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/sensors/config/{sensorId}/detach": {
@@ -8156,7 +8156,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sensors.write"
+        "x-routly-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/trips/thread": {
@@ -8300,7 +8300,7 @@
             }
           }
         },
-        "x-fleetsight-action": "card.write"
+        "x-routly-action": "card.write"
       }
     },
     "/v1/events": {
@@ -8708,7 +8708,7 @@
             }
           }
         },
-        "x-fleetsight-action": "card.write"
+        "x-routly-action": "card.write"
       }
     },
     "/v1/events/{id}/review": {
@@ -8786,7 +8786,7 @@
             }
           }
         },
-        "x-fleetsight-action": "card.write"
+        "x-routly-action": "card.write"
       }
     },
     "/v1/events/{id}/package": {
@@ -8847,7 +8847,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.download"
+        "x-routly-action": "media.download"
       }
     },
     "/v1/media": {
@@ -9049,7 +9049,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.hold"
+        "x-routly-action": "media.hold"
       }
     },
     "/v1/media/release": {
@@ -9108,7 +9108,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.hold"
+        "x-routly-action": "media.hold"
       }
     },
     "/v1/media/{id}/file": {
@@ -9296,7 +9296,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.delete"
+        "x-routly-action": "media.delete"
       },
       "patch": {
         "summary": "Name the story the file belongs to, or clear its name.",
@@ -9372,7 +9372,7 @@
             }
           }
         },
-        "x-fleetsight-action": "card.write"
+        "x-routly-action": "card.write"
       }
     },
     "/v1/media/{id}/comments": {
@@ -9495,7 +9495,7 @@
             }
           }
         },
-        "x-fleetsight-action": "card.write"
+        "x-routly-action": "card.write"
       }
     },
     "/v1/media/{id}/package": {
@@ -9556,7 +9556,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.download"
+        "x-routly-action": "media.download"
       }
     },
     "/v1/media/{id}/event": {
@@ -9624,7 +9624,7 @@
             }
           }
         },
-        "x-fleetsight-action": "video.record"
+        "x-routly-action": "video.record"
       }
     },
     "/v1/media/{id}/share": {
@@ -9702,7 +9702,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.share"
+        "x-routly-action": "media.share"
       }
     },
     "/v1/media/shares": {
@@ -9760,7 +9760,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.share"
+        "x-routly-action": "media.share"
       }
     },
     "/v1/media/shares/{id}": {
@@ -9818,7 +9818,7 @@
             }
           }
         },
-        "x-fleetsight-action": "media.share"
+        "x-routly-action": "media.share"
       }
     },
     "/v1/share/{token}/open": {
@@ -10292,7 +10292,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sd.request"
+        "x-routly-action": "sd.request"
       }
     },
     "/v1/sd/requests/{id}/retry": {
@@ -10360,7 +10360,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sd.request"
+        "x-routly-action": "sd.request"
       }
     },
     "/v1/sd/requests/{id}": {
@@ -10428,7 +10428,7 @@
             }
           }
         },
-        "x-fleetsight-action": "sd.request"
+        "x-routly-action": "sd.request"
       }
     },
     "/v1/reports/fields": {
@@ -10541,7 +10541,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/reports/run": {
@@ -10604,7 +10604,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.run"
+        "x-routly-action": "report.run"
       }
     },
     "/v1/reports/saved/{id}": {
@@ -10682,7 +10682,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       },
       "delete": {
         "summary": "Forget a template; a card that showed it says so.",
@@ -10738,7 +10738,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/dashboards": {
@@ -10777,7 +10777,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.run"
+        "x-routly-action": "report.run"
       },
       "post": {
         "summary": "Keep a screen.",
@@ -10834,7 +10834,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/dashboards/templates": {
@@ -10873,7 +10873,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.run"
+        "x-routly-action": "report.run"
       }
     },
     "/v1/dashboards/templates/{id}": {
@@ -10951,7 +10951,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/dashboards/shares": {
@@ -11009,7 +11009,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/dashboards/shares/{id}": {
@@ -11067,7 +11067,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/dashboards/run": {
@@ -11126,7 +11126,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.run"
+        "x-routly-action": "report.run"
       }
     },
     "/v1/dashboards/{id}": {
@@ -11184,7 +11184,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.run"
+        "x-routly-action": "report.run"
       },
       "patch": {
         "summary": "Rename a screen, replace its cards, or change who may read it.",
@@ -11260,7 +11260,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       },
       "delete": {
         "summary": "The screen goes; the links onto it stop answering.",
@@ -11316,7 +11316,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/dashboards/{id}/run": {
@@ -11394,7 +11394,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.run"
+        "x-routly-action": "report.run"
       }
     },
     "/v1/dashboards/{id}/share": {
@@ -11472,7 +11472,7 @@
             }
           }
         },
-        "x-fleetsight-action": "report.save"
+        "x-routly-action": "report.save"
       }
     },
     "/v1/shared/{token}/open": {
@@ -11891,7 +11891,7 @@
             }
           }
         },
-        "x-fleetsight-action": "video.record"
+        "x-routly-action": "video.record"
       }
     },
     "/v1/live/{vehicleId}/recordings": {
@@ -11949,7 +11949,7 @@
             }
           }
         },
-        "x-fleetsight-action": "video.record"
+        "x-routly-action": "video.record"
       }
     },
     "/v1/live/{vehicleId}/recordings/{id}/{what}": {
@@ -12116,7 +12116,7 @@
             }
           }
         },
-        "x-fleetsight-action": "video.record"
+        "x-routly-action": "video.record"
       }
     },
     "/v1/live/{vehicleId}/{channel}/{file}": {
@@ -13915,7 +13915,7 @@
           },
           "poweredBy": {
             "type": "boolean",
-            "description": "Whether \"Powered by FleetSight\" shows on the sign-in page."
+            "description": "Whether \"Powered by Routly\" shows on the sign-in page."
           }
         },
         "required": [
@@ -17526,7 +17526,7 @@
           },
           "poweredBy": {
             "type": "boolean",
-            "description": "Whether \"Powered by FleetSight\" shows on the sign-in page."
+            "description": "Whether \"Powered by Routly\" shows on the sign-in page."
           }
         },
         "required": [

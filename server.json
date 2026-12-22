@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "app.fleetsight/fleetsight",
-  "title": "FleetSight",
+  "name": "app.routly/routly",
+  "title": "Routly",
   "description": "A fleet of dashcams and trackers in the conversation: units, events, trips, footage, share clips.",
   "version": "0.2.2",
-  "websiteUrl": "https://fleetsight.app/platform/ai-agents/",
+  "websiteUrl": "https://routly.app/platform/ai-agents/",
   "repository": {
-    "url": "https://github.com/assettrackhq/fleetsight",
+    "url": "https://github.com/assettrackhq/routly",
     "source": "github"
   },
   "icons": [
     {
-      "src": "https://fleetsight.app/icon-512.png",
+      "src": "https://routly.app/icon-512.png",
       "mimeType": "image/png",
       "sizes": ["512x512"]
     }
@@ -19,11 +19,11 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://app.fleetsight.app/v1/mcp",
+      "url": "https://app.routly.app/v1/mcp",
       "headers": [
         {
           "name": "Authorization",
-          "description": "Bearer key made under Account -> API keys, or with `fleetsight key issue <name> --owner <email>`",
+          "description": "Bearer key made under Account -> API keys, or with `routly key issue <name> --owner <email>`",
           "isRequired": true,
           "isSecret": true
         }

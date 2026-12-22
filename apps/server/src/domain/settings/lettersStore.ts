@@ -1,11 +1,6 @@
 // What an install's letters are as stored and as accepted: the defaults under whatever differs, and
 // the checks on what an owner or a key writes. The words are plain text; nothing here lets markup in.
-import {
-  DEFAULT_LETTERS,
-  type LetterKind,
-  type Letters,
-  TEMPLATE_KEYS,
-} from '@fleetsight/contract';
+import { DEFAULT_LETTERS, type LetterKind, type Letters, TEMPLATE_KEYS } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 
 const KINDS = ['single', 'digest'] as const;

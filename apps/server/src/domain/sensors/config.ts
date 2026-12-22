@@ -8,7 +8,7 @@ import {
   sensorBody,
   sensorOrder,
   sensorPatch,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { limits } from '../../config/limits.js';

@@ -1,5 +1,5 @@
 // A camera's health in words and tones. The server decides the status; this only says it.
-import { type CameraHealthReason, type CameraStatus, needsLooking } from '@fleetsight/contract';
+import { type CameraHealthReason, type CameraStatus, needsLooking } from '@routly/contract';
 import type { Unit } from '@/api';
 import { ago } from '@/format';
 import { m } from '@/paraglide/messages.js';

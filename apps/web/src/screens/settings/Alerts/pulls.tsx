@@ -1,7 +1,7 @@
 // The rows of the actions that reach past the console: a clip or a still pulled off the card around
 // the firing, and a webhook.
 
-import type { AlertAction, Channel } from '@fleetsight/contract';
+import type { AlertAction, Channel } from '@routly/contract';
 import { ArrowLeft, ArrowRight, Camera, Clock, Film, Link2 } from '@/components/icons';
 import { PickManyRow, PickRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';

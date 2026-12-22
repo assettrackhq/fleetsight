@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/live"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/jt808/stream"
+	"github.com/assettrackhq/routly/gateway/internal/live"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
 )
 
 // fakeFFmpeg writes whatever it is fed next to the playlist it was told to produce, so

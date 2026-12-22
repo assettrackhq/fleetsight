@@ -1,4 +1,4 @@
-import { PASSWORD_MIN } from '@fleetsight/contract';
+import { PASSWORD_MIN } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Me } from '@/api';

@@ -2,7 +2,7 @@
 // it is picked and there is no Save button. The install's alerts apply first — nothing no alert
 // carded reaches anybody, whatever is asked for here.
 
-import { EVENT_TYPES, LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight/contract';
+import { EVENT_TYPES, LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@routly/contract';
 import { useState } from 'react';
 import { useLoad } from '@/api';
 import { askToNotify, notifyPermission, setNotifying, useNotifying } from '@/app/notifying';

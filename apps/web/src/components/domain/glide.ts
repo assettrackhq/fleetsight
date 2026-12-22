@@ -2,7 +2,7 @@
 // vehicle that teleports between them reads as a fault, not a drive. Each slide lasts as long as
 // the wait since the marker's last fix, at an even pace, so the next one picks up where it ends
 // and the vehicle never stands still between them while it drives.
-import { SECOND_MS } from '@fleetsight/contract';
+import { SECOND_MS } from '@routly/contract';
 import type * as maplibregl from 'maplibre-gl';
 import { stillness } from '@/app/appearance';
 

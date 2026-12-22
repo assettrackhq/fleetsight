@@ -6,21 +6,21 @@ server is needed to develop: without `FS_DATABASE_URL` the server runs an embedd
 in `var/pg`.
 
 ```sh
-git clone https://github.com/assettrackhq/fleetsight.git
-cd fleetsight
+git clone https://github.com/assettrackhq/routly.git
+cd routly
 pnpm install
-pnpm --filter @fleetsight/server seed   # prints an owner password once
-pnpm --filter @fleetsight/server dev    # :5181
-pnpm --filter @fleetsight/web dev       # :5182, proxies /v1 to the server
+pnpm --filter @routly/server seed   # prints an owner password once
+pnpm --filter @routly/server dev    # :5181
+pnpm --filter @routly/web dev       # :5182, proxies /v1 to the server
 ```
 
 The database is created and migrated on the first import, so there is no setup step before `seed`.
-After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @fleetsight/server db:generate`
+After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @routly/server db:generate`
 and restart: the new migration in `apps/server/drizzle/` is applied at start.
 
 Before a pull request, run what CI runs: `pnpm check` (biome, including the import boundaries
 between layers), `pnpm -r type-check`, `pnpm -r test` (vitest in the server and the console) and
-`pnpm --filter @fleetsight/web build`. [AGENTS.md](../AGENTS.md) has the same list for a coding
+`pnpm --filter @routly/web build`. [AGENTS.md](../AGENTS.md) has the same list for a coding
 agent, with where each kind of change goes.
 
 ## Layout
@@ -34,7 +34,7 @@ apps/server/       Hono + Drizzle + Postgres. The API, the jobs, and the built c
   src/mcp/         the MCP server and its tools, served over HTTP and over stdio
   src/reports/     the reports engine, which knows nothing about storage
   src/auth/        passwords and sessions
-  src/cli/         `fleetsight`: seed, keys, the stdio MCP server
+  src/cli/         `routly`: seed, keys, the stdio MCP server
   src/jobs/        the interval sweeps, retention, the SD pull queue
   src/db/          schema, generated migrations, seed
   src/domain/      every query, and what an answer means
@@ -61,4 +61,4 @@ Both images are published from this repository on every `v*` tag, and `deploy/co
 them. `docker compose up -d --build` builds the server from a clone instead; the gateway builds
 with `docker build gateway`.
 
-The screens on the README are the console on the data `fleetsight demo` writes.
+The screens on the README are the console on the data `routly demo` writes.

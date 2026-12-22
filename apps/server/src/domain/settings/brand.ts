@@ -7,7 +7,7 @@ import {
   BYTES_PER_KB,
   isHexColour,
   PLAIN_BRAND,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { limits } from '../../config/limits.js';
 
 const IMAGES = ['logo', 'logoDark', 'mark'] as const;

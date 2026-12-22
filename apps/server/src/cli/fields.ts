@@ -49,7 +49,7 @@ export function buildArgs(
     if (!field) {
       return {
         error: `${tool} has no field --${name}`,
-        hint: `Its fields: ${Object.keys(fields).join(', ') || 'none'}. \`fleetsight schema ${tool}\` says what each takes.`,
+        hint: `Its fields: ${Object.keys(fields).join(', ') || 'none'}. \`routly schema ${tool}\` says what each takes.`,
       };
     }
     if (raw === true || isText(field)) {
@@ -69,7 +69,7 @@ export function buildArgs(
   if (missing.length > 0) {
     return {
       error: `${tool} needs ${missing.map((name) => `--${name}`).join(', ')}`,
-      hint: `\`fleetsight schema ${tool}\` says what each takes.`,
+      hint: `\`routly schema ${tool}\` says what each takes.`,
     };
   }
   return { args };

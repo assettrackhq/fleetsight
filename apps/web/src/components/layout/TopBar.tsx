@@ -1,8 +1,8 @@
 // The person's button and the menu it opens at the foot of the sidebar, and the slim bar a phone
 // gets instead of the sidebar: menu button and brand, with everything else in the drawer.
 
-import type { Theme } from '@fleetsight/contract';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
+import type { Theme } from '@routly/contract';
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '@/api';
 import { setAppearance, useAppearance } from '@/app/appearance';

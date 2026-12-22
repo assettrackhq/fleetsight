@@ -11,7 +11,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 func (s *Server) Do(ctx context.Context, ident string, c device.Command) (device.Answer, error) {

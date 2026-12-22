@@ -3,7 +3,7 @@
 // an empty database, never in CI:
 //   FS_DATABASE_URL=… npx tsx scripts/load-ingest.ts --units 100 --batches 100 --per 100
 // Without FS_DATABASE_URL it measures PGlite in memory.
-import type { IngestBatch, IngestPosition } from '@fleetsight/contract';
+import type { IngestBatch, IngestPosition } from '@routly/contract';
 import { count } from 'drizzle-orm';
 import { db } from '../src/db/client.js';
 import { batchQueue } from '../src/db/schema.js';

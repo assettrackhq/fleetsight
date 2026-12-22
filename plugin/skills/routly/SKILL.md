@@ -1,6 +1,6 @@
 ---
 
-name: fleetsight
+name: routly
 description: Answers questions about a vehicle fleet — where its units are, what its cameras saw, which units burn fuel standing still, what its reports say — and loads whenever a question touches the fleet, an event card to review, footage to pull, or a clip to share.
 ---
 

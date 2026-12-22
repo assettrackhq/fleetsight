@@ -4,7 +4,7 @@
 // run writes the same bytes.
 
 import { readFileSync } from 'node:fs';
-import { ROUTES, type Route } from '@fleetsight/contract';
+import { ROUTES, type Route } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 

@@ -1,7 +1,7 @@
 // This install's reports: the fleet catalog and its SQL loaders handed to the compiler, and the
 // report templates it keeps. Everything a report can be asked about is in reports/fleet/catalog.ts.
 import { fileURLToPath } from 'node:url';
-import type { ReportTemplate } from '@fleetsight/contract';
+import type { ReportTemplate } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, rawQuery } from '../../db/client.js';

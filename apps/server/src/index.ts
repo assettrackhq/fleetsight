@@ -39,7 +39,7 @@ deps.jobs.start();
 
 /// Plain HTTP/1.1 because no createServer option is passed; the type covers HTTP/2 as well.
 const server = serve({ fetch: app.fetch, port: env.port }, (info) => {
-  log.info({ port: info.port }, 'fleetsight listening');
+  log.info({ port: info.port }, 'routly listening');
 }) as Server;
 
 /// Docker sends SIGTERM and kills ten seconds later. In that window: stop taking requests, let the

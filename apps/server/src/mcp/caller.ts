@@ -5,13 +5,13 @@ import type { Actor } from '../domain/core/index.js';
 import { writeAudit } from '../infra/audit.js';
 import { type Answer, fail } from './wire.js';
 
-/// Whoever is calling. A key today; a person at a terminal through `fleetsight mcp` later, which is
+/// Whoever is calling. A key today; a person at a terminal through `routly mcp` later, which is
 /// why the handler is handed a caller rather than reading a request it will not have.
 export interface Caller {
   key: ApiKey | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
   unresolved?: 'revoked' | 'unknown' | null;
-  /// What the call came through, as the client named itself: `claude-code/2.1`, `fleetsight-cli/0.2.2
+  /// What the call came through, as the client named itself: `claude-code/2.1`, `routly-cli/0.2.2
   /// (codex)`. Said by the caller and not proven, so it goes in the audit beside the key, never
   /// instead of it.
   client?: string;

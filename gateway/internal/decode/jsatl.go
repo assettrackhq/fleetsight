@@ -5,7 +5,7 @@ package decode
 import (
 	"github.com/assettrackhq/jt808/jsatl"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // The four maps below, with unnamed, are the whole translation from the standard's alarm codes

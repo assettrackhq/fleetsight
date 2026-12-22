@@ -2,7 +2,7 @@
 // window's own content pane, where its name, entries and deletion are kept; a new one starts empty
 // or from a unit's sensors. Each item has its own address inside Settings.
 
-import type { Channel, SensorDefs, SensorTemplate, SensorTemplates } from '@fleetsight/contract';
+import type { Channel, SensorDefs, SensorTemplate, SensorTemplates } from '@routly/contract';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { can } from '@/access';

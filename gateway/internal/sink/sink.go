@@ -12,11 +12,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 const (
-	userAgent = "fleetsight-gateway/0.2"
+	userAgent = "routly-gateway/0.2"
 
 	// How many overflow items pass between two log lines.
 	spillLogEvery = 1000

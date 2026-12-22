@@ -1,6 +1,6 @@
 // A colour picked or typed as #rrggbb; the value is handed over as it is.
 
-import { contrast, isHexColour } from '@fleetsight/contract';
+import { contrast, isHexColour } from '@routly/contract';
 import { useState } from 'react';
 import { FILL, FILL_DISABLED } from '@/components/ui/field/shared';
 import { CONTROL_W, Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base';

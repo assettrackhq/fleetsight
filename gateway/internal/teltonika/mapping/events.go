@@ -7,8 +7,8 @@ import (
 
 	"github.com/assettrackhq/teltonika"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 // harsh is what IO 253 says happened: 1 acceleration, 2 braking, 3 cornering.

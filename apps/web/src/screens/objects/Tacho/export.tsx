@@ -1,7 +1,7 @@
 // The export a control or an auditor asks for, and the driver's own copy: one zip of the originals
 // over a period, with MISSING.txt beside them. The server names the file, so this is a plain link.
 
-import { TACHO_DUE_DAYS } from '@fleetsight/contract';
+import { TACHO_DUE_DAYS } from '@routly/contract';
 import { useState } from 'react';
 import { Download } from '@/components/icons';
 import { Button, buttonStyles } from '@/components/ui/button';

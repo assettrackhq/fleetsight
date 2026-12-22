@@ -20,14 +20,14 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/terminal"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/api"
-	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/live"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/api"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/live"
+	"github.com/assettrackhq/routly/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 const ident = "869951030000001"
@@ -66,7 +66,7 @@ func (c *camera) handle(dev *terminal.Client, m *jt808.Message) bool {
 	case jt808.MsgQueryParams, jt808.MsgQuerySomeParams:
 		list := jt808.ParameterList{Serial: m.Header.Serial, Params: []jt808.Param{
 			jt808.WordParam(jt808.ParamHeartbeat, 60),
-			jt808.StringParam(jt808.ParamMainServer, "gw.fleetsight.app"),
+			jt808.StringParam(jt808.ParamMainServer, "gw.routly.app"),
 		}}
 		_, _ = dev.Send(jt808.MsgParameterList, list.AppendBody(nil))
 		return true
@@ -196,7 +196,7 @@ func TestAPhotoIsOrderedAndItsFileIdsComeBack(t *testing.T) {
 func TestSettingsGoOutAndComeBackReadable(t *testing.T) {
 	r := setup(t)
 
-	code, out := r.post(t, "/params", `{"params":[{"id":1,"word":30},{"id":19,"text":"gw.fleetsight.app"}]}`)
+	code, out := r.post(t, "/params", `{"params":[{"id":1,"word":30},{"id":19,"text":"gw.routly.app"}]}`)
 	if code != http.StatusOK {
 		t.Fatalf("set answered %d: %v", code, out)
 	}
@@ -204,7 +204,7 @@ func TestSettingsGoOutAndComeBackReadable(t *testing.T) {
 	if err := written.Decode(r.cam.body(jt808.MsgSetParams)); err != nil {
 		t.Fatal(err)
 	}
-	if len(written.Params) != 2 || string(written.Params[1].Value) != "gw.fleetsight.app" {
+	if len(written.Params) != 2 || string(written.Params[1].Value) != "gw.routly.app" {
 		t.Fatalf("the camera was told %+v", written.Params)
 	}
 
@@ -221,7 +221,7 @@ func TestSettingsGoOutAndComeBackReadable(t *testing.T) {
 		t.Fatalf("the heartbeat came back as %v", first)
 	}
 	second, _ := list[1].(map[string]any)
-	if second["text"].(string) != "gw.fleetsight.app" {
+	if second["text"].(string) != "gw.routly.app" {
 		t.Fatalf("the server address came back as %v", second)
 	}
 }

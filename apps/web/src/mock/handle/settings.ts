@@ -1,4 +1,4 @@
-import { DEFAULT_LETTERS, PLAIN_BRAND } from '@fleetsight/contract';
+import { DEFAULT_LETTERS, PLAIN_BRAND } from '@routly/contract';
 import type { Settings, UnitView } from '@/api';
 import { TYPES } from '../fixtures';
 import type { Body } from './index.js';

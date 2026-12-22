@@ -1,7 +1,7 @@
 // What a unit reads from the template it follows: the template's entries as sensors, ahead of the
 // unit's own, minus the entries the unit detached.
 
-import { type SensorDef, type SensorTemplateEntry, templateSensors } from '@fleetsight/contract';
+import { type SensorDef, type SensorTemplateEntry, templateSensors } from '@routly/contract';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '../../db/client.js';
 import { sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
@@ -12,7 +12,7 @@ export interface TemplateOf {
   entries: SensorTemplateEntry[];
 }
 
-export { templateSensors } from '@fleetsight/contract';
+export { templateSensors } from '@routly/contract';
 
 /** Each of these units' template sensors; a unit on no template, or on an empty one, is absent. */
 export async function templateSensorsOf(

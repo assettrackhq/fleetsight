@@ -1,7 +1,7 @@
 // The fixes of a gateway batch, inside `apply`'s transaction: telemetry rows, the parameters they
 // carried, and where each unit now stands.
 
-import type { IngestPosition } from '@fleetsight/contract';
+import type { IngestPosition } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';

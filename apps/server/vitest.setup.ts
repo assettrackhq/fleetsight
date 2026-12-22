@@ -33,6 +33,6 @@ install({
   }),
   state: memoryState(),
   jobs,
-  media: diskMedia(mkdtempSync(join(tmpdir(), 'fleetsight-media-'))),
+  media: diskMedia(mkdtempSync(join(tmpdir(), 'routly-media-'))),
   org: ORG,
 });

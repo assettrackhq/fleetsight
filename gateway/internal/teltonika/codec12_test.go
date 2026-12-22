@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 func TestCodec12WritesTheTextForEachCommand(t *testing.T) {

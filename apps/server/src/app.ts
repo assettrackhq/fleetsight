@@ -1,6 +1,6 @@
 // The Hono app: one session lookup, then every route under /v1.
 // Ingest is mounted before the session middleware matters, since the gateway carries no cookie.
-import openapi from '@fleetsight/contract/openapi.json' with { type: 'json' };
+import openapi from '@routly/contract/openapi.json' with { type: 'json' };
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { requestId } from 'hono/request-id';

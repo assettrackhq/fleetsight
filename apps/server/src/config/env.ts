@@ -51,7 +51,7 @@ export const env = {
   /// Says out loud that this install takes batches nobody signed, which is only ever right on a
   /// laptop. An empty secret on its own is refused rather than quietly trusted.
   unsignedIngest: process.env.FS_INGEST_UNSIGNED === 'yes',
-  /// A demo stand that keeps driving: the server goes on feeding the fleet `fleetsight demo` made,
+  /// A demo stand that keeps driving: the server goes on feeding the fleet `routly demo` made,
   /// as its cameras would. Nothing else reads it, and a real install leaves it unset.
   demoLive: process.env.FS_DEMO_LIVE === 'yes',
 

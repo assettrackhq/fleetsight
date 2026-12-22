@@ -8,8 +8,8 @@ import (
 
 	tlt "github.com/assettrackhq/teltonika"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 func TestAnAllowedTrackersRecordReachesThePlatformAsALivePosition(t *testing.T) {

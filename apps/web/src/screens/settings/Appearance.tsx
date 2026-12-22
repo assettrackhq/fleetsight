@@ -3,7 +3,7 @@
 // button; it is kept for this account, so the next browser they sign in from looks the same. Each
 // option carries a glyph of what it does.
 
-import { ACCENTS, type Appearance as Look, MOTIONS, THEMES, THOUSANDS } from '@fleetsight/contract';
+import { ACCENTS, type Appearance as Look, MOTIONS, THEMES, THOUSANDS } from '@routly/contract';
 import { setAppearance, useAppearance } from '@/app/appearance';
 import { Activity, Hash, Monitor, Moon, Sun } from '@/components/icons';
 import { PickRow, RowGroup } from '@/components/ui/setting-rows';

@@ -23,7 +23,7 @@ jobs:
           - image: ghcr.io/${{ github.repository }}
             context: .
             file: apps/server/Dockerfile
-          - image: ghcr.io/${{ github.repository_owner }}/fleetsight-gateway
+          - image: ghcr.io/${{ github.repository_owner }}/routly-gateway
             context: gateway
             file: gateway/Dockerfile
     steps:

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 type sink struct{ got []contract.Media }

@@ -5,11 +5,11 @@
 `createFleetMcpServer` in `apps/server/src/mcp/server.ts` builds the whole tool list; the caller
 supplies the transport.
 
-| Way in            | Transport                  | Who the caller is                        |
-| ----------------- | -------------------------- | ---------------------------------------- |
-| `POST /v1/mcp`    | Streamable HTTP, stateless | the key in `Authorization: Bearer fsk_…` |
-| `fleetsight call` | the same HTTP endpoint     | the key in `$FLEETSIGHT_KEY`             |
-| `fleetsight mcp`  | stdio, on the box itself   | `--key fsk_…`, or `$FLEETSIGHT_KEY`      |
+| Way in         | Transport                  | Who the caller is                        |
+| -------------- | -------------------------- | ---------------------------------------- |
+| `POST /v1/mcp` | Streamable HTTP, stateless | the key in `Authorization: Bearer fsk_…` |
+| `routly call`  | the same HTTP endpoint     | the key in `$ROUTLY_KEY`                 |
+| `routly mcp`   | stdio, on the box itself   | `--key fsk_…`, or `$ROUTLY_KEY`          |
 
 HTTP is stateless: each request builds a server, answers and is thrown away. Nothing an agent sent
 on `initialize` survives to its `tools/call`, which is why the client name travels in a header
@@ -32,7 +32,7 @@ sequenceDiagram
   participant A as audit
 
   C->>R: POST /v1/mcp tools/call {name, arguments}
-  R->>R: read the key, set the organisation, read X-FleetSight-Client
+  R->>R: read the key, set the organisation, read X-Routly-Client
   R->>S: createFleetMcpServer(caller)
   S->>S: zod parses the arguments against the tool's input schema
   S->>G: guard(action, caller)

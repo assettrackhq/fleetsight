@@ -1,4 +1,4 @@
-import { SHARE_MODES } from '@fleetsight/contract';
+import { SHARE_MODES } from '@routly/contract';
 import { index, integer, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import type { StoredDefinition } from '../../reports/dashboard.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';

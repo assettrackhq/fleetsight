@@ -36,7 +36,7 @@ process.env.FS_SMTP_URL = `smtp://127.0.0.1:${port}`;
 process.env.FS_MAIL_FROM = 'fleet@example.test';
 process.env.FS_ALERT_FRESH_HOURS = '6';
 
-const { DEFAULT_LETTERS, PLAIN_NOTIFYING } = await import('@fleetsight/contract');
+const { DEFAULT_LETTERS, PLAIN_NOTIFYING } = await import('@routly/contract');
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
 const { event, unitGroup, unitGroupMember, user, vehicle } = await import('../db/schema.js');

@@ -12,7 +12,7 @@ import type {
   AlertZone,
   CameraReason,
   Channel,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { eventName } from '@/domain/meta';
 import { SECOND_MS } from '@/domain/time';
 import { LOCALE, span } from '@/format';

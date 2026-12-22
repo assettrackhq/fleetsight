@@ -7,7 +7,7 @@ import type {
   SensorPreview,
   SensorPreviewBody,
   SensorTone,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { SETTLE_MS } from '@/app/settle';

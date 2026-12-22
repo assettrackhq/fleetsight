@@ -1,4 +1,4 @@
-import { DEFAULT_LETTERS } from '@fleetsight/contract';
+import { DEFAULT_LETTERS } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';

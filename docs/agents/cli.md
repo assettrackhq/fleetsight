@@ -1,30 +1,30 @@
-# `fleetsight` from a shell
+# `routly` from a shell
 
-`fleetsight tools`, `schema` and `call` reach an install over the same `/v1/mcp` endpoint an MCP
+`routly tools`, `schema` and `call` reach an install over the same `/v1/mcp` endpoint an MCP
 client uses. They exist for the agent that has a shell but no MCP client configured, for scripts
 and cron jobs, and for a person checking what a key can do. There is no second API behind them:
 the CLI is an MCP client, so every rule in [calls.md](calls.md) and [writes.md](writes.md) holds
 unchanged, and a tool added to the server is callable here the moment it is served.
 
 ```sh
-fleetsight login --url https://fleet.example.com  # approve the code in the console, once
+routly login --url https://fleet.example.com  # approve the code in the console, once
 
-fleetsight tools                                  # what this install serves
-fleetsight schema update_settings                 # what one tool takes
-fleetsight call list_units --limit 5
-fleetsight call update_settings --fleetName North --dry-run
-fleetsight call update_settings --fleetName North
-echo '{"rows":[{"ident":"013912345678"}]}' | fleetsight call import_units --input - --dry-run
+routly tools                                  # what this install serves
+routly schema update_settings                 # what one tool takes
+routly call list_units --limit 5
+routly call update_settings --fleetName North --dry-run
+routly call update_settings --fleetName North
+echo '{"rows":[{"ident":"013912345678"}]}' | routly call import_units --input - --dry-run
 ```
 
 ## How a call is put together
 
 ```mermaid
 flowchart TD
-  A["fleetsight call tool --field value …"] --> C[connect: initialize over /v1/mcp]
+  A["routly call tool --field value …"] --> C[connect: initialize over /v1/mcp]
   C -- no answer --> U3["unreachable, exit 3"]
   C --> L["tools/list: find the tool"]
-  L -- absent --> U2a["usage, exit 2<br/>hint: fleetsight tools"]
+  L -- absent --> U2a["usage, exit 2<br/>hint: routly tools"]
   L --> B["build the arguments from its inputSchema"]
   B -- unknown field, bad JSON,<br/>missing required --> U2b["usage, exit 2<br/>hint: lists its fields"]
   B --> D{destructive?}
@@ -71,7 +71,7 @@ flowchart LR
   Q -- no --> H["stdout: indented JSON<br/>stderr: the answer's sentence,<br/>error: … / hint: … lines"]
 ```
 
-The data always goes to stdout and nothing else does, so `fleetsight call … | jq` works whatever
+The data always goes to stdout and nothing else does, so `routly call … | jq` works whatever
 the mode. The sentence a tool answers with goes to stderr for a person and is left out for a
 program, which has the same facts in the data.
 
@@ -93,14 +93,14 @@ The name goes into the audit row as the client (see [trust.md](trust.md)).
 Every command refuses a flag it does not take, with exit 2, instead of ignoring it. A misspelt
 `--dry-rn` that was silently ignored would turn a rehearsal into the real write.
 
-## Signing in: `fleetsight login`
+## Signing in: `routly login`
 
-`fleetsight login` puts a key on a machine without anyone copying it there. It works on a headless
+`routly login` puts a key on a machine without anyone copying it there. It works on a headless
 box over SSH as well as on a laptop, because the approval happens in a browser anywhere else.
 
 ```mermaid
 sequenceDiagram
-  participant T as fleetsight login
+  participant T as routly login
   participant S as the install
   participant P as a person in the console
   T->>S: POST /v1/device {client}
@@ -133,9 +133,9 @@ sequenceDiagram
 
 ### Where the key is kept
 
-The key goes into `$XDG_CONFIG_HOME/fleetsight/credentials.json` (`~/.config/fleetsight/…` when
+The key goes into `$XDG_CONFIG_HOME/routly/credentials.json` (`~/.config/routly/…` when
 the variable is unset), created with mode 0600 in a directory of mode 0700, one entry per install
-URL. The last install signed in to becomes the default, so `FLEETSIGHT_URL` can be left unset.
+URL. The last install signed in to becomes the default, so `ROUTLY_URL` can be left unset.
 
 A file and not the OS keychain: the keychain needs a native module or a different command per
 platform, and it is absent on the headless servers, containers and CI runners this CLI is most
@@ -144,17 +144,17 @@ owner can read it. A machine whose owner wants the keychain keeps the key there 
 
 Which key a command sends, first match wins:
 
-1. `FLEETSIGHT_KEY` in the environment. `login` warns when it is set, because the stored key will
+1. `ROUTLY_KEY` in the environment. `login` warns when it is set, because the stored key will
    not be used while it is.
 2. The key stored for the install the command talks to.
-3. None: the install answers `no_key`, and the hint says to run `fleetsight login`.
+3. None: the install answers `no_key`, and the hint says to run `routly login`.
 
-`fleetsight logout` forgets the stored key for that install on this machine only. The key itself
+`routly logout` forgets the stored key for that install on this machine only. The key itself
 stays valid until it is revoked under Account → API keys, which is where a lost laptop is dealt
 with, or until its owner is removed.
 
 ## Why the key never comes from a flag
 
 A flag would put the key in the process list, where `ps` shows it to every user of the machine, and
-in shell history. The remote commands read `FLEETSIGHT_KEY` or the stored file and accept no key on
-the command line. `fleetsight mcp --key <id>` names a key by its id, which is not a secret.
+in shell history. The remote commands read `ROUTLY_KEY` or the stored file and accept no key on
+the command line. `routly mcp --key <id>` names a key by its id, which is not a secret.

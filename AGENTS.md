@@ -23,7 +23,7 @@ apps/server/src/
   db/         schema.ts and the client; migrations are generated into apps/server/drizzle/
   jobs/       interval sweeps, retention, the SD pull queue
   infra/      ids, signatures, TOTP, the audit log
-  cli/        `fleetsight` — seed, keys, the stdio MCP server
+  cli/        `routly` — seed, keys, the stdio MCP server
 apps/web/src/ React + Vite console: screens/, components/, domain/, api/, stories/
 apps/web/DESIGN.md  what a console screen may look like; read it before changing one
 apps/web/messages/  every text the console shows, one en.json per module; see "Text in the console"
@@ -32,7 +32,7 @@ packages/sdk/       Apache-2.0: the reviewer's loop as typed methods over the co
 mobile/       the React Native client, outside the pnpm workspace, Apache-2.0
 gateway/      the Go service cameras dial (JT/T 808, 1078, JSATL12), its own module on jt808;
               it posts signed batches to /v1/ingest and takes commands at FS_GATEWAY_URL
-plugin/       what an agent client installs: .mcp.json, skills/fleetsight/SKILL.md, commands/, clients/
+plugin/       what an agent client installs: .mcp.json, skills/routly/SKILL.md, commands/, clients/
 ```
 
 ## The contract
@@ -69,7 +69,7 @@ Each route row has a `kind`; `route.ts` documents the three kinds on the type.
 1. The schema and the route row in the area's file in `packages/contract/src`, with a schema for
    every status the route can answer with. A new area gets its own file and a line in `index.ts`.
 2. The route or tool in the server, calling the domain as always.
-3. `pnpm --filter @fleetsight/contract openapi`. The generated `openapi.json` is committed and
+3. `pnpm --filter @routly/contract openapi`. The generated `openapi.json` is committed and
    the server imports it, so a surface change that skips this fails `routes/contract.test.ts`.
 4. The console and the SDK take the type from the contract, never a hand-written copy:
    `apps/web/src/api/types/contract.test.ts` holds that, and lists the declarations that are the
@@ -214,23 +214,23 @@ where it is used).
 2. Its input in `tools/schemas.ts`, and a handler in `READS` (`tools/index.ts`) or `WRITES`
    (`writes/index.ts`) that calls the domain. A tool without a handler is not served. Lists page through
    `page()` / `window()` from `wire.ts`.
-3. A row in the tool table in `plugin/skills/fleetsight/SKILL.md`, and the tool count in the README.
+3. A row in the tool table in `plugin/skills/routly/SKILL.md`, and the tool count in the README.
 4. A test beside it (`tools.test.ts`, `writes.test.ts`, or `server.test.ts` for the wire).
 
-stdio (`fleetsight mcp`) and HTTP (`/v1/mcp`) share one server factory, `createFleetMcpServer` in
+stdio (`routly mcp`) and HTTP (`/v1/mcp`) share one server factory, `createFleetMcpServer` in
 `mcp/server.ts`, so a tool added once answers on both.
 
 ## Commands
 
 ```sh
 pnpm install
-pnpm --filter @fleetsight/server dev     # :5181; the database is created and migrated on import
-pnpm --filter @fleetsight/web dev        # :5182, proxies /v1 to the server
+pnpm --filter @routly/server dev     # :5181; the database is created and migrated on import
+pnpm --filter @routly/web dev        # :5182, proxies /v1 to the server
 cd apps/server && npx tsx src/cli/main.ts seed --password <pw>   # flags do not pass through `pnpm seed`
 cd apps/server && npx tsx src/cli/main.ts demo                   # a fleet and a fortnight behind it
-pnpm --filter @fleetsight/server db:generate                # after editing db/schema.ts
-pnpm --filter @fleetsight/contract openapi                  # after editing any contract file
-pnpm --filter @fleetsight/web storybook                     # :6006, the kit, the icons, every text
+pnpm --filter @routly/server db:generate                # after editing db/schema.ts
+pnpm --filter @routly/contract openapi                  # after editing any contract file
+pnpm --filter @routly/web storybook                     # :6006, the kit, the icons, every text
 ```
 
 What CI runs, and what to run before handing work back:
@@ -242,7 +242,7 @@ node scripts/doc-paths.mjs
 pnpm -r type-check
 pnpm mobile-types                             # the mobile client's types, emitted from openapi.json
 pnpm -r test                                  # vitest in server and web
-pnpm --filter @fleetsight/web build
-pnpm --filter @fleetsight/web e2e     # the console on a demo fleet; once: playwright install --only-shell chromium
+pnpm --filter @routly/web build
+pnpm --filter @routly/web e2e     # the console on a demo fleet; once: playwright install --only-shell chromium
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```

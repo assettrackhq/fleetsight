@@ -1,5 +1,5 @@
 // The zone a zone trigger's firing was for, named as it is called when it fires.
-import type { AlertZone } from '@fleetsight/contract';
+import type { AlertZone } from '@routly/contract';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import {
   geofenceOf,

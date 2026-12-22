@@ -63,7 +63,7 @@ it('takes a signed batch once and refuses the same signature again', async () =>
   const body = '{}';
   const ts = String(Math.floor(Date.now() / 1000));
   const mac = createHmac('sha256', secrets.ingestSecret).update(`${ts}.${body}`).digest('hex');
-  const headers = { 'x-fleetsight-timestamp': ts, 'x-fleetsight-signature': `sha256=${mac}` };
+  const headers = { 'x-routly-timestamp': ts, 'x-routly-signature': `sha256=${mac}` };
   expect((await post(headers, body)).status).toBeLessThan(300);
   const again = await post(headers, body);
   expect(again.status).toBe(401);
@@ -77,7 +77,7 @@ it('keeps no signature for a batch it could not store, so the resend goes in', a
   const body = '{"positions":[{"ident":"edge-cam","note":"\\u0000"}]}';
   const ts = String(Math.floor(Date.now() / 1000));
   const mac = createHmac('sha256', secrets.ingestSecret).update(`${ts}.${body}`).digest('hex');
-  const headers = { 'x-fleetsight-timestamp': ts, 'x-fleetsight-signature': `sha256=${mac}` };
+  const headers = { 'x-routly-timestamp': ts, 'x-routly-signature': `sha256=${mac}` };
   expect((await post(headers, body)).status).toBe(503);
   expect((await post(headers, body)).status).toBe(503);
 });

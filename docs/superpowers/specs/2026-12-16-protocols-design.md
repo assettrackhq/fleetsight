@@ -32,7 +32,7 @@ The wire is a library of its own, `github.com/assettrackhq/teltonika`, made the 
 its own design document (`docs/design.md` in that repository). It holds the framing, the
 handshake, the codecs, the acknowledgement, the commands on the wire, the AVL ID list as
 Teltonika publishes it, a server and a fake tracker. The test for what goes there: would
-Traccar take it unchanged? What a FleetSight unit, sensor or event is stays in the gateway.
+Traccar take it unchanged? What a Routly unit, sensor or event is stays in the gateway.
 
 ```
 gateway/internal/
@@ -97,7 +97,7 @@ stay JT/T 808 calls behind `Caps().Video`.
 
 `teltonika/mapping` holds one table (not `io`, which would shadow the standard library's package). Each row is an IO id, a name in the grammar, a scale, signedness
 and a kind. The library's `ids.Lookup(model, id)` gives Teltonika's name, width and multiplier for
-the model; the table here says what FleetSight calls the value. The defaults cover the FMB, FMC,
+the model; the table here says what Routly calls the value. The defaults cover the FMB, FMC,
 FMM and FMU families, the ones Traccar matches with `FM[B-Z]...|MTB100|MSP500`.
 
 The names follow flespi's wherever flespi names the IO, because `docs/devices.md` already takes

@@ -7,4 +7,4 @@ export {
   MINUTE_MS,
   MINUTE_S,
   SECOND_MS,
-} from '@fleetsight/contract';
+} from '@routly/contract';

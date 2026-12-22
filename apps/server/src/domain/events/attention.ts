@@ -1,4 +1,4 @@
-import { cameraHealthOf, needsLooking } from '@fleetsight/contract';
+import { cameraHealthOf, needsLooking } from '@routly/contract';
 import type { Vehicle } from '../../db/schema.js';
 
 /** The units whose camera status is attention, in the fleet's order. */

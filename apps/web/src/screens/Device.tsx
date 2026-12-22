@@ -1,4 +1,4 @@
-// Where `fleetsight login` sends a person, outside the console like the sign-in page: the code
+// Where `routly login` sends a person, outside the console like the sign-in page: the code
 // their terminal printed, what asked for it, and the name of the key it will be handed. The key is
 // the approver's own and acts with their role; the terminal collects it, so its secret never shows
 // here.

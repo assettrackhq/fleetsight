@@ -3,12 +3,7 @@
 // the live feed and a recompute read the same values. The sensors the unit's alerts read go the
 // same way, into the fix's `rawData`.
 
-import {
-  type SensorDef,
-  type SensorType,
-  SINGLE_TYPES,
-  signalSensorOf,
-} from '@fleetsight/contract';
+import { type SensorDef, type SensorType, SINGLE_TYPES, signalSensorOf } from '@routly/contract';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   alertsFor,

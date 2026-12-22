@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 // Profiles answers which profile a device number runs. Each profile gets an allowlist of

@@ -7,7 +7,7 @@ import {
   liveMutes,
   type Notifying,
   notifying,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { asc, eq } from 'drizzle-orm';
 import { revokeKeysOf } from '../../access/apikey.js';
 import { isRole } from '../../access/rbac.js';

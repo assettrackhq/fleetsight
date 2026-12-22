@@ -7,11 +7,11 @@ import (
 
 	tserver "github.com/assettrackhq/teltonika/server"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
-	"github.com/assettrackhq/fleetsight/gateway/internal/session"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
-	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
+	"github.com/assettrackhq/routly/gateway/internal/session"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/teltonika/mapping"
 )
 
 type Options struct {

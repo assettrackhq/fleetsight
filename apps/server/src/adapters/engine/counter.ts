@@ -1,5 +1,5 @@
 // How far a trip went: by the unit's Mileage counter when it read sensibly at both ends, else by GPS.
-import { METRES_PER_KM } from '@fleetsight/contract';
+import { METRES_PER_KM } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 
 /**

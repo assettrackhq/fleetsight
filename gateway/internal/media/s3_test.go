@@ -44,27 +44,27 @@ func TestSignatureMatchesAnotherImplementation(t *testing.T) {
 	}{
 		{
 			name: "put object, and a space in the key", method: http.MethodPut,
-			url:  goldenHost + "/fleetsight-clips/00000001/2026-09-20/win%20one.mp4",
+			url:  goldenHost + "/routly-clips/00000001/2026-09-20/win%20one.mp4",
 			body: "clip bytes", contentType: "video/mp4",
 			want: "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260920/eu-central-1/s3/aws4_request, " +
 				"SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, " +
-				"Signature=1aa69aaf933be236ef552e95956b2460a659b1ea34aeec65780b7123abdee5fd",
+				"Signature=2061fbc32c6128c9c964b44cc78e5677cd49d3fe1805e59bc8b77873988d00e8",
 		},
 		{
 			name: "upload part, two query parameters and an escaped upload id", method: http.MethodPut,
-			url:  goldenHost + "/fleetsight-clips/00000001/2026-09-20/win.mp4?partNumber=2&uploadId=abc%2Fdef",
+			url:  goldenHost + "/routly-clips/00000001/2026-09-20/win.mp4?partNumber=2&uploadId=abc%2Fdef",
 			body: "part bytes",
 			want: "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260920/eu-central-1/s3/aws4_request, " +
 				"SignedHeaders=host;x-amz-content-sha256;x-amz-date, " +
-				"Signature=46ca6f6a215d0e893ff158aa760712ea9c94de731e11742e6edf2842ea423cda",
+				"Signature=106331b2c514452c9c47f9b851cb410c0fe67bd1950f5fd9715df17a9699ed7a",
 		},
 		{
 			name: "create multipart, a query parameter with no value and no body", method: http.MethodPost,
-			url:         goldenHost + "/fleetsight-clips/00000001/2026-09-20/win.mp4?uploads=",
+			url:         goldenHost + "/routly-clips/00000001/2026-09-20/win.mp4?uploads=",
 			contentType: "video/mp4",
 			want: "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260920/eu-central-1/s3/aws4_request, " +
 				"SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, " +
-				"Signature=d506f1edce70cd196219ec4a065057da16a83667402316e6d9c0361c3dbd03e7",
+				"Signature=d26862f1ac95bc1d5abd431bf08f3c9dc1eaea5a6952f1bc561082fed4ec925d",
 		},
 	}
 

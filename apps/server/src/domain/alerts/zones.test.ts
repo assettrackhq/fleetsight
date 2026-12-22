@@ -1,7 +1,7 @@
 // A zone trigger fires per zone entered, or once outside all of them, and each firing names the
 // zone it was for as it was called then.
 import { randomUUID } from 'node:crypto';
-import type { AlertBody, IngestPosition } from '@fleetsight/contract';
+import type { AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');

@@ -1,6 +1,6 @@
 // A screen cut into printable sheets. The browser's own print engine writes the PDF, so the
 // only thing to decide here is where one page ends: a widget is never split across two.
-import { GRID_COLUMNS } from '@fleetsight/contract';
+import { GRID_COLUMNS } from '@routly/contract';
 import type { RanWidget, WidgetLayout } from '@/api';
 
 /** A4 landscape, with the 10mm margin inside the sheet so the screen shows the page it will print. */

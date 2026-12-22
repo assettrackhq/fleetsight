@@ -116,7 +116,7 @@ export const SHAPES = {
 /**
  * What a tool does, handed the caller as well as the call: a write has to name who did it, and the
  * reads ignore the second argument. A caller and not a request, because the next transport is a
- * person at a terminal through `fleetsight mcp`, which has no request to read.
+ * person at a terminal through `routly mcp`, which has no request to read.
  */
 type Handler = (input: Record<string, unknown>, caller: Caller) => Answer | Promise<Answer>;
 

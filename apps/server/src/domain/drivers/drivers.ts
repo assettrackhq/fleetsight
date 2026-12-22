@@ -4,8 +4,8 @@ import type {
   DriverDetail,
   DriverList,
   DriverRow as DriverListRow,
-} from '@fleetsight/contract';
-import { DRIVER_STATUS } from '@fleetsight/contract';
+} from '@routly/contract';
+import { DRIVER_STATUS } from '@routly/contract';
 import {
   and,
   asc,

@@ -1,4 +1,4 @@
-import type { SensorDef, SensorTemplate, SensorTemplateEntry } from '@fleetsight/contract';
+import type { SensorDef, SensorTemplate, SensorTemplateEntry } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';

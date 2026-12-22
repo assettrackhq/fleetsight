@@ -8,7 +8,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // logged waits for an entry for ident with that event and reason, and returns it.

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
-const folder = mkdtempSync(join(tmpdir(), 'fleetsight-'));
+const folder = mkdtempSync(join(tmpdir(), 'routly-'));
 
 const { askRecompute, backupTo, issueKey, parse, seedOwner, setPassword } = await import(
   './commands.js'

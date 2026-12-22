@@ -5,13 +5,13 @@ send it, and what happens to it once it lands.
 
 ## Where to start
 
-| You want to…                   | Go to                                                                                                                           |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| Ask how something works        | [Discussions, Q&A](https://github.com/assettrackhq/fleetsight/discussions/categories/q-a)                                       |
-| Propose a feature              | [Discussions, Ideas](https://github.com/assettrackhq/fleetsight/discussions/categories/ideas) first, an issue once it is agreed |
-| Report a bug                   | [A bug report](https://github.com/assettrackhq/fleetsight/issues/new?template=bug_report.yml)                                   |
-| Make another camera model work | [A camera report](https://github.com/assettrackhq/fleetsight/issues/new?template=camera_support.yml)                            |
-| Report a vulnerability         | Privately, as [SECURITY.md](SECURITY.md) says; never in an issue                                                                |
+| You want to…                   | Go to                                                                                                                       |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Ask how something works        | [Discussions, Q&A](https://github.com/assettrackhq/routly/discussions/categories/q-a)                                       |
+| Propose a feature              | [Discussions, Ideas](https://github.com/assettrackhq/routly/discussions/categories/ideas) first, an issue once it is agreed |
+| Report a bug                   | [A bug report](https://github.com/assettrackhq/routly/issues/new?template=bug_report.yml)                                   |
+| Make another camera model work | [A camera report](https://github.com/assettrackhq/routly/issues/new?template=camera_support.yml)                            |
+| Report a vulnerability         | Privately, as [SECURITY.md](SECURITY.md) says; never in an issue                                                            |
 
 Anything larger than a small fix starts as an issue or a discussion, so the change is agreed before
 the work goes into it. A pull request that arrives without one may wait, or be closed with a pointer
@@ -19,7 +19,7 @@ to the scope below.
 
 ## What belongs here
 
-FleetSight is deliberately small: six screens, one tenant, one box. The test for a new
+Routly is deliberately small: six screens, one tenant, one box. The test for a new
 feature is whether an owner with two cameras cannot work without it. Resellers, partner
 screens, geofences, driver scoring and multi-depot belong to the hosted multi-tenant
 edition, not here.
@@ -46,7 +46,7 @@ pnpm max-lines
 pnpm -r type-check
 pnpm mobile-types
 pnpm -r test
-pnpm --filter @fleetsight/web build
+pnpm --filter @routly/web build
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```
 

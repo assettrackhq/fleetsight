@@ -126,7 +126,7 @@ events on one van.
   `{ version: 1, delivery, alert: { id, name, level }, firing: { id, at, edge, status }, unit: { id, name, plate }, trigger, values, card: { id, link } | null }`,
   where `values` are the template values (`valuesOf`) and `delivery` is the action row's id (stable
   across retries, so the receiver can dedupe).
-- Headers `x-fleetsight-timestamp: <unix s>`, `x-fleetsight-signature: sha256=<hex HMAC-SHA256(FS_WEBHOOK_SECRET, ts + "." + body)>`
+- Headers `x-routly-timestamp: <unix s>`, `x-routly-signature: sha256=<hex HMAC-SHA256(FS_WEBHOOK_SECRET, ts + "." + body)>`
   — the same scheme `infra/signature.ts` verifies for ingest, so a receiver can reuse it. A `sign()`
   helper goes beside `verify()`.
 - `redirect: 'error'`, deadline `FS_WEBHOOK_DEADLINE_SECONDS` (default 10), response body not read.
@@ -174,7 +174,7 @@ events on one van.
 
 ### Docs
 
-`plugin/skills/fleetsight/SKILL.md` gets the `test_alert` row and the new action kinds; README tool
+`plugin/skills/routly/SKILL.md` gets the `test_alert` row and the new action kinds; README tool
 count; `docs/01-scope.md` if it lists action kinds.
 
 ## Left to the builder

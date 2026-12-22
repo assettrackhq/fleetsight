@@ -1,7 +1,7 @@
 // What the pages outside the console wear: the sign-in page, a shared link, a password to choose.
 // Each takes the brand as an argument, so the Brand screen's preview draws a draft through them.
 
-import type { PublicBrand } from '@fleetsight/contract';
+import type { PublicBrand } from '@routly/contract';
 import { useThemeMode } from '@/app/appearance';
 import { lookOf, useBrand } from '@/app/brand';
 import { m } from '@/paraglide/messages.js';

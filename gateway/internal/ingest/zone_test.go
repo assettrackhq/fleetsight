@@ -10,10 +10,10 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/terminal"
 
-	clockbook "github.com/assettrackhq/fleetsight/gateway/internal/clock"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
+	clockbook "github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/rawlog"
 )
 
 type rawCam struct {

@@ -13,8 +13,8 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 // ErrNotConnected is what a command gets when the camera has no session.

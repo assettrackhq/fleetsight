@@ -1,7 +1,7 @@
 // A dashboard's parameters live in the address while it is open, as a unit page's span does, so a
 // link opens what was being looked at. A link that names none starts from the ones it was saved with.
 
-import { SCREEN_RANGES } from '@fleetsight/contract';
+import { SCREEN_RANGES } from '@routly/contract';
 import { useMemo } from 'react';
 import type { ScreenParameters } from '@/api';
 import { useCompare } from '@/domain/compare';

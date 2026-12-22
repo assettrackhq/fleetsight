@@ -111,7 +111,7 @@ const trip: CalculatorDocument = {
  */
 export const CALCULATORS_LAYER: ProfileLayer = {
   scope: 'SYSTEM',
-  id: 'fleetsight-core',
+  id: 'routly-core',
   config: {
     trip,
     idle: { behavior: { maxInactiveS: Math.round(limits.units.idleBlip / SECOND_MS) } },

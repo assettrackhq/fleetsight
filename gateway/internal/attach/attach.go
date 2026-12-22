@@ -7,8 +7,8 @@ import (
 
 	"github.com/assettrackhq/jt808/attach"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 type Options struct {

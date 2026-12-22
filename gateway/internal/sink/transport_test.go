@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 func TestEveryBatchArrivesWholeAndSigned(t *testing.T) {
@@ -57,13 +57,13 @@ func TestEveryBatchArrivesWholeAndSigned(t *testing.T) {
 		if len(got.Positions) != i+1 {
 			t.Fatalf("batch %d carried %d positions, sent %d", i, len(got.Positions), i+1)
 		}
-		ts := headers[i].Get("X-FleetSight-Timestamp")
+		ts := headers[i].Get("X-Routly-Timestamp")
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte(ts))
 		mac.Write([]byte{'.'})
 		mac.Write(body)
 		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-		if got := headers[i].Get("X-FleetSight-Signature"); got != want {
+		if got := headers[i].Get("X-Routly-Signature"); got != want {
 			t.Fatalf("batch %d signature %q, want %q", i, got, want)
 		}
 	}

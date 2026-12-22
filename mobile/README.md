@@ -1,6 +1,6 @@
-# FleetSight Mobile
+# Routly Mobile
 
-A phone client for a [FleetSight Core](../README.md) install: the fleet on a map, one vehicle's day,
+A phone client for a [Routly Core](../README.md) install: the fleet on a map, one vehicle's day,
 and the events the cameras filed — six screens, each answering a question somebody asks while
 walking. The console stays the desk tool.
 
@@ -60,11 +60,11 @@ asks for a TOTP code when the account has two-step verification on.
 
 ## Configuring it for your fleet
 
-| Variable                     | What it does                                                                                  |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| `EXPO_PUBLIC_FLEETSIGHT_URL` | Prefills the server URL on the sign-in screen. Unset means the user types one.                |
-| `EXPO_PUBLIC_APP_NAME`       | The name under the icon.                                                                      |
-| `EXPO_PUBLIC_FS_*`           | Any threshold in `src/config/limits.ts` — the poll interval, the page size, the track window. |
+| Variable                 | What it does                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_ROUTLY_URL` | Prefills the server URL on the sign-in screen. Unset means the user types one.                |
+| `EXPO_PUBLIC_APP_NAME`   | The name under the icon.                                                                      |
+| `EXPO_PUBLIC_FS_*`       | Any threshold in `src/config/limits.ts` — the poll interval, the page size, the track window. |
 
 The icon, splash image, bundle identifier and Android package are the other fields of
 `app.config.ts`. Replace `assets/icon.png` and `assets/splash.png` with your own and build.

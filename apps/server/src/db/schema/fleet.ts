@@ -8,7 +8,7 @@ import {
   type TripSettings,
   UNIT_COLORS,
   UNIT_ICONS,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import {
   boolean,

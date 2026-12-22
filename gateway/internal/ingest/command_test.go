@@ -9,7 +9,7 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/terminal"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 func TestAnUnsupportedCommandIsRefused(t *testing.T) {

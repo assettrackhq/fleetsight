@@ -1,4 +1,4 @@
-import type { SensorDef, SensorDefs, SensorPreview } from '@fleetsight/contract';
+import type { SensorDef, SensorDefs, SensorPreview } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 

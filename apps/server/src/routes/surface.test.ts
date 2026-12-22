@@ -2,7 +2,7 @@
 // does not name, and a row in the contract nothing serves, both fail here. The per-status shapes are
 // contract.test.ts's business; this test only asks that the two lists of paths are the same list.
 
-import { ROUTES } from '@fleetsight/contract';
+import { ROUTES } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const { deps } = await import('../ports/index.js');

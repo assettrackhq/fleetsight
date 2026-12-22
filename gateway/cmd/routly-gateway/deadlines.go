@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/config"
+	"github.com/assettrackhq/routly/gateway/internal/config"
 )
 
 // headerTimeout bounds how long a client may take to send its request line and headers.

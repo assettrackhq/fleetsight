@@ -8,7 +8,7 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 // zoneWait is how long a connection holds time-bearing reports for the camera's answer.

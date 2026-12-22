@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/hangup"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/hangup"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 // Device is what the gateway knows about one connected device. Nothing here is authoritative:

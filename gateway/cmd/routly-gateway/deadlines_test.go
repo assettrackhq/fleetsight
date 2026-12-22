@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/config"
+	"github.com/assettrackhq/routly/gateway/internal/config"
 )
 
 // A body that stops arriving ends the request at the read deadline.

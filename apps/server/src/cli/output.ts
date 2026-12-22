@@ -47,7 +47,7 @@ export function refuse(machine: boolean, refusal: Refusal, exit: number): never 
 export const usage = (machine: boolean, error: string, hint: string): never =>
   refuse(machine, { error, code: 'usage', hint }, EXIT.usage);
 
-/// The data, and only the data, on stdout: `fleetsight call … | jq` must work.
+/// The data, and only the data, on stdout: `routly call … | jq` must work.
 export function answer(machine: boolean, data: unknown): void {
   process.stdout.write(`${machine ? JSON.stringify(data) : JSON.stringify(data, null, 2)}\n`);
 }

@@ -8,7 +8,7 @@ import {
   type SensorTemplate,
   type SensorTemplateEntryBody,
   templateSensors,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { say } from '@/api';
 import { Gauge, Tag } from '@/components/icons';

@@ -18,11 +18,11 @@ import (
 	"github.com/assettrackhq/jt808/jsatl"
 	"github.com/assettrackhq/jt808/terminal"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/rawlog"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 const ident = "869951030000001"

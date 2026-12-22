@@ -11,7 +11,7 @@ import {
   levelOf,
   type Post,
   writeLetter,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { currentOrg } from '../db/org.js';

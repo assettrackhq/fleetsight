@@ -42,7 +42,7 @@ async function route(stops: Point[], { round = false } = {}): Promise<Point[]> {
   // A round must not turn back at its waypoints; a trip between two addresses may have to.
   const straight = round ? '&continue_straight=true' : '';
   const url = `https://router.project-osrm.org/route/v1/driving/${where}?overview=full&geometries=geojson${straight}`;
-  const res = await fetch(url, { headers: { 'user-agent': 'fleetsight-demo-roads' } });
+  const res = await fetch(url, { headers: { 'user-agent': 'routly-demo-roads' } });
   const body = (await res.json()) as {
     code: string;
     routes?: { geometry: { coordinates: [number, number][] } }[];

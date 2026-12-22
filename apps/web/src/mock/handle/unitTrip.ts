@@ -8,7 +8,7 @@ import {
   type TripSettings,
   tripPatch,
   type Unit,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { TRIP_DEFAULTS } from '../fixtures/units.js';
 
 /** Applies the patch to the unit, or answers the refusal. */

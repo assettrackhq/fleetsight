@@ -7,7 +7,7 @@ import {
   driverBody,
   driverIdentBody,
   driverPatch,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import type { Driver, DriverAssignment, DriverIdent, DriverRow } from '@/api';
 import { assignments, drivers, idents, type StoredIdent } from '../fixtures/drivers.js';
 import { units } from '../fixtures/units.js';

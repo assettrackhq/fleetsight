@@ -2,7 +2,7 @@
 // owner, copy the database. Separated from the printing so each one can be tested for real.
 import { writeFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { PASSWORD_MIN } from '@fleetsight/contract';
+import { PASSWORD_MIN } from '@routly/contract';
 import { eq, or, sql } from 'drizzle-orm';
 import { createApiKey } from '../access/apikey.js';
 import { stopTwoFactor } from '../access/twofactor.js';

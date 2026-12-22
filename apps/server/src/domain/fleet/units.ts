@@ -7,7 +7,7 @@ import {
   UNIT_STATUS,
   type UnitStatus,
   type Unit as UnitWire,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, asc, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import {
   countedKm,

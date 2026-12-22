@@ -1,4 +1,4 @@
-import type { Message, Sensors, Unit } from '@fleetsight/contract';
+import type { Message, Sensors, Unit } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

@@ -61,7 +61,7 @@ const inviteLetter = async (to: string, link: string, invitedBy: string): Promis
       subject: `${invitedBy} invited you to ${fleet}`,
       heading: `Join ${fleet}`,
       blocks: [
-        { text: `${invitedBy} has invited you to ${fleet} on FleetSight.` },
+        { text: `${invitedBy} has invited you to ${fleet} on Routly.` },
         { text: 'The link works once, and expires in a week. If it has, ask for another.' },
       ],
       button: { label: 'Choose a name and a password', url: link },

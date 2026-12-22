@@ -14,7 +14,7 @@ import {
   type SensorValidationMode,
   SINGLE_TYPES,
   TYPE_ICON,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { sensorGlyph } from '@/components/domain/sensors/look';
 import { IconRow, WordRow } from '@/components/domain/sensors/pickers';
 import { Ban, Blend, Eye, Hash, Ruler, ShieldCheck, Tag, Video } from '@/components/icons';

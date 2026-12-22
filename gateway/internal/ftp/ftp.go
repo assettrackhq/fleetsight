@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
 )
 
 // DefaultIdle closes a session that has said nothing. A camera uploading holds the control
@@ -215,7 +215,7 @@ func (s *Server) serve(conn net.Conn) {
 		dir:  "/",
 	}
 	defer c.close()
-	c.reply(220, "FleetSight ready")
+	c.reply(220, "Routly ready")
 
 	for {
 		_ = conn.SetReadDeadline(time.Now().Add(c.srv.opts.Idle))

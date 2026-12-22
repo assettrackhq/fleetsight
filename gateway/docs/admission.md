@@ -6,7 +6,7 @@ given directly or as a file:
 
 ```bash
 FS_ALLOW_IDENTS=869951030000001,869951030000002
-FS_ALLOW_FILE=/srv/fleetsight/cameras.txt   # one number per line, # starts a comment
+FS_ALLOW_FILE=/srv/routly/cameras.txt   # one number per line, # starts a comment
 ```
 
 The file is reread when it changes, so a new camera needs no restart. A file that cannot be read

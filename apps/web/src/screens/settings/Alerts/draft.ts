@@ -1,7 +1,7 @@
 // A new alert, the whole body Save sends, and the first part still missing from it. Nothing here
 // renders.
 
-import type { Alert, AlertAction, AlertBody, AlertFilter } from '@fleetsight/contract';
+import type { Alert, AlertAction, AlertBody, AlertFilter } from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
 import {
   conditionText,

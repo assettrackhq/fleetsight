@@ -1,4 +1,4 @@
-import { SECOND_MS } from '@fleetsight/contract';
+import { SECOND_MS } from '@routly/contract';
 import { type RefObject, useRef, useState } from 'react';
 import {
   type EventDetails,

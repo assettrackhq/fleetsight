@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 func (o Options) command(w http.ResponseWriter, r *http.Request) {

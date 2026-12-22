@@ -15,12 +15,12 @@ import (
 	"github.com/assettrackhq/jt808/jsatl"
 	"github.com/assettrackhq/n9m"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
-	"github.com/assettrackhq/fleetsight/gateway/internal/howenlink"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/live"
-	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
-	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
+	"github.com/assettrackhq/routly/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/howenlink"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/live"
+	"github.com/assettrackhq/routly/gateway/internal/n9mlink"
+	"github.com/assettrackhq/routly/gateway/internal/pull"
 )
 
 // live asks the camera to open a stream to the media server, which the platform plays from.

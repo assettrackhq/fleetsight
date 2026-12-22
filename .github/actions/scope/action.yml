@@ -46,7 +46,7 @@ runs:
         outside() { grep -qvE "$1" <<<"$files"; }
         # The server's suite reads the gateway's error codes and the gateway's reads the contract's
         # fixtures, so each of those files is in the other side's scope. The suites also read
-        # README.md and plugin/skills/fleetsight/SKILL.md, so only the end-to-end run leaves prose out.
+        # README.md and plugin/skills/routly/SKILL.md, so only the end-to-end run leaves prose out.
         shared='^gateway/internal/api/testdata/error-codes\.json$'
 
         if any '^(gateway|packages/contract/fixtures|\.github)/'; then emit gateway true; else emit gateway false; fi

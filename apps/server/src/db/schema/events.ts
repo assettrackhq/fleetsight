@@ -1,4 +1,4 @@
-import { CARD_STATUS, EVENT_COMMENT_KINDS } from '@fleetsight/contract';
+import { CARD_STATUS, EVENT_COMMENT_KINDS } from '@routly/contract';
 import {
   boolean,
   doublePrecision,

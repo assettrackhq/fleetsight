@@ -1,5 +1,5 @@
 // A unit's device log as people and agents read it, and its retention.
-import type { DeviceLogEntry } from '@fleetsight/contract';
+import type { DeviceLogEntry } from '@routly/contract';
 import { and, count, desc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { deleteInBites } from '../../db/bites.js';
 import { db } from '../../db/client.js';

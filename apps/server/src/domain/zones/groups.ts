@@ -1,7 +1,7 @@
 // Zone groups: named sets of zones, a zone in as many as it likes. Membership is a label only: it
 // changes no visit, so nothing is recomputed when it changes.
 import './trash.js';
-import type { ZoneGroup } from '@fleetsight/contract';
+import type { ZoneGroup } from '@routly/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { serially } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';

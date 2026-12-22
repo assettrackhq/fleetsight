@@ -1,4 +1,4 @@
-// The streets a demo unit drives, from roads.json (`pnpm --filter @fleetsight/server gen:roads`):
+// The streets a demo unit drives, from roads.json (`pnpm --filter @routly/server gen:roads`):
 // a leg for each trip between two STREETS addresses, and a round for each unit on the live map.
 // Road data © OpenStreetMap contributors (ODbL), routed by OSRM.
 import data from './roads.json';

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/pull"
 )
 
 // Collector turns FTP uploads into the contract. It is wired into Options by the caller,

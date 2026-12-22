@@ -11,7 +11,7 @@ import (
 
 	"github.com/assettrackhq/n9m"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // n9mAlarms names the alarm types the captures and standard labels agree on. Only 105 is

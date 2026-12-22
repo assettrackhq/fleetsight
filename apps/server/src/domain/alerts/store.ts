@@ -3,7 +3,7 @@
 
 import './trash.js';
 import { isDeepStrictEqual } from 'node:util';
-import type { Alert, AlertFiring } from '@fleetsight/contract';
+import type { Alert, AlertFiring } from '@routly/contract';
 import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
 import { serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';

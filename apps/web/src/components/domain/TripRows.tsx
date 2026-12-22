@@ -1,9 +1,4 @@
-import {
-  TRIP_RANGES,
-  type TripNumber,
-  type TripSettings,
-  type UnitTrip,
-} from '@fleetsight/contract';
+import { TRIP_RANGES, type TripNumber, type TripSettings, type UnitTrip } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import type { UnitPatch } from '@/api';
 import {

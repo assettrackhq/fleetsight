@@ -1,5 +1,5 @@
 // The fleet itself: a unit, where it has been, what its sensors said. The shapes come from
-// @fleetsight/contract, which the server's own drift test holds to the answers these routes give.
+// @routly/contract, which the server's own drift test holds to the answers these routes give.
 export type {
   CardConfig,
   Channel,
@@ -52,4 +52,4 @@ export type {
   Zones,
   ZoneVisit,
   ZoneVisits,
-} from '@fleetsight/contract';
+} from '@routly/contract';

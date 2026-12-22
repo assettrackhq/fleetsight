@@ -8,14 +8,14 @@ key itself.
 ```json
 {
   "mcpServers": {
-    "fleetsight": {
+    "routly": {
       "url": "http://localhost:5181/v1/mcp",
-      "headers": { "Authorization": "Bearer ${env:FLEETSIGHT_KEY}" }
+      "headers": { "Authorization": "Bearer ${env:ROUTLY_KEY}" }
     }
   }
 }
 ```
 
 The file lives at `~/.cursor/mcp.json` (project-scoped: `.cursor/mcp.json`); restart Cursor and
-the fleetsight tools appear under Available Tools, with MCP Logs in the Output panel showing the
+the routly tools appear under Available Tools, with MCP Logs in the Output panel showing the
 server answering.

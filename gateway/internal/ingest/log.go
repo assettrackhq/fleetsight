@@ -8,7 +8,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // Ask sends a command to a camera and waits for the answer it is supposed to give.

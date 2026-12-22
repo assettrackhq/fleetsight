@@ -1,5 +1,5 @@
 // The people who drive, their identifiers and the vehicles they were assigned. The shapes come from
-// @fleetsight/contract.
+// @routly/contract.
 export type {
   AssignmentBody,
   AssignmentPatch,
@@ -13,4 +13,4 @@ export type {
   DriverList,
   DriverPatch,
   DriverRow,
-} from '@fleetsight/contract';
+} from '@routly/contract';

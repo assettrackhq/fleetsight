@@ -1,12 +1,7 @@
 // A unit given another device ID or protocol. The ID is the unit's key in every table a device
 // writes, so the unit's history moves with it: its track, sensors, alarms, clips and SIM traffic
 // stay the unit's instead of being left under an ID nothing claims any more.
-import {
-  DEVICE_KINDS,
-  type DeviceProtocol,
-  deviceIdOf,
-  isDeviceProtocol,
-} from '@fleetsight/contract';
+import { DEVICE_KINDS, type DeviceProtocol, deviceIdOf, isDeviceProtocol } from '@routly/contract';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { columns, type Tx } from '../../db/client.js';
 import {

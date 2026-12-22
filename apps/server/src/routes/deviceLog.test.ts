@@ -1,6 +1,6 @@
 // A camera's device log from the gateway's batch to the unit's page, and the reach check proxied to
 // the gateway. Through buildApp, so every answer is held to the contract.
-import type { IngestBatch } from '@fleetsight/contract';
+import type { IngestBatch } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 

@@ -1,6 +1,6 @@
-# @fleetsight/server
+# @routly/server
 
-The FleetSight API: a Hono server on Drizzle and Postgres. It takes the gateway's signed batches
+The Routly API: a Hono server on Drizzle and Postgres. It takes the gateway's signed batches
 at `/v1/ingest`, answers the console and the SDK from the routes in `packages/contract`, serves the
 same domain to agents over MCP at `/v1/mcp` and over stdio, and runs the interval jobs: retention,
 alerts, mail, the SD pull queue. In production it also serves the built console.
@@ -12,18 +12,18 @@ Postgres (PGlite) in `var/pg`, created and migrated on the first import, so ther
 
 ```sh
 pnpm install
-pnpm --filter @fleetsight/server dev                              # :5181, restarts on change
+pnpm --filter @routly/server dev                              # :5181, restarts on change
 cd apps/server && npx tsx src/cli/main.ts seed --password <pw>    # the first owner
 cd apps/server && npx tsx src/cli/main.ts demo                    # a fleet and a fortnight behind it
 ```
 
-Flags do not pass through `pnpm seed`, so the CLI is run with `tsx` directly. `fleetsight help`
+Flags do not pass through `pnpm seed`, so the CLI is run with `tsx` directly. `routly help`
 lists every command. Configuration is read from `FS_*` variables: secrets and paths in
 `src/config/env.ts`, every threshold in `src/config/limits.ts`.
 
-After editing `src/db/schema.ts`, run `pnpm --filter @fleetsight/server db:generate`; the new
+After editing `src/db/schema.ts`, run `pnpm --filter @routly/server db:generate`; the new
 migration in `drizzle/` is applied at start. After editing any contract file, run
-`pnpm --filter @fleetsight/contract openapi`.
+`pnpm --filter @routly/contract openapi`.
 
 ## Layout
 
@@ -40,15 +40,15 @@ src/config/    env.ts (secrets, paths), limits.ts (every threshold), time.ts
 src/db/        the schema and the client; migrations are generated into drizzle/
 src/jobs/      interval sweeps, retention, the SD pull queue
 src/infra/     ids, signatures, TOTP, the audit log
-src/cli/       `fleetsight`: seed, keys, the stdio MCP server
-src/demo/      the demo fleet `fleetsight demo` fills in through the normal intake
+src/cli/       `routly`: seed, keys, the stdio MCP server
+src/demo/      the demo fleet `routly demo` fills in through the normal intake
 ```
 
 ## Testing it
 
 ```sh
-pnpm --filter @fleetsight/server test         # vitest, on an in-memory Postgres: no database needed
-pnpm --filter @fleetsight/server type-check
+pnpm --filter @routly/server test         # vitest, on an in-memory Postgres: no database needed
+pnpm --filter @routly/server type-check
 pnpm check                                    # biome from the root: format, lint, layer boundaries
 ```
 

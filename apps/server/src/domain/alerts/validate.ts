@@ -10,7 +10,7 @@ import {
   DIGITAL_TYPES,
   type SensorType,
   SINGLE_TYPES,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, inArray, ne, type SQL } from 'drizzle-orm';
 import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';

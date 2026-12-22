@@ -1,6 +1,6 @@
 // Tachograph download reminders: one letter a sweep to whoever takes the post, naming each unit
 // and driver whose download is soon or overdue and has had no reminder for that due date.
-import type { TachoDue } from '@fleetsight/contract';
+import type { TachoDue } from '@routly/contract';
 import { limits } from '../config/limits.js';
 import { alertRecipients } from '../domain/events/index.js';
 import { envelope, readSettings } from '../domain/settings/index.js';

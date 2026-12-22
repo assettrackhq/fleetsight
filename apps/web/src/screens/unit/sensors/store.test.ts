@@ -1,4 +1,4 @@
-import type { SensorDef } from '@fleetsight/contract';
+import type { SensorDef } from '@routly/contract';
 import { describe, expect, it, vi } from 'vitest';
 import { SENSOR_CONFIG } from '@/mock/sensors';
 import { sensorQueue } from './api';

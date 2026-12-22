@@ -44,7 +44,7 @@ jobs:
       - if: steps.scope.outputs.node == 'true'
         run: pnpm -r type-check
       - if: steps.scope.outputs.node == 'true'
-        run: pnpm --filter @fleetsight/contract --filter @fleetsight/sdk test
+        run: pnpm --filter @routly/contract --filter @routly/sdk test
 
   web:
     runs-on: ubuntu-latest
@@ -58,9 +58,9 @@ jobs:
       - if: steps.scope.outputs.tests == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.tests == 'true'
-        run: pnpm --filter @fleetsight/web i18n
+        run: pnpm --filter @routly/web i18n
       - if: steps.scope.outputs.tests == 'true'
-        run: pnpm --filter @fleetsight/web test
+        run: pnpm --filter @routly/web test
 
   # The shard count is part of the ruleset's required check names, "server (1)" to "server (4)".
   server:
@@ -79,7 +79,7 @@ jobs:
       - if: steps.scope.outputs.tests == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.tests == 'true'
-        run: pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
+        run: pnpm --filter @routly/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
 
   # The commits this push, pull request or merge group adds, against the rules in AGENTS.md
   # ("Commits"). The commit-msg hook holds the same rules locally, but a commit made with
@@ -139,7 +139,7 @@ jobs:
         uses: ./.github/actions/node
       - if: steps.scope.outputs.console == 'true'
         id: playwright
-        run: echo "version=$(pnpm --filter @fleetsight/web exec playwright --version)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(pnpm --filter @routly/web exec playwright --version)" >> "$GITHUB_OUTPUT"
       - if: steps.scope.outputs.console == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -147,9 +147,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # The runner's image already holds the libraries Chrome needs, so no --with-deps and no apt.
       - if: steps.scope.outputs.console == 'true'
-        run: pnpm --filter @fleetsight/web exec playwright install --only-shell chromium
+        run: pnpm --filter @routly/web exec playwright install --only-shell chromium
       - if: steps.scope.outputs.console == 'true'
-        run: pnpm --filter @fleetsight/web e2e
+        run: pnpm --filter @routly/web e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

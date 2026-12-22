@@ -1,6 +1,7 @@
 // The customer's first question: what the camera saw on this unit at that moment.
-import type { Units } from '@fleetsight/contract';
+
 import { expect, test } from '@playwright/test';
+import type { Units } from '@routly/contract';
 import { read } from './read.ts';
 
 test('footage asked for on a unit lands among the requests', async ({ page }) => {

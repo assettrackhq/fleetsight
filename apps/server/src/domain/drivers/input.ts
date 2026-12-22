@@ -1,5 +1,5 @@
 // Reading what a person typed into a driver's form: a refusal carries the sentence the 400 answers with.
-import { isoDate } from '@fleetsight/contract';
+import { isoDate } from '@routly/contract';
 import { dayOf } from '../../reports/day.js';
 
 export type Refusal = { error: string };

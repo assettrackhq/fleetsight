@@ -1,7 +1,8 @@
 // A sensor template from the owner's side: made from one unit's own sensors in Settings, applied to a
 // second unit, one of its sensors detached there, the template left, and deleted once no unit follows.
-import type { SensorDefs, SensorTemplate, SensorTemplates, Units } from '@fleetsight/contract';
+
 import { expect, type Page, test } from '@playwright/test';
+import type { SensorDefs, SensorTemplate, SensorTemplates, Units } from '@routly/contract';
 import { read } from './read.ts';
 
 const PARAMETER = 'jt808.0x30';

@@ -1,6 +1,6 @@
 // A fleet list as a person has it: a CSV file, or cells pasted out of a spreadsheet. Parsed here,
 // so the server only ever sees rows.
-import type { UnitImportRow } from '@fleetsight/contract';
+import type { UnitImportRow } from '@routly/contract';
 import { cells } from '@/lib/csv';
 
 /// Header words a list may use for each field, lower-cased with spaces and dashes dropped.

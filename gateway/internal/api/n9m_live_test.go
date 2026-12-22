@@ -19,15 +19,15 @@ import (
 
 	"github.com/assettrackhq/n9m"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/api"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/live"
-	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
-	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
-	"github.com/assettrackhq/fleetsight/gateway/internal/session"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/api"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/live"
+	"github.com/assettrackhq/routly/gateway/internal/n9mlink"
+	"github.com/assettrackhq/routly/gateway/internal/rawlog"
+	"github.com/assettrackhq/routly/gateway/internal/session"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 const (

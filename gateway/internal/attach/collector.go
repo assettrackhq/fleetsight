@@ -10,8 +10,8 @@ import (
 
 	"github.com/assettrackhq/jt808/attach"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 // session is what the gateway remembers for the length of one upload.

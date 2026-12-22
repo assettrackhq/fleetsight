@@ -1,4 +1,4 @@
-import { zoneShape } from '@fleetsight/contract';
+import { zoneShape } from '@routly/contract';
 import { z } from 'zod';
 import { createZone, deleteZone, replaceZone } from '../../domain/zones/index.js';
 import { actorOf, audited } from '../caller.js';

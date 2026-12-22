@@ -1,4 +1,4 @@
-import { AUDIT_ACTOR_KINDS } from '@fleetsight/contract';
+import { AUDIT_ACTOR_KINDS } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,

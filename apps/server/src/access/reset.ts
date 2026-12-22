@@ -1,7 +1,7 @@
 // A forgotten password, mended by a link mailed to the address the account signs in with.
 // Only the token's hash is stored, as with an invitation.
 import { createHash, randomBytes } from 'node:crypto';
-import { PASSWORD_MIN } from '@fleetsight/contract';
+import { PASSWORD_MIN } from '@routly/contract';
 import { and, eq } from 'drizzle-orm';
 import { hashPassword } from '../auth/password.js';
 import { endOtherSessions } from '../auth/session.js';

@@ -1,12 +1,7 @@
 // A unit following a template: put on one, taken off, and one entry detached. None of these lets a
 // reading vanish: a sensor the unit stops following becomes its own, with the same name and fields.
 
-import {
-  type SensorDef,
-  type SensorType,
-  SINGLE_TYPES,
-  unitTemplateBody,
-} from '@fleetsight/contract';
+import { type SensorDef, type SensorType, SINGLE_TYPES, unitTemplateBody } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';

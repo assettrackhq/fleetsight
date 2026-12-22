@@ -1,4 +1,4 @@
-import type { IngestPosition } from '@fleetsight/contract';
+import type { IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');

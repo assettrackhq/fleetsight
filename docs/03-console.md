@@ -94,7 +94,7 @@ screen, register and change a unit, change the install's settings, read the audi
 carries an explicit set of those, narrower than its role, with a term it expires at; it cannot mint
 keys, touch people or delete footage whatever role it holds, and it cannot sign in to the console.
 Every write either kind of actor makes is a row in the audit log, naming the key that made it. A
-client that speaks no HTTP gets the same fifty-two over stdio from `fleetsight mcp`;
+client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
 [`plugin/clients/`](../plugin/clients/README.md) holds the snippet for Claude Code, Codex, Cursor and
 VS Code, and in Claude Code the repository installs as a plugin, skills and slash commands included.
 [06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.

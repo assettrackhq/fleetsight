@@ -1,5 +1,5 @@
 // A dashboard is a saved screen of cards: over which window, for which units. The shapes come
-// from @fleetsight/contract, which the server's own drift test holds to the answers it gives.
+// from @routly/contract, which the server's own drift test holds to the answers it gives.
 export type {
   Dashboard,
   DashboardDefinition,
@@ -24,4 +24,4 @@ export type {
   Widget,
   WidgetLayout,
   WidgetView,
-} from '@fleetsight/contract';
+} from '@routly/contract';

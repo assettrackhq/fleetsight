@@ -6,7 +6,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 )
 
 func eb(items ...[]byte) jt808.Addition {

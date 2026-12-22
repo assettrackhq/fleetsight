@@ -1,5 +1,5 @@
 // Who is signed in, who else there is, and what the install itself is set to. The shapes come from
-// @fleetsight/contract, which the server's own drift test holds to the answers these routes give.
+// @routly/contract, which the server's own drift test holds to the answers these routes give.
 export type {
   ActingFor,
   Action,
@@ -22,4 +22,4 @@ export type {
   TwoFactorConfirmed,
   TwoFactorStart,
   User,
-} from '@fleetsight/contract';
+} from '@routly/contract';
