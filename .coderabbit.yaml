@@ -1,0 +1,7 @@
+# CodeRabbit gives the approval the branch rule asks for.
+language: en-US
+reviews:
+  auto_approvals:
+    enabled: true
+    # Without this the author can approve their own pull request with a comment.
+    allow_author_approval: false
