@@ -115,4 +115,15 @@ describe('compact controls take the control heights', () => {
     expect(css).toMatch(/--spacing-control-sm:\s*1\.75rem;/);
     expect(css).toMatch(/--spacing-control:\s*2rem;/);
   });
+
+  it('raises a pressable chip to a 44px target on touch and keeps a fact chip compact', () => {
+    const chip = read('components/ui/chip.tsx');
+    expect(chip).toMatch(/const CHIP =\s*'[^']*\bh-5\b[^']*'/);
+    const pressable = chip.match(/export const PRESSABLE_CHIP = cn\(([\s\S]*?)\);/)?.[1] ?? '';
+    // A finger gets the box itself at 44px, no narrower than it is tall.
+    expect(pressable).toMatch(/\bpointer-coarse:h-11\b/);
+    expect(pressable).toMatch(/\bpointer-coarse:min-w-11\b/);
+    // The mouse hit area stops at the box on touch, so neighbouring chips do not overlap.
+    expect(pressable).toMatch(/\bpointer-coarse:after:inset-0\b/);
+  });
 });

@@ -137,7 +137,7 @@ export function UnitPicker({
               {m.common_button_clear()}
             </Button>
           </div>
-          <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto px-2.5 py-1">
+          <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto px-2.5 py-1 pointer-coarse:max-h-40">
             {chips.map((chip) => (
               <button
                 key={chip.value}
