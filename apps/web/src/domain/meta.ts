@@ -1,13 +1,8 @@
 // Presentation metadata: the tones every chip, tile and status in the console reads from.
 // Same values as the platform console, so a status is the same colour in both products.
-import {
-  type Action,
-  CARD_STATUS,
-  type EventType,
-  type Level,
-  levelOf,
-  type SdState,
-} from '@routly/contract';
+
+import type { Action, EventType, Level, SdState } from '@routly/contract';
+import { levelOf } from '@routly/contract/plain';
 import type { CardStatus, MediaSource, Role, SdRequestStatus, UnitStatus } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
@@ -26,9 +21,6 @@ export const LEVEL_META: Record<Level, Meta> = {
 };
 
 export const levelMeta = (severity: number): Meta => LEVEL_META[levelOf(severity)];
-
-/** The board's four columns, in the order a card moves through them. */
-export const CARD_ORDER: CardStatus[] = [...CARD_STATUS];
 
 export const CARD_META: Record<CardStatus, Meta> = {
   new: { label: m.labels_badge_card_new(), tone: 'neutral' },
@@ -61,7 +53,7 @@ export const ROLE_META: Record<Role, Meta> = {
 };
 
 /** Owner first: the order every role picker lists them in. */
-export { ROLES } from '@routly/contract';
+export { ROLES } from '@routly/contract/plain';
 
 export const SD_META: Record<SdState, Meta> = {
   ok: { label: m.labels_badge_sd_ok(), tone: 'success' },

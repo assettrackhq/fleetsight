@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./plain": "./src/plain/index.ts",
     "./openapi.json": "./openapi.json"
   },
   "scripts": {

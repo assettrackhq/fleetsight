@@ -2,7 +2,7 @@
 // anywhere, live recordings and footage pulled off the card. The one picked is drawn large, a still
 // as a picture and a clip played from storage, so watching it again asks nothing of the camera.
 
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { useEffect, useState } from 'react';
 import { ApiError, allMedia, type Media, type MediaPage, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';

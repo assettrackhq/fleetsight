@@ -5,7 +5,7 @@
 // point and clicked to drop it, as a line's are. The outline follows a drag as it goes; the draft
 // is handed back once the point is let go.
 
-import { unwrapped } from '@routly/contract';
+import { unwrapped } from '@routly/contract/plain';
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import {

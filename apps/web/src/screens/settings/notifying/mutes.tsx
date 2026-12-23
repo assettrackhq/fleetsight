@@ -1,4 +1,5 @@
-import { liveMutes, type Mute } from '@routly/contract';
+import type { Mute } from '@routly/contract';
+import { liveMutes } from '@routly/contract/plain';
 import { say, type Units, useLoad } from '@/api';
 import { addMute, dropMute } from '@/app/notifying';
 import { VolumeX } from '@/components/icons';

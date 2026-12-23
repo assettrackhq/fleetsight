@@ -1,4 +1,4 @@
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { type RefObject, useRef, useState } from 'react';
 import {
   type EventDetails,

@@ -1,4 +1,4 @@
-import { keyCeiling } from '@routly/contract';
+import { keyCeiling } from '@routly/contract/plain';
 import type { ApiKey, ApiRequest, AuditEntry } from '@/api';
 
 import { drivers } from './drivers.js';

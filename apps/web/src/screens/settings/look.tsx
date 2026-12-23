@@ -1,7 +1,8 @@
 // What each appearance option does, shown rather than named: a glyph beside every choice, drawn
 // with the accent, theme, motion or separator it stands for.
 
-import { ACCENTS, type Appearance as Look } from '@routly/contract';
+import type { Appearance as Look } from '@routly/contract';
+import { ACCENTS } from '@routly/contract/plain';
 import type { ReactNode } from 'react';
 import { Activity, Monitor, Moon, Pause, Sun } from '@/components/icons';
 import { cn } from '@/lib/cn';

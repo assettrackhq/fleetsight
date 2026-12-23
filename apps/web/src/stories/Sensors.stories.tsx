@@ -1,4 +1,5 @@
-import { SENSOR_ICONS, SENSOR_TONES, type SensorBody, type SensorPatch } from '@routly/contract';
+import type { SensorBody, SensorPatch } from '@routly/contract';
+import { SENSOR_ICONS, SENSOR_TONES } from '@routly/contract/plain';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { SensorValue } from '@/components/domain/sensors/look';

@@ -1,4 +1,4 @@
-import { EVENT_TYPES } from '@routly/contract';
+import { EVENT_TYPES } from '@routly/contract/plain';
 import type { CardStatus, Event, EventRow } from '@/api';
 
 import { back, HOUR, MIN, pick } from './time.js';

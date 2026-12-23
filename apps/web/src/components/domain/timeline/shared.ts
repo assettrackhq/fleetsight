@@ -1,4 +1,4 @@
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { TONES } from '@/charts/tones';
 import type { Tone } from '@/components/ui/tone';
 import type { Codec } from '@/lib/persist';

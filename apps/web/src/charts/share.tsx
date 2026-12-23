@@ -1,7 +1,7 @@
 // A whole split into its parts, drawn the reader's way: a donut, or in Hatch a half dial. The
 // legend beside it is the same in every style.
 
-import { roundConverted } from '@routly/contract';
+import { roundConverted } from '@routly/contract/plain';
 import { useId } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import type { ReportResult } from '@/api';

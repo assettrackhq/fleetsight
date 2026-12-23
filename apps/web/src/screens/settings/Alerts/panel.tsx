@@ -4,7 +4,8 @@
 // the alert as it stands over one unit's history. Nothing is kept until Save, which sends the whole
 // alert.
 
-import { type AlertAction, LEVELS, type Level } from '@routly/contract';
+import type { AlertAction, Level } from '@routly/contract';
+import { LEVELS } from '@routly/contract/plain';
 import { useState } from 'react';
 import type { People } from '@/api';
 import type { PickGroup } from '@/components/domain/unitPick';
