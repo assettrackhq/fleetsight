@@ -18,8 +18,6 @@
   "reports_receipt_duplicated": "Report duplicated.",
   "reports_receipt_saved": "Report saved.",
   "reports_select_a_to_z": "A → Z",
-  "reports_select_ascending": "Ascending",
-  "reports_select_descending": "Descending",
   "reports_select_first_n": "First {count}",
   "reports_select_highest_first": "Highest first",
   "reports_select_lowest_first": "Lowest first",
