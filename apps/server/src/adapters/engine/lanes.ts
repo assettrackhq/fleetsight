@@ -1,0 +1,104 @@
+// Keyed, in-process turns of the engine: one unit keeps its order, unrelated units go beside it, and
+// work that changes state shared by every unit (`ALL`) runs alone.
+//
+// The scheduler keeps the set of keys held by running turns and a FIFO list of waiting turns. Each
+// waiting turn is granted every key it needs at once, so no turn holds one key while waiting for
+// another; a later turn touching a key an earlier waiting turn claimed waits behind it, and a waiting
+// `ALL` turn holds every turn behind it back instead of being starved. Keys live only in `held` while
+// a turn runs and in the waiting list while a turn waits, so nothing grows with the units seen. A
+// turn that throws releases its keys before its caller sees the rejection.
+
+export const ALL = '*';
+
+/// A lane is a unit's key from `unitLane`, or `ALL` for the process-wide turn.
+export type Lane = string;
+
+export const unitLane = (vehicleId: string): Lane => `unit:${vehicleId}`;
+
+type Waiting = {
+  keys: string[];
+  work: () => Promise<unknown>;
+  resolve: (value: unknown) => void;
+  reject: (err: unknown) => void;
+};
+
+const held = new Set<string>();
+const waiting: Waiting[] = [];
+
+function lanesOf(lanes: Lane | Lane[]): string[] {
+  const list = Array.isArray(lanes) ? lanes : [lanes];
+  if (list.includes(ALL)) return [ALL];
+  return [...new Set(list)];
+}
+
+function release(turn: Waiting): void {
+  for (const key of turn.keys) held.delete(key);
+  pump();
+}
+
+function start(turn: Waiting): void {
+  for (const key of turn.keys) held.add(key);
+  void Promise.resolve()
+    .then(turn.work)
+    .then(
+      (value) => {
+        release(turn);
+        turn.resolve(value);
+      },
+      (err: unknown) => {
+        release(turn);
+        turn.reject(err);
+      },
+    );
+}
+
+function pump(): void {
+  const claimed = new Set<string>();
+  let at = 0;
+  while (at < waiting.length) {
+    const turn = waiting[at];
+    if (!turn) break;
+    if (turn.keys.includes(ALL)) {
+      if (held.size === 0 && claimed.size === 0) {
+        waiting.splice(at, 1);
+        start(turn);
+      }
+      /// `ALL` excludes everything: nothing behind it may start before it does.
+      return;
+    }
+    const blocked =
+      held.has(ALL) ||
+      claimed.has(ALL) ||
+      turn.keys.some((key) => held.has(key) || claimed.has(key));
+    if (blocked) {
+      for (const key of turn.keys) claimed.add(key);
+      at += 1;
+      continue;
+    }
+    waiting.splice(at, 1);
+    start(turn);
+  }
+}
+
+/**
+ * Runs `work` once every key in `lanes` is free. Turns asking for the same key run in the order they
+ * were asked; turns on disjoint keys run beside each other. Keys are released before the returned
+ * promise settles.
+ */
+export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    waiting.push({
+      keys: lanesOf(lanes),
+      work: work as () => Promise<unknown>,
+      resolve: resolve as (value: unknown) => void,
+      reject,
+    });
+    pump();
+  });
+}
+
+/// The keys currently held by running turns, for tests that the held set empties after use.
+export const heldKeys = (): string[] => [...held];
+
+/// The keys of the turns still waiting for a free lane, for tests of what is queued.
+export const waitingKeys = (): string[] => waiting.flatMap((turn) => turn.keys);

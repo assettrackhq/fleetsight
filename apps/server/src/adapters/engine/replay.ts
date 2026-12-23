@@ -19,12 +19,12 @@ import {
   type Pending,
   pendingReplays,
   REPLAY,
-  serially,
   statesOf,
   turnedAt,
 } from './feed.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
+import { serially, unitLane } from './lanes.js';
 import { forgetSpans } from './spans.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
@@ -276,11 +276,12 @@ export async function runReplays(now = new Date()): Promise<number> {
       budget -= 1;
       const turn: { ask?: string } = {};
       try {
-        if (await serially(() => step(vehicleId, floor, turn, now))) more.push(vehicleId);
+        if (await serially(unitLane(vehicleId), () => step(vehicleId, floor, turn, now)))
+          more.push(vehicleId);
         else done += 1;
       } catch (err) {
-        await serially(() => failedTurn(vehicleId, turn.ask, err, now)).catch((again: unknown) =>
-          failed('a failed recompute not recorded', again, { vehicleId }),
+        await serially(unitLane(vehicleId), () => failedTurn(vehicleId, turn.ask, err, now)).catch(
+          (again: unknown) => failed('a failed recompute not recorded', again, { vehicleId }),
         );
       }
     }

@@ -3,7 +3,7 @@
 import './trash.js';
 import type { ZoneGroup } from '@routly/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
-import { serially } from '../../adapters/engine/index.js';
+import { ALL, serially } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { zone, zoneGroup, zoneGroupZone } from '../../db/schema.js';
@@ -150,7 +150,7 @@ export async function deleteZoneGroup(
   // Loaded here: the alerts module reaches this one through fleet, and a static import is a cycle.
   const { forgetZone } = await import('../alerts/index.js');
   /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
-  const forgotten = await serially(() =>
+  const forgotten = await serially(ALL, () =>
     db.transaction(async () => {
       await putInTrash('zone_group', id, by);
       return await forgetZone({ groupId: id });

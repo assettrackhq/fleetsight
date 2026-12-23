@@ -17,6 +17,7 @@ import {
   requestReplay,
   serially,
   tripSettingsOf,
+  unitLane,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -285,7 +286,7 @@ export async function changeUnit(
   /// under way rewrites the row from what it read. A failure here leaves the change saved, so it is
   /// logged rather than answered as a failed write.
   if (retrip)
-    await serially(() => requestReplay(id, new Date(0))).catch((err: unknown) =>
+    await serially(unitLane(id), () => requestReplay(id, new Date(0))).catch((err: unknown) =>
       failed('recompute of a unit not asked for', err, { vehicleId: id }),
     );
   return updated;

@@ -1,0 +1,131 @@
+import { expect, it } from 'vitest';
+import { ALL, heldKeys, serially, unitLane } from './lanes.js';
+
+/// A turn on `lane` that stays open until the returned release is called.
+const held = (lane: string) => {
+  let release = () => {};
+  const done = serially(lane, () => new Promise<void>((finish) => (release = finish)));
+  return { done, release: () => release() };
+};
+
+const tick = () => new Promise((done) => setTimeout(done, 5));
+
+it('runs turns on different units beside each other', async () => {
+  const slow = held(unitLane('a'));
+  const order: string[] = [];
+  await serially(unitLane('b'), async () => {
+    order.push('b');
+  });
+  expect(order).toEqual(['b']);
+  slow.release();
+  await slow.done;
+});
+
+it('keeps the order of turns on one unit', async () => {
+  const order: string[] = [];
+  let release = () => {};
+  const first = serially(unitLane('a'), async () => {
+    order.push('first');
+    await new Promise<void>((done) => (release = done));
+    order.push('first end');
+  });
+  const second = serially(unitLane('a'), async () => {
+    order.push('second');
+  });
+  await tick();
+  expect(order).toEqual(['first']);
+  release();
+  await Promise.all([first, second]);
+  expect(order).toEqual(['first', 'first end', 'second']);
+});
+
+it('does not let a later turn on a blocked unit jump ahead of an earlier one', async () => {
+  const holder = held(unitLane('a'));
+  const order: string[] = [];
+  const waiting = [1, 2, 3].map((n) =>
+    serially(unitLane('a'), async () => {
+      order.push(`a${n}`);
+    }),
+  );
+  /// Another unit's turn passes the queue while those three wait.
+  await serially(unitLane('b'), async () => {
+    order.push('b');
+  });
+  expect(order).toEqual(['b']);
+  holder.release();
+  await Promise.all([holder.done, ...waiting]);
+  expect(order).toEqual(['b', 'a1', 'a2', 'a3']);
+});
+
+it('waits for every unit of a multi-unit turn at once and holds none while waiting', async () => {
+  const a = held(unitLane('a'));
+  const b = held(unitLane('b'));
+  const order: string[] = [];
+  const both = serially([unitLane('a'), unitLane('b')], async () => {
+    order.push('both');
+  });
+  await serially(unitLane('c'), async () => {
+    order.push('c');
+  });
+  expect(order).toEqual(['c']);
+  a.release();
+  await a.done;
+  await tick();
+  expect(order).toEqual(['c']);
+  b.release();
+  await Promise.all([b.done, both]);
+  expect(order).toEqual(['c', 'both']);
+});
+
+it('holds the process-wide turn until running units finish and keeps later ones behind it', async () => {
+  const running = held(unitLane('a'));
+  const order: string[] = [];
+  const everywhere = serially(ALL, async () => {
+    order.push('all');
+  });
+  const later = serially(unitLane('b'), async () => {
+    order.push('b');
+  });
+  await tick();
+  expect(order).toEqual([]);
+  running.release();
+  await Promise.all([running.done, everywhere, later]);
+  expect(order).toEqual(['all', 'b']);
+});
+
+it('does not starve a waiting process-wide turn behind a stream of unit turns', async () => {
+  const running = held(unitLane('a'));
+  const order: string[] = [];
+  const everywhere = serially(ALL, async () => {
+    order.push('all');
+  });
+  const queued = ['b', 'c', 'd'].map((id) =>
+    serially(unitLane(id), async () => {
+      order.push(id);
+    }),
+  );
+  await tick();
+  running.release();
+  await Promise.all([running.done, everywhere, ...queued]);
+  expect(order).toEqual(['all', 'b', 'c', 'd']);
+});
+
+it('releases the keys of a failed turn before the caller sees the rejection', async () => {
+  await expect(
+    serially(unitLane('a'), async () => {
+      throw new Error('turn failed');
+    }),
+  ).rejects.toThrow('turn failed');
+  /// The lane is free the moment the caller's catch runs: no microtask has to pass first.
+  let ran = false;
+  const next = serially(unitLane('a'), async () => {
+    ran = true;
+  });
+  await next;
+  expect(ran).toBe(true);
+});
+
+it('drops a unit key once its turn ends, so the held set does not grow with units seen', async () => {
+  for (let n = 0; n < 50; n++) await serially(unitLane(`unit-${n}`), async () => {});
+  expect(heldKeys()).toEqual([]);
+});

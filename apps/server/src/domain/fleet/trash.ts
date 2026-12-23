@@ -1,5 +1,5 @@
 // The trash kinds of the fleet: a unit and its group, with what hangs on them and what points at them.
-import { requestReplay, serially } from '../../adapters/engine/index.js';
+import { requestReplay, serially, unitLane } from '../../adapters/engine/index.js';
 import { failed } from '../../infra/log.js';
 import { registerTrashKind } from '../trash/index.js';
 
@@ -29,7 +29,7 @@ registerTrashKind({
     { table: 'tacho_file', column: 'vehicle_id' },
   ],
   restored: async (id) => {
-    await serially(() => requestReplay(id, new Date(0))).catch((err: unknown) =>
+    await serially(unitLane(id), () => requestReplay(id, new Date(0))).catch((err: unknown) =>
       failed('recompute of a unit not asked for', err, { vehicleId: id }),
     );
   },

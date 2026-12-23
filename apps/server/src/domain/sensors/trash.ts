@@ -1,7 +1,7 @@
 // The trash kinds of the sensors: a unit's own sensor, an organisation's template with its entries,
 // and one entry of a template.
 import { eq } from 'drizzle-orm';
-import { requestReplay, serially } from '../../adapters/engine/index.js';
+import { requestReplay, serially, unitLane } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
@@ -9,7 +9,7 @@ import { registerTrashKind } from '../trash/index.js';
 
 /// A restored sensor changes what its unit reads, so the unit is asked to recompute.
 const replayUnit = (vehicleId: string) =>
-  serially(() => requestReplay(vehicleId, new Date(0))).catch((err: unknown) =>
+  serially(unitLane(vehicleId), () => requestReplay(vehicleId, new Date(0))).catch((err: unknown) =>
     failed('recompute of a unit not asked for', err, { vehicleId }),
   );
 

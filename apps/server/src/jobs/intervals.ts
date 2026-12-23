@@ -10,6 +10,7 @@ import {
   type TrackedDevice,
 } from 'fleet-telematics-engine';
 import {
+  ALL,
   gapMs,
   jobContext,
   type Pending,
@@ -90,8 +91,8 @@ export async function runSweeps(
     const at = asked ? new Date(asked) : undefined;
     if (at && !Number.isNaN(at.getTime())) askedAt.set(deviceKey, at);
   }
-  /// One at a time, and behind any batch the engine is still on: all three write the same units'
-  /// states and intervals. The sweep stands a silence behind the clock, so a batch that is merely
+  /// Alone and behind any batch the engine is still on: all three write the same units' states and
+  /// intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
   /// A recompute takes its own turns of the queue, a chunk each, so batches go between them. One that
   /// cannot even start must not stop the sweeps behind it: they close the trips of every other unit.
@@ -99,7 +100,7 @@ export async function runSweeps(
     failed('recomputes not run', err);
     return 0;
   });
-  return serially(async () => {
+  return serially(ALL, async () => {
     const sweep = await sweepByGap(now);
     const connectivity = await monitor.run(now);
     await fireTransitions(

@@ -1,6 +1,6 @@
 // Cameras whose gateway stopped reporting them are no longer connected, which an alert on a camera
 // going offline hears.
-import { serially } from '../adapters/engine/index.js';
+import { ALL, serially } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
 import { db } from '../db/client.js';
 import { cameraMoments, fireMoments } from '../domain/alerts/index.js';
@@ -17,7 +17,7 @@ export const connectionJob: Job = {
   run: () =>
     /// One transaction: a unit closed with its offline unfired is never closed again, so a failed
     /// firing takes the close back with it and the next sweep tries both.
-    serially(() =>
+    serially(ALL, () =>
       db.transaction(async () => {
         const closed = await closeQuietConnections();
         if (closed.length === 0) return;

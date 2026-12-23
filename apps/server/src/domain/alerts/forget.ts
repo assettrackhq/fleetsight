@@ -2,7 +2,7 @@
 
 import type { AlertCondition, AlertFilter } from '@routly/contract';
 import { eq, sql } from 'drizzle-orm';
-import { serially } from '../../adapters/engine/index.js';
+import { ALL, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
 import { alert } from '../../db/schema.js';
 import { cancelOwed } from './act.js';
@@ -53,7 +53,7 @@ export async function forgetScope(
   for (const row of rows) {
     const units = { ...row.units, [field]: row.units[field].filter((one) => one !== ref) };
     const enabled = row.enabled && units.unitIds.length + units.groupIds.length > 0;
-    await serially(() =>
+    await serially(ALL, () =>
       db.transaction(async () => {
         await db
           .update(alert)

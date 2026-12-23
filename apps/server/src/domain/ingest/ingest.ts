@@ -3,9 +3,15 @@
 
 import type { IngestBatch } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
-import { feed, requestReplay, serially, toVehicleMessages } from '../../adapters/engine/index.js';
+import {
+  feed,
+  requestReplay,
+  serially,
+  toVehicleMessages,
+  unitLane,
+} from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
-import { batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
+import { batchQueue, media, sdRequest, type Vehicle, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
 import { publish } from '../../infra/stream.js';
 import { media as storage } from '../../ports/index.js';
@@ -26,6 +32,7 @@ import { writeHealth, writeUsage } from './health.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { keepReadings } from './keptReadings.js';
 import { stateAt } from './momentState.js';
+import { unitsOf } from './owners.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
 
@@ -241,13 +248,56 @@ async function feedEngine(
   return sensed;
 }
 
+/// The lanes of the units a batch names and of the units that asked its pulls. An unknown ident or
+/// request belongs to no unit, so it names none.
+async function batchLanes(batch: IngestBatch): Promise<string[]> {
+  const idents = unitsOf(batch);
+  const requests = (batch.uploads ?? [])
+    .map((upload) => (upload as { requestId?: unknown }).requestId)
+    .filter((id): id is string => typeof id === 'string');
+  const lanes: string[] = [];
+  if (idents.length)
+    for (const row of await db
+      .select({ id: vehicle.id })
+      .from(vehicle)
+      .where(inArray(vehicle.ident, idents)))
+      lanes.push(unitLane(row.id));
+  for (const row of await requestsOn(requests)) lanes.push(unitLane(row.id));
+  return lanes;
+}
+
+async function requestsOn(requests: string[]): Promise<{ id: string }[]> {
+  return requests.length
+    ? await db
+        .select({ id: sdRequest.vehicleId })
+        .from(sdRequest)
+        .where(inArray(sdRequest.id, requests))
+    : [];
+}
+
+/// What paying a stored batch touches: its recomputed, learned and heard units, and the units that
+/// asked the pulls it finishes or fails.
+async function owedLanes(owed: Owed): Promise<string[]> {
+  const requests = [
+    ...owed.pulls.map((pull) => pull.requestId),
+    ...owed.verdicts.map((verdict) => verdict.requestId),
+  ];
+  const lanes = [
+    ...owed.replays.map((unit) => unitLane(unit.vehicleId)),
+    ...(owed.learned ?? []).map(unitLane),
+    ...(owed.moments ?? []).map((moment) => unitLane(moment.vehicleId)),
+    ...(await requestsOn(requests)).map((row) => unitLane(row.id)),
+  ];
+  return lanes;
+}
+
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
   const batch = await toUtc(sanitize(sent));
-  /// The write and the feed are one turn of the engine's queue. A sweep between them would recompute
-  /// the unit from fixes the feed is about to hand over again, and two batches of one unit writing at
-  /// once would each read the same last fix and reach the engine in the order they arrived.
-  const ingested = await serially(async () => {
+  /// The write and the feed are one turn of every unit the batch touches: a sweep between them would
+  /// recompute the unit from fixes the feed is about to hand over again, and two batches of one unit
+  /// writing at once would each read the same last fix and reach the engine in the order they arrived.
+  const ingested = await serially(await batchLanes(batch), async () => {
     const written = await apply(batch, seq);
     await settle(written.owed);
     /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
@@ -264,7 +314,7 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
  * already rows, so the engine gets a recompute from the first of them instead of a feed.
  */
 export async function settleOwed(owed: Owed): Promise<void> {
-  await serially(async () => {
+  await serially(await owedLanes(owed), async () => {
     await settle(owed);
     await replay(owed);
   });
