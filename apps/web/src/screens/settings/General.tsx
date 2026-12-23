@@ -1,7 +1,7 @@
 // What the organization is called and how it reads time and keeps video, one setting per row. A
 // change is kept the moment it is made. What the cameras dial into is shown with the units.
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
 import { brandChanged } from '@/app/brand';
@@ -9,9 +9,12 @@ import { Archive, Clock, Tag } from '@/components/icons';
 import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
+import { Confirm } from '@/components/ui/modal';
 import { Problem, RetryProblem } from '@/components/ui/notice';
 import { FieldRow, PickRow } from '@/components/ui/setting-rows';
+import { DAY_MS } from '@/domain/time';
 import { zoneOptions } from '@/domain/zones';
+import { dayTitle } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
@@ -69,6 +72,31 @@ export function General({
   );
 }
 
+/** The question a shorter period asks before it is saved: from which day back history goes. */
+export function RetentionConfirm({
+  days,
+  onClose,
+  onConfirm,
+}: {
+  days: number | null;
+  onClose: () => void;
+  onConfirm: (days: number) => void;
+}) {
+  if (days === null) return null;
+  const date = dayTitle(new Date(Date.now() - days * DAY_MS).toISOString());
+  return (
+    <Confirm
+      open
+      onClose={onClose}
+      onConfirm={() => onConfirm(days)}
+      title={m.settings_dialog_retention_title({ date })}
+      body={m.settings_dialog_retention_body({ date })}
+      verb={m.settings_dialog_retention_confirm()}
+      danger
+    />
+  );
+}
+
 export function GeneralForm({
   data,
   mayWrite,
@@ -78,6 +106,7 @@ export function GeneralForm({
   mayWrite: boolean;
   keep: (patch: SettingsPatch) => unknown;
 }) {
+  const [shorter, setShorter] = useState<number | null>(null);
   /// Offered only while it is what stands: a zone once picked is changed, never taken back.
   const zones = useMemo(
     () => [
@@ -141,13 +170,30 @@ export function GeneralForm({
                   </p>
                 </div>
               )}
-              <PickRow
-                icon={Archive}
-                label={m.settings_field_keep_video_for()}
-                options={retention}
-                value={kept}
-                disabled={!mayWrite}
-                onChange={(v) => keep({ retentionDays: Number(v) })}
+              <div className="*:after:hidden">
+                <PickRow
+                  icon={Archive}
+                  label={m.settings_field_keep_video_for()}
+                  options={retention}
+                  value={kept}
+                  disabled={!mayWrite}
+                  onChange={(v) => {
+                    const days = Number(v);
+                    if (days < data.retentionDays) setShorter(days);
+                    else if (days > data.retentionDays) keep({ retentionDays: days });
+                  }}
+                />
+                <p className="pb-2 pl-6.5 text-label text-muted-foreground">
+                  {m.settings_text_retention_covers()}
+                </p>
+              </div>
+              <RetentionConfirm
+                days={shorter}
+                onClose={() => setShorter(null)}
+                onConfirm={(days) => {
+                  setShorter(null);
+                  keep({ retentionDays: days });
+                }}
               />
             </>
           ),

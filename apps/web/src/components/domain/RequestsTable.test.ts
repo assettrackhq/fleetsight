@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { cancellable, tableReady } from './RequestsTable';
 
 describe('RequestsTable', () => {
-  it('offers cancel on waiting pulls as well as queued and running ones', () => {
+  it('offers cancel until the camera starts sending, when the server refuses it', () => {
     expect(cancellable('waiting')).toBe(true);
     expect(cancellable('queued')).toBe(true);
-    expect(cancellable('running')).toBe(true);
+    expect(cancellable('running')).toBe(false);
     expect(cancellable('done')).toBe(false);
     expect(cancellable('failed')).toBe(false);
   });

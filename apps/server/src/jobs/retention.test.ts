@@ -103,6 +103,68 @@ it("drops the request log past the install's retention and keeps the rest", asyn
   expect((await db.select().from(apiRequest)).map((r) => r.id)).toEqual(['q-kept']);
 });
 
+it('takes the tracks past a shorter retention and leaves the trips, through a recompute too', async () => {
+  const { setting, vehicle } = await import('../db/schema.js');
+  const { requestReplay, runReplays } = await import('../adapters/engine/index.js');
+  const { parseSpec, runSpec } = await import('../domain/dashboards/report.js');
+  const { ingestBatch } = await import('../domain/ingest/ingest.js');
+  const { trackBetween, tripsBetween } = await import('../domain/ingest/trips.js');
+  const now = new Date('2026-05-20T12:00:00Z');
+  const began = now.getTime() - 10 * DAY_MS;
+  const MIN = 60_000;
+  await db
+    .insert(vehicle)
+    .values({ id: 'ret-t', ident: 'ret-trip', name: 'Trip', protocol: 'jt808' });
+  const positions = Array.from({ length: 40 }, (_, minute) => {
+    const moves = minute <= 10;
+    const stamp = new Date(began + minute * MIN).toISOString();
+    return {
+      ident: 'ret-trip',
+      timestamp: stamp,
+      receivedAt: stamp,
+      'position.latitude': 59.33 + Math.min(minute, 10) / 1000,
+      'position.longitude': 18.06,
+      'position.speed': moves ? 50 : 0,
+      'position.direction': 0,
+      'position.altitude': 20,
+      params: { 'position.valid': true, 'jt808.status': moves ? 1 : 0 },
+    };
+  });
+  await ingestBatch({ gateway: 't', sentAt: now.toISOString(), positions });
+  await runReplays(now);
+
+  const day = new Date(began).toISOString().slice(0, 10);
+  const asked = parseSpec({
+    source: 'trips',
+    window: { from: day, to: day },
+    filter: [
+      { field: 'unitId', op: 'in', value: ['ret-t'] },
+      { field: 'kind', op: '=', value: 'trip' },
+    ],
+    groupBy: ['unit'],
+    metrics: [{ field: 'distanceKm', agg: 'sum', as: 'km' }],
+  });
+  if ('error' in asked) throw new Error(asked.error);
+  const read = async () => ({
+    fixes: (await trackBetween('ret-t', began, began + 10 * MIN))?.length,
+    trips: (await tripsBetween('ret-t', began - MIN, began + DAY_MS, { withDrivers: false }))
+      ?.length,
+    distances: (await runSpec(asked.spec, 'UTC')).rows.map((row) => row.km),
+  });
+  const before = await read();
+  expect(before).toMatchObject({ trips: 1, distances: [1.1] });
+  expect(before.fixes).toBeGreaterThan(0);
+
+  await db.insert(setting).values({ key: 'retentionDays', value: 7 });
+  expect((await sweep(now)).positions).toBe(positions.length);
+  expect(await read()).toEqual({ ...before, fixes: 0 });
+
+  await requestReplay('ret-t', new Date(began));
+  await runReplays(now);
+  expect(await read()).toEqual({ ...before, fixes: 0 });
+  await db.delete(setting);
+});
+
 it('drops nothing by the retention when the retention reads as nothing', async () => {
   const { deviceLog, setting } = await import('../db/schema.js');
   await db

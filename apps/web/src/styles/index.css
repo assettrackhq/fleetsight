@@ -183,9 +183,10 @@
 /* What a pane beside a list fills on a wide screen: the sheet's height inside its padding, which
    Sheet measures, so the pane sits as far from the sheet's bottom edge as from its top and sides.
    Until the first measure, the window less the page header (52px), the sheet's margin (4px) and
-   its padding (12px twice). */
+   its padding (12px twice). What a split measures above itself, such as a section's buttons, comes
+   off, so the foot of its pane is in view before the sheet scrolls. */
 @utility h-sheet {
-  height: var(--sheet-height, calc(100dvh - 5rem));
+  height: calc(var(--sheet-height, calc(100dvh - 5rem)) - var(--sheet-above, 0px));
 }
 
 @layer utilities {

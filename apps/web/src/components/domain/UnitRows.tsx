@@ -1,11 +1,4 @@
-import {
-  DEVICE_KINDS,
-  isDeviceProtocol,
-  UNIT_COLORS,
-  UNIT_ICONS,
-  UNIT_PROTOCOLS,
-  type UnitProtocol,
-} from '@routly/contract';
+import { DEVICE_KINDS, isDeviceProtocol, UNIT_COLORS, UNIT_ICONS } from '@routly/contract';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {
@@ -14,7 +7,6 @@ import {
   Hash,
   MapPin,
   Palette,
-  Satellite,
   Tag,
   VehicleFront as Truck,
   Video,
@@ -32,6 +24,7 @@ import {
 } from '@/components/ui/setting-rows';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
+import { DeviceRows } from './DeviceRows';
 import { TripRows } from './TripRows';
 import { COLOR_NAME, ICON_NAME } from './unit-names';
 import { VehicleIcon } from './vehicle-icon';
@@ -183,24 +176,7 @@ export function UnitRows({
         }
       >
         {mayWrite && !locked ? (
-          <>
-            <PickRow
-              icon={Satellite}
-              label={m.settings_field_device_type()}
-              options={UNIT_PROTOCOLS.map((p) => ({ value: p, label: DEVICE_KINDS[p].label }))}
-              value={kind ?? ''}
-              onChange={(p) => onUpdate({ protocol: p as UnitProtocol })}
-            />
-            <TextRow
-              icon={Fingerprint}
-              label={kind ? DEVICE_KINDS[kind].idLabel : m.common_term_device_id()}
-              value={unit.ident}
-              mono
-              onChange={(ident) => {
-                if (ident.trim() && ident !== unit.ident) onUpdate({ ident });
-              }}
-            />
-          </>
+          <DeviceRows kind={kind} ident={unit.ident} onUpdate={onUpdate} />
         ) : (
           <ValueRow
             icon={Fingerprint}

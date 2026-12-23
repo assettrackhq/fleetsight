@@ -1,7 +1,8 @@
 // A unit not registered yet, beside the list as any other: first what kind of device it is, then the
 // rows that kind needs, its ID checked as the server will check it, then Add.
 
-import { DEVICE_KINDS, deviceIdOf, type UnitProtocol } from '@routly/contract';
+import { DEVICE_KINDS, type UnitProtocol } from '@routly/contract';
+import { idRefusal } from '@/components/domain/DeviceRows';
 import { Fingerprint, Tag, VehicleFront as Truck, Video } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
@@ -21,13 +22,6 @@ export type Draft = {
 
 const CHANNELS = [1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }));
 
-/// What the typed ID is refused for, or null when it would be taken; nothing typed is no refusal.
-const idRefusal = ({ protocol, ident }: Draft): string | null => {
-  if (!protocol || !ident.trim()) return null;
-  const read = deviceIdOf(protocol, ident);
-  return 'error' in read ? read.error : null;
-};
-
 export function NewUnitPanel({
   draft,
   onDraft,
@@ -42,7 +36,7 @@ export function NewUnitPanel({
   onClose: () => void;
 }) {
   const kind = draft.protocol ? DEVICE_KINDS[draft.protocol] : null;
-  const refused = idRefusal(draft);
+  const refused = draft.protocol ? idRefusal(draft.protocol, draft.ident) : null;
   return (
     <Panel
       title={m.settings_button_new_unit()}

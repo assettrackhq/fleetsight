@@ -10,13 +10,13 @@ import {
   type ScreenShareMode,
   useSend,
 } from '@/api';
-import { limits } from '@/app/limits';
 import {
   ExpiryRow,
   SHARE_READY,
   SharedLinksSection,
   ShareFooter,
   ShareReady,
+  useShareDays,
 } from '@/components/domain/ShareLinks';
 import { Row, Select } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
@@ -35,7 +35,7 @@ export function ShareScreenDialog({
   onClose: () => void;
   onMade?: () => void;
 }) {
-  const [days, setDays] = useState(() => limits().shareDefaultDays);
+  const { days, setDays, reset } = useShareDays();
   const [mode, setMode] = useState<ScreenShareMode>('live');
   const [made, setMade] = useState<ScreenShareMade | null>(null);
   const { send, busy, error, clear } = useSend();
@@ -43,7 +43,11 @@ export function ShareScreenDialog({
   async function make() {
     if (!screen) return;
     const answer = await send(() =>
-      api.post<ScreenShareMade>(`/dashboards/${screen.id}/share`, { days, mode, ...over }),
+      api.post<ScreenShareMade>(`/dashboards/${screen.id}/share`, {
+        days: days ?? undefined,
+        mode,
+        ...over,
+      }),
     );
     if (!answer) return;
     setMade(answer);
@@ -53,7 +57,7 @@ export function ShareScreenDialog({
   function close() {
     clear();
     setMade(null);
-    setDays(limits().shareDefaultDays);
+    reset();
     setMode('live');
     onClose();
   }
@@ -81,7 +85,7 @@ export function ShareScreenDialog({
               <option value="snapshot">{m.dashboards_select_snapshot()}</option>
             </Select>
           </Row>
-          <ExpiryRow days={days} onDays={setDays} />
+          {days === null ? null : <ExpiryRow days={days} onDays={setDays} />}
         </div>
       )}
     </Modal>
