@@ -67,10 +67,15 @@ Three kinds of key, all in-process:
   lane, so ownership cannot change under a running turn and the two never cross. The lanes a
   rekey patch needs are derived from the validated snapshot of the unit's ident and protocols,
   and a unit that appears in its own lane after an absent read is retried under its ident lane.
-- `*`, exported as `ALL` — the process-wide lane. A `*` turn waits for every running unit turn to
-  finish and holds later unit turns until it ends, so it is exclusive against every unit. Waiters
-  keep FIFO order; once a `*` turn is waiting, later unit turns queue behind it instead of starving
-  it.
+- `*`, exported as `ALL` — the process-wide lane. A `*` turn waits for every running turn to
+  finish — including a turn asked with no keys of its own — and holds later unit turns until it
+  ends, so it is exclusive against every unit. Waiters keep FIFO order; once a `*` turn is waiting,
+  later unit turns queue behind it instead of starving it. An MCP write takes `*` before its
+  transaction opens: on PGlite one open transaction holds the server's single connection until it
+  returns, so a write that waited inside its transaction for a lane held by a turn that needs that
+  connection to finish would deadlock. Taking `*` first waits with no connection open, and inside
+  it the domain's own lane calls are keys the chain already holds and do not wait again, so engine
+  turns stay per-unit and only MCP writes serialise against them.
 
 Implemented in `adapters/engine/lanes.ts` as one scheduler: a set of keys held by running turns and
 an in-process FIFO list of waiting turns. `serially(lane, work)` (or `serially([lane, …], work)`)
@@ -84,7 +89,10 @@ keys are released before its promise settles, so a throwing turn rejects its cal
 already free and leaves the lanes ready for the next turn. Each `serially` call captures
 `AsyncLocalStorage.snapshot()` at the call and starts its turn through it, so a queued turn runs
 in the async context that asked for it — its organisation (`withOrg`) and its transaction — not in
-whichever context released the lane.
+whichever context released the lane. A turn asked for a key its calling chain already holds runs
+without queueing for it, so work under `*` reaches the domain helpers that take unit and ident
+lanes. The scheduler counts running turns apart from held keys, so a turn on no keys still holds
+`*` back until it completes.
 The change is in-process only; a second server process needs database locks and is out of scope.
 
 ## Every caller of `serially` and its key
@@ -112,6 +120,7 @@ The change is in-process only; a second server process needs database locks and 
 | `domain/fleet/unitImport.ts` `importUnits`              | registers the units its plan adds, in one transaction                                            | `ident:<ident>` for each ident it adds                                                                                                        |
 | `domain/trash/trash.ts` `restoreFromTrash`              | puts a snapshot's rows and links back, then runs the kind's `restored` hook, as one turn         | the kind's `lanes`: for a vehicle, `unit:<id>` and `ident:<ident>` of the snapshotted unit                                                    |
 | `cli/commands.ts` `askRecompute`                        | asks one unit to recompute from the epoch                                                        | `unit:<unit.id>`                                                                                                                              |
+| `mcp/server.ts` `attempt` (write and dry run)           | runs a write tool's transaction (rolled back on a dry run) and its audit row                     | `*`, taken before the transaction opens so no transaction waits on a lane while holding the single connection                                 |
 
 `requestReplay` and `feed` have no lane of their own: they are only called from inside one of the
 turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s settle/replay, `feed`,

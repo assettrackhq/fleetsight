@@ -8,7 +8,9 @@
 // a turn runs and in the waiting list while a turn waits, so nothing grows with the units seen. A
 // turn that throws releases its keys before its caller sees the rejection. A queued turn runs in the
 // async context that asked for it (the caller's organisation, its transaction), whatever context
-// released the lane holds.
+// released the lane holds. A lane the calling chain already holds is not waited for again: a write
+// that took `ALL` before opening its transaction can call the domain's own lane-taking helpers
+// without waiting on the lane it holds itself.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const ALL = '*';
@@ -32,6 +34,13 @@ type Waiting = {
 
 const held = new Set<string>();
 const waiting: Waiting[] = [];
+/// Turns whose work is running, whatever keys they hold: a turn on no keys still excludes `ALL`,
+/// which starts only when nothing at all is running.
+let running = 0;
+/// Keys the calling async chain already holds. Taking one of them again is a no-op, so work that
+/// runs under `ALL` (an MCP write, which took the process lane before its transaction) can reach the
+/// lane-taking domain helpers without waiting on the lane its own chain holds.
+const inherited = new AsyncLocalStorage<ReadonlySet<string>>();
 
 function lanesOf(lanes: Lane | Lane[]): string[] {
   const list = Array.isArray(lanes) ? lanes : [lanes];
@@ -40,11 +49,13 @@ function lanesOf(lanes: Lane | Lane[]): string[] {
 }
 
 function release(turn: Waiting): void {
+  running -= 1;
   for (const key of turn.keys) held.delete(key);
   pump();
 }
 
 function start(turn: Waiting): void {
+  running += 1;
   for (const key of turn.keys) held.add(key);
   void Promise.resolve()
     .then(turn.work)
@@ -67,7 +78,7 @@ function pump(): void {
     const turn = waiting[at];
     if (!turn) break;
     if (turn.keys.includes(ALL)) {
-      if (held.size === 0 && claimed.size === 0) {
+      if (running === 0 && claimed.size === 0) {
         waiting.splice(at, 1);
         start(turn);
       }
@@ -96,10 +107,17 @@ function pump(): void {
 export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promise<T> {
   /// Taken here, at the call, because the queue may start this turn from another caller's context.
   const context = AsyncLocalStorage.snapshot();
+  const asked = lanesOf(lanes);
+  const mine = inherited.getStore();
+  const keys =
+    mine === undefined ? asked : mine.has(ALL) ? [] : asked.filter((key) => !mine.has(key));
+  /// Nothing new to take: running now cannot be excluded by a key this chain already holds.
+  if (mine !== undefined && keys.length === 0) return Promise.resolve().then(work);
   return new Promise<T>((resolve, reject) => {
     waiting.push({
-      keys: lanesOf(lanes),
-      work: () => context(work) as Promise<unknown>,
+      keys,
+      work: () =>
+        context(() => inherited.run(new Set([...(mine ?? []), ...keys]), work)) as Promise<unknown>,
       resolve: resolve as (value: unknown) => void,
       reject,
     });

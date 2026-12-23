@@ -2,6 +2,7 @@
 // front of every call. A factory and not an endpoint, so HTTP and stdio get the same server.
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { ALL, serially } from '../adapters/engine/index.js';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
@@ -70,6 +71,11 @@ async function rehearse(shape: ToolShape, asked: Record<string, unknown>, caller
  * the agent gets a refusal it can act on: no message and no stack, which name hosts, tables and
  * paths. A write runs in one transaction with its own audit row, so the refusal's "nothing was
  * changed" holds whichever of the two threw. A dry run leaves the row a read leaves.
+ *
+ * A write takes the process-wide lane before its transaction opens. On PGlite a transaction holds
+ * the one connection to its end, so a lane waited for from inside it could never be freed by the
+ * turn holding the lane, which needs that connection to finish; waiting first, with no connection
+ * open, cannot cross. Inside, the domain's own lane calls are lanes this chain already holds.
  */
 async function attempt(
   spec: (typeof SERVED)[number],
@@ -86,11 +92,13 @@ async function attempt(
     else {
       const measurement = await measurementFor(caller);
       const converted = inputFor(spec.name, asked, measurement);
-      const raw = await (dry
-        ? rehearse(shape, converted, caller)
-        : spec.writes
-          ? atomically(async () => await shape.run(converted, caller))
-          : shape.run(converted, caller));
+      /// Both a real write and a dry run open a transaction and reach the domain's lane takers,
+      /// so both wait for the process lane first, outside the transaction.
+      const write = async () =>
+        dry
+          ? rehearse(shape, converted, caller)
+          : atomically(async () => await shape.run(converted, caller));
+      const raw = await (spec.writes ? serially(ALL, write) : shape.run(converted, caller));
       answer = answerFor(spec.name, raw, measurement, asked);
     }
   } catch (err) {

@@ -729,8 +729,21 @@ it('takes first in the next sweep the units the budget did not reach', async () 
   /// A round's units take their chunks side by side, so only which units ran is fixed, not the
   /// order their chunk reads landed in.
   expect([...turns].sort()).toEqual(['first', 'second']);
+  /// The sweep after goes by the `updatedAt` the first one left, which follows when each chunk
+  /// saved: read the rows to know which two units it must take.
+  const left = await db
+    .select({ deviceKey: calcState.deviceKey, updatedAt: calcState.updatedAt })
+    .from(calcState)
+    .where(eq(calcState.name, 'replay'));
+  const next = [...left]
+    .sort(
+      (a, b) =>
+        a.updatedAt.getTime() - b.updatedAt.getTime() || a.deviceKey.localeCompare(b.deviceKey),
+    )
+    .slice(0, 2)
+    .map((row) => row.deviceKey);
   await runReplays(at(90));
-  expect([...turns.slice(2)].sort()).toEqual(['first', 'third']);
+  expect([...turns.slice(2)].sort()).toEqual([...next].sort());
   await finish();
 });
 

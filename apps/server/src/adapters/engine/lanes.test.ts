@@ -93,6 +93,34 @@ it('holds the process-wide turn until running units finish and keeps later ones 
   expect(order).toEqual(['all', 'b']);
 });
 
+it('holds a process-wide turn back while a turn with no keys of its own is running', async () => {
+  const order: string[] = [];
+  let release = () => {};
+  const bare = serially([], async () => {
+    order.push('bare');
+    await new Promise<void>((done) => (release = done));
+  });
+  const everywhere = serially(ALL, async () => {
+    order.push('all');
+  });
+  await tick();
+  expect(order).toEqual(['bare']);
+  release();
+  await Promise.all([bare, everywhere]);
+  expect(order).toEqual(['bare', 'all']);
+});
+
+it('takes a lane its own chain already holds without waiting for it', async () => {
+  const order: string[] = [];
+  await serially(ALL, async () => {
+    await serially(unitLane('held-by-chain'), async () => {
+      order.push('inner');
+    });
+    order.push('outer');
+  });
+  expect(order).toEqual(['inner', 'outer']);
+});
+
 it('does not starve a waiting process-wide turn behind a stream of unit turns', async () => {
   const running = held(unitLane('a'));
   const order: string[] = [];

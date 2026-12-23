@@ -60,20 +60,47 @@ it('never recomputes further back than the install keeps its fixes', async () =>
 it('recomputes different units side by side, so one slow chunk does not hold the others', async () => {
   await requestReplay('veh-good', ago(HOUR_MS));
   await requestReplay('veh-bad', ago(HOUR_MS));
+  /// The runner takes the oldest ask first: the gated unit has to be that one, or a runner doing
+  /// one unit after another would see the other finish and open the gate before it reached the gate.
+  await db
+    .update(calcState)
+    .set({ updatedAt: ago(2 * HOUR_MS) })
+    .where(eq(calcState.deviceKey, 'veh-bad'));
+  const order: string[] = [];
   let releaseBad = () => {};
   const badGate = new Promise<void>((done) => (releaseBad = done));
+  let badBegun = () => {};
+  const badStarted = new Promise<void>((done) => (badBegun = done));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hung = new Promise<never>((_, no) => {
+    timer = setTimeout(() => no(new Error('the second unit waited for the first')), 5_000);
+  });
   const chunk = storedFixes.chunk;
   const spy = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (ident, ...rest) => {
-    if (ident === 'rp-bad') await badGate;
+    order.push(`${ident}:begin`);
+    /// The good chunk opens the gate only once the gated chunk is running inside its turn: a
+    /// runner doing one unit after another never starts the good one while the bad one waits.
+    if (ident === 'rp-bad') {
+      badBegun();
+      await badGate;
+    }
+    if (ident === 'rp-good') {
+      await badStarted;
+      releaseBad();
+    }
     const out = await chunk(ident, ...rest);
-    if (ident === 'rp-good') releaseBad();
+    order.push(`${ident}:end`);
     return out;
   });
   try {
-    expect(await runReplays(NOW)).toBe(2);
+    expect(await Promise.race([runReplays(NOW), hung])).toBe(2);
   } finally {
+    clearTimeout(timer);
     spy.mockRestore();
   }
+  expect(order.indexOf('rp-bad:begin')).toBeLessThan(order.indexOf('rp-good:end'));
+  expect(order.indexOf('rp-bad:begin')).toBeLessThan(order.indexOf('rp-good:begin'));
+  expect(order.indexOf('rp-good:end')).toBeLessThan(order.indexOf('rp-bad:end'));
 });
 
 it('forgets what the engine remembers past the moment it recomputes from', async () => {

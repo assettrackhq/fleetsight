@@ -18,13 +18,13 @@ vi.mock('../../adapters/engine/lanes.js', async (original) => {
     ...real,
     serially: <T>(lanes: string | string[], work: () => Promise<T>): Promise<T> => {
       const keys = Array.isArray(lanes) ? lanes : [lanes];
-      const stopBefore = before && before.match(keys) ? before : undefined;
+      const stopBefore = before?.match(keys) ? before : undefined;
       if (stopBefore) {
         before = undefined;
         stopBefore.hit();
         return stopBefore.gate.then(() => real.serially(lanes, work));
       }
-      const stopInside = inside && inside.match(keys) ? inside : undefined;
+      const stopInside = inside?.match(keys) ? inside : undefined;
       if (stopInside) {
         inside = undefined;
         return real.serially(lanes, async () => {
