@@ -1362,6 +1362,36 @@ it('fires a real end delayed by a pending recompute for over an hour', async () 
   expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
 });
 
+it('records an end found days later late when its start was sent and no end was recorded', async () => {
+  await unit('missed-end');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['missed-end'], groupIds: [] },
+  });
+  await send(fixes('missed-end', 0, 100, () => 100));
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+  const DAY = 86_400;
+  const now = at(3 * DAY + 1_300);
+  vi.setSystemTime(now);
+  await apply({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    positions: fixes('missed-end', 0, 300, () => 100).map((p) => ({
+      ...p,
+      receivedAt: now.toISOString(),
+    })),
+  });
+  await requestReplay('missed-end', new Date(0));
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, f.status])).toEqual([
+    ['start', 'fired'],
+    ['end', 'late'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toEqual([]);
+});
+
 it('keeps an end-only end behind a long recompute late because it has no fired start, with an old-upload end in the same batch', async () => {
   const pendingId = 'end-pending-batch';
   await unit(pendingId);

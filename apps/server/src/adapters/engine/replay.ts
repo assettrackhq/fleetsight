@@ -153,10 +153,10 @@ async function step(
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
-    const { ask, reached, failures } = pending;
+    const { ask, askedAt, reached, failures } = pending;
     began = start.toISOString();
     await saved(vehicleId, {
-      ...{ from: pending.from, ask, next, prior: priorAt, reached, failures },
+      ...{ from: pending.from, ask, askedAt, next, prior: priorAt, reached, failures },
       ...{ began, live, liveFrom, unheard },
     });
   }
@@ -198,6 +198,7 @@ async function step(
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,
+      askedAt: pending.askedAt,
       next: cursor,
       after: !carry,
       held: carry,

@@ -92,10 +92,11 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  *
  * A start is heard at its moment and an end at its last moment plus its bridge; a sweep closure
  * adds the unit's gap. Only `closedSince` marks a sweep, and it floors a swept start and a swept
- * end whose episode has a fired start with no end firing at or after it, so a recompute-held end
- * is sent while an old upload, an end-only alert with no start row, or an end a returning message
- * closed stays late. `judged` writes recompute firings over live-judged fixes; `checkReceivedAt`
- * decides footage freshness from source arrival.
+ * end whose episode has a fired start with no end firing at or after it and whose unit's recompute
+ * was asked no later than the end's closed moment, so a recompute-held end is sent while an old
+ * upload, an end-only alert with no start row, or an end a returning message closed stays late.
+ * `judged` writes recompute firings over live-judged fixes; `checkReceivedAt` decides footage
+ * freshness from source arrival; `askedAt` is each unit's pending recompute ask time.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -103,6 +104,7 @@ export async function fireTransitions(
   closedSince?: Date,
   judged?: Judged,
   checkReceivedAt = true,
+  askedAt?: Map<string, Date>,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -116,7 +118,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt);
+  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt, askedAt);
 }
 
 /**
@@ -129,6 +131,7 @@ export async function writeFirings(
   closedSince?: Date,
   judged?: Judged,
   checkReceivedAt = true,
+  askedAt?: Map<string, Date>,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;
@@ -173,7 +176,7 @@ export async function writeFirings(
   const delayed = mine.filter(
     (f) => swept(f) && baseAt(f) < floor && now.getTime() - baseAt(f) > limits.firings.latest,
   );
-  const waited = await waitedSweeps(delayed, now);
+  const waited = await waitedSweeps(delayed, now, askedAt ?? new Map(), baseAt);
   const heardOf = (f: Firing) => {
     if (f.heard) return f.heard;
     const base = baseAt(f);

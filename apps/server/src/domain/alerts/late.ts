@@ -43,13 +43,26 @@ export async function freshLate(
   );
 }
 
-/// Which ends a sweep closed may have been held behind a recompute: an end whose episode has a fired start
-/// with no end firing (any status) of the same alert, unit and zone written at or after that start.
-/// One bounded read covers both edges, from the earliest beginning to now; the end being written
-/// in this batch is not in the table yet and does not disqualify its own start.
-export async function waitedSweeps(ends: Firing[], now: Date): Promise<Set<Firing>> {
-  if (ends.length === 0) return new Set();
-  const from = new Date(Math.min(...ends.map((f) => (beganAt(f) ?? f.t.timestamp).getTime())));
+/// Which ends a sweep closed may have been held behind a recompute: an end whose unit had a pending
+/// recompute asked no later than the end's closed moment and whose episode has a fired start with
+/// no end firing (any status) of the same alert, unit and zone written at or after that start. An
+/// end whose recompute was asked after its moment, or a legacy row without an ask time, is not held
+/// back. One bounded read covers both edges, from the earliest beginning to now; the end being
+/// written in this batch is not in the table yet and does not disqualify its own start.
+export async function waitedSweeps(
+  ends: Firing[],
+  now: Date,
+  askedAt: Map<string, Date>,
+  baseAt: (f: Firing) => number,
+): Promise<Set<Firing>> {
+  const candidates = ends.filter((f) => {
+    const asked = askedAt.get(f.t.vehicleId);
+    return asked !== undefined && asked.getTime() <= baseAt(f);
+  });
+  if (candidates.length === 0) return new Set();
+  const from = new Date(
+    Math.min(...candidates.map((f) => (beganAt(f) ?? f.t.timestamp).getTime())),
+  );
   const rows = await db
     .select({
       alertId: alertFiring.alertId,
@@ -62,15 +75,15 @@ export async function waitedSweeps(ends: Firing[], now: Date): Promise<Set<Firin
     .from(alertFiring)
     .where(
       and(
-        inArray(alertFiring.alertId, [...new Set(ends.map((f) => f.alertId))]),
-        inArray(alertFiring.vehicleId, [...new Set(ends.map((f) => f.t.vehicleId))]),
+        inArray(alertFiring.alertId, [...new Set(candidates.map((f) => f.alertId))]),
+        inArray(alertFiring.vehicleId, [...new Set(candidates.map((f) => f.t.vehicleId))]),
         inArray(alertFiring.edge, ['start', 'end']),
         gte(alertFiring.at, from),
         lte(alertFiring.at, now),
       ),
     );
   return new Set(
-    ends.filter((f) => {
+    candidates.filter((f) => {
       const began = beganAt(f)?.getTime() ?? 0;
       const mine = (r: (typeof rows)[number]) =>
         r.alertId === f.alertId &&

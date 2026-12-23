@@ -12,7 +12,9 @@ import {
 import {
   gapMs,
   jobContext,
+  type Pending,
   pendingReplays,
+  REPLAY,
   runReplays,
   serially,
   TRIP_DEFAULTS,
@@ -75,6 +77,19 @@ const monitor = new ConnectivityMonitor(jobContext);
 export async function runSweeps(
   now = new Date(),
 ): Promise<{ replayed: number; sweep: SweepResult; connectivity: ConnectivityResult }> {
+  /// A sweep may find an old end only because a recompute held the unit back from earlier sweeps;
+  /// the ask time tells which recomputes existed before the end would have closed. Read it before
+  /// runReplays finishes the rows.
+  const pending = await db
+    .select({ deviceKey: calcState.deviceKey, state: calcState.state })
+    .from(calcState)
+    .where(eq(calcState.name, REPLAY));
+  const askedAt = new Map<string, Date>();
+  for (const { deviceKey, state } of pending) {
+    const asked = (state as Pending).askedAt;
+    const at = asked ? new Date(asked) : undefined;
+    if (at && !Number.isNaN(at.getTime())) askedAt.set(deviceKey, at);
+  }
   /// One at a time, and behind any batch the engine is still on: all three write the same units'
   /// states and intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
@@ -91,6 +106,9 @@ export async function runSweeps(
       [...sweep.transitions, ...connectivity.transitions],
       now,
       await lastSweep(now),
+      undefined,
+      undefined,
+      askedAt,
     );
     await db
       .insert(calcState)
