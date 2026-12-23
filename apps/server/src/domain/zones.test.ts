@@ -4,6 +4,7 @@
 import type { IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+const { FORMATS, render } = await import('../reports/render.js');
 const { db } = await import('../db/client.js');
 const { calcState, interval, unitGroup, unitGroupMember, vehicle, zone } = await import(
   '../db/schema.js'
@@ -161,8 +162,8 @@ it('gives a unit that drives into a zone a visit, open while it is inside and cl
 it('says the zone before the street address where a trip ends inside one', async () => {
   const [trip] =
     (await tripsBetween('z1', at(0).getTime(), at(60).getTime(), { withDrivers: false })) ?? [];
-  expect(trip?.endAddress).toBe('Depot');
-  expect(trip?.startAddress).toBeNull();
+  expect(trip?.endAddress).toBe('Depot, near Stockholm, 1 km NW');
+  expect(trip?.startAddress).toMatch(/^near /);
 });
 
 let yard = '';
@@ -222,7 +223,18 @@ it('reports a parking by the zone it stood in, first by name', async () => {
     zone: 'Depot',
     durationMin: (parked!.end.getTime() - parked!.begin.getTime()) / 60_000,
   });
-  expect(stops[0]?.address ?? null).toBeNull();
+  expect(stops[0]?.address).toBe('near Stockholm, 1 km NW');
+});
+
+it('credits the towns in the heading of their column, in every format, and no other column', async () => {
+  const parsed = parseSpec({ source: 'stops', window: MAY, columns: ['unit', 'address'] });
+  if ('error' in parsed) throw new Error(parsed.error);
+  const answer = await runSpec(parsed.spec, 'UTC');
+  expect(answer.columns.map((one) => one.label)).toEqual([
+    'Unit',
+    expect.stringMatching(/ \(GeoNames\.org, CC BY 4\.0\)$/),
+  ]);
+  for (const format of FORMATS) expect(render(answer, format)).toContain('GeoNames.org, CC BY 4.0');
 });
 
 it('covers only the units of the groups a zone names, and recomputes the old and the new', async () => {

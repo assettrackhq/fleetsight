@@ -63,6 +63,9 @@ export const resultColumn = answer({
   shape: z.enum(COLUMN_SHAPES).optional(),
 }).meta({ id: 'ResultColumn' });
 
+/// The place of an event the camera sent without a fix. A list of places leaves it out by this name.
+export const NO_PLACE = 'No position';
+
 const cell = z.union([z.string(), z.number()]);
 
 /// What every run answers, canned or built: the columns, the rows under them, one totals row when

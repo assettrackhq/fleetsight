@@ -29,6 +29,7 @@ import {
   Refusal,
   Row,
   Tap,
+  TownsCredit,
   Txt,
 } from '@/ui';
 
@@ -216,6 +217,7 @@ export default function UnitScreen() {
           <ListRow title="Last clip" value={since(unit.cameraLastClipAt)} chevron={false} />
           <ListRow title="This month" value={bytes(unit.dataMonthBytes)} chevron={false} />
         </Group>
+        <TownsCredit />
       </Page>
     </View>
   );

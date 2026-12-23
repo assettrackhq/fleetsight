@@ -1,5 +1,6 @@
 // Street addresses for positions, from the public OpenStreetMap geocoder, cached in the
-// place table. Reads never wait: an unknown spot answers null and is queued for a lookup.
+// place table. Reads never wait: an unknown spot answers the town it is near and is queued for a
+// lookup. The town is never stored, so the street takes its place once it is known.
 
 import { setTimeout as wait } from 'node:timers/promises';
 import { inArray } from 'drizzle-orm';
@@ -9,6 +10,7 @@ import { db, detached } from '../../db/client.js';
 import { currentOrg, withOrg } from '../../db/org.js';
 import { place } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
+import { nearTown } from '../../infra/towns.js';
 
 const keyOf = (lat: number, lon: number) => `${lat.toFixed(4)},${lon.toFixed(4)}`;
 /// Keyed by organisation and spot: each organisation keeps its own cache, the same as every other
@@ -16,7 +18,7 @@ const keyOf = (lat: number, lon: number) => `${lat.toFixed(4)},${lon.toFixed(4)}
 const queue = new Map<string, { org: string; key: string }>();
 let running = false;
 
-/** The address at a spot if it is known; otherwise null now, and the spot is looked up soon. */
+/** The address at a spot if it is known, else the town it is near; null when it is no position. */
 export async function addressAt(lat: number, lon: number): Promise<string | null> {
   return (await addressesAt([{ lat, lon }]))[0] ?? null;
 }
@@ -26,12 +28,20 @@ export async function addressesAt(
   spots: { lat: number; lon: number }[],
 ): Promise<(string | null)[]> {
   const keys = spots.map(({ lat, lon }) =>
-    !env.geocoderUrl || !Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)
+    !Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)
       ? null
       : keyOf(lat, lon),
   );
-  const wanted = [...new Set(keys.filter((key) => key !== null))];
-  if (wanted.length === 0) return keys.map(() => null);
+  const known = await streetsAt([...new Set(keys.filter((key) => key !== null))]);
+  return spots.map(({ lat, lon }, i) => {
+    const key = keys[i];
+    return key ? known.get(key) || nearTown(lat, lon) : null;
+  });
+}
+
+/// The stored addresses under these keys; the rest are queued. None without a geocoder.
+async function streetsAt(wanted: string[]): Promise<Map<string, string>> {
+  if (!env.geocoderUrl || wanted.length === 0) return new Map();
   const known = new Map(
     (
       await db
@@ -46,7 +56,7 @@ export async function addressesAt(
     queue.set(`${org} ${key}`, { org, key });
   }
   if (!running && wanted.some((key) => !known.has(key))) void detached(drain);
-  return keys.map((key) => (key === null ? null : known.get(key) || null));
+  return known;
 }
 
 async function drain() {

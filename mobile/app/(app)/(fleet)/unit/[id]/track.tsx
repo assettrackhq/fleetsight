@@ -11,7 +11,7 @@ import { placed } from '@/domain/meta';
 import { dayChoices, dayStamp, distance, duration, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { GUTTER, SPACE } from '@/theme';
-import { Busy, Chips, Empty, Group, ListRow, Refusal, Txt } from '@/ui';
+import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
 
 /**
  * The day as the window the track route takes, in the phone's own zone. The route's `to` is
@@ -139,6 +139,7 @@ export default function Track() {
             <Txt face="footnote" tone="muted" align="center" tabular>
               {distance(driven, units)} · {duration(idle)} idling
             </Txt>
+            <TownsCredit />
           </>
         )}
       </ScrollView>

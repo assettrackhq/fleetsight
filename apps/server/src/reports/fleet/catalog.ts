@@ -93,6 +93,8 @@ export const FLEET_CATALOG = defineCatalog({
         },
         speedKmh: SPEED,
         events: { label: 'Events', kind: 'measure', shape: 'int', align: 'right' },
+        /// The hexagon the event fell in, by its street address and centre.
+        place: { label: 'Place', kind: 'dimension', shape: 'text' },
       },
     },
     media: {

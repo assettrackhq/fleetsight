@@ -58,6 +58,8 @@ await db.insert(event).values({
   key: 'ev1',
   ident: 'cam-1',
   vehicleId: 'v1',
+  lat: 57.7,
+  lon: 11.97,
   type: 'harsh_brake',
   onBoard: true,
   occurredAt: EVENING,
@@ -167,6 +169,11 @@ const PROBES: Record<string, [(zone?: string) => Promise<unknown>, unknown, unkn
   ],
   'get /v1/events/counts': [
     async (z) => (await json('GET', `/v1/events/counts?from=${DAY}&to=${DAY}`, z)).new,
+    1,
+    0,
+  ],
+  'get /v1/events/hotspots': [
+    async (z) => (await json('GET', `/v1/events/hotspots?from=${DAY}&to=${DAY}`, z)).events,
     1,
     0,
   ],

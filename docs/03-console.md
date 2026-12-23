@@ -74,6 +74,9 @@ rolls it there: the old secret keeps signing beside the new one for 24 hours (`F
 at most a week), long enough to move the receiver over. Showing and rolling both leave an audit row
 without the secret in it.
 
+`values.address` reads "near <town>" when no street is known for the spot, and `values.addressCredit`
+is then the credit the licence of the town names asks for: show the two together.
+
 ## People and agents
 
 Three roles (owner, operator, viewer) are answered from one table of twenty-six actions in

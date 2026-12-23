@@ -6,7 +6,6 @@ import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
 import { event, media, recording, sdRequest, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { failed } from '../../infra/log.js';
 import { media as storage } from '../../ports/index.js';
 import { atomically, lockKey } from '../core/index.js';
 import { putInTrash } from '../trash/index.js';
@@ -129,14 +128,10 @@ export async function discardRecording(
   return clips.length;
 }
 
-/// A file the store cannot delete is logged with its key and left for somebody to clear by hand:
-/// the rows are already gone, and one bad file must not stop the rest or the audit row after them.
+/// Deletes a stored file and lets the store's refusal through, so a purge can keep its trash row
+/// for the next sweep when storage is away.
 export async function removeStored(storageKey: string): Promise<void> {
-  try {
-    await storage().remove(storageKey);
-  } catch (err) {
-    failed('removing a discarded file', err, { key: storageKey });
-  }
+  await storage().remove(storageKey);
 }
 
 /** For a live clip as it arrives: the recording it began in, if any. */

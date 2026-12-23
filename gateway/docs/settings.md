@@ -18,11 +18,11 @@ the log: batches then go unsigned.
 | `FS_PUBLIC_HOST` | `127.0.0.1` | the host told to the camera in `0x9208`; behind NAT it differs from the listener |
 | `FS_API_ADDR` / `FS_GATEWAY_TOKEN` | `127.0.0.1:8080` / — | control API, and the bearer token every call to it carries |
 | `FS_INGEST_URL` / `FS_INGEST_SECRET` | — / — | where batches go and the signing secret (`X-Routly-Signature: sha256=…` over `timestamp.body`) |
-| `FS_MEDIA_DIR` | `./media` | local file store, `<ident>/<date>/<name>` |
-| `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
-| `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |
+| `FS_MEDIA_DIR` | `./media` | local file store, `<ident>/<date>/<name>`; live, n9m-probe, spool, clocks.json and usage.json stay on disk even when a bucket is set |
+| `FS_S3_BUCKET` | — | shared with the server: empty keeps clips and tachograph files on disk; set, both use the same S3-compatible bucket and key names; live, n9m-probe, spool, clocks.json and usage.json stay on disk either way |
+| `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com`; a name without a scheme gets `https://`; the server takes the same names and defaults |
 | `FS_S3_PART_MB` | `8` | one part of a multipart upload, and the memory one upload holds; S3 needs at least `5` |
-| `FS_S3_KEY` / `FS_S3_SECRET` | — | storage credentials |
+| `FS_S3_KEY` / `FS_S3_SECRET` | — | storage credentials, shared with the server; see [media](media.md) for the permissions the key needs |
 | `FS_DEVICE_TZ` | `Asia/Shanghai` | zone a camera's clock is read in unless it declares its own ([delivery](delivery.md)); the standard's GMT+8 |
 | `FS_CLOCKS_FILE` | `<FS_MEDIA_DIR>/clocks.json` | each camera's declared clock zone, kept across restarts; empty keeps none |
 | `FS_MEDIA_SERVER`, `FS_MEDIA_TCP_PORT` | `127.0.0.1`, `1078` | where the camera is told to send live video in `0x9101` |

@@ -10,4 +10,5 @@ export * from './menu';
 export * from './page';
 export * from './rows';
 export * from './sheet';
+export * from './towns';
 export * from './unit';
