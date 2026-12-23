@@ -1,6 +1,7 @@
 // A chart's own conditions, row by row, in the menu its Filter row opens.
 
-import { fromShape, type MeasuredShape, toShape } from '@routly/contract';
+import type { MeasuredShape } from '@routly/contract';
+import { fromShape, toShape } from '@routly/contract/plain';
 import { useRef, useState } from 'react';
 import type { FieldCatalog, SpecCondition, SpecField, SpecFilter } from '@/api';
 import { Plus, X } from '@/components/icons';

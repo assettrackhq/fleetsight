@@ -1,8 +1,9 @@
 // The request log of API keys: its one writer, the page the console reads and the retention cut.
 
 import type { ApiResult } from '@routly/contract';
-import { and, count, desc, eq, gte, lt, type SQL } from 'drizzle-orm';
-import { changed, columns, db } from '../../db/client.js';
+import { and, count, desc, eq, gte, lt, type SQL, sql } from 'drizzle-orm';
+import { deleteInBites } from '../../db/bites.js';
+import { columns, db } from '../../db/client.js';
 import { apiKey, apiRequest } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { periodOf } from './period.js';
@@ -57,5 +58,10 @@ export async function listRequests(filter: RequestFilter, zone: string) {
   return { rows: rows.map(({ row, keyName }) => ({ ...row, keyName: keyName ?? '' })), total };
 }
 
-export const dropRequestsBefore = async (cut: Date): Promise<number> =>
-  changed(await db.delete(apiRequest).where(lt(apiRequest.at, cut)));
+export const dropRequestsBefore = (cut: Date): Promise<number> =>
+  deleteInBites(
+    (bite) => sql`
+      delete from ${apiRequest} where ${apiRequest.id} in (
+        select id from ${apiRequest} where ${lt(apiRequest.at, cut)} limit ${bite}
+      )`,
+  );

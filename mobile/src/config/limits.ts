@@ -20,6 +20,10 @@ export const LIMITS = {
   /** A call that has not answered by now has failed as far as a person walking is concerned. */
   timeoutMs: num(process.env.EXPO_PUBLIC_FS_TIMEOUT_MS, 20_000),
 
+  /** A search waits for a pause in typing before it asks the install, so a name is one request
+   *  and not one per letter. */
+  searchPauseMs: num(process.env.EXPO_PUBLIC_FS_SEARCH_PAUSE_MS, 300),
+
   /** Cards and clips per page. One screenful and a little, so the first page draws fast. */
   pageSize: num(process.env.EXPO_PUBLIC_FS_PAGE_SIZE, 25),
 

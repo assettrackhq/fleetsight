@@ -1,7 +1,8 @@
 // The rows the alert editor is made of that the kit has no one row for: a number with its unit, the
 // units an alert covers, several of a list, who hears it and a day.
 
-import { type AlertAction, dayIn, dayStart, shiftDay } from '@routly/contract';
+import type { AlertAction } from '@routly/contract';
+import { dayIn, dayStart, shiftDay } from '@routly/contract/plain';
 import type { People, Role } from '@/api';
 import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import { UnitPicker } from '@/components/domain/UnitPicker';

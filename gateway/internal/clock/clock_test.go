@@ -1,18 +1,72 @@
 package clock
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 var shanghai = time.FixedZone("GMT+8", 8*3600)
+
+const contradictionLog = "recorder clock keeps contradicting its declaration"
+
+type capturedLog struct {
+	level slog.Level
+	msg   string
+	attrs map[string]slog.Value
+}
+
+type logCapture struct {
+	mu      sync.Mutex
+	records []capturedLog
+}
+
+func (c *logCapture) Enabled(context.Context, slog.Level) bool { return true }
+
+func (c *logCapture) Handle(_ context.Context, r slog.Record) error {
+	attrs := make(map[string]slog.Value, r.NumAttrs())
+	r.Attrs(func(a slog.Attr) bool {
+		attrs[a.Key] = a.Value
+		return true
+	})
+	c.mu.Lock()
+	c.records = append(c.records, capturedLog{level: r.Level, msg: r.Message, attrs: attrs})
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *logCapture) WithAttrs([]slog.Attr) slog.Handler { return c }
+func (c *logCapture) WithGroup(string) slog.Handler      { return c }
+
+func (c *logCapture) matching(msg string) []capturedLog {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []capturedLog
+	for _, r := range c.records {
+		if r.msg == msg {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func captureLogs(t *testing.T) *logCapture {
+	t.Helper()
+	c := &logCapture{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(c))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return c
+}
 
 func TestADeclaredZoneIsKeptAcrossARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clocks.json")
@@ -470,6 +524,265 @@ func TestRandomRecorderTimelines(t *testing.T) {
 					seed, pattern, off, ok, patActual, patZone)
 			}
 		}
+	}
+}
+
+func TestGroupedUploadsBehindDeclarationWarnOnce(t *testing.T) {
+	const declared = 8 * time.Hour
+	const actual = 3 * time.Hour
+	logs := captureLogs(t)
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", declared)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	upload := func(uploadAt time.Time, zone time.Duration) {
+		for i := range 30 {
+			event := uploadAt.Add(-time.Duration(29-i) * 10 * time.Second)
+			got := b.Resolve("cam", event.Add(zone), uploadAt)
+			if want := event.Add(zone - declared); !got.Equal(want) {
+				t.Fatalf("upload at %s stored %s, want %s", uploadAt, got, want)
+			}
+		}
+		if off, ok := b.Offset("cam"); !ok || off != declared {
+			t.Fatalf("upload at %s moved the declared zone to %v %v", uploadAt, off, ok)
+		}
+	}
+	for u := range 5 {
+		upload(base.Add(time.Duration(u)*5*time.Minute), actual)
+	}
+	if got := logs.matching("recorder clock behind declaration"); len(got) != 0 {
+		t.Fatalf("official behind log emitted %d times, want 0", len(got))
+	}
+	warns := logs.matching(contradictionLog)
+	if len(warns) != 1 {
+		t.Fatalf("contradiction warnings %d, want 1", len(warns))
+	}
+	if warns[0].level != slog.LevelWarn {
+		t.Fatalf("contradiction log level %s, want WARN", warns[0].level)
+	}
+	if got := warns[0].attrs["ident"].String(); got != "cam" {
+		t.Fatalf("ident %q", got)
+	}
+	if got := warns[0].attrs["declared"].String(); got != "UTC+08:00" {
+		t.Fatalf("declared %q", got)
+	}
+	if got := warns[0].attrs["reading"].String(); got != "UTC+03:00" {
+		t.Fatalf("reading %q", got)
+	}
+	if got := warns[0].attrs["behind"].Duration(); got != 5*time.Hour {
+		t.Fatalf("behind %v, want 5h", got)
+	}
+	// A right-zone head finalized by a later report resets the episode.
+	upload(base.Add(25*time.Minute), declared)
+	later := base.Add(25*time.Minute + 30*time.Second)
+	b.Resolve("cam", later.Add(declared), later)
+	if got := logs.matching(contradictionLog); len(got) != 1 {
+		t.Fatalf("warnings after right-zone report %d, want 1", len(got))
+	}
+	for u := range 4 {
+		upload(base.Add(30*time.Minute+time.Duration(u)*5*time.Minute), actual)
+	}
+	warns = logs.matching(contradictionLog)
+	if len(warns) != 2 {
+		t.Fatalf("contradiction warnings after reset %d, want 2", len(warns))
+	}
+	if got := logs.matching("recorder clock behind declaration"); len(got) != 0 {
+		t.Fatalf("official behind log emitted %d times, want 0", len(got))
+	}
+}
+
+func TestPeriodicRightZoneUploadsLogNoContradiction(t *testing.T) {
+	const declared = 3 * time.Hour
+	const interval = 15 * time.Minute
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	type tc struct {
+		every     time.Duration
+		newestAge time.Duration
+		drift     time.Duration
+	}
+	var cases []tc
+	for _, every := range []time.Duration{time.Second, 2 * time.Second, 5 * time.Second,
+		6 * time.Second, 10 * time.Second, 30 * time.Second} {
+		for _, age := range []time.Duration{0, 3 * time.Minute, 8 * time.Minute,
+			15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour} {
+			cases = append(cases, tc{every: every, newestAge: age})
+		}
+	}
+	cases = append(cases, tc{every: 30 * time.Second, newestAge: 0, drift: -3 * time.Minute})
+	for _, c := range cases {
+		name := fmt.Sprintf("every-%v/newest-%v/drift-%v", c.every, c.newestAge, c.drift)
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			b, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Declare("r", declared)
+			n := int(interval / c.every)
+			for u := range 4 {
+				uploadAt := base.Add(time.Duration(u) * interval)
+				for i := range n {
+					event := uploadAt.Add(-c.newestAge - time.Duration(n-1-i)*c.every)
+					wall := event.Add(declared + c.drift)
+					if c.every == 30*time.Second && c.newestAge == 0 && c.drift == 0 && u == 0 && i == 0 {
+						if r, ok := Reading(wall, uploadAt); !ok || r != declared-step {
+							t.Fatalf("oldest report reading %v %v, want declared-15m", r, ok)
+						}
+					}
+					got := b.Resolve("r", wall, uploadAt)
+					want := wall.Add(-declared)
+					if !got.Equal(want) {
+						t.Fatalf("upload %d report %d stored at %s, want %s", u, i, got, want)
+					}
+					if off, ok := b.Offset("r"); !ok || off != declared {
+						t.Fatalf("upload %d report %d moved the declared zone to %v %v", u, i, off, ok)
+					}
+				}
+			}
+			if got := logs.matching(contradictionLog); len(got) != 0 {
+				t.Fatalf("right-zone uploads logged %d contradiction warnings, want 0", len(got))
+			}
+		})
+	}
+}
+
+// TestUploadBeyondContradictionBoundLogsOnce documents the calibration: a right-zone upload
+// whose newest report is older than minContradiction looks behind by that lag, which no
+// threshold can tell from a behind clock. It logs one warning per episode, while stored
+// times and the offset stay as declared.
+func TestUploadBeyondContradictionBoundLogsOnce(t *testing.T) {
+	const declared = 3 * time.Hour
+	const newestAge = 2*time.Hour + 15*time.Minute
+	const interval = 15 * time.Minute
+	const every = 30 * time.Second
+	const count = 30
+	logs := captureLogs(t)
+	path := filepath.Join(t.TempDir(), "clocks.json")
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("r", declared)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for u := range 4 {
+		uploadAt := base.Add(time.Duration(u) * interval)
+		for i := range count {
+			event := uploadAt.Add(-newestAge - time.Duration(count-1-i)*every)
+			wall := event.Add(declared)
+			got := b.Resolve("r", wall, uploadAt)
+			want := wall.Add(-declared)
+			if !got.Equal(want) {
+				t.Fatalf("upload %d report %d stored at %s, want %s", u, i, got, want)
+			}
+			if off, ok := b.Offset("r"); !ok || off != declared {
+				t.Fatalf("upload %d report %d moved the declared zone to %v %v", u, i, off, ok)
+			}
+			if off, ok := b.Declared("r"); !ok || off != declared {
+				t.Fatalf("upload %d report %d changed the declaration to %v %v", u, i, off, ok)
+			}
+		}
+	}
+	if got := logs.matching("recorder clock behind declaration"); len(got) != 0 {
+		t.Fatalf("official behind log emitted %d times, want 0", len(got))
+	}
+	warns := logs.matching(contradictionLog)
+	if len(warns) != 1 {
+		t.Fatalf("contradiction warnings %d, want 1", len(warns))
+	}
+	if got := warns[0].attrs["declared"].String(); got != "UTC+03:00" {
+		t.Fatalf("declared %q", got)
+	}
+	if got := warns[0].attrs["reading"].String(); got != "UTC+00:45" {
+		t.Fatalf("reading %q", got)
+	}
+	if got := warns[0].attrs["behind"].Duration(); got != newestAge {
+		t.Fatalf("behind %v, want %v", got, newestAge)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]entry
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved["r"].Proven != nil {
+		t.Fatalf("a proven offset was saved: %s", raw)
+	}
+	if saved["r"].Declared == nil || *saved["r"].Declared != int(declared/time.Second) {
+		t.Fatalf("declaration not kept: %s", raw)
+	}
+}
+
+func TestSpacedLiveBehindReportsLogOnlyTheProof(t *testing.T) {
+	const declared = 8 * time.Hour
+	const actual = 3 * time.Hour
+	logs := captureLogs(t)
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", declared)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for i := range 4 {
+		at := base.Add(time.Duration(i) * 30 * time.Second)
+		b.Resolve("cam", at.Add(actual), at)
+	}
+	if off, ok := b.Offset("cam"); !ok || off != actual {
+		t.Fatalf("offset %v %v, want %v", off, ok, actual)
+	}
+	if got := logs.matching("recorder clock behind declaration"); len(got) != 1 {
+		t.Fatalf("official behind logs %d, want 1", len(got))
+	}
+	if got := logs.matching(contradictionLog); len(got) != 0 {
+		t.Fatalf("contradiction warnings %d, want 0", len(got))
+	}
+}
+
+func TestNewDeclarationClearsContradictionEpisode(t *testing.T) {
+	const declared = 8 * time.Hour
+	const actual = 3 * time.Hour
+	logs := captureLogs(t)
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", declared)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	upload := func(uploadAt time.Time) {
+		for i := range 30 {
+			event := uploadAt.Add(-time.Duration(29-i) * 10 * time.Second)
+			b.Resolve("cam", event.Add(actual), uploadAt)
+		}
+	}
+	for u := range 4 {
+		upload(base.Add(time.Duration(u) * 5 * time.Minute))
+	}
+	if got := logs.matching(contradictionLog); len(got) != 1 {
+		t.Fatalf("contradiction warnings %d, want 1", len(got))
+	}
+	b.Declare("cam", 7*time.Hour)
+	for u := range 3 {
+		upload(base.Add(time.Duration(20+5*u) * time.Minute))
+	}
+	if got := logs.matching(contradictionLog); len(got) != 1 {
+		t.Fatalf("warnings after three uploads and a new declaration %d, want 1", len(got))
+	}
+	upload(base.Add(35 * time.Minute))
+	warns := logs.matching(contradictionLog)
+	if len(warns) != 2 {
+		t.Fatalf("contradiction warnings after the second episode %d, want 2", len(warns))
+	}
+	if got := warns[1].attrs["declared"].String(); got != "UTC+07:00" {
+		t.Fatalf("declared %q", got)
+	}
+	if got := warns[1].attrs["reading"].String(); got != "UTC+03:00" {
+		t.Fatalf("reading %q", got)
+	}
+	if got := warns[1].attrs["behind"].Duration(); got != 4*time.Hour {
+		t.Fatalf("behind %v, want 4h", got)
 	}
 }
 

@@ -1,4 +1,4 @@
-import { dayIn, instantOf, shiftDay } from '@routly/contract';
+import { dayIn, instantOf, shiftDay } from '@routly/contract/plain';
 import { fileStamp, timeZone } from '@/format';
 
 export {
@@ -9,7 +9,7 @@ export {
   MINUTE_MS,
   MINUTE_S,
   SECOND_MS,
-} from '@routly/contract';
+} from '@routly/contract/plain';
 
 const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
 

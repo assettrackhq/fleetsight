@@ -1,14 +1,8 @@
 // A unit's trip detection over the demo's fixtures: checked by the contract's patch, as the server
 // checks it, so an out-of-range value is refused on screen as it would be against a server.
 
-import {
-  TRIP_DETECTION,
-  TRIP_RANGES,
-  type TripNumber,
-  type TripSettings,
-  tripPatch,
-  type Unit,
-} from '@routly/contract';
+import { type TripNumber, type TripSettings, tripPatch, type Unit } from '@routly/contract';
+import { TRIP_DETECTION, TRIP_RANGES } from '@routly/contract/plain';
 import { TRIP_DEFAULTS } from '../fixtures/units.js';
 
 /** Applies the patch to the unit, or answers the refusal. */

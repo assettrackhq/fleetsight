@@ -1,6 +1,6 @@
 // Every screen's times and days follow the reader's zone and not the machine's. Each case names a zone
 // a runner is not in, and the clock stands at a moment that is another day there.
-import { HOUR_MS } from '@routly/contract';
+import { HOUR_MS } from '@routly/contract/plain';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditPage, ReportResult } from '@/api';

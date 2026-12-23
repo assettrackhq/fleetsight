@@ -5,7 +5,6 @@
 import {
   CARD_MOST_ROWS,
   type CardConfig,
-  cardsOf,
   GRID_COLUMNS,
   type ReportTemplate,
   SCREEN_RANGES,
@@ -19,9 +18,12 @@ import {
   widgetOfCard,
 } from '@routly/contract';
 import { z } from 'zod';
+import { readDefinition } from './definition.js';
 import type { Memo, Reports } from './engine/index.js';
 import type { Answer } from './spec.js';
 import { typedOf } from './typed.js';
+
+export { readDefinition };
 
 /// How a report widget draws its answer; the contract owns the list, this only re-exports it under
 /// the name the engine's callers use.
@@ -91,12 +93,6 @@ const firstIssue = (error: z.ZodError): string => {
   const path = issue.path.join('.');
   return path === '' ? issue.message : `${path}: ${issue.message}`;
 };
-
-/** A stored definition as cards, the widgets of a screen kept before cards read as report cards. */
-export function readDefinition(stored: StoredDefinition, newKey: () => string): Definition {
-  const cards = cardsOf(stored, newKey);
-  return stored.parameters ? { parameters: stored.parameters, cards } : { cards };
-}
 
 const BACK: Record<ScreenRange, [number, number]> = {
   today: [0, 0],

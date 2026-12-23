@@ -36,7 +36,8 @@ import { Input } from '@/components/ui/field/text';
 import { Modal } from '@/components/ui/modal';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { MARKDOWN, NODES, THEME } from './config';
+import { MARKDOWN, NODES } from './config';
+import { THEME } from './theme';
 
 /**
  * The box a comment is written in: it grows with what is typed, takes bold, italic, lists, quotes

@@ -174,7 +174,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'list_dashboards',
-    does: 'The saved screens this install has.',
+    does: 'The saved screens this install has, or one screen whole with its definition ready for update_dashboard; look here before saving one.',
     action: 'report.run',
     writes: false,
   },
@@ -186,7 +186,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'save_dashboard',
-    does: 'Keep a screen of cards under a name.',
+    does: 'Keep a screen of cards under a name, visible to the whole install; look for an existing screen first and keep live numbers in report cards, not notes.',
     action: 'report.save',
     writes: true,
   },
@@ -229,7 +229,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'update_dashboard',
-    does: 'Rename a screen, or replace its cards.',
+    does: 'Rename a screen or replace its cards, visible to the whole install; read it first with list_dashboards and keep live numbers in report cards, not notes.',
     action: 'report.save',
     writes: true,
   },

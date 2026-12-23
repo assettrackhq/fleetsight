@@ -1,7 +1,8 @@
 // The units the signed-in person reads in. Unlike the look there is no browser copy: the server
 // holds them on `me`, and a change is sent at once so the next browser opens the same ones.
 
-import { type Measurement, measurementOf, PLAIN_MEASUREMENT } from '@routly/contract';
+import type { Measurement } from '@routly/contract';
+import { measurementOf, PLAIN_MEASUREMENT } from '@routly/contract/plain';
 import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 import { setMeasurement } from '@/format';

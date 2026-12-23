@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 import { ApiError, call, holdCookie, send } from './client';
+import { same } from './same';
 import type { Me, Measurement } from './schema';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
@@ -130,27 +131,6 @@ const retryPending = async (): Promise<void> => {
     /* unreadable: nothing can be retried from it */
   }
   await Store.deleteItemAsync(PENDING).catch(() => {});
-};
-
-/** Whether an answer says the same as the person already held, in any key order. */
-const same = (left: unknown, right: unknown): boolean => {
-  if (left === right) return true;
-  if (typeof left !== 'object' || typeof right !== 'object' || !left || !right) return false;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((item, at) => same(item, right[at]))
-    );
-  }
-  const one = left as Record<string, unknown>;
-  const two = right as Record<string, unknown>;
-  const keys = Object.keys(one);
-  return (
-    keys.length === Object.keys(two).length &&
-    keys.every((key) => Object.hasOwn(two, key) && same(one[key], two[key]))
-  );
 };
 
 export function SessionProvider({ children }: { children: ReactNode }) {

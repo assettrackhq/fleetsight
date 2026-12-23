@@ -1,7 +1,8 @@
 // What the message table and its file can hold of a message, as one list: the table draws `show`,
 // the file writes `raw`, so the two never disagree on which columns there are or their order.
 
-import { hasAlarms, roundConverted } from '@routly/contract';
+import { hasAlarms } from '@routly/contract';
+import { roundConverted } from '@routly/contract/plain';
 import type { SensorSeries, Unit } from '@/api';
 import { readout } from '@/charts/trend';
 import { convertSensor } from '@/domain/measure';

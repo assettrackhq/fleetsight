@@ -1,4 +1,4 @@
-import { PLAIN_APPEARANCE } from '@routly/contract';
+import { PLAIN_APPEARANCE } from '@routly/contract/plain';
 import { describe, expect, it } from 'vitest';
 import { normalizeAppearance } from './appearance';
 

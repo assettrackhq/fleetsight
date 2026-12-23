@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { LIMITS } from '@/config/limits';
 import { ApiError, call, type Options } from './client';
+import { same } from './same';
 import type { Answer, Readable, Route, Verb } from './schema';
 import { useSession } from './session';
 
@@ -80,7 +81,9 @@ export function useLoad<P extends Readable>(
   useEffect(() => {
     if (skip || !base || !watching) return;
     let inflight: AbortController | null = null;
-    const read = async () => {
+    // `fresh` is somebody waiting for this landing, such as a pull-to-refresh spinner: its answer
+    // replaces the held object even when equal, so the wait has a change to end on.
+    const read = async (fresh: boolean) => {
       // A read still out when the next one starts is stale by then: it is cut off, so a slow
       // answer cannot land over a newer one.
       inflight?.abort();
@@ -90,7 +93,9 @@ export function useLoad<P extends Readable>(
         const { params, query } = asked.current;
         const answer = await call(base, 'get', path, { params, query, signal: mine.signal });
         if (mine.signal.aborted) return;
-        setData(answer);
+        // An equal poll answer is the same screen: keeping the held object spares every list and
+        // every map marker a redraw fifteen seconds apart.
+        setData((was) => (!fresh && same(was, answer) ? was : answer));
         setError(null);
         setAnswered(key);
       } catch (reason) {
@@ -100,8 +105,8 @@ export function useLoad<P extends Readable>(
         setAnswered(key);
       }
     };
-    void read();
-    const timer = every ? setInterval(read, every) : null;
+    void read(true);
+    const timer = every ? setInterval(() => void read(false), every) : null;
     return () => {
       inflight?.abort();
       if (timer) clearInterval(timer);

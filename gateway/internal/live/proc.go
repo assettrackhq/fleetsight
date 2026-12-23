@@ -11,7 +11,7 @@ import (
 
 // feedWait is how long ffmpeg may leave a frame unread before it counts as stuck. A process
 // that keeps up with a camera takes a frame in microseconds; one that has not for this long
-// sits on a full disk or has hung, and the frame path holds its writer's lock while it waits.
+// sits on a full disk or has hung, and the writer goroutine gives up on the frame.
 const feedWait = 5 * time.Second
 
 // tailBytes is how much of what ffmpeg says is kept. At -loglevel error a stream of broken

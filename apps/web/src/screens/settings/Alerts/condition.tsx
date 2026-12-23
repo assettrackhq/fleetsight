@@ -6,10 +6,10 @@ import {
   type AlertCondition,
   type AlertEdge,
   type AlertFilter,
-  CAMERA_REASONS,
   SENSOR_TESTS,
   SPEED_TESTS,
 } from '@routly/contract';
+import { CAMERA_REASONS } from '@routly/contract/plain';
 import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import {
   Activity,

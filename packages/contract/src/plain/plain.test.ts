@@ -53,6 +53,18 @@ describe('plain modules', () => {
   });
 });
 
+describe('the plain entry', () => {
+  it('is exported as the ./plain subpath and re-exported from the barrel', () => {
+    const pkg = JSON.parse(readFileSync(join(here, '../../package.json'), 'utf8')) as {
+      exports: Record<string, string>;
+    };
+    expect(pkg.exports['./plain']).toBe('./src/plain/index.ts');
+    expect(readFileSync(join(here, '../index.ts'), 'utf8')).toContain(
+      "export * from './plain/index.js';",
+    );
+  });
+});
+
 describe('readAppearanceField', () => {
   it('accepts exactly what the appearance schema accepts, field by field', () => {
     const probes = [
