@@ -42,6 +42,7 @@
   "account_empty_no_passkeys": "No passkeys",
   "account_dialog_remove_passkey_title": "Remove {name}?",
   "account_dialog_remove_passkey_text": "It stops signing you in at once, and your other sessions end.",
+  "account_dialog_remove_passkey_proof": "Enter your password or an authenticator code.",
   "account_text_passkeys_on_device": "A removed passkey may still be listed on your device. Delete it there too, in its password manager.",
   "account_text_password_change": "Your other sessions end. Passkeys keep working.",
   "account_error_passkey_held": "This device already holds a passkey of yours.",

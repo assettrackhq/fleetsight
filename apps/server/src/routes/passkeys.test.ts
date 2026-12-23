@@ -215,6 +215,15 @@ it('ends the other sessions with a removed passkey, which stops working at once'
   expect((await remove(who, id)).status).toBe(404);
 });
 
+it('removes a passkey for a code alone while two-factor is on', async () => {
+  const who = await person({ totpSecret: newTotpSecret() });
+  const { id } = await holding(who);
+  expect((await remove(who, id, { code: '000000' })).status).toBe(401);
+  // The step after this one: the code of this step was spent when the passkey was added.
+  expect((await remove(who, id, { code: codeNow(who.secret!, 1) })).status).toBe(200);
+  expect(await list(who)).toEqual([]);
+});
+
 it('opens no session for a sign-in that read the passkey just before it was removed', async () => {
   const { openWithPasskey, readPasskey } = await import('../access/passkeySignIn.js');
   const who = await person();

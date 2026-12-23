@@ -23,7 +23,6 @@ import { type Column, DataTable } from '@/components/ui/table';
 import { ago, at } from '@/format';
 import { makePasskey, passkeysWork } from '@/lib/passkeys';
 import { m } from '@/paraglide/messages.js';
-import { CurrentPasswordRow } from '../settings/People/twoStepParts';
 import type { AccountProps } from '.';
 import { ProofRows } from './proofRows';
 
@@ -101,22 +100,38 @@ export function AddPasskeyDialog({ me, onClose }: { me: Me; onClose: (added: boo
   );
 }
 
+/** What Remove sends: a password or a code, either one alone. Null while neither is typed. */
+export function removalProof(me: Pick<Me, 'twoFactor'>, typed: { password: string; code: string }) {
+  const code = typed.code.trim();
+  if (me.twoFactor && /^\d{6}$/.test(code))
+    return typed.password ? { password: typed.password, code } : { code };
+  return typed.password ? { password: typed.password } : null;
+}
+
 export function RemovePasskeyDialog({
+  me,
   passkey,
   onClose,
 }: {
+  me: Pick<Me, 'twoFactor'>;
   passkey: Passkey;
   onClose: (removed: boolean) => void;
 }) {
   const { send, busy, error } = useSend();
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const proof = removalProof(me, { password, code });
+  const formId = useId();
 
   async function remove() {
+    if (!proof) return;
     const removed = await send(
-      () => api.post(`/auth/passkeys/${passkey.id}/remove`, { password }),
+      () => api.post(`/auth/passkeys/${passkey.id}/remove`, proof),
       m.account_receipt_passkey_removed({ name: passkey.name }),
     );
-    if (removed) onClose(true);
+    // The server takes a code once, so another try needs the next one.
+    if (!removed) return setCode('');
+    onClose(true);
   }
 
   return (
@@ -129,17 +144,34 @@ export function RemovePasskeyDialog({
           <Button variant="ghost" onClick={() => onClose(false)}>
             {m.common_button_cancel()}
           </Button>
-          <Button variant="danger" disabled={busy || !password} onClick={() => void remove()}>
+          <Button type="submit" form={formId} variant="danger" disabled={busy || !proof}>
             {busy ? m.common_badge_working() : m.common_button_remove()}
           </Button>
         </>
       }
     >
-      <div className="grid gap-3">
-        <p className="text-body text-muted-foreground">{m.account_dialog_remove_passkey_text()}</p>
-        <CurrentPasswordRow value={password} onChange={setPassword} />
+      <form
+        id={formId}
+        className="grid grid-cols-[minmax(0,1fr)] gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy) void remove();
+        }}
+      >
+        <p className="text-body text-muted-foreground">
+          {m.account_dialog_remove_passkey_text()}
+          {me.twoFactor ? ` ${m.account_dialog_remove_passkey_proof()}` : null}
+        </p>
+        <ProofRows
+          focus
+          me={me}
+          password={password}
+          setPassword={setPassword}
+          code={code}
+          setCode={setCode}
+        />
         <Problem error={error} />
-      </div>
+      </form>
     </Modal>
   );
 }
@@ -246,6 +278,7 @@ export function PasskeysSection({ me }: AccountProps) {
       ) : null}
       {removing ? (
         <RemovePasskeyDialog
+          me={me}
           passkey={removing}
           onClose={(removed) => {
             setRemoving(null);
