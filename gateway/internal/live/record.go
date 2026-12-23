@@ -212,6 +212,17 @@ type recorder struct {
 }
 
 func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
+	// Ordered on the pump behind every frame already accepted, so a frame sent before the
+	// button was pressed never lands in the recording and one sent after it always does.
+	var err error
+	w.control(
+		func() { err = w.beginRecording(dir, ident, channel, arm) },
+		func() { err = fmt.Errorf("%w: the stream has ended", ErrNothingToRecord) },
+	)
+	return err
+}
+
+func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.done {
@@ -245,7 +256,23 @@ func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
 }
 
 func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
+	// Ordered on the pump so every frame accepted before the stop request has reached the
+	// recording before it is detached and its pipe closed.
+	var rec *recorder
+	var err error
+	w.control(
+		func() { rec, err = w.detachRecording(match) },
+		func() { err = fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord) },
+	)
+	if err != nil {
+		return nil, err
+	}
+	return rec.finish(w.log, w.onRecorded), nil
+}
+
+func (w *writer) detachRecording(match func(*recorder) bool) (*recorder, error) {
 	w.mu.Lock()
+	defer w.mu.Unlock()
 	ok := func(rec *recorder) bool { return rec != nil && (match == nil || match(rec)) }
 	// Stopped inside the stream's first second: what was recorded is written out now, at the
 	// best rate the frames so far give.
@@ -255,13 +282,11 @@ func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error)
 		}
 	}
 	if !ok(w.rec) {
-		w.mu.Unlock()
 		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
 	}
 	rec := w.rec
 	w.rec = nil
-	w.mu.Unlock()
-	return rec.finish(w.log, w.onRecorded), nil
+	return rec, nil
 }
 
 // launch starts the recording's ffmpeg at the camera's frame rate.

@@ -565,14 +565,16 @@ func TestN9MPlaybackUsesFileBoundariesAndFramedMedia(t *testing.T) {
 		0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80,
 		0, 0, 0, 1, 0x65,
 	}, []byte("PLAY-KEY")...))
-	if _, err := media.Write(key); err != nil {
-		t.Fatal(err)
-	}
+	// The server closes the media socket once it has read the segment's pictures, so the
+	// whole stream including the overflow goes out in one write: a write per picture races
+	// that close, and the overflow is never read either way.
+	var stream bytes.Buffer
+	stream.Write(key)
 	for i := 1; i <= 35; i++ {
-		frame := n9mMediaPictureFrame(t, false, append([]byte{0, 0, 0, 1, 0x41}, []byte(fmt.Sprintf("P%02d", i))...))
-		if _, err := media.Write(frame); err != nil {
-			t.Fatal(err)
-		}
+		stream.Write(n9mMediaPictureFrame(t, false, append([]byte{0, 0, 0, 1, 0x41}, []byte(fmt.Sprintf("P%02d", i))...)))
+	}
+	if _, err := media.Write(stream.Bytes()); err != nil {
+		t.Fatal(err)
 	}
 	// The two-second file is 30 pictures at the default 15 fps; the writer sees the
 	// opening key frame and the pictures within the record, never the overflow.

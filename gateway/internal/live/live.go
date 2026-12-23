@@ -493,12 +493,14 @@ type writer struct {
 	// before anybody pressed record.
 	recFrom int
 
-	// qmu guards the frame queue and stopped: the protocol reader takes only this lock,
+	// qmu guards the queue and stopped: the protocol reader takes only this lock,
 	// so a pipe write under mu cannot hold up the camera connection. The pump goroutine
-	// drains the queue and does every write into ffmpeg.
+	// drains the queue and does every write into ffmpeg, and every recording control
+	// runs on it after the frames already queued.
 	qmu       sync.Mutex
 	cond      *sync.Cond
-	queue     []heldFrame
+	queue     []queued
+	frames    int
 	stopped   bool
 	dropped   int64
 	dropLogAt time.Time
@@ -514,6 +516,21 @@ type heldFrame struct {
 	data []byte
 	key  bool
 	at   uint64
+}
+
+// queued is either one frame for the pump to deliver or a control operation that runs
+// in the same order the frames were accepted.
+type queued struct {
+	frame heldFrame
+	ctl   *writerCtl
+}
+
+// writerCtl is a recording control waiting its turn on the pump: run when the frames
+// accepted before it are done, onStop when the writer stops before reaching it.
+type writerCtl struct {
+	run    func()
+	onStop func()
+	done   chan struct{}
 }
 
 // queueBound is how many frames may wait for the segmenter or recorder. Past it frames
@@ -635,7 +652,7 @@ func (w *writer) write(frame []byte, key bool, at uint64) error {
 			w.qmu.Unlock()
 			return errWriterStopped
 		}
-		if len(w.queue) < queueBound {
+		if w.frames < queueBound {
 			if !copied {
 				// The joiner reuses its buffer, so a frame that waits is a copy.
 				w.qmu.Unlock()
@@ -644,18 +661,39 @@ func (w *writer) write(frame []byte, key bool, at uint64) error {
 				w.qmu.Lock()
 				continue
 			}
-			w.queue = append(w.queue, heldFrame{data: frame, key: key, at: at})
+			w.queue = append(w.queue, queued{frame: heldFrame{data: frame, key: key, at: at}})
+			w.frames++
 			w.cond.Signal()
 			w.qmu.Unlock()
 			return nil
 		}
-		n, logIt := w.noteDropLocked()
+		n, logIt := w.addDroppedLocked(1)
 		w.qmu.Unlock()
 		if logIt {
 			w.logDropped(n)
 		}
 		return nil
 	}
+}
+
+// control runs fn on the pump after the frames already accepted, so a recording starts
+// or ends at the point its request was made rather than somewhere inside the queue. If
+// the writer stops before the pump reaches it, onStop runs instead of fn.
+func (w *writer) control(fn, onStop func()) {
+	w.qmu.Lock()
+	if w.stopped {
+		w.qmu.Unlock()
+		onStop()
+		return
+	}
+	if w.cond == nil {
+		w.startPumpLocked()
+	}
+	ctl := &writerCtl{run: fn, onStop: onStop, done: make(chan struct{})}
+	w.queue = append(w.queue, queued{ctl: ctl})
+	w.cond.Signal()
+	w.qmu.Unlock()
+	<-ctl.done
 }
 
 // startPumpLocked starts the writer goroutine. Called with qmu held.
@@ -669,51 +707,80 @@ func (w *writer) startPumpLocked() {
 func (w *writer) pump(done chan struct{}) {
 	defer close(done)
 	for {
-		f, ok := w.nextFrame()
+		item, ok := w.next()
 		if !ok {
 			return
 		}
-		if err := w.deliver(f); err != nil {
-			w.qmu.Lock()
-			wasStopped := w.stopped
-			w.stopped = true
-			if w.cond != nil {
-				w.cond.Broadcast()
-			}
-			w.qmu.Unlock()
-			if wasStopped {
-				return
-			}
-			if w.onError != nil {
-				go w.onError(err)
-			} else {
-				go w.stop()
-			}
+		if item.ctl != nil {
+			item.ctl.run()
+			close(item.ctl.done)
+			continue
+		}
+		if err := w.deliver(item.frame); err != nil {
+			w.abort(err)
 			return
 		}
 	}
 }
 
-func (w *writer) nextFrame() (heldFrame, bool) {
+// next takes the oldest queued item. When the writer is stopped it empties the queue
+// first and then reports done, so queued frames and controls are not left hanging.
+func (w *writer) next() (queued, bool) {
 	w.qmu.Lock()
 	defer w.qmu.Unlock()
 	for len(w.queue) == 0 && !w.stopped {
 		w.cond.Wait()
 	}
 	if len(w.queue) == 0 {
-		return heldFrame{}, false
+		return queued{}, false
 	}
-	f := w.queue[0]
-	w.queue[0] = heldFrame{}
+	item := w.queue[0]
+	w.queue[0] = queued{}
 	w.queue = w.queue[1:]
 	if len(w.queue) == 0 {
 		w.queue = nil
 	}
-	return f, true
+	if item.ctl == nil {
+		w.frames--
+	}
+	return item, true
 }
 
-// deliver hands one queued frame to the writer, holding mu across the pipe write so
-// startRecording, finishRecording and stop see it in the same order.
+// abort stops the pump after a delivery failed: the frames still queued are dropped and
+// the controls waiting in the queue are told the writer stopped, so no caller hangs.
+func (w *writer) abort(err error) {
+	w.qmu.Lock()
+	wasStopped := w.stopped
+	w.stopped = true
+	rest := w.queue
+	dropped := w.frames
+	w.queue, w.frames = nil, 0
+	n, logIt := w.addDroppedLocked(int64(dropped))
+	if w.cond != nil {
+		w.cond.Broadcast()
+	}
+	w.qmu.Unlock()
+	if logIt {
+		w.logDropped(n)
+	}
+	for _, item := range rest {
+		if item.ctl != nil {
+			item.ctl.onStop()
+			close(item.ctl.done)
+		}
+	}
+	if wasStopped {
+		return
+	}
+	if w.onError != nil {
+		go w.onError(err)
+	} else {
+		go w.stop()
+	}
+}
+
+// deliver hands one queued frame to the writer, holding mu across the pipe write. Only
+// the pump calls it, so recording controls queued around it see the frames in order.
 func (w *writer) deliver(f heldFrame) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -731,8 +798,8 @@ func (w *writer) deliver(f heldFrame) error {
 	return w.feed(f.data, f.key, f.at, true)
 }
 
-func (w *writer) noteDropLocked() (int64, bool) {
-	w.dropped++
+func (w *writer) addDroppedLocked(n int64) (int64, bool) {
+	w.dropped += n
 	now := time.Now()
 	if w.dropLogAt.IsZero() || now.Sub(w.dropLogAt) >= dropLogEvery {
 		n := w.dropped
@@ -808,13 +875,8 @@ func (w *writer) stop() {
 }
 
 func (w *writer) shutdown() {
-	w.mu.Lock()
-	already := w.done
-	w.mu.Unlock()
-	if already {
-		return
-	}
-
+	// mu is not taken until after the pump is gone: the pump may be holding it across a
+	// pipe write to a stalled sink, and that is the write interrupt has to break.
 	w.qmu.Lock()
 	w.stopped = true
 	if w.cond != nil {
