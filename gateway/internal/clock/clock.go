@@ -255,7 +255,8 @@ func Reading(wall, received time.Time) (time.Duration, bool) {
 // receipt rather than the clock, such as one clamped to Slack ahead of receipt, is kept for
 // that P.T so a repeated report gets the time the first one got, with or without a known
 // offset and with other reports in between; each recorder keeps a small bounded number of
-// them, oldest dropped first.
+// them, oldest dropped first. A remembered time serves only when the current result is
+// receipt-derived too, so a later offset that places P.T normally always wins.
 func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	if b == nil || wall.IsZero() {
 		return received.UTC()
@@ -316,41 +317,43 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 		r.seen = 0
 	}
 	known, hasKnown := r.known()
-	result, remembered := r.kept(wall)
-	if !remembered {
-		receiptDerived := false
-		if hasKnown {
-			at := wall.Add(-known).UTC()
-			if at.After(received.Add(Slack)) {
-				if readingOK {
-					result = wall.Add(-reading).UTC()
-				} else {
-					result = received.UTC()
-					receiptDerived = true
-				}
+	result := time.Time{}
+	receiptDerived := false
+	if hasKnown {
+		at := wall.Add(-known).UTC()
+		if at.After(received.Add(Slack)) {
+			if readingOK {
+				result = wall.Add(-reading).UTC()
 			} else {
-				result = at
+				result = received.UTC()
+				receiptDerived = true
 			}
-		} else if readingOK {
-			result = wall.Add(-reading).UTC()
 		} else {
-			near := wall.Sub(received).Round(step)
-			if valid(near) {
-				result = wall.Add(-near).UTC()
-			} else {
-				loc := b.fallback
-				if loc == nil {
-					loc = time.UTC
-				}
-				result = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(),
-					wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
+			result = at
+		}
+	} else if readingOK {
+		result = wall.Add(-reading).UTC()
+	} else {
+		near := wall.Sub(received).Round(step)
+		if valid(near) {
+			result = wall.Add(-near).UTC()
+		} else {
+			loc := b.fallback
+			if loc == nil {
+				loc = time.UTC
 			}
+			result = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(),
+				wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
 		}
-		if result.After(received.Add(Slack)) {
-			result = received.Add(Slack).UTC()
-			receiptDerived = true
-		}
-		if receiptDerived {
+	}
+	if result.After(received.Add(Slack)) {
+		result = received.Add(Slack).UTC()
+		receiptDerived = true
+	}
+	if receiptDerived {
+		if kept, ok := r.kept(wall); ok {
+			result = kept
+		} else {
 			r.keep(wall, result)
 		}
 	}

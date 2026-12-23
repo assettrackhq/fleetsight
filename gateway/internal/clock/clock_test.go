@@ -765,6 +765,32 @@ func TestRepeatedFarAheadPTKeepsFirstTimeWithReportsBetween(t *testing.T) {
 	})
 }
 
+func TestRepeatedPTFollowsLearnedOffsetInsteadOfStaleReceiptTime(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const zone = 3 * time.Hour
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	wall := base.Add(zone + 5*time.Minute)
+	first := b.Resolve("cam", wall, base)
+	if want := base.Add(Slack); !first.Equal(want) {
+		t.Fatalf("first stored at %s, want %s", first, want)
+	}
+	for i := range 3 {
+		at := base.Add(10*time.Minute + time.Duration(i)*30*time.Second)
+		b.Resolve("cam", at.Add(zone), at)
+	}
+	if off, ok := b.Offset("cam"); !ok || off != zone {
+		t.Fatalf("offset %v %v, want %v", off, ok, zone)
+	}
+	recv := base.Add(12 * time.Minute)
+	got := b.Resolve("cam", wall, recv)
+	if want := wall.Add(-zone); !got.Equal(want) {
+		t.Fatalf("repeat stored at %s, want clock time %s", got, want)
+	}
+}
+
 func TestRepeatedPTMemoryIsBoundedPerRecorder(t *testing.T) {
 	b, err := Open("")
 	if err != nil {
