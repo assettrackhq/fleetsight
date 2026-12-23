@@ -569,6 +569,12 @@
     },
     "status": 200
   },
+  "/v1/auth/passkeys": {
+    "body": {
+      "passkeys": []
+    },
+    "status": 200
+  },
   "/v1/brand": {
     "body": {
       "color": null,
@@ -579,6 +585,7 @@
       "mark": null,
       "monogram": "",
       "name": "Routly Core",
+      "passkeyOrigin": null,
       "poweredBy": true,
       "privacyUrl": "",
       "shortName": "",

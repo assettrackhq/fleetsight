@@ -1,6 +1,7 @@
 // The install's settings over HTTP, and the connection details an owner reads but cannot change.
 import { type StoredSettings, storedSettings } from '@routly/contract';
 import { Hono } from 'hono';
+import { passkeySite } from '../access/passkeySite.js';
 import { env } from '../config/env.js';
 import {
   changeSettings,
@@ -43,5 +44,5 @@ export const brandPublic = new Hono<Vars>();
 
 brandPublic.get('/', async (c) => {
   const { installName, brand } = await readSettings();
-  return c.json({ name: installName, ...brand });
+  return c.json({ name: installName, passkeyOrigin: passkeySite()?.origin ?? null, ...brand });
 });

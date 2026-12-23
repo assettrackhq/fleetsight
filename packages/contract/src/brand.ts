@@ -62,6 +62,10 @@ export const PLAIN_BRAND: Brand = {
 /// What a page drawn before sign-in needs: the brand and the name it stands for.
 export const publicBrand = answer({
   name: z.string(),
+  passkeyOrigin: z
+    .string()
+    .nullable()
+    .describe('The origin passkeys work at, or null when this install cannot hold any.'),
   ...brand.shape,
 }).meta({ id: 'PublicBrand' });
 export type PublicBrand = z.infer<typeof publicBrand>;

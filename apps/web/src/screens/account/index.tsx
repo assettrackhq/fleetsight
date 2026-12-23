@@ -9,6 +9,7 @@ export interface AccountProps {
 }
 
 export { KeysSection } from './keys';
+export { PasskeysSection } from './passkeys';
 export { PasswordSection } from './password';
 export { ProfileSection } from './profile';
 export { TwoFactorSection } from './twoFactor';

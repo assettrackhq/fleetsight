@@ -9,7 +9,13 @@ import type { Me } from '@/api';
 import { ContentColumn } from '@/components/layout/ContentContext';
 import { RowSection } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
-import { KeysSection, PasswordSection, ProfileSection, TwoFactorSection } from '@/screens/account';
+import {
+  KeysSection,
+  PasskeysSection,
+  PasswordSection,
+  ProfileSection,
+  TwoFactorSection,
+} from '@/screens/account';
 import { AppearanceRows } from './Appearance';
 import { MeasurementRows } from './Measurement';
 import { NotificationRows } from './Notifications';
@@ -32,6 +38,7 @@ export function AccountSection({ me, refresh }: { me: Me; refresh: () => void })
       <RowSection title={m.account_panel_two_factor()}>
         <TwoFactorSection me={me} refresh={refresh} />
       </RowSection>
+      <PasskeysSection me={me} refresh={refresh} />
       <RowSection title={m.account_panel_api_keys()}>
         <KeysSection me={me} refresh={refresh} />
       </RowSection>

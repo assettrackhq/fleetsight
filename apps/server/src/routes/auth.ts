@@ -1,32 +1,18 @@
 // Sign in, sign out, who am I, change my password, a forgotten one, and the second step at the door.
 
-import {
-  type Appearance,
-  appearance,
-  measurementOf,
-  notifyingOf,
-  PASSWORD_MIN,
-  PLAIN_APPEARANCE,
-  profileBody,
-} from '@routly/contract';
+import { PASSWORD_MIN, profileBody } from '@routly/contract';
 import { type Context, Hono } from 'hono';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { deleteCookie, getCookie } from 'hono/cookie';
 import { useReset } from '../access/reset.js';
 import {
   checkSecondStep,
   confirmTwoFactor,
-  spendAuthenticatorCode,
   startTwoFactor,
   stopTwoFactor,
 } from '../access/twofactor.js';
 import { checkPassword, hashPassword, randomPassword } from '../auth/password.js';
 import { COOKIE, endOtherSessions, endSession, startSession } from '../auth/session.js';
-import { env } from '../config/env.js';
-import { limits } from '../config/limits.js';
-import { DAY_MS, MINUTE_MS } from '../config/time.js';
-import type { User } from '../db/schema.js';
 import {
-  markSeen,
   personByEmail,
   setAppearance,
   setMeasurement,
@@ -50,7 +36,8 @@ import {
   textOf,
   type Vars,
 } from './kit.js';
-import { readerZones } from './readerZone.js';
+import { asMe, letIn } from './me.js';
+import { proved } from './proof.js';
 import { sendResetLetter } from './resetLetter.js';
 
 export const auth = new Hono<Vars>();
@@ -59,54 +46,6 @@ export const auth = new Hono<Vars>();
 /// so the time an answer takes does not say whether the address exists, and hashing a throwaway
 /// password on every miss would make a miss cost twice what a hit does.
 const NO_SUCH_PERSON = await hashPassword(randomPassword());
-
-/// Proof that the person at the keyboard owns the account, and not just its open session: the
-/// password, or a code from the authenticator that is already on.
-const proved = async (me: User, body: { password?: unknown; code?: unknown }): Promise<boolean> => {
-  const password = textOf(body.password);
-  const code = textOf(body.code);
-  return (
-    (!!password && (await checkPassword(password, me.passwordHash))) ||
-    (!!code && (await spendAuthenticatorCode(me, code)))
-  );
-};
-
-/// Who is signed in, as the contract's `Me`. Sign-in and `/me` answer the same shape, so they
-/// shape it in the same place.
-/// A look saved before a field existed reads that field as it shipped, and a field since dropped is
-/// left behind: the answer is strict, so one stale key would fail it.
-const lookOf = (saved: Record<string, unknown>): Appearance =>
-  Object.fromEntries(
-    Object.entries(PLAIN_APPEARANCE).map(([key, plain]) => {
-      const got = appearance.shape[key as keyof Appearance].safeParse(saved[key]);
-      return [key, got.success ? got.data : plain];
-    }),
-  ) as Appearance;
-
-const asMe = async (c: Context<Vars>, row: User) => ({
-  id: row.id,
-  email: row.email,
-  name: row.name,
-  firstName: row.firstName,
-  lastName: row.lastName,
-  role: row.role,
-  twoFactor: row.totpSecret !== null,
-  appearance: row.appearance ? lookOf(row.appearance) : null,
-  measurement: measurementOf(row.measurement),
-  notifying: row.notifying ? notifyingOf(row.notifying) : null,
-  ...(await readerZones(c)),
-  limits: {
-    shareDefaultDays: limits.shares.defaultDays,
-    shareMostDays: limits.shares.mostDays,
-    pullLongestMinutes: limits.footage.longestPull / MINUTE_MS,
-    recordingLongestMinutes: limits.recording.longest / MINUTE_MS,
-    cardWatchMinutes: limits.footage.watchFromCard / MINUTE_MS,
-    liveTilesMost: limits.console.mostTiles,
-    unitSpanDays: Math.min(limits.trips.longestWindow, limits.sensors.longestWindow) / DAY_MS,
-    mediaPageMost: limits.pages.media.most,
-    mailsLinks: mailsLinks(),
-  },
-});
 
 auth.post('/sign-in', async (c) => {
   const raw = await bodyOf<{ email?: unknown; password?: unknown; code?: unknown }>(c);
@@ -151,16 +90,7 @@ async function signIn(
 
     const opened = await whileUnchanged(found, () => startSession(found.id));
     if (opened === 'stale') return c.json({ error: CHANGED }, 401);
-    const { token, expiresAt } = opened;
-    setCookie(c, COOKIE, token, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'Lax',
-      secure: env.secureCookie,
-      expires: expiresAt,
-    });
-    await markSeen(found.id);
-    return c.json(await asMe(c, found));
+    return c.json(await letIn(c, found, opened));
   });
 }
 

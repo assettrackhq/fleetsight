@@ -20,6 +20,7 @@ export * from './mcp.js';
 export * from './measurement.js';
 export * from './media/index.js';
 export * from './notifying.js';
+export * from './passkeys.js';
 export * from './people.js';
 export * from './plain/access.js';
 export * from './plain/alerting.js';

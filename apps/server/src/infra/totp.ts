@@ -52,7 +52,7 @@ const DIGITS = 6;
  * a million is the code. SHA-1 is not a choice here — it is what the authenticator apps
  * implement, and the security of the scheme does not rest on the hash's collision resistance.
  */
-function codeAt(secret: string, step: number): string {
+export function codeAt(secret: string, step: number): string {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));
   const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();

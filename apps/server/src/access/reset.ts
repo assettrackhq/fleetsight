@@ -12,6 +12,7 @@ import { passwordReset, user } from '../db/schema.js';
 import { atomically } from '../domain/core/index.js';
 import { lockPerson, setPasswordHash } from '../domain/people/index.js';
 import { USED } from './link.js';
+import { dropPasskeysOf } from './passkeys.js';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -34,8 +35,8 @@ export async function makeReset(userId: string, email: string): Promise<string |
 }
 
 /**
- * Spends the token on a new password. Every session of the person ends with it: a reset is asked
- * for because the password is lost, and that may be because someone else has it.
+ * Spends the token on a new password. Every session and passkey of the person ends with it: a reset
+ * is asked for because the password is lost, and that may be because someone else has it.
  */
 export async function useReset(
   token: string,
@@ -64,8 +65,8 @@ async function spend(
 ): Promise<{ ok: true; userId: string; name: string } | { ok: false; why: string }> {
   const passwordHash = await hashPassword(password);
   /// The delete is the spend: only the call whose delete returns the row may go on, so two
-  /// requests with one token cannot both set a password. The token, the password and the
-  /// sessions change together, so a failure halfway leaves the link working and nothing changed.
+  /// requests with one token cannot both set a password. The token, the password, the
+  /// sessions and the passkeys change together, so a failure halfway leaves the link working and nothing changed.
   const spent = await atomically(async () => {
     await lockPerson(row.userId);
     const taken = await db
@@ -77,6 +78,7 @@ async function spend(
       return { ok: false as const, why: 'this link has expired' };
     await setPasswordHash(row.userId, passwordHash);
     await endOtherSessions(row.userId, undefined);
+    await dropPasskeysOf(row.userId);
     return null;
   });
   if (spent) return spent;
