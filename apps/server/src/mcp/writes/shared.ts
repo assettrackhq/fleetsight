@@ -6,6 +6,18 @@ import { reviewEvent } from '../../domain/events/index.js';
 import { actorOf, audited, type Caller } from '../caller.js';
 import { type Answer, fail, ok } from '../wire.js';
 
+/// A link on a configured origin, or the path on its own with a hint naming what is unset: an MCP
+/// call has no request origin worth trusting.
+export function linkOn(
+  origin: string,
+  path: string,
+  variable: string,
+): { url: string; hint?: string } {
+  return origin
+    ? { url: `${origin.replace(/\/+$/, '')}${path}` }
+    : { url: path, hint: `${variable} is not set, so this is a path and not a link.` };
+}
+
 /// What is worth keeping out of an answer that will be handed back on a retry.
 export type Kept = (data: Record<string, unknown>) => Record<string, unknown>;
 
