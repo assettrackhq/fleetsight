@@ -2218,7 +2218,8 @@
       {
         "key": "at",
         "label": "Occurred",
-        "shape": "stamp"
+        "shape": "stamp",
+        "timeBucket": true
       },
       {
         "key": "type",
@@ -2295,7 +2296,8 @@
       {
         "key": "at",
         "label": "Occurred",
-        "shape": "stamp"
+        "shape": "stamp",
+        "timeBucket": true
       },
       {
         "key": "unit",
@@ -2373,7 +2375,8 @@
       {
         "key": "at",
         "label": "Occurred",
-        "shape": "stamp"
+        "shape": "stamp",
+        "timeBucket": true
       },
       {
         "key": "events",
@@ -2435,7 +2438,8 @@
       {
         "key": "at",
         "label": "Started",
-        "shape": "stamp"
+        "shape": "stamp",
+        "timeBucket": true
       },
       {
         "key": "type",
