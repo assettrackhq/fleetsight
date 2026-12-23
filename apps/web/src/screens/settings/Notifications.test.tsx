@@ -1,4 +1,4 @@
-import { PLAIN_NOTIFYING } from '@routly/contract';
+import { PLAIN_NOTIFYING } from '@routly/contract/plain';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { settings } from '@/mock/handle/settings';

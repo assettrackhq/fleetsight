@@ -1,6 +1,8 @@
 // Live recordings, held by the app rather than a page, so one keeps going while you look elsewhere.
 // One per unit at a time; a camera turned on while it runs joins it, the last one off ends it.
-import { type Recording, SECOND_MS } from '@routly/contract';
+
+import type { Recording } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { useSyncExternalStore } from 'react';
 import { api, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';

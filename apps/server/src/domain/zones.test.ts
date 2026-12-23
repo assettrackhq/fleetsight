@@ -156,6 +156,9 @@ it('gives a unit that drives into a zone a visit, open while it is inside and cl
   const name = closed.visits[0]?.unitName ?? '';
   expect((await zoneVisits(depot, { q: name.toUpperCase(), offset: 0, limit: 10 })).total).toBe(1);
   expect((await zoneVisits(depot, { q: `${name}?`, offset: 0, limit: 10 })).total).toBe(0);
+  const past = await zoneVisits(depot, { offset: 5, limit: 10 });
+  expect(past.total).toBe(1);
+  expect(past.visits).toEqual([]);
   expect((await listZones())[0]?.unitsInside).toBe(0);
 });
 

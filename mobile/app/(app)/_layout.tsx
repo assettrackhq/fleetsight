@@ -2,7 +2,7 @@
 // is, what is waiting to be reviewed, finding a moment, and the video already kept. They are
 // peers, not a screen and links out of it, so they are a tab bar — UIKit's own, through native-tabs, which means the system draws it and a long press,
 // a scroll-away and the badge all behave as they do in every other app on the phone.
-import { Redirect } from 'expo-router';
+import { Redirect, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { View } from 'react-native';
 import { usePoll } from '@/api/hooks';
@@ -14,10 +14,13 @@ export default function Signed() {
   const { phase, trouble, retry } = useSession();
   const { c } = useTheme();
   // One card is all the answer needed: the queue's own total is what the badge says. Asked here
-  // rather than on the queue screen, because a badge is for the tab you are not looking at.
+  // rather than on the queue screen, because a badge is for the tab you are not looking at. While
+  // the board itself is in front it is already polling the same route, so the badge pauses; the
+  // skip lifting when the person leaves reads once straight away.
+  const onEvents = usePathname() === '/events';
   const waiting = usePoll('/v1/events', {
     query: { review: 'new', page: '1', pageSize: '1' },
-    skip: phase !== 'in',
+    skip: phase !== 'in' || onEvents,
   });
   const count = waiting.data?.total ?? 0;
 

@@ -1,4 +1,4 @@
-import { instantOf, instantsOf, wallAt } from '@routly/contract';
+import { instantOf, instantsOf, wallAt } from '@routly/contract/plain';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { HOUR_MS, MINUTE_MS, SECOND_MS } from '@/domain/time';
 import { timeZone } from '@/format';

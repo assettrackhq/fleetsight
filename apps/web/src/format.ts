@@ -2,6 +2,7 @@
 // A moment is written in the reader's zone unless the caller names another.
 // One locale and one pattern for every date on every screen: "2 Dec 2026, 09:09".
 
+import type { Measurement } from '@routly/contract';
 import {
   convertSensorValue,
   DAY_MS,
@@ -10,7 +11,6 @@ import {
   fromDistance,
   fromSpeed,
   HOUR_S,
-  type Measurement,
   MINUTE_MS,
   MINUTE_S,
   measurementOf,
@@ -23,7 +23,7 @@ import {
   toTemperature,
   UNIT_TEXT,
   wallAt,
-} from '@routly/contract';
+} from '@routly/contract/plain';
 import { m } from '@/paraglide/messages.js';
 import { timeZone } from './readerZone';
 

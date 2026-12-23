@@ -1,7 +1,8 @@
 // One message as the device sent it: time and place, the sensors, then the raw parameters.
 // A pane, the unit page and an event's thread all show the same message, so it lives here.
 
-import { hasAlarms, signalSensorOf } from '@routly/contract';
+import { hasAlarms } from '@routly/contract';
+import { signalSensorOf } from '@routly/contract/plain';
 import { type Message, type Messages, type Sensors, type Unit, useLoad } from '@/api';
 import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';

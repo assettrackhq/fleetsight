@@ -1,6 +1,6 @@
 // A colour picked or typed as #rrggbb; the value is handed over as it is.
 
-import { contrast, DEFAULT_BRAND_COLOR, inkOn, isHexColour } from '@routly/contract';
+import { contrast, DEFAULT_BRAND_COLOR, inkOn, isHexColour } from '@routly/contract/plain';
 import { useState } from 'react';
 import { FILL, FILL_DISABLED } from '@/components/ui/field/shared';
 import { CONTROL_W, Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base';

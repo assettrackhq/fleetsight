@@ -1,5 +1,5 @@
 // What the lane chart reads out of an answer: the spans per unit and the stretch of time to draw.
-import { dayIn, daySpan, instantOf, wallAt } from '@routly/contract';
+import { dayIn, daySpan, instantOf, wallAt } from '@routly/contract/plain';
 import type { ReportResult } from '@/api';
 import { DAY_MS, HOUR_MS, stampMs } from '@/domain/time';
 import { timeZone } from '@/format';

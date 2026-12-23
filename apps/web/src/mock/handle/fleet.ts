@@ -3,12 +3,11 @@ import {
   type DeviceLogEntry,
   deviceIdOf,
   isDeviceProtocol,
-  UNIT_COLORS,
-  UNIT_ICONS,
   type Unit,
   type UnitColor,
   type UnitIcon,
 } from '@routly/contract';
+import { UNIT_COLORS, UNIT_ICONS } from '@routly/contract/plain';
 import { back, DAY, HOUR, MIN, unitGroups, units, withZones, ymd } from '../fixtures';
 import {
   messagesFor,

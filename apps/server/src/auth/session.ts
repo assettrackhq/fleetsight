@@ -1,9 +1,10 @@
 // Cookie sessions in a table. The cookie is random; only its hash is stored.
 // Expired rows are deleted on read, so there is no session sweep to schedule.
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, lt, ne } from 'drizzle-orm';
+import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { DAY_MS } from '../config/time.js';
+import { deleteInBites } from '../db/bites.js';
 import { changed, columns, db } from '../db/client.js';
 import { acrossOrgs } from '../db/org.js';
 import { session, type User, user } from '../db/schema.js';
@@ -56,6 +57,12 @@ export async function endOtherSessions(userId: string, keep: string | undefined)
   );
 }
 
-export async function dropExpiredSessions(): Promise<number> {
-  return changed(await db.delete(session).where(lt(session.expiresAt, new Date())));
+export function dropExpiredSessions(): Promise<number> {
+  const now = new Date();
+  return deleteInBites(
+    (bite) => sql`
+      delete from ${session} where ${session.tokenHash} in (
+        select token_hash from ${session} where ${lt(session.expiresAt, now)} limit ${bite}
+      )`,
+  );
 }

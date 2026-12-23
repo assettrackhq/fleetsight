@@ -1,4 +1,5 @@
-import { DEFAULT_LETTERS, PLAIN_BRAND } from '@routly/contract';
+import { PLAIN_BRAND } from '@routly/contract';
+import { DEFAULT_LETTERS } from '@routly/contract/plain';
 import type { Settings, UnitView, UnitViewsIn } from '@/api';
 import { TYPES } from '../fixtures';
 import type { Body } from './index.js';

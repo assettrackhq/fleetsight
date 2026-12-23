@@ -5,7 +5,13 @@ import { and, count, desc, eq, gte, inArray, isNull, like, lt, lte, or, sql } fr
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type Event, event, place, vehicle } from '../../db/schema.js';
-import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
+import {
+  addressAt,
+  addressesAt,
+  CARD_STATUS,
+  type CardStatus,
+  type EventSearch,
+} from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 import { withWeather } from './weather.js';
 
@@ -119,12 +125,11 @@ export function storedEvent(row: Event) {
 }
 
 /// The console's card: the event plus what it shows that the event row does not carry.
-export async function card(row: CardRow) {
-  const { lat, lon } = row.event;
+function cardAt(row: CardRow, address: string | null) {
   return {
     event: {
       ...storedEvent(row.event),
-      address: lat === null || lon === null ? null : await addressAt(lat, lon),
+      address,
       comments: row.comments,
     },
     vehicleName: row.vehicleName,
@@ -132,6 +137,25 @@ export async function card(row: CardRow) {
     clipId: row.clipId,
     clipIds: JSON.parse(row.clipIds || '[]') as string[],
   };
+}
+
+/// One card, with its address looked up on its own.
+export async function card(row: CardRow) {
+  const { lat, lon } = row.event;
+  const address = lat === null || lon === null ? null : await addressAt(lat, lon);
+  return cardAt(row, address);
+}
+
+/// A page of cards, with every address looked up in one read of the cache.
+async function cards(rows: CardRow[]) {
+  if (rows.length === 0) return [];
+  const addresses = await addressesAt(
+    rows.map(({ event: one }) => ({
+      lat: one.lat ?? Number.NaN,
+      lon: one.lon ?? Number.NaN,
+    })),
+  );
+  return rows.map((row, i) => cardAt(row, addresses[i] ?? null));
 }
 
 /// Cards only: an event no alert put on the board is not work and has no place on the board.
@@ -221,7 +245,7 @@ export async function searchEvents(
       .where(where)
   )[0]?.n;
 
-  return { events: await Promise.all(rows.map(card)), total: total ?? 0, page, pageSize };
+  return { events: await cards(rows), total: total ?? 0, page, pageSize };
 }
 
 /// The column counts, filtered like the list; `mine` is the badge on "My work": the cards assigned

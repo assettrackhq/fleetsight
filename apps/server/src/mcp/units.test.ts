@@ -6,8 +6,18 @@ import { expect, it } from 'vitest';
 import type { ApiKey } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { alert, alertFiring, event, interval, savedReport, sensor, telemetry, user, vehicle } =
-  await import('../db/schema.js');
+const {
+  alert,
+  alertFiring,
+  dashboard,
+  event,
+  interval,
+  savedReport,
+  sensor,
+  telemetry,
+  user,
+  vehicle,
+} = await import('../db/schema.js');
 const { keyCeiling } = await import('../access/apikey.js');
 const { createFleetMcpServer } = await import('./server.js');
 
@@ -459,6 +469,55 @@ it('converts a dashboard widget answer too', async () => {
   expect(widget.answer?.columns[0]).toMatchObject({ key: 'distance', label: 'Distance (mi)' });
   expect(widget.answer?.units).toEqual({ distance: 'mi' });
   expect(data(ran).units).toEqual({ distance: 'mi' });
+});
+
+it('round-trips a dashboard definition through mile filters without converting twice', async () => {
+  const mi = await connect(keyFor('u-mi', 'k-dash-round'));
+  const definition = {
+    parameters: { from: '2026-03-02', to: '2026-03-02' },
+    widgets: [
+      {
+        id: 'w1',
+        layout: { x: 0, y: 0, w: 6, h: 4 },
+        query: {
+          source: 'trips',
+          filter: [{ field: 'distanceKm', op: '>', value: 9 }],
+          metrics: [{ field: 'distanceKm', agg: 'sum' }],
+        },
+        view: { kind: 'table' },
+      },
+    ],
+  };
+  type Filter = { field: string; op?: string; value: number };
+  type Held = { cards: { config: { widget: { query: { filter: Filter[] } } } }[] };
+  const filterOf = (screen: unknown): Filter | undefined =>
+    (screen as Held).cards[0]?.config.widget.query.filter[0];
+
+  const made = await call(mi, 'save_dashboard', { name: 'Mile filters', definition });
+  expect(made.isError).toBeUndefined();
+  const id = String(data(made).id);
+  const stored = (await db.select().from(dashboard)).find((row) => row.id === id);
+  expect(filterOf(stored?.definition)?.field).toBe('distanceKm');
+  expect(filterOf(stored?.definition)?.value).toBeCloseTo(9 * KM_PER_MILE, 10);
+
+  const read = await call(mi, 'list_dashboards', { dashboardId: id });
+  expect(read.isError).toBeUndefined();
+  expect(data(read).units).toEqual({ distance: 'mi' });
+  const readFilter = filterOf(data(read).definition);
+  expect(readFilter).toMatchObject({ field: 'distanceKm', op: '>' });
+  expect(readFilter?.value).toBeCloseTo(9, 10);
+
+  const changed = await call(mi, 'update_dashboard', {
+    dashboardId: id,
+    definition: data(read).definition,
+  });
+  expect(changed.isError).toBeUndefined();
+  const after = (await db.select().from(dashboard)).find((row) => row.id === id);
+  expect(filterOf(after?.definition)?.field).toBe('distanceKm');
+  expect(filterOf(after?.definition)?.value).toBeCloseTo(9 * KM_PER_MILE, 10);
+
+  const again = await call(mi, 'list_dashboards', { dashboardId: id });
+  expect(filterOf(data(again).definition)?.value).toBeCloseTo(9, 10);
 });
 
 it('alert_firings narrows fields after conversion and keeps its units', async () => {

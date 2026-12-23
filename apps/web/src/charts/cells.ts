@@ -1,13 +1,13 @@
 // A figure or a table is read as text, so a count of minutes or kilometres is written the way the
 // rest of the console writes it. Charts are not given these: they read the same cells as numbers.
 
+import type { MeasuredShape } from '@routly/contract';
 import {
   isMeasuredShape,
   MEASURED_SHAPES,
-  type MeasuredShape,
   PLAIN_MEASUREMENT,
   shownShape,
-} from '@routly/contract';
+} from '@routly/contract/plain';
 import type { RanWidget, ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
 import { at, currentMeasurement, dist, hours, size, span, speed, temperature } from '@/format';

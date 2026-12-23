@@ -1,4 +1,4 @@
-import { PLAIN_MEASUREMENT } from '@routly/contract';
+import { PLAIN_MEASUREMENT } from '@routly/contract/plain';
 import type { Invite, Me, User } from '@/api';
 
 import { back, DAY, HOUR, MIN } from './time.js';

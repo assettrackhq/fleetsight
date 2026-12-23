@@ -1,5 +1,5 @@
 // Rings on a flat lon/lat plane: the point and crossing tests behind the zone editor and the map.
-import { unwrapped } from '@routly/contract';
+import { unwrapped } from '@routly/contract/plain';
 import type { ZoneShape } from '@/api';
 
 export type Point = { lat: number; lon: number };
