@@ -14,7 +14,7 @@ const TAG =
 export type Hotspots = {
   /** Densest first; none draws nothing. */
   list: EventHotspot[];
-  /** The one the map moves to; a new object moves it again. */
+  /** The one the map moves to, one of the list or none; a new object moves it again. */
   shown: EventHotspot | null;
   /** The layers menu's switch for them. */
   on: boolean;

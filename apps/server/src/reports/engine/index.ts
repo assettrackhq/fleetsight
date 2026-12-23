@@ -5,7 +5,7 @@ import { type Catalog, catalogSchema } from '../catalog.js';
 import { dayOf, daySpan } from '../day.js';
 import type { Answer, ReportSpec, Row, Source } from '../spec.js';
 import { shapesOf } from './catalog.js';
-import { compare, idsIn, matches } from './pure.js';
+import { compare, fieldsRead, idsIn, matches } from './pure.js';
 import { rowsFrom } from './rows.js';
 import { specFrom } from './spec.js';
 import {
@@ -34,7 +34,7 @@ export { attrsOf, newMemo, unitRows } from './types.js';
 export function createReports<C = undefined, S extends string = string>(
   options: ReportsOptions<C, S>,
 ) {
-  const { loaders, units, groupLevels, mostBuckets, mostDays } = options;
+  const { loaders, onDemand, units, groupLevels, mostBuckets, mostDays } = options;
   const checked = catalogSchema.safeParse(options.catalog);
   if (!checked.success) throw new Error(`report catalog: ${z.prettifyError(checked.error)}`);
   const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets, mostDays);
@@ -73,7 +73,7 @@ export function createReports<C = undefined, S extends string = string>(
   }
 
   function dataFor(source: Source, scope: Scope, ctx: C, memo?: Memo): Promise<Raw[]> {
-    const key = `${source}|${scope.zone}|${scope.start}|${scope.end}|${scope.ids.join(',')}`;
+    const key = `${source}|${scope.onDemand}|${scope.zone}|${scope.start}|${scope.end}|${scope.ids.join(',')}`;
     const hit = memo?.data.get(key);
     if (hit !== undefined) return hit;
     const made = rowsOf(source, scope, ctx);
@@ -118,7 +118,9 @@ export function createReports<C = undefined, S extends string = string>(
     if (!from || !to || found.length === 0) return { columns, rows: [], totals: null, ranAt };
 
     const zone = spec.window.tz ?? inZone;
+    const read = fieldsRead(spec);
     const scope: Scope = {
+      onDemand: (onDemand?.[spec.source as S] ?? []).filter((field) => read.has(field)),
       units: found,
       ids: found.map((unit) => unit.id),
       start: daySpan(from.day, zone).start,

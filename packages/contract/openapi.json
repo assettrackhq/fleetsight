@@ -15941,7 +15941,8 @@
           "events": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Every event with a position that was asked about, in a listed hexagon or not. Like a report, it leaves out the events of a unit that was deleted."
           }
         },
         "required": ["hotspots", "events"],

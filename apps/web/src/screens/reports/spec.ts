@@ -27,7 +27,8 @@ const TIME_LABEL: Record<string, string> = {
 /** Grouped by place, a report starts as the ten densest places, without the events that have none. */
 const PLACED: SpecCondition = { field: 'place', op: '!=', value: NO_PLACE };
 const DENSEST = 10;
-const isPlaced = (c: SpecCondition) => c.field === PLACED.field && c.value === PLACED.value;
+const isPlaced = (c: SpecCondition) =>
+  c.field === PLACED.field && c.op === PLACED.op && c.value === PLACED.value;
 /** The unit is the scope's, so neither its id nor its groups list is a column of a row. */
 const SCOPE_KEYS = new Set(['unitId', 'unitGroup']);
 /** The column a count of rows takes. */
@@ -148,6 +149,27 @@ export function withAgg(spec: ReportTemplate, column: string, agg: string): Repo
   };
 }
 
+/** The column that says how many events a place has: their sum if it is shown, else the count of rows. */
+const densityOf = (spec: ReportTemplate): string => {
+  const sum = spec.metrics?.find((m) => m.field === 'events' && m.agg === 'sum' && !m.where);
+  return sum ? aliasOf(sum) : COUNT;
+};
+
+/** A spec without what grouping by place gave it; a condition a person wrote themselves stays. */
+function unplaced(spec: ReportTemplate): ReportTemplate {
+  if (groupingOf(spec) !== 'place') return spec;
+  const at = spec.filter?.map(isPlaced).lastIndexOf(true) ?? -1;
+  const filter = spec.filter?.filter((_, i) => i !== at);
+  const [first, ...others] = spec.sort ?? [];
+  const ranked = first?.by === densityOf(spec) && first.dir === 'desc' && others.length === 0;
+  return {
+    ...spec,
+    filter: filter?.length ? filter : undefined,
+    sort: ranked ? undefined : spec.sort,
+    limit: spec.limit === DENSEST ? undefined : spec.limit,
+  };
+}
+
 /** The metric behind a grouped column, when it is one a person may re-aggregate. */
 export const metricOf = (spec: ReportTemplate, column: string) =>
   spec.metrics?.find(
@@ -160,10 +182,11 @@ export const metricOf = (spec: ReportTemplate, column: string) =>
  * went goes with it.
  */
 export function withGrouping(
-  spec: ReportTemplate,
+  from: ReportTemplate,
   grouping: string,
   fields: SpecField[],
 ): ReportTemplate {
+  const spec = unplaced(from);
   const { groupBy: _g, metrics: _m, dense: _d, ...rest } = spec;
   const was = spec.columns ?? [];
   const has = (key: string) => fields.some((f) => f.key === key);
@@ -196,23 +219,18 @@ export function withGrouping(
       ...(spec.dense ? { dense: true } : {}),
     };
   }
-  const filter = next.filter?.filter((c) => !isPlaced(c)) ?? [];
   if (grouping === 'place') {
-    const by = next.columns?.includes('events') ? 'events' : COUNT;
+    const by = densityOf(next);
     const columns = next.columns?.includes(by) ? next.columns : [...(next.columns ?? []), by];
     return {
       ...withColumns(next, columns, fields),
-      filter: [...filter, PLACED],
+      filter: [...(next.filter ?? []), PLACED],
       sort: [{ by, dir: 'desc' }],
       limit: DENSEST,
     };
   }
   const sort = next.sort?.filter((s) => next.columns?.includes(s.by));
-  return {
-    ...next,
-    ...(next.filter ? { filter: filter.length ? filter : undefined } : {}),
-    sort: sort?.length ? sort : undefined,
-  };
+  return { ...next, sort: sort?.length ? sort : undefined };
 }
 
 /** What a run is sent: a condition still being typed is left out rather than refused. */

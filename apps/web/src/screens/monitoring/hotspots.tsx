@@ -20,10 +20,16 @@ const FIRST: PresetKey = '30d';
 const NONE: EventHotspot[] = [];
 const DAYS = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
 
+/** False for a day no calendar has, which a Date refuses (month 99) or rolls over (31 February). */
+function isDay(ymd: string): boolean {
+  const at = new Date(`${ymd}T00:00:00`);
+  return !Number.isNaN(at.getTime()) && day(at) === ymd;
+}
+
 /** The span `hotspots=` names: a preset, or two days as `2026-12-01..2026-12-10`. */
 export function spanOf(raw: string): { key: PresetKey | null; period: Period } {
   const days = DAYS.exec(raw);
-  if (days?.[1] && days[2])
+  if (days?.[1] && days[2] && isDay(days[1]) && isDay(days[2]))
     return { key: null, period: { from: ofDay(days[1]).from, to: ofDay(days[2]).to } };
   const key = PRESETS.find((p) => p.key === raw)?.key ?? FIRST;
   return { key, period: resolve(key) };
@@ -45,20 +51,26 @@ export function useHotspots(set: (patch: UrlPatch, replace?: boolean) => void) {
   const { data, error, reload } = useLoad<EventHotspots>(
     raw === null ? null : `/events/hotspots?${asked}`,
   );
+  // A picked place belongs to the answer it was picked from. Kept past it, the map would move to a
+  // place it does not draw the next time it is mounted.
+  const ask = (patch: UrlPatch) => {
+    setShown(null);
+    set(patch, true);
+  };
   return {
     on: raw !== null,
     type,
     span,
     loaded: data !== null,
-    list: raw === null ? NONE : (data?.hotspots ?? NONE),
+    // After a failed read `data` still holds the answer to the question before it.
+    list: raw === null || error ? NONE : (data?.hotspots ?? NONE),
     shown,
     show: (one: EventHotspot) => setShown({ ...one }),
     error,
     reload,
-    toggle: (on: boolean) => set({ hotspots: on ? FIRST : null, hotspotType: null }, true),
-    onType: (next: string) => set({ hotspotType: next || null }, true),
-    onSpan: (key: PresetKey | null, period: Period) =>
-      set({ hotspots: spanParam(key, period) }, true),
+    toggle: (on: boolean) => ask({ hotspots: on ? FIRST : null, hotspotType: null }),
+    onType: (next: string) => ask({ hotspotType: next || null }),
+    onSpan: (key: PresetKey | null, period: Period) => ask({ hotspots: spanParam(key, period) }),
   };
 }
 
@@ -72,8 +84,9 @@ export function HotspotPane({ hotspots }: { hotspots: ReturnType<typeof useHotsp
       title={m.monitoring_title_hotspots()}
       expandable={false}
       scroll={false}
-      // A phone's pane is as wide as its map: the part below it is where a picked place shows.
-      className="max-sm:max-h-2/5"
+      // A phone's pane is as wide as its map: the part below it is where a picked place shows. With no
+      // place to pick, the pane keeps the height its message needs.
+      className={list.length > 0 ? 'max-sm:max-h-2/5' : undefined}
       onClose={() => hotspots.toggle(false)}
     >
       <div className="flex shrink-0 flex-col items-start gap-2 border-b border-border p-2">
@@ -98,7 +111,7 @@ export function HotspotPane({ hotspots }: { hotspots: ReturnType<typeof useHotsp
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {error && !loaded ? (
+        {error ? (
           <FailedState
             title={m.common_error_unreachable()}
             error={error}
@@ -119,9 +132,8 @@ export function HotspotPane({ hotspots }: { hotspots: ReturnType<typeof useHotsp
                   className="flex min-h-row w-full items-center gap-2.5 px-4 py-2 text-left hover:bg-muted pointer-coarse:min-h-11"
                 >
                   <span className="w-5 shrink-0 text-label text-muted-foreground">{i + 1}</span>
-                  <span className="min-w-0 flex-1 truncate text-body">
-                    {one.address ?? one.name}
-                  </span>
+                  {/* Wrapped, not cut: the centre at its end tells two places on one street apart. */}
+                  <span className="min-w-0 flex-1 text-body">{one.name}</span>
                   <span className="shrink-0 text-label text-muted-foreground">
                     {m.monitoring_text_hotspot_events({ count: one.events })}
                   </span>

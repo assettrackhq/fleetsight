@@ -1492,8 +1492,7 @@
         "at": "2026-03-01 09:30",
         "severity": 2,
         "speedKmh": 54,
-        "events": 1,
-        "place": "No position"
+        "events": 1
       },
       {
         "unit": "Van A",
@@ -1505,8 +1504,7 @@
         "at": "2026-03-01 11:00",
         "severity": 1,
         "speedKmh": 12,
-        "events": 1,
-        "place": "No position"
+        "events": 1
       },
       {
         "unit": "Van B",
@@ -1518,8 +1516,7 @@
         "at": "2026-03-01 12:00",
         "severity": 2,
         "speedKmh": 98,
-        "events": 1,
-        "place": "No position"
+        "events": 1
       },
       {
         "unit": "Van A",
@@ -1531,8 +1528,7 @@
         "at": "2026-03-02 07:45",
         "severity": 3,
         "speedKmh": 104,
-        "events": 1,
-        "place": "No position"
+        "events": 1
       },
       {
         "unit": "Van B",
@@ -1543,8 +1539,7 @@
         "onBoard": "yes",
         "at": "2026-03-03 23:10",
         "severity": 1,
-        "events": 1,
-        "place": "No position"
+        "events": 1
       }
     ],
     "totals": null

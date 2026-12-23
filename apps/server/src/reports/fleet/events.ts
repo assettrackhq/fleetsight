@@ -15,9 +15,11 @@ type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 /// address is read. The centre is a point of a grid, and a public geocoder refuses lookups over one.
 export type Place = { cell: string; centre: Spot; busiest: Spot };
 
-/// The hexagon holding a position; none without a fix, which some cameras send as 0, 0.
+/// The hexagon holding a position; none without a fix, which some cameras send as 0, 0. A position
+/// off the globe has none either: h3 wraps it round to a hexagon nobody was in.
 export function cellAt(lat: unknown, lon: unknown, resolution: number): string | undefined {
   if (typeof lat !== 'number' || typeof lon !== 'number' || (lat === 0 && lon === 0)) return;
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return;
   return latLngToCell(lat, lon, resolution);
 }
 
@@ -57,11 +59,14 @@ export function placeName({ centre }: Place, address: string | null): string {
 
 /// Severity is an alert's to give. A record no alert graded has none, rather than the 0 of its
 /// column, which a `low` alert sets too: footage, a recording and a card a person made are such.
+///
+/// The rows come in the order of `hotspots` in domain/events: a report ranking places by their count
+/// keeps the first seen first among equals, so position settles two events of one moment.
 export async function eventRows(
   query: Query,
   addresses: Addresses,
   resolution: number,
-  { ids, start, end, zone }: Scope,
+  { ids, start, end, zone, onDemand }: Scope,
 ): Promise<Raw[]> {
   const marks = ids.map((_, i) => `$${i + 1}`).join(', ');
   const rows = await query(
@@ -70,9 +75,18 @@ export async function eventRows(
         case when detail @> '{"byAlert": true}' then severity end as severity
       from event where vehicle_id in (${marks})
         and occurred_at >= ${at(ids.length + 1)} and occurred_at < ${at(ids.length + 2)}
-      order by occurred_at`,
+      order by occurred_at, lat, lon`,
     [...ids, start, end],
   );
+  const known = rows.map(({ lat: _lat, lon: _lon, ...one }): Raw => {
+    return {
+      ...one,
+      day: dayIn(Number(one.at), zone),
+      onBoard: one.onBoard ? 'yes' : 'no',
+      events: 1,
+    };
+  });
+  if (!onDemand?.includes('place')) return known;
   const places = [
     ...placesOf(
       rows.map(({ lat, lon }) => ({ lat, lon, events: 1 })),
@@ -83,13 +97,8 @@ export async function eventRows(
   const names = new Map(
     places.map((place, i) => [place.cell, placeName(place, streets[i] ?? null)]),
   );
-  return rows.map(({ lat, lon, ...one }) => {
-    return {
-      ...one,
-      day: dayIn(Number(one.at), zone),
-      onBoard: one.onBoard ? 'yes' : 'no',
-      place: names.get(cellAt(lat, lon, resolution) ?? '') ?? NO_PLACE,
-      events: 1,
-    };
-  });
+  return known.map((one, i) => ({
+    ...one,
+    place: names.get(cellAt(rows[i]?.lat, rows[i]?.lon, resolution) ?? '') ?? NO_PLACE,
+  }));
 }

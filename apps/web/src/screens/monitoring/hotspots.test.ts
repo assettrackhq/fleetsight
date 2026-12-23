@@ -15,5 +15,11 @@ it('reads a preset or two days from the address, and writes back what it read', 
 });
 
 it('reads anything else as the last 30 days', () => {
-  expect(spanOf('1').key).toBe('30d');
+  for (const raw of [
+    '1',
+    '2026-99-01..2026-12-10',
+    '2026-12-01..2026-12-32',
+    '2026-02-31..2026-03-10',
+  ])
+    expect(spanOf(raw)).toEqual({ key: '30d', period: resolve('30d') });
 });

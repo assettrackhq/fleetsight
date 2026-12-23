@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { SpecField } from '@/api';
-import { columnsOf, groupingOf, runnable, startOf, withColumns, withGrouping } from './spec';
+import {
+  columnsOf,
+  groupingOf,
+  runnable,
+  startOf,
+  withAgg,
+  withColumns,
+  withGrouping,
+} from './spec';
 
 const fields: SpecField[] = [
   { key: 'unit', label: 'Unit', kind: 'attr', shape: 'text' },
@@ -53,7 +61,7 @@ describe('withGrouping', () => {
   });
 });
 
-it('starts a grouping by place as the ten densest, and takes its filter back after', () => {
+describe('a grouping by place', () => {
   const events: SpecField[] = [
     ...fields.filter((f) => f.kind !== 'measure'),
     { key: 'type', label: 'Type', kind: 'dimension', shape: 'text' },
@@ -62,16 +70,50 @@ it('starts a grouping by place as the ten densest, and takes its filter back aft
   ];
   const typed = { field: 'type', op: '=', value: 'speeding' };
   const listed = { ...startOf('events', events), filter: [typed] };
+  const placed = { field: 'place', op: '!=', value: 'No position' };
   const places = withGrouping(listed, 'place', events);
-  expect(places).toMatchObject({
-    groupBy: [{ field: 'place' }],
-    columns: ['place', 'events'],
-    metrics: [{ field: 'events', agg: 'sum' }],
-    filter: [typed, { field: 'place', op: '!=', value: 'No position' }],
-    sort: [{ by: 'events', dir: 'desc' }],
-    limit: 10,
+
+  it('starts as the ten densest, and takes its filter, order and limit back after', () => {
+    expect(places).toMatchObject({
+      groupBy: [{ field: 'place' }],
+      columns: ['place', 'events'],
+      metrics: [{ field: 'events', agg: 'sum' }],
+      filter: [typed, placed],
+      sort: [{ by: 'events', dir: 'desc' }],
+      limit: 10,
+    });
+    for (const grouping of ['type', 'day', 'none']) {
+      const next = withGrouping(places, grouping, events);
+      expect(next.filter).toEqual([typed]);
+      expect(next.sort).toBeUndefined();
+      expect(next.limit).toBeUndefined();
+    }
   });
-  expect(withGrouping(places, 'type', events).filter).toEqual([typed]);
+
+  it('leaves the conditions a person wrote on the place', () => {
+    const none = { ...placed, op: '=' };
+    const byType = withGrouping({ ...listed, filter: [none] }, 'type', events);
+    expect(byType.filter).toEqual([none]);
+    expect(withGrouping({ ...byType, filter: [placed] }, 'day', events).filter).toEqual([placed]);
+    const through = withGrouping({ ...listed, filter: [none, placed] }, 'place', events);
+    expect(withGrouping(through, 'type', events).filter).toEqual([none, placed]);
+  });
+
+  it('keeps an order and a limit a person changed under it', () => {
+    const own = { ...places, sort: [{ by: 'events', dir: 'asc' as const }], limit: 50 };
+    expect(withGrouping(own, 'type', events)).toMatchObject({ sort: own.sort, limit: 50 });
+  });
+
+  it('ranks by the count of events when the events column is their maximum', () => {
+    const most = withAgg(withGrouping(listed, 'type', events), 'events', 'max');
+    const next = withGrouping(most, 'place', events);
+    expect(next.sort).toEqual([{ by: 'rows', dir: 'desc' }]);
+    expect(next.columns).toEqual(['place', 'events', 'rows']);
+    expect(next.metrics).toMatchObject([
+      { field: 'events', agg: 'max' },
+      { agg: 'count', as: 'rows' },
+    ]);
+  });
 });
 
 describe('columnsOf', () => {

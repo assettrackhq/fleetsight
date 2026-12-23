@@ -107,10 +107,14 @@ export const eventHotspot = answer({
 }).meta({ id: 'EventHotspot' });
 export type EventHotspot = z.infer<typeof eventHotspot>;
 
-/// `events` counts every event with a position that was asked about, in a listed hexagon or not.
 export const eventHotspots = answer({
   hotspots: z.array(eventHotspot).describe('Densest first, as many as the install shows.'),
-  events: z.number().int(),
+  events: z
+    .number()
+    .int()
+    .describe(
+      'Every event with a position that was asked about, in a listed hexagon or not. Like a report, it leaves out the events of a unit that was deleted.',
+    ),
 }).meta({ id: 'EventHotspots' });
 export type EventHotspots = z.infer<typeof eventHotspots>;
 

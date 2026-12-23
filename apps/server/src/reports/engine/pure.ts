@@ -182,6 +182,21 @@ export function idsIn(filter: Filter[] | undefined): string[] | undefined {
   return narrowed ? ids : undefined;
 }
 
+/// Every field a question reads: shown, sorted on, grouped by, measured or filtered on.
+export function fieldsRead(spec: ReportSpec): Set<string> {
+  const tested = (nodes: Filter[] = []): string[] =>
+    nodes.flatMap((node) =>
+      'all' in node ? tested(node.all) : 'any' in node ? tested(node.any) : [node.field],
+    );
+  return new Set([
+    ...(spec.columns ?? []),
+    ...(spec.sort ?? []).map((one) => one.by),
+    ...(spec.groupBy ?? []).map((level) => (typeof level === 'string' ? level : level.field)),
+    ...(spec.metrics ?? []).flatMap((metric) => [metric.field, ...tested(metric.where)]),
+    ...tested(spec.filter),
+  ]);
+}
+
 export const asObject = (value: unknown): Record<string, unknown> =>
   (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 

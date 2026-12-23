@@ -50,6 +50,9 @@ await add(2, 'harsh_brake', YARD);
 await add(5, 'speeding', YARD);
 await add(4, 'harsh_brake', { lat: null, lon: null });
 await add(4, 'harsh_brake', { lat: 0, lon: 0 });
+await add(4, 'harsh_brake', { lat: 91, lon: 12 });
+await add(4, 'harsh_brake', { lat: 57.7, lon: -181 });
+/// Of a deleted unit: a report asks about units, so it counts in neither.
 await add(9, 'harsh_brake', YARD, { vehicleId: null });
 await add(9, 'harsh_brake', YARD, { occurredAt: new Date('2026-02-20T10:00:00Z') });
 
@@ -81,13 +84,13 @@ it('answers at most ten hexagons and still counts the rest', async () => {
   expect(answer.events).toBe(12);
 });
 
-it('is what a report on events grouped by place says', async () => {
+const reported = async (day: string, type: string) => {
   const report = await runReport(
     {
       spec: {
         source: 'events',
         filter: [
-          { field: 'type', op: '=', value: 'harsh_brake' },
+          { field: 'type', op: '=', value: type },
           { field: 'place', op: '!=', value: NO_PLACE },
         ],
         groupBy: [{ field: 'place' }],
@@ -96,12 +99,36 @@ it('is what a report on events grouped by place says', async () => {
         sort: [{ by: 'events', dir: 'desc' }],
         limit: 10,
       },
-      from: DAY,
-      to: DAY,
+      from: day,
+      to: day,
     },
     'UTC',
   );
   if ('error' in report) throw new Error(report.error);
-  const map = await hotspots({ from: DAY, to: DAY, type: 'harsh_brake' }, 'UTC');
-  expect(report.rows).toEqual(map.hotspots.map(({ name, events }) => ({ place: name, events })));
+  return report.rows;
+};
+const mapped = async (day: string, type: string) =>
+  (await hotspots({ from: day, to: day, type }, 'UTC')).hotspots.map(({ name, events }) => ({
+    place: name,
+    events,
+  }));
+
+it('is what a report on events grouped by place says', async () => {
+  expect(await reported(DAY, 'harsh_brake')).toEqual(await mapped(DAY, 'harsh_brake'));
+});
+
+it('keeps the ten a report keeps when more places than that have one count', async () => {
+  const day = '2026-05-01';
+  /// Southwards, two to a minute, each after an event of another type in the reverse order.
+  for (let i = 0; i < 14; i += 1) {
+    const at = (minute: number) => ({
+      occurredAt: new Date(Date.parse(`${day}T10:00:00Z`) + minute * 60_000),
+    });
+    const spot = { lat: 60 - i / 10, lon: 12 };
+    await add(1, 'speeding', spot, at(-i));
+    await add(1, 'idle', spot, at(Math.floor(i / 2)));
+  }
+  const map = await mapped(day, 'idle');
+  expect(map).toHaveLength(10);
+  expect(await reported(day, 'idle')).toEqual(map);
 });

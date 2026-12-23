@@ -3,7 +3,8 @@
 import type { ReportResult, ReportSpec, Unit, Widget } from '@/api';
 import { isoWeek } from '@/format';
 import { catalog, columnsOf } from '../fields';
-import { DAY, TYPES, unitGroups, units, ymd } from '../fixtures';
+import { DAY, events, TYPES, unitGroups, units, ymd } from '../fixtures';
+import { hotspotsOf } from '../hotspots';
 
 /** Stable from the key, so a widget keeps its numbers across runs instead of flickering. */
 function hashed(key: string): number {
@@ -52,6 +53,10 @@ function values(
       .map((group) => group.name);
   if (field === 'plate') return fleet.map((one) => one.plate);
   if (field === 'type') return TYPES.slice(0, 5);
+  if (field === 'place')
+    return hotspotsOf(
+      events.filter(({ event }) => fleet.some((one) => one.id === event.vehicleId)),
+    ).hotspots.map((one) => one.name);
   if (field === 'kind') return ['trip', 'idle'];
   if (field === 'status') return ['new', 'in_review', 'done'];
   if (field === 'source') return ['event', 'live', 'sd'];
