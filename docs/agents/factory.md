@@ -36,6 +36,8 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
    in `gateway/`, secrets, migrations, dependencies, Docker or deployment.
 5. **Review.** The verdict is `accepted`, `revision_needed` or `human_decision_needed`, posted on
    the pull request against the head commit.
+   Run `pnpm duplicates origin/main` against the current base and check why each new copy
+   needs to stay separate.
 6. **Merge** with `gh pr merge N --squash`, only with the reviewer's `accepted` on the head commit,
    CI green and every thread resolved. Never `--admin`. CodeRabbit is waited for 15 minutes; when its
    rate limit keeps it from the head commit, the merge goes on without it. Changes it has requested

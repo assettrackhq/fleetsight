@@ -11,6 +11,7 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check .",
+    "duplicates": "jscpd --new-only --fail-on-empty --fail-on-new-clones=0 --baseline-from-ref",
     "max-lines": "sh scripts/max-lines.sh",
     "doc-paths": "node scripts/doc-paths.mjs",
     "mobile-types": "node mobile/scripts/contract-types.mjs mobile/src/api/schema.ts && node mobile/scripts/contract-types.mjs --check mobile/src/api/schema.ts",
@@ -21,6 +22,7 @@
   },
   "packageManager": "pnpm@12.27.0",
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10"
+    "@biomejs/biome": "^2.6.10",
+    "jscpd": "5.4.4"
   }
 }
