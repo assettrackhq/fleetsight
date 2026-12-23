@@ -3,13 +3,13 @@
 import { and, asc, eq, gte, inArray, ne, or } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
-import { DAY_MS, SECOND_MS } from '../../config/time.js';
+import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { type RunSettings, readRunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
-import { engineContextIn } from './context.js';
+import { mapLimit } from '../../infra/mapLimit.js';
 import {
   feederIn,
   feedVehicle,
@@ -18,80 +18,16 @@ import {
   type Pending,
   pendingReplays,
   REPLAY,
-  reachBack,
-  serially,
   statesOf,
   turnedAt,
 } from './feed.js';
 import { dropJumps, fixOf } from './fixJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
+import { serially, unitLane } from './lanes.js';
+import { replayStartOf } from './replayStart.js';
 import { forgetSpans } from './spans.js';
-import { gapMs, stillMs, type TripSettings, tripSettingsOf } from './tripSettings.js';
-
-/// The longest any calculator of the unit keeps an episode alive across a break, in ms: the trip's
-/// still time or an alert's ignore-under window, the latter read off the unit's resolved profile.
-async function horizonMs(
-  vehicleId: string,
-  settings: TripSettings,
-  run?: RunSettings,
-): Promise<number> {
-  const profile = (await engineContextIn(run).profiles('calculators', [vehicleId])).get(vehicleId);
-  if (!profile) return stillMs(settings);
-  let most = 0;
-  for (const calculator of Object.values(profile.config))
-    most = Math.max(most, calculator.behavior?.maxInactiveS ?? 0);
-  return most * SECOND_MS;
-}
-
-/// The earliest fix of the kept chain reaching `at`: walks back page by page while each gap to the
-/// next fix is shorter than a silence or within the horizon, stopping at a gap boundary or `floor`.
-async function chainStart(
-  ident: string,
-  at: Date,
-  floor: Date,
-  gap: number,
-  horizon: number,
-): Promise<Date> {
-  let start = at;
-  let newer = at.getTime();
-  let cursor = at;
-  for (;;) {
-    const page = await storedFixes.before(ident, cursor, limits.units.replayChunk);
-    if (page.length === 0) return start;
-    for (const row of page) {
-      const when = Date.parse(row.timestamp);
-      const spacing = newer - when;
-      if (spacing >= gap && spacing > horizon) return start;
-      if (when <= floor.getTime()) return floor;
-      start = new Date(when);
-      newer = when;
-    }
-    if (page.length < limits.units.replayChunk) return start;
-    cursor = new Date(Date.parse(page.at(-1)?.timestamp ?? ''));
-  }
-}
-
-/// Where a recompute starts to equal one over the whole history: the kept-fix chain and what the
-/// engine still holds or closed within its horizon, iterated until neither reaches earlier.
-async function startOf(
-  vehicleId: string,
-  ident: string,
-  from: Date,
-  floor: Date,
-  settings: TripSettings,
-  horizon: number,
-): Promise<Date> {
-  const gap = gapMs(settings);
-  let start = from;
-  for (;;) {
-    const back = await reachBack(vehicleId, start, horizon);
-    const chained = await chainStart(ident, back, floor, gap, horizon);
-    const next = new Date(Math.max(Math.min(back.getTime(), chained.getTime()), floor.getTime()));
-    if (next.getTime() >= start.getTime()) return start;
-    start = next;
-  }
-}
+import { gapMs, tripSettingsOf } from './tripSettings.js';
 
 const saved = (vehicleId: string, state: Pending | null) =>
   state
@@ -178,8 +114,7 @@ async function step(
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const horizon = await horizonMs(vehicleId, settings, run);
-    const start = await startOf(vehicleId, ident, from, floor, settings, horizon);
+    const start = await replayStartOf(vehicleId, ident, from, floor, settings, run);
     await db.transaction((tx) => dropSince(tx, vehicleId, start));
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
@@ -286,11 +221,11 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
 }
 
 /// Every recompute the batches asked for, each reaching back as far as it asked, over every fix the
-/// install's retention keeps, one chunk per turn of the engine's queue. The units take a chunk each
-/// in turn, the one whose last turn or ask is oldest first, until `replayChunksPerSweep` is spent, so
-/// a long backlog never holds the others back and the units a sweep did not reach go first in the
-/// next; that sweep resumes each at its cursor, as it does one whose turn failed. Answers how many
-/// units were finished.
+/// install's retention keeps, one chunk per turn of the engine's queue. A round's units take their
+/// chunks `replaysAtOnce` at a time, the one whose last turn or ask is oldest first, until
+/// `replayChunksPerSweep` is spent, so a slow chunk or a long backlog never holds the other units
+/// back and the units a sweep did not reach go first in the next; that sweep resumes each at its
+/// cursor, as it does one whose turn failed. Answers how many units were finished.
 export async function runReplays(now = new Date(), run?: RunSettings): Promise<number> {
   const asked = await db
     .select({ deviceKey: calcState.deviceKey })
@@ -307,18 +242,26 @@ export async function runReplays(now = new Date(), run?: RunSettings): Promise<n
   let budget = limits.units.replayChunksPerSweep;
   let round = asked.map((row) => row.deviceKey);
   while (round.length > 0 && budget > 0) {
-    const more: string[] = [];
-    for (const vehicleId of round.slice(0, budget)) {
-      budget -= 1;
+    const batch = round.slice(0, budget);
+    budget -= batch.length;
+    const outcomes = await mapLimit(batch, limits.units.replaysAtOnce, async (vehicleId) => {
       const turn: { ask?: string } = {};
       try {
-        if (await serially(() => step(vehicleId, floor, turn, now, settings))) more.push(vehicleId);
-        else done += 1;
-      } catch (err) {
-        await serially(() => failedTurn(vehicleId, turn.ask, err, now)).catch((again: unknown) =>
-          failed('a failed recompute not recorded', again, { vehicleId }),
+        const more = await serially(unitLane(vehicleId), () =>
+          step(vehicleId, floor, turn, now, settings),
         );
+        return { vehicleId, outcome: more ? 'more' : 'done' };
+      } catch (err) {
+        await serially(unitLane(vehicleId), () => failedTurn(vehicleId, turn.ask, err, now)).catch(
+          (again: unknown) => failed('a failed recompute not recorded', again, { vehicleId }),
+        );
+        return { vehicleId, outcome: 'failed' };
       }
+    });
+    const more: string[] = [];
+    for (const { vehicleId, outcome } of outcomes) {
+      if (outcome === 'more') more.push(vehicleId);
+      else if (outcome === 'done') done += 1;
     }
     round = more;
   }

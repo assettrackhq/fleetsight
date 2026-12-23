@@ -157,3 +157,102 @@ it('still drops a trashed clip for a person when the store cannot delete its fil
   expect(await purgeTrash(new Date(Date.now() + 1000))).toBe(1);
   expect((await trashPage()).items).toEqual([]);
 });
+
+it('keeps the stored file when the clip is restored before a drop takes its row', async () => {
+  await putFile('m-race-restore');
+  await dropMedia('m-race-restore', by);
+  const item = (await trashPage()).items[0]!;
+  const mediaPort = ports.deps().media;
+  const remove = mediaPort.remove;
+  let removals = 0;
+  mediaPort.remove = async (key) => {
+    removals += 1;
+    return remove(key);
+  };
+  try {
+    const restored = await restoreFromTrash(item.id);
+    expect(restored && 'item' in restored).toBe(true);
+    expect(await dropFromTrash(item.id)).toBe(false);
+    expect(removals).toBe(0);
+    expect(existsSync(join(store, 'm-race-restore.mp4'))).toBe(true);
+    expect(await db.select().from(media).where(eq(media.id, 'm-race-restore'))).toHaveLength(1);
+    expect((await trashPage()).items).toEqual([]);
+  } finally {
+    mediaPort.remove = remove;
+  }
+});
+
+/// Resolves with `work`, or rejects once `limit` ms pass without it: a held connection fails the
+/// test instead of hanging until the runner's own timeout.
+function within<T>(work: Promise<T>, what: string, limit = 2_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hung = new Promise<never>((_, no) => {
+    timer = setTimeout(() => no(new Error(what)), limit);
+  });
+  return Promise.race([work, hung]).finally(() => clearTimeout(timer));
+}
+
+it('keeps another query moving while the stored file is being removed', async () => {
+  await putFile('m-outside');
+  await dropMedia('m-outside', by);
+  const item = (await trashPage()).items[0]!;
+  const mediaPort = ports.deps().media;
+  const remove = mediaPort.remove;
+  let reachedRemove = () => {};
+  const removing = new Promise<void>((done) => (reachedRemove = done));
+  let releaseRemove = () => {};
+  mediaPort.remove = async (key) => {
+    reachedRemove();
+    await new Promise<void>((done) => (releaseRemove = done));
+    return remove(key);
+  };
+  try {
+    const dropping = dropFromTrash(item.id);
+    await removing;
+    /// The storage call waits outside any database transaction, so the one PGlite connection is
+    /// free for another query while it blocks.
+    const rows = await within(
+      db
+        .select()
+        .from(trash)
+        .then((found) => found.length),
+      'the drop held the database connection across the storage call',
+    );
+    expect(rows).toBe(1);
+    releaseRemove();
+    expect(await dropping).toBe(true);
+    expect(existsSync(join(store, 'm-outside.mp4'))).toBe(false);
+  } finally {
+    mediaPort.remove = remove;
+    releaseRemove();
+  }
+});
+
+it('returns null from a restore that waits on a drop already removing the stored file', async () => {
+  await putFile('m-race-drop');
+  await dropMedia('m-race-drop', by);
+  const item = (await trashPage()).items[0]!;
+  const mediaPort = ports.deps().media;
+  const remove = mediaPort.remove;
+  let reachedRemove = () => {};
+  const removing = new Promise<void>((done) => (reachedRemove = done));
+  let releaseRemove = () => {};
+  mediaPort.remove = async (key) => {
+    reachedRemove();
+    await new Promise<void>((done) => (releaseRemove = done));
+    return remove(key);
+  };
+  try {
+    const dropping = dropFromTrash(item.id);
+    await removing;
+    const restoring = restoreFromTrash(item.id);
+    releaseRemove();
+    await expect(dropping).resolves.toBe(true);
+    await expect(restoring).resolves.toBeNull();
+    expect(await db.select().from(media).where(eq(media.id, 'm-race-drop'))).toEqual([]);
+    expect(existsSync(join(store, 'm-race-drop.mp4'))).toBe(false);
+    expect((await trashPage()).items).toEqual([]);
+  } finally {
+    mediaPort.remove = remove;
+  }
+});

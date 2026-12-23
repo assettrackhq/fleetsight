@@ -71,18 +71,6 @@ const ahead = (pending: Pending, at: Date) => {
 const throughEngine = async (batch: VehicleMessages[], feeder = DB_FEEDER): Promise<Transition[]> =>
   (await new IntervalEngine(feeder.context).process(batch)).transitions;
 
-let chain: Promise<unknown> = Promise.resolve();
-/**
- * A batch's write and feed, a recompute and a sweep each read a unit's state and write it back, so
- * two at once would each resume from the state the other is about to replace. One at a time, in the
- * order they were asked.
- */
-export function serially<T>(work: () => Promise<T>): Promise<T> {
-  const run = chain.then(work);
-  chain = run.catch(() => undefined);
-  return run;
-}
-
 /// The unit's engine states, minus the monitor's.
 export function statesOf(vehicleId: string) {
   return and(
@@ -287,7 +275,7 @@ export async function requestReplay(
  * they continue, are not fed on top of the state that came after them: the unit is recomputed
  * instead, on the next sweep.
  *
- * The caller runs it inside `serially`, in the same turn as the write that produced `prior`.
+ * The caller runs it inside the unit's lane, in the same turn as the write that produced `prior`.
  */
 export async function feed(
   perVehicle: VehicleMessages[],

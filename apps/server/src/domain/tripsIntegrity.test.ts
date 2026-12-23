@@ -7,9 +7,8 @@ const { calcState, deviceLog, interval, sensor, telemetry, vehicle } = await imp
 );
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { tripsBetween } = await import('./ingest/trips.js');
-const { pendingReplays, requestReplay, runReplays, serially, storedFixes } = await import(
-  '../adapters/engine/index.js'
-);
+const { ALL, pendingReplays, requestReplay, runReplays, serially, storedFixes, unitLane } =
+  await import('../adapters/engine/index.js');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
 const { and, eq } = await import('drizzle-orm');
@@ -308,7 +307,7 @@ it('feeds a batch once when a sweep is asked for while the batch is being writte
   /// could be written ahead of the queue, the sweep would recompute from its fixes and the feed
   /// behind it would hand them over again; held in the queue, the batch never gets written here.
   let release = () => {};
-  const held = serially(() => new Promise<void>((done) => (release = done)));
+  const held = serially(ALL, () => new Promise<void>((done) => (release = done)));
   const sweeping = sweep(20);
   const sending = send(moving('race', 11, 20));
   const written = async () =>
@@ -469,17 +468,29 @@ it('resumes a recompute a failure stopped, past a sweep that leaves the unit alo
 
   const order: string[] = [];
   let chunks = 0;
+  let enteredFirst = () => {};
+  const firstChunk = new Promise<void>((done) => (enteredFirst = done));
+  let releaseFirst = () => {};
+  const firstGate = new Promise<void>((done) => (releaseFirst = done));
   const failing = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
     if (args[3] > 1) {
       chunks += 1;
       order.push('chunk');
-      if (chunks === 1) void serially(async () => order.push('other unit'));
+      if (chunks === 1) {
+        enteredFirst();
+        await firstGate;
+      }
       if (chunks > 1) throw new Error('the database went away');
     }
     return read(...args);
   });
   await requestReplay('resumed', at(0));
-  expect(await runReplays(at(90))).toBe(0);
+  const run = runReplays(at(90));
+  await firstChunk;
+  /// The other unit's turn is a root turn, not a nested one: it runs while the resumed chunk waits.
+  await serially(unitLane('other'), async () => order.push('other unit'));
+  releaseFirst();
+  expect(await run).toBe(0);
   expect(order).toEqual(['chunk', 'other unit', 'chunk']);
   const engineSide = () => engineSideOf('resumed');
   const halfway = await engineSide();
@@ -534,7 +545,11 @@ it('gives every unit a chunk in turn, the oldest ask first, however long one bac
     return read(...args);
   });
   expect(await runReplays(at(90))).toBe(0);
-  expect(asked).toEqual(['long', 'short', 'long', 'short']);
+  /// A round's units chunk side by side, so each round names both units; only their order within
+  /// the round is the engine's to choose.
+  expect(asked).toHaveLength(4);
+  expect(asked.slice(0, 2).sort()).toEqual(['long', 'short']);
+  expect(asked.slice(2, 4).sort()).toEqual(['long', 'short']);
   const pending = await pendingReplays(['long', 'short']);
   expect(pending.get('long')?.next).toBe(pending.get('short')?.next);
   await finish();
@@ -723,9 +738,24 @@ it('takes first in the next sweep the units the budget did not reach', async () 
   /// The clock moves on between the asks and the sweep, as it does on a live install.
   vi.setSystemTime(at(91));
   await runReplays(at(90));
-  expect(turns).toEqual(['first', 'second']);
+  /// A round's units take their chunks side by side, so only which units ran is fixed, not the
+  /// order their chunk reads landed in.
+  expect([...turns].sort()).toEqual(['first', 'second']);
+  /// The sweep after goes by the `updatedAt` the first one left, which follows when each chunk
+  /// saved: read the rows to know which two units it must take.
+  const left = await db
+    .select({ deviceKey: calcState.deviceKey, updatedAt: calcState.updatedAt })
+    .from(calcState)
+    .where(eq(calcState.name, 'replay'));
+  const next = [...left]
+    .sort(
+      (a, b) =>
+        a.updatedAt.getTime() - b.updatedAt.getTime() || a.deviceKey.localeCompare(b.deviceKey),
+    )
+    .slice(0, 2)
+    .map((row) => row.deviceKey);
   await runReplays(at(90));
-  expect(turns).toEqual(['first', 'second', 'third', 'first']);
+  expect([...turns.slice(2)].sort()).toEqual([...next].sort());
   await finish();
 });
 

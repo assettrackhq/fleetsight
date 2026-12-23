@@ -2,12 +2,13 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const { eq, sql } = await import('drizzle-orm');
 const { db, rowsOf } = await import('../../db/client.js');
+const { asOwner } = await import('../../db/org.js');
 const { layout, trash, user, vehicle, event } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
-const { purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashPage } = await import(
-  './index.js'
-);
+const { serially, unitLane, waitingKeys } = await import('../../adapters/engine/index.js');
+const { dropFromTrash, purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashPage } =
+  await import('./index.js');
 
 const USER = 'trash-user';
 const by = { id: 'trash-user', name: 'Kim' };
@@ -16,6 +17,18 @@ await db.insert(user).values({ id: USER, email: 'trash@test', name: 'Kim', passw
 
 const restored = vi.fn();
 const purged = vi.fn();
+const gatedRestored = vi.fn();
+const gatedPurged = vi.fn();
+const GATED_LANE = unitLane('restore-race');
+registerTrashKind({
+  kind: 'gated_layout',
+  table: 'layout',
+  action: 'settings.write',
+  label: (row) => String(row.name),
+  lanes: () => [GATED_LANE],
+  restored: gatedRestored,
+  purged: gatedPurged,
+});
 registerTrashKind({
   kind: 'layout',
   table: 'layout',
@@ -36,6 +49,8 @@ beforeEach(async () => {
   await db.delete(trash);
   restored.mockClear();
   purged.mockClear();
+  gatedRestored.mockClear();
+  gatedPurged.mockClear();
 });
 
 const aLayout = async (id: string, name: string) => {
@@ -143,6 +158,31 @@ it('ends a purge after a batch of instant refusals or its time budget, keeping t
   }
 });
 
+it('rejects a drop whose delete fails, leaving the purge date and row alone', async () => {
+  await aLayout('l-drop-fail', 'Drop Fail');
+  const item = await putInTrash('layout', 'l-drop-fail', by);
+  const due = new Date(Date.now() + 60_000);
+  await db.update(trash).set({ purgeAfter: due }).where(eq(trash.id, item!.id));
+  await asOwner(() =>
+    db.execute(sql`create function trash_delete_fails() returns trigger language plpgsql as $$
+      begin raise exception 'delete refused'; end $$`),
+  );
+  await asOwner(() =>
+    db.execute(sql`create trigger trash_delete_fails before delete on trash
+      for each row execute function trash_delete_fails()`),
+  );
+  try {
+    await expect(dropFromTrash(item!.id)).rejects.toMatchObject({
+      cause: { message: 'delete refused' },
+    });
+  } finally {
+    await asOwner(() => db.execute(sql`drop function trash_delete_fails() cascade`));
+  }
+  const left = (await trashPage()).items.find((one) => one.id === item!.id);
+  expect(left?.purgeAfter.getTime()).toBe(due.getTime());
+  expect(purged).toHaveBeenCalledTimes(1);
+});
+
 it('returns null for a missing record and throws for an unregistered kind', async () => {
   expect(await putInTrash('layout', 'nope', by)).toBeNull();
   await expect(putInTrash('nothing', 'nope', by)).rejects.toThrow('unknown trash kind nothing');
@@ -166,4 +206,114 @@ it('points linked rows back at the record on restore', async () => {
   expect((await db.select().from(event).where(eq(event.id, 'linked-e')))[0]?.vehicleId).toBe(
     'linked-v',
   );
+});
+
+const queuedOn = async (lane: string) => {
+  for (let tries = 0; tries < 1_000; tries++) {
+    if (waitingKeys().includes(lane)) return;
+    await new Promise<void>((done) => setImmediate(done));
+  }
+  throw new Error(`nothing queued on ${lane}`);
+};
+
+const holdLane = (lane: string) => {
+  let release = () => {};
+  const parked = new Promise<void>((done) => (release = done));
+  const turn = serially(lane, () => parked);
+  return { turn, release: () => release() };
+};
+
+it('returns null and restores nothing when the snapshot was dropped while the restore waited', async () => {
+  await aLayout('l-race-drop', 'Race Drop');
+  const item = await putInTrash('gated_layout', 'l-race-drop', by);
+  const holder = holdLane(GATED_LANE);
+  const restoring = restoreFromTrash(item!.id);
+  await queuedOn(GATED_LANE);
+  expect(await dropFromTrash(item!.id)).toBe(true);
+  holder.release();
+  await holder.turn;
+  expect(await restoring).toBeNull();
+  expect(gatedRestored).not.toHaveBeenCalled();
+  expect(await db.select().from(layout).where(eq(layout.id, 'l-race-drop'))).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
+});
+
+it('returns null and restores nothing when a drop holds the snapshot the restore waited on', async () => {
+  await aLayout('l-race-back', 'Race Back');
+  const item = await putInTrash('gated_layout', 'l-race-back', by);
+  let reachedPurge = () => {};
+  const purgeStarted = new Promise<void>((done) => (reachedPurge = done));
+  let releasePurge = () => {};
+  gatedPurged.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        reachedPurge();
+        releasePurge = done;
+      }),
+  );
+  const holder = holdLane(GATED_LANE);
+  const restoring = restoreFromTrash(item!.id);
+  await queuedOn(GATED_LANE);
+  const dropping = dropFromTrash(item!.id);
+  await purgeStarted;
+  holder.release();
+  await holder.turn;
+  releasePurge();
+  expect(await dropping).toBe(true);
+  expect(await restoring).toBeNull();
+  expect(gatedRestored).not.toHaveBeenCalled();
+  expect(await db.select().from(layout).where(eq(layout.id, 'l-race-back'))).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
+});
+
+it('leaves a drop nothing to purge when the restore already took the snapshot', async () => {
+  await aLayout('l-race-won', 'Race Won');
+  const item = await putInTrash('gated_layout', 'l-race-won', by);
+  let reachedRestored = () => {};
+  const restoredStarted = new Promise<void>((done) => (reachedRestored = done));
+  let releaseRestored = () => {};
+  gatedRestored.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        reachedRestored();
+        releaseRestored = done;
+      }),
+  );
+  const restoring = restoreFromTrash(item!.id);
+  await restoredStarted;
+  expect(await dropFromTrash(item!.id)).toBe(false);
+  expect(gatedPurged).not.toHaveBeenCalled();
+  releaseRestored();
+  await expect(restoring).resolves.toMatchObject({ item: { recordId: 'l-race-won' } });
+  expect(gatedRestored).toHaveBeenCalledTimes(1);
+  expect(await db.select().from(layout).where(eq(layout.id, 'l-race-won'))).toHaveLength(1);
+  expect((await trashPage()).items).toEqual([]);
+});
+
+it('returns null and restores nothing when a purge holds the snapshot the restore waited on', async () => {
+  await aLayout('l-race-purge', 'Race Purge');
+  const item = await putInTrash('gated_layout', 'l-race-purge', by);
+  await db
+    .update(trash)
+    .set({ purgeAfter: new Date(Date.now() - 1000) })
+    .where(eq(trash.id, item!.id));
+  let reachedPurge = () => {};
+  const purgeStarted = new Promise<void>((done) => (reachedPurge = done));
+  let releasePurge = () => {};
+  gatedPurged.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        reachedPurge();
+        releasePurge = done;
+      }),
+  );
+  const purging = purgeTrash();
+  await purgeStarted;
+  const restoring = restoreFromTrash(item!.id);
+  releasePurge();
+  expect(await purging).toBe(1);
+  expect(await restoring).toBeNull();
+  expect(gatedRestored).not.toHaveBeenCalled();
+  expect(await db.select().from(layout).where(eq(layout.id, 'l-race-purge'))).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });

@@ -11,11 +11,14 @@ const lane = vi.hoisted(() => ({
   release: () => {},
 }));
 
-vi.mock('./feed.js', async (original) => {
-  const real = await original<typeof import('./feed.js')>();
+vi.mock('./lanes.js', async (original) => {
+  const real = await original<typeof import('./lanes.js')>();
   return {
     ...real,
-    serially: async <T>(work: () => Promise<T>): Promise<T> => {
+    serially: async <T>(
+      lanes: Parameters<typeof real.serially>[0],
+      work: () => Promise<T>,
+    ): Promise<T> => {
       lane.count += 1;
       if (lane.holdAt > 0 && lane.count === lane.holdAt) {
         lane.entered?.();
@@ -23,7 +26,7 @@ vi.mock('./feed.js', async (original) => {
           lane.release = resolve;
         });
       }
-      return await real.serially(work);
+      return await real.serially(lanes, work);
     },
   };
 });

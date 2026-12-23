@@ -3,7 +3,13 @@
 
 import type { IngestBatch } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
-import { feed, requestReplay, serially, toVehicleMessages } from '../../adapters/engine/index.js';
+import {
+  feed,
+  requestReplay,
+  serially,
+  toVehicleMessages,
+  unitLane,
+} from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
 import { batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
@@ -24,6 +30,7 @@ import { type RunSettings, readRunSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
 import { engineInputs } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
+import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { keepReadings } from './keptReadings.js';
 import { stateAtWith } from './momentState.js';
@@ -259,25 +266,49 @@ async function feedEngine(
   return sensed;
 }
 
+/// What paying a stored batch touches: its recomputed, learned and heard units, and the units that
+/// asked the pulls it finishes or fails.
+async function owedLanes(owed: Owed): Promise<string[]> {
+  const requests = [
+    ...owed.pulls.map((pull) => pull.requestId),
+    ...owed.verdicts.map((verdict) => verdict.requestId),
+  ];
+  const lanes = [
+    ...owed.replays.map((unit) => unitLane(unit.vehicleId)),
+    ...(owed.learned ?? []).map(unitLane),
+    ...(owed.moments ?? []).map((moment) => unitLane(moment.vehicleId)),
+    ...(await requestsOn(requests)).map((row) => unitLane(row.id)),
+  ];
+  return lanes;
+}
+
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
   const batch = await toUtc(sanitize(sent));
-  /// The write and the feed are one turn of the engine's queue. A sweep between them would recompute
-  /// the unit from fixes the feed is about to hand over again, and two batches of one unit writing at
-  /// once would each read the same last fix and reach the engine in the order they arrived.
-  const ingested = await serially(async () => {
-    const run = await readRunSettings();
-    const written = await apply(batch, seq, run);
-    const sensors = await sensorsOf([...new Set(written.vehicleIdByIdent.values())]);
-    await settle(written.owed, run, sensors);
-    /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
-    /// in its owed moments, and the repay fires them.
-    const moments = await feedEngine(written, seq, run, sensors);
-    await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, false, run);
-    return written;
-  });
-  const { positions, events, media, unknownIdents } = ingested;
-  return { positions, events, media, unknownIdents };
+  for (;;) {
+    const { lanes, owners } = await batchLanes(batch);
+    /// The write and the feed are one turn of every unit the batch touches: a sweep between them
+    /// would recompute the unit from fixes the feed is about to hand over again, and two batches of
+    /// one unit writing at once would each read the same last fix and reach the engine in the order
+    /// they arrived. Claims, rekeys, restores and removals hold the same ident and unit lanes, so
+    /// ownership cannot change while this turn holds them; one that changed before they were taken
+    /// shows here and the batch asks again with the lanes of its new owners.
+    const ingested = await serially(lanes, async () => {
+      if (!sameOwners(owners, await ownersNow([...owners.keys()]))) return undefined;
+      const run = await readRunSettings();
+      const written = await apply(batch, seq, run);
+      const sensors = await sensorsOf([...new Set(written.vehicleIdByIdent.values())]);
+      await settle(written.owed, run, sensors);
+      /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
+      /// in its owed moments, and the repay fires them.
+      const moments = await feedEngine(written, seq, run, sensors);
+      await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, false, run);
+      return written;
+    });
+    if (!ingested) continue;
+    const { positions, events, media, unknownIdents } = ingested;
+    return { positions, events, media, unknownIdents };
+  }
 }
 
 /**
@@ -285,7 +316,7 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
  * already rows, so the engine gets a recompute from the first of them instead of a feed.
  */
 export async function settleOwed(owed: Owed): Promise<void> {
-  await serially(async () => {
+  await serially(await owedLanes(owed), async () => {
     const run = await readRunSettings();
     const units = [...new Set((owed.moments ?? []).map((one) => one.vehicleId))];
     const sensors = await sensorsOf(units);
