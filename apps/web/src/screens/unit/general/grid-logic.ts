@@ -1,6 +1,6 @@
 // Pure grid arrangement helpers: drawing spans, keyboard moves and resizes, and which cards need trips.
 
-import { CARD_MOST_ROWS } from '@routly/contract';
+import { CARD_MOST_ROWS } from '@routly/contract/plain';
 import type { Axis } from '@/components/domain/arrange';
 import { charted } from './data/custom-panel';
 import { COLS, type Spot } from './layout';

@@ -46,6 +46,12 @@ export const notifyLimits = {
     /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
     /// the console, and seconds late is still now; ingest never waits on it either way.
     every: num('FS_FIRINGS_EVERY_SECONDS', 10) * SECOND_MS,
+    /// Firings whose actions one run works on at once. Each firing keeps its own actions in order,
+    /// and a slow action holds a slot only until its own deadline (a webhook's is
+    /// `FS_WEBHOOK_DEADLINE_SECONDS`), so it cannot stall every other alert behind it. Four keeps
+    /// a backlog moving without opening a fleet's worth of outbound sends at once, and stays well
+    /// inside the database connection pool.
+    atOnce: Math.max(1, Math.trunc(num('FS_FIRINGS_AT_ONCE', 4))),
     /// Tries an action gets before it is recorded failed. Each waits twice as long as the one
     /// before, from `every`, so six cover a relay restarting or a few minutes of an outage.
     tries: num('FS_FIRINGS_TRIES', 6),

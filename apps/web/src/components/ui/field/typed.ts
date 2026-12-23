@@ -1,4 +1,4 @@
-import { dayIn } from '@routly/contract';
+import { dayIn } from '@routly/contract/plain';
 import { timeZone } from '@/format';
 
 // A calendar works in `Date`s of the browser's own zone. Here one stands for a day of the calendar and

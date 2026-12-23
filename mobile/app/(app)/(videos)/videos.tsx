@@ -8,6 +8,7 @@ import type { SdRequest, ShareLink } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { MEDIA_SOURCE, mediaTitle, PULL_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
+import { useDebounced } from '@/lib/debounced';
 import { feel } from '@/lib/feel';
 import { bytes, dateTime, duration, time } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
@@ -36,12 +37,13 @@ const SHELVES: { value: Shelf; label: string }[] = [
 function Saved({ header }: { header: React.ReactElement }) {
   const { c } = useTheme();
   const [q, setQ] = useState('');
-  const paging = usePaging(q);
+  const settled = useDebounced(q, LIMITS.searchPauseMs).trim();
+  const paging = usePaging(settled);
   const load = usePoll('/v1/media', {
     query: {
       page: String(paging.page),
       pageSize: String(LIMITS.pageSize),
-      ...(q.trim() ? { q: q.trim() } : {}),
+      ...(settled ? { q: settled } : {}),
     },
   });
   const { rows, pulling, pull, next } = usePaged(

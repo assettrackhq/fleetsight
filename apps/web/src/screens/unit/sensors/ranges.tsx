@@ -4,7 +4,8 @@
 // follow what the server kept.
 
 import * as Popover from '@radix-ui/react-popover';
-import { SENSOR_WORD_MAX, type SensorTone } from '@routly/contract';
+import type { SensorTone } from '@routly/contract';
+import { SENSOR_WORD_MAX } from '@routly/contract/plain';
 import { useContext, useState } from 'react';
 import { say } from '@/api';
 import { TONE_DOT } from '@/components/domain/sensors/look';

@@ -2,7 +2,7 @@
 // makes it, its body moves it, a grip at either end stretches it, and a click makes a minute around
 // the moment. What lies outside it is dimmed.
 
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { type PointerEvent, type RefObject, useRef } from 'react';
 import type { Span } from '@/charts/zoom';
 import { MINUTE_MS } from '@/domain/time';

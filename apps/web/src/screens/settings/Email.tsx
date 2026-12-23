@@ -2,7 +2,8 @@
 // on the right. The server dresses letters with the same function from the same settings, so the
 // frame is the letter, and each edit is kept as it is made. What an alert says is its own action's.
 
-import { dress, type Letters, letterBrand, typeName } from '@routly/contract';
+import type { Letters } from '@routly/contract';
+import { dress, letterBrand, typeName } from '@routly/contract/plain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, useLoad, useSend } from '@/api';

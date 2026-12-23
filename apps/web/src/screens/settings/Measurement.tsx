@@ -2,7 +2,8 @@
 // install's: every pick takes effect across the open console at once, and is kept for the account
 // as soon as it changes. There is no Save button.
 
-import { DISTANCES, type Measurement, SPEEDS, TEMPERATURES, VOLUMES } from '@routly/contract';
+import type { Measurement } from '@routly/contract';
+import { DISTANCES, SPEEDS, TEMPERATURES, VOLUMES } from '@routly/contract/plain';
 import { useState } from 'react';
 import { chooseMeasurement, useMeasurement } from '@/app/measurement';
 import { Droplet, Gauge, Ruler, Thermometer } from '@/components/icons';

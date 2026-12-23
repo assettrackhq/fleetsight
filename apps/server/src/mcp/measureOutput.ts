@@ -22,7 +22,7 @@ import {
   unitOut,
 } from './measureAnswers.js';
 import { narrowAnswer } from './measureFields.js';
-import { reportOut, specOut } from './measureReport.js';
+import { definitionOut, reportOut, specOut } from './measureReport.js';
 import { type Answer, redact } from './wire.js';
 
 function reportRowOut(
@@ -148,6 +148,12 @@ export function answerFor(
       break;
     case 'run_dashboard':
       out = reportRowOut(data, measurement, seen, 'dashboard') as Record<string, unknown>;
+      break;
+    case 'list_dashboards':
+      out =
+        data.definition === undefined
+          ? data
+          : { ...data, definition: definitionOut(data.definition, measurement, seen) };
       break;
     case 'list_saved_reports':
       out = Array.isArray(data.rows)
