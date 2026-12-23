@@ -59,7 +59,7 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary:
       "The organisation's sensor templates, each with its entries and how many units follow it.",
     action: null,
-    answers: { 200: sensorTemplates, 401: apiError },
+    answers: { 200: sensorTemplates, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -67,7 +67,7 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: "Create a template, empty or from a unit's own sensors.",
     action: 'sensors.write',
     body: sensorTemplateBody,
-    answers: { 201: sensorTemplate, ...refusals },
+    answers: { 201: sensorTemplate, ...refusals, 413: apiError },
   },
   {
     method: 'patch',
@@ -75,14 +75,14 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: 'Rename a template.',
     action: 'sensors.write',
     body: sensorTemplatePatch,
-    answers: { 200: sensorTemplate, ...refusals },
+    answers: { 200: sensorTemplate, ...refusals, 413: apiError },
   },
   {
     method: 'delete',
     path: '/v1/sensor-templates/{id}',
     summary: 'Remove a template no unit follows.',
     action: 'sensors.write',
-    answers: { 200: okAnswer, ...refusals },
+    answers: { 200: okAnswer, ...refusals, 413: apiError },
   },
   {
     method: 'post',
@@ -90,7 +90,7 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: `Add an entry at the end. ${CHECKED}`,
     action: 'sensors.write',
     body: sensorTemplateEntryBody,
-    answers: { 201: sensorTemplateEntry, ...refusals },
+    answers: { 201: sensorTemplateEntry, ...refusals, 413: apiError },
   },
   {
     method: 'put',
@@ -98,7 +98,7 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: "Put the template's entries in a new order, naming every one once.",
     action: 'sensors.write',
     body: sensorOrder,
-    answers: { 200: sensorTemplate, ...refusals },
+    answers: { 200: sensorTemplate, ...refusals, 413: apiError },
   },
   {
     method: 'patch',
@@ -106,14 +106,14 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: `Change an entry. ${CHECKED}`,
     action: 'sensors.write',
     body: sensorTemplateEntryPatch,
-    answers: { 200: sensorTemplateEntry, ...refusals },
+    answers: { 200: sensorTemplateEntry, ...refusals, 413: apiError },
   },
   {
     method: 'delete',
     path: '/v1/sensor-templates/{id}/entries/{entryId}',
     summary: `Remove an entry. ${CHECKED}`,
     action: 'sensors.write',
-    answers: { 200: okAnswer, ...refusals },
+    answers: { 200: okAnswer, ...refusals, 413: apiError },
   },
   {
     method: 'put',
@@ -124,7 +124,7 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
       'or by a type a unit holds one of.',
     action: 'sensors.write',
     body: unitTemplateBody,
-    answers: { 200: sensorDefs, ...refusals },
+    answers: { 200: sensorDefs, ...refusals, 413: apiError },
   },
   {
     method: 'post',
@@ -133,6 +133,6 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
       "Copy a template sensor's entry into the unit's own sensors, with new ids, and stop " +
       'following that entry on this unit.',
     action: 'sensors.write',
-    answers: { 200: sensorDefs, ...refusals },
+    answers: { 200: sensorDefs, ...refusals, 413: apiError },
   },
 ];

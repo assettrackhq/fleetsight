@@ -104,7 +104,7 @@ export const COMMAND_ROUTES: Route[] = [
       "A page of a unit's commands, newest first, each with its state and the device's answer.",
     action: null,
     query: pageQuery,
-    answers: { 200: unitCommands, 401: apiError, 404: apiError },
+    answers: { 200: unitCommands, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -113,7 +113,14 @@ export const COMMAND_ROUTES: Route[] = [
       'Send a command to a unit: at once when it is connected, else when it next dials in. `unit.control` lets a person ask at all; the command named in the body needs its action from `COMMAND_ACTION` too, so an output or a configuration change answers 403 without `unit.output` or `unit.configure`.',
     action: 'unit.control',
     body: unitCommandBody,
-    answers: { 201: unitCommand, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      201: unitCommand,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'post',
@@ -121,6 +128,13 @@ export const COMMAND_ROUTES: Route[] = [
     summary:
       'Withdraw a command that is still queued; it needs the action the command needed to send.',
     action: 'unit.control',
-    answers: { 200: unitCommand, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
+    answers: {
+      200: unitCommand,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      409: apiError,
+      413: apiError,
+    },
   },
 ];

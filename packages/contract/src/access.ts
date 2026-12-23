@@ -161,14 +161,14 @@ export const AUTH_ROUTES: Route[] = [
     action: null,
     readerZone: true,
     body: signInBody,
-    answers: { 200: signInAnswer, 401: apiError, 429: apiError },
+    answers: { 200: signInAnswer, 401: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',
     path: '/v1/auth/sign-out',
     summary: 'Close the session and clear the cookie.',
     action: null,
-    answers: { 200: okAnswer },
+    answers: { 200: okAnswer, 413: apiError },
   },
   {
     method: 'get',
@@ -176,7 +176,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Who the cookie belongs to.',
     action: null,
     readerZone: true,
-    answers: { 200: me, 401: apiError },
+    answers: { 200: me, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -184,7 +184,14 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Change your own password. Every other session of yours ends.',
     action: null,
     body: passwordChange,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError, 409: apiError, 429: apiError },
+    answers: {
+      200: okAnswer,
+      400: apiError,
+      401: apiError,
+      409: apiError,
+      413: apiError,
+      429: apiError,
+    },
   },
   {
     method: 'post',
@@ -198,6 +205,7 @@ export const AUTH_ROUTES: Route[] = [
       400: apiError,
       401: apiError,
       409: apiError,
+      413: apiError,
       429: apiError,
       502: apiError,
       503: apiError,
@@ -210,7 +218,7 @@ export const AUTH_ROUTES: Route[] = [
       'Change the sign-in address with the token from that link. Every other session of that person ends.',
     action: null,
     body: emailConfirmBody,
-    answers: { 200: okAnswer, 400: apiError, 409: apiError },
+    answers: { 200: okAnswer, 400: apiError, 409: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -219,7 +227,7 @@ export const AUTH_ROUTES: Route[] = [
     action: null,
     readerZone: true,
     body: profileBody,
-    answers: { 200: me, 400: apiError, 401: apiError },
+    answers: { 200: me, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -227,7 +235,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Keep how your own console looks, so the next browser you sign in from matches.',
     action: null,
     body: appearance,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError },
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -235,7 +243,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Keep the units you read speeds, distances, volumes and temperatures in.',
     action: null,
     body: measurement,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError },
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -243,7 +251,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Where your own alarms reach you, and which ones are worth it.',
     action: null,
     body: notifying,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError },
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -251,7 +259,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'The secret to type into an authenticator. Nothing is on until it is confirmed.',
     action: null,
     body: reauthBody,
-    answers: { 200: twoFactorStart, 401: apiError, 409: apiError, 429: apiError },
+    answers: { 200: twoFactorStart, 401: apiError, 409: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',
@@ -259,7 +267,13 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Prove the secret arrived, and take the backup codes.',
     action: null,
     body: codeBody,
-    answers: { 200: twoFactorConfirmed, 400: apiError, 401: apiError, 409: apiError },
+    answers: {
+      200: twoFactorConfirmed,
+      400: apiError,
+      401: apiError,
+      409: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'post',
@@ -267,7 +281,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Turn your own second step off, by typing your password or a code.',
     action: null,
     body: reauthBody,
-    answers: { 200: okAnswer, 401: apiError, 409: apiError, 429: apiError },
+    answers: { 200: okAnswer, 401: apiError, 409: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',
@@ -276,7 +290,7 @@ export const AUTH_ROUTES: Route[] = [
       'Mail a reset link to this address if somebody signs in with it. 503 when the install sends no mail.',
     action: null,
     body: forgotBody,
-    answers: { 200: okAnswer, 503: apiError },
+    answers: { 200: okAnswer, 413: apiError, 503: apiError },
   },
   {
     method: 'post',
@@ -285,6 +299,6 @@ export const AUTH_ROUTES: Route[] = [
       'Set a new password with the token from a reset letter. Every session of that person ends.',
     action: null,
     body: resetBody,
-    answers: { 200: okAnswer, 400: apiError },
+    answers: { 200: okAnswer, 400: apiError, 413: apiError },
   },
 ];

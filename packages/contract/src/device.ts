@@ -56,7 +56,7 @@ export const DEVICE_ROUTES: Route[] = [
       'Start a sign-in from a terminal. Anyone may ask; only a person in the console approves.',
     action: null,
     body: deviceStart,
-    answers: { 201: deviceCode, 400: apiError, 429: apiError },
+    answers: { 201: deviceCode, 400: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',
@@ -71,6 +71,7 @@ export const DEVICE_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       410: apiError,
+      413: apiError,
     },
   },
   {
@@ -78,7 +79,7 @@ export const DEVICE_ROUTES: Route[] = [
     path: '/v1/device/{code}',
     summary: 'A sign-in waiting for approval, by the code the terminal printed.',
     action: null,
-    answers: { 200: deviceRequest, 401: apiError, 404: apiError, 429: apiError },
+    answers: { 200: deviceRequest, 401: apiError, 404: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',
@@ -95,6 +96,7 @@ export const DEVICE_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       409: apiError,
+      413: apiError,
       429: apiError,
     },
   },
@@ -103,6 +105,13 @@ export const DEVICE_ROUTES: Route[] = [
     path: '/v1/device/{code}/deny',
     summary: 'Refuse a sign-in. The terminal is told on its next poll.',
     action: null,
-    answers: { 200: okAnswer, 401: apiError, 404: apiError, 409: apiError, 429: apiError },
+    answers: {
+      200: okAnswer,
+      401: apiError,
+      404: apiError,
+      409: apiError,
+      413: apiError,
+      429: apiError,
+    },
   },
 ];

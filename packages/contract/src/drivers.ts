@@ -131,7 +131,7 @@ export const DRIVER_ROUTES: Route[] = [
     summary: "The fleet's drivers by name, each with the vehicle they are assigned to now.",
     action: 'drivers.read',
     query: driverListQuery,
-    answers: { 200: driverList, 400: apiError, ...refused },
+    answers: { 200: driverList, 400: apiError, ...refused, 413: apiError },
   },
   {
     method: 'post',
@@ -139,14 +139,14 @@ export const DRIVER_ROUTES: Route[] = [
     summary: 'Add a driver.',
     action: 'drivers.write',
     body: driverBody,
-    answers: { 201: driver, 400: apiError, ...refused },
+    answers: { 201: driver, 400: apiError, ...refused, 413: apiError },
   },
   {
     method: 'get',
     path: '/v1/drivers/{id}',
     summary: 'One driver and their idents. The look is written to the audit log.',
     action: 'drivers.read',
-    answers: { 200: driverDetail, ...refused, 404: apiError },
+    answers: { 200: driverDetail, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -154,7 +154,7 @@ export const DRIVER_ROUTES: Route[] = [
     summary: "Change a driver's details, or mark them as having left.",
     action: 'drivers.write',
     body: driverPatch,
-    answers: { 200: driver, 400: apiError, ...refused, 404: apiError },
+    answers: { 200: driver, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -162,7 +162,7 @@ export const DRIVER_ROUTES: Route[] = [
     summary:
       'Erase the name and employee number on request. The driver is marked as left, and the idents go unless a stored file still needs them.',
     action: 'drivers.write',
-    answers: { 200: driver, ...refused, 404: apiError },
+    answers: { 200: driver, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -170,14 +170,14 @@ export const DRIVER_ROUTES: Route[] = [
     summary: 'Add a way this driver is recognised: a tachograph card, an iButton or an RFID key.',
     action: 'drivers.write',
     body: driverIdentBody,
-    answers: { 201: driverIdent, 400: apiError, ...refused, 404: apiError },
+    answers: { 201: driverIdent, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
     path: '/v1/drivers/{id}/idents/{identId}/end',
     summary: 'The ident no longer names this driver from now on; the history it explains stays.',
     action: 'drivers.write',
-    answers: { 200: driverIdent, 400: apiError, ...refused, 404: apiError },
+    answers: { 200: driverIdent, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -185,7 +185,7 @@ export const DRIVER_ROUTES: Route[] = [
     summary: 'Which vehicles this driver drove and when, newest first.',
     action: 'drivers.read',
     query: pageQuery,
-    answers: { 200: driverAssignments, ...refused, 404: apiError },
+    answers: { 200: driverAssignments, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -194,7 +194,7 @@ export const DRIVER_ROUTES: Route[] = [
       'Say by hand that this driver drove a vehicle over a span. Refused when it overlaps another manual assignment of the vehicle or of the driver.',
     action: 'drivers.write',
     body: assignmentBody,
-    answers: { 201: driverAssignment, 400: apiError, ...refused, 404: apiError },
+    answers: { 201: driverAssignment, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -202,13 +202,13 @@ export const DRIVER_ROUTES: Route[] = [
     summary: 'Correct or end a manual assignment.',
     action: 'drivers.write',
     body: assignmentPatch,
-    answers: { 200: driverAssignment, 400: apiError, ...refused, 404: apiError },
+    answers: { 200: driverAssignment, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'delete',
     path: '/v1/drivers/{id}/assignments/{assignmentId}',
     summary: 'Remove a manual assignment made by mistake.',
     action: 'drivers.write',
-    answers: { 200: okAnswer, 400: apiError, ...refused, 404: apiError },
+    answers: { 200: okAnswer, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
 ];

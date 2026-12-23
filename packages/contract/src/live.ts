@@ -103,7 +103,7 @@ export const LIVE_ROUTES: Route[] = [
     path: '/v1/live/layouts',
     summary: "The caller's own walls.",
     action: null,
-    answers: { 200: layouts, 401: apiError },
+    answers: { 200: layouts, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -111,14 +111,14 @@ export const LIVE_ROUTES: Route[] = [
     summary: 'Keep a wall.',
     action: null,
     body: newLayout,
-    answers: { 201: layout, 400: apiError, 401: apiError },
+    answers: { 201: layout, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'delete',
     path: '/v1/live/layouts/{id}',
     summary: 'Forget a wall.',
     action: null,
-    answers: { 200: okAnswer, 401: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     /**
@@ -141,6 +141,7 @@ export const LIVE_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       409: liveError,
+      413: apiError,
       429: liveError,
       502: liveError,
       503: apiError,
@@ -161,6 +162,7 @@ export const LIVE_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       409: apiError,
+      413: apiError,
       429: apiError,
       502: apiError,
       503: apiError,
@@ -171,7 +173,7 @@ export const LIVE_ROUTES: Route[] = [
     path: '/v1/live/{vehicleId}/recordings',
     summary: 'Open a recording; the clips find it as the gateway files them.',
     action: 'video.record',
-    answers: { 201: recording, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 201: recording, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
   {
     /**
@@ -190,6 +192,7 @@ export const LIVE_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       409: apiError,
+      413: apiError,
     },
   },
   {
@@ -199,6 +202,13 @@ export const LIVE_ROUTES: Route[] = [
     action: null,
     kind: 'file',
     serves: 'an HLS playlist, or one fMP4 or MPEG-TS segment',
-    answers: { 200: bytes, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: bytes,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
 ];

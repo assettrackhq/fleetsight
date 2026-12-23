@@ -66,6 +66,6 @@ export const API_REQUEST_ROUTES: Route[] = [
     action: 'audit.read',
     readerZone: true,
     query: apiRequestsQuery,
-    answers: { 200: apiRequestPage, 401: apiError, 403: apiError },
+    answers: { 200: apiRequestPage, 401: apiError, 403: apiError, 413: apiError },
   },
 ];

@@ -97,7 +97,7 @@ export const PASSKEY_ROUTES: Route[] = [
     path: '/v1/auth/passkeys',
     summary: 'Your own passkeys.',
     action: null,
-    answers: { 200: passkeys, 401: apiError },
+    answers: { 200: passkeys, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -106,7 +106,14 @@ export const PASSKEY_ROUTES: Route[] = [
       'What the browser needs to make a passkey. Takes the password, and the code as well when two-step is on. 503 when this install cannot hold passkeys.',
     action: null,
     body: reauthBody,
-    answers: { 200: passkeyCreation, 401: apiError, 409: apiError, 429: apiError, 503: apiError },
+    answers: {
+      200: passkeyCreation,
+      401: apiError,
+      409: apiError,
+      413: apiError,
+      429: apiError,
+      503: apiError,
+    },
   },
   {
     method: 'post',
@@ -114,7 +121,14 @@ export const PASSKEY_ROUTES: Route[] = [
     summary: 'Keep the passkey the browser made. 503 when this install cannot hold passkeys.',
     action: null,
     body: passkeyAdd,
-    answers: { 201: passkey, 400: apiError, 401: apiError, 409: apiError, 503: apiError },
+    answers: {
+      201: passkey,
+      400: apiError,
+      401: apiError,
+      409: apiError,
+      413: apiError,
+      503: apiError,
+    },
   },
   {
     method: 'post',
@@ -123,7 +137,14 @@ export const PASSKEY_ROUTES: Route[] = [
       'Remove one of your passkeys, by typing your password or a code. Every other session of yours ends.',
     action: null,
     body: reauthBody,
-    answers: { 200: okAnswer, 401: apiError, 404: apiError, 409: apiError, 429: apiError },
+    answers: {
+      200: okAnswer,
+      401: apiError,
+      404: apiError,
+      409: apiError,
+      413: apiError,
+      429: apiError,
+    },
   },
   {
     method: 'post',
@@ -131,7 +152,7 @@ export const PASSKEY_ROUTES: Route[] = [
     summary:
       'What the browser needs to offer its passkeys. 503 when this install cannot hold passkeys.',
     action: null,
-    answers: { 200: passkeyRequest, 429: apiError, 503: apiError },
+    answers: { 200: passkeyRequest, 413: apiError, 429: apiError, 503: apiError },
   },
   {
     method: 'post',
@@ -141,6 +162,6 @@ export const PASSKEY_ROUTES: Route[] = [
     action: null,
     readerZone: true,
     body: passkeySignIn,
-    answers: { 200: signInAnswer, 401: apiError, 429: apiError, 503: apiError },
+    answers: { 200: signInAnswer, 401: apiError, 413: apiError, 429: apiError, 503: apiError },
   },
 ];

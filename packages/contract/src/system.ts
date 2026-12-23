@@ -64,7 +64,7 @@ export const SYSTEM_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'an OpenAPI 3.1 document',
-    answers: { 200: bytes },
+    answers: { 200: bytes, 413: apiError },
   },
   {
     /**

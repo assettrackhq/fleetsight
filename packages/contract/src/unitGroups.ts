@@ -36,7 +36,7 @@ export const UNIT_GROUP_ROUTES: Route[] = [
     path: '/v1/unit-groups',
     summary: "The install's unit groups and who is in each.",
     action: null,
-    answers: { 200: unitGroups, 401: apiError },
+    answers: { 200: unitGroups, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -44,7 +44,7 @@ export const UNIT_GROUP_ROUTES: Route[] = [
     summary: 'Make a group, with its members or empty.',
     action: 'settings.write',
     body: newUnitGroup,
-    answers: { 201: unitGroup, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 201: unitGroup, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -52,7 +52,14 @@ export const UNIT_GROUP_ROUTES: Route[] = [
     summary: 'Rename a group, or replace its members.',
     action: 'settings.write',
     body: unitGroupPatch,
-    answers: { 200: unitGroup, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: unitGroup,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'delete',
@@ -60,6 +67,13 @@ export const UNIT_GROUP_ROUTES: Route[] = [
     summary:
       'The group goes; its units stay, and a scope that named it no longer narrows by it. Refused with 409 while a zone applies to this group alone.',
     action: 'settings.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
+    answers: {
+      200: okAnswer,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      409: apiError,
+      413: apiError,
+    },
   },
 ];

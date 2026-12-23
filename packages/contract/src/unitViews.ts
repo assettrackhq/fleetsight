@@ -33,7 +33,7 @@ export const UNIT_VIEW_ROUTES: Route[] = [
     path: '/v1/unit-views',
     summary: "The fleet's views of a unit, in tab order.",
     action: null,
-    answers: { 200: unitViews, 401: apiError },
+    answers: { 200: unitViews, 401: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -41,6 +41,6 @@ export const UNIT_VIEW_ROUTES: Route[] = [
     summary: 'Replace the views whole: the tabs, their order and every card.',
     action: 'settings.write',
     body: unitViews,
-    answers: { 200: unitViews, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 200: unitViews, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
 ];
