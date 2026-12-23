@@ -1,5 +1,6 @@
 // A story is what one thing that happened left behind: every file of one live recording, else of
 // one pull off the card, else of one event, else the file alone. The library lists stories.
+import { namesTown, TOWNS_CREDIT } from '@routly/contract';
 import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { columns, db } from '../../db/client.js';
 import { event, type Media, media, recording, sdRequest, vehicle } from '../../db/schema.js';
@@ -154,6 +155,8 @@ export type IndexLine = {
   lat: number | null;
   lon: number | null;
   address: string | null;
+  /** What the licence of the address asks to be said with it; null when nothing. */
+  addressCredit: string | null;
   storageKey: string;
 };
 
@@ -196,6 +199,7 @@ export async function storyIndex(
     let file = `${stem}${ext}`;
     for (let n = 2; used.has(file); n++) file = `${stem}_${n}${ext}`;
     used.add(file);
+    const address = fix ? await addressAt(fix.lat, fix.lon) : null;
     lines.push({
       file,
       camera,
@@ -207,7 +211,8 @@ export async function storyIndex(
       quality: pull?.quality ?? null,
       lat: fix?.lat ?? null,
       lon: fix?.lon ?? null,
-      address: fix ? await addressAt(fix.lat, fix.lon) : null,
+      address,
+      addressCredit: namesTown(address) ? TOWNS_CREDIT : null,
       storageKey: f.storageKey,
     });
   }
@@ -243,6 +248,7 @@ export function indexCsv(lines: IndexLine[]): string {
     'lat',
     'lon',
     'address',
+    'address_credit',
   ];
   const rows = lines.map((l) =>
     [
@@ -257,6 +263,7 @@ export function indexCsv(lines: IndexLine[]): string {
       l.lat,
       l.lon,
       l.address,
+      l.addressCredit,
     ]
       .map(cell)
       .join(','),

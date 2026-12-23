@@ -162,8 +162,15 @@ has not answered for yet, cannot be reached for or knows no street at. The towns
 The file is cut from [GeoNames](https://www.geonames.org) `cities500`: about 227,000 places of more
 than 500 people or the seat of a local administration, under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Parts of a town and abandoned places are
-left out, and only the name and the rounded coordinates are kept. The console's maps carry the link
-the licence asks for. `apps/server/scripts/gen-towns.ts` says how to take a newer one.
+left out, and only the name and the rounded coordinates are kept. `apps/server/scripts/gen-towns.ts` says how to take a
+newer one.
+
+The licence asks for a credit wherever the names go. The console has it under every screen, and the
+mobile client under the lists and pages with an address. An alert's letter that names a town ends
+with it, a webhook has it in `values.addressCredit`, a report's column says it in the heading (in
+JSON, CSV and Markdown alike) and a footage package has it beside the address. The API and the MCP
+tools answer with the bare text: whoever shows "near …" from them elsewhere adds the credit, a link
+to GeoNames and to the licence.
 
 ## Health and logs
 

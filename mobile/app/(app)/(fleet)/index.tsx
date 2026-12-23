@@ -34,6 +34,7 @@ import {
   RowDivider,
   Segments,
   Tap,
+  TownsCredit,
   Txt,
   UnitRow,
   unitMatches,
@@ -221,6 +222,7 @@ export default function Fleet() {
             </View>
           }
           ListEmptyComponent={empty}
+          ListFooterComponent={TownsCredit}
           ItemSeparatorComponent={RowDivider}
           contentContainerStyle={{ paddingBottom: SPACE.xxl }}
           renderSectionHeader={({ section }) => (

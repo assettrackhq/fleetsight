@@ -1015,6 +1015,25 @@ it('finishes the stills of an action begun before the unit reached its pulls a d
   }
 });
 
+it('credits the towns under a letter that names one, and under no other', async () => {
+  const letter: AlertAction = {
+    kind: 'email',
+    to: { userIds: ['olga'], roles: [], groupPeople: false },
+    subject: '{unit}',
+    body: 'Seen {address}.',
+  };
+  await fired(await made([letter]));
+  await runFirings(NOW);
+  expect(sent.letters.at(-1)?.text).toMatch(/Seen near .+\n[\s\S]*Place names by GeoNames/);
+  expect(sent.letters.at(-1)?.text).toContain('https://creativecommons.org/licenses/by/4.0/');
+
+  sent.letters.length = 0;
+  await fired(await made([{ ...letter, body: 'Seen.' }]));
+  await runFirings(NOW);
+  expect(sent.letters).toHaveLength(1);
+  expect(sent.letters[0]?.text).not.toContain('GeoNames');
+});
+
 const HOOK: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/fleet' };
 
 it('posts the fixed payload signed with the secret, the delivery stable across retries', async () => {
@@ -1047,6 +1066,10 @@ it('posts the fixed payload signed with the secret, the delivery stable across r
       firing: { id: firing, edge: 'start', status: 'fired' },
       unit: { id: 'van', name: 'Van 7', plate: 'ABC 123' },
       card: null,
+      values: {
+        address: expect.stringMatching(/^near /),
+        addressCredit: expect.stringContaining('GeoNames'),
+      },
     });
     expect(headers['content-type']).toBe('application/json');
     expect(headers['webhook-id']).toBe(`${firing}-a0`);

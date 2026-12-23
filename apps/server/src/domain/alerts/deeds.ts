@@ -144,11 +144,14 @@ async function email(
   for (const address of to) {
     const values = await valuesFor(byEmail.get(address) ?? PLAIN_MEASUREMENT);
     const subject = fillAlert(action.subject, values).trim();
+    const body = fillAlert(action.body, values).trim();
+    const { address: where, addressCredit } = values;
+    const owesCredit = where && addressCredit && `${subject}\n${body}`.includes(where);
     const { text, html } = dress(
       {
         subject,
         heading: subject,
-        blocks: [{ text: fillAlert(action.body, values).trim() }],
+        blocks: [{ text: body }, ...(owesCredit ? [{ text: addressCredit }] : [])],
         button:
           values.link && letters.singleButton.trim()
             ? { label: letters.singleButton, url: values.link }

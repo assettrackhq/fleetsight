@@ -65,7 +65,7 @@ export function MapBody({ scope, config, period, go }: BodyProps) {
         marks={marks}
         zones={zones}
       />
-      {/* The top corner: the map's credits have the bottom one, and their links have to be read. */}
+      {/* The top corner: the map's credits have the bottom one, and its links have to be read. */}
       <div className="absolute top-2 left-2 flex max-w-[calc(100%-1rem)] flex-col items-start gap-1">
         {unit.address && picks('address') ? (
           <button

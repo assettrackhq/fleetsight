@@ -35,6 +35,7 @@ export * from './plain/measurement.js';
 export * from './plain/notifying.js';
 export * from './plain/sensors.js';
 export * from './plain/timeZone.js';
+export * from './plain/towns.js';
 export * from './plain/trip.js';
 export * from './plain/units.js';
 export * from './plain/zones.js';

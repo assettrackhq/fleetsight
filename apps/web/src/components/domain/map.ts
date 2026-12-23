@@ -10,7 +10,6 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useMeasurement } from '@/app/measurement';
 import type { Tone } from '@/components/ui/tone';
-import { m } from '@/paraglide/messages.js';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
 export type { Theme };
@@ -41,11 +40,6 @@ export const LAYER_COLOR: Record<Theme, Record<Tone, string>> = {
     accent: '#5598f9',
   },
 };
-
-/// GeoNames' licence asks for a link where its towns are used: an address no geocoder has named reads
-/// as the town it is near.
-const townsCredit = () =>
-  `<a href="https://www.geonames.org" target="_blank" rel="noreferrer">${m.common_text_towns_credit()}</a>`;
 
 /** The theme lives on <html> as an attribute, so the map watches the attribute, not React state. */
 function useDocumentTheme(): Theme {
@@ -120,10 +114,7 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
     }
     // The credits take the corner the console's buttons leave free; the scale sits under those
     // buttons, which MapControls lifts by the bar's height.
-    gl.addControl(
-      new maplibregl.AttributionControl({ compact: true, customAttribution: townsCredit() }),
-      'bottom-left',
-    );
+    gl.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     const scaleControl = new maplibregl.ScaleControl({
       unit: scaleUnitRef.current,
       maxWidth: 88,
