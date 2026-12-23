@@ -49,6 +49,26 @@ jobs:
       - if: steps.scope.outputs.node == 'true'
         run: pnpm --filter @routly/contract --filter @routly/sdk test
 
+  duplicates:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit's first parent is the exact base of this pull request.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/node
+      - name: Compare copies with the pull request base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! pnpm duplicates "$BASE"; then
+            echo "::warning::Review the duplicate scan above for new copies or a scanner error."
+          fi
+
   web:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
