@@ -8,7 +8,7 @@ process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs, withOrg } = await import('../db/org.js');
-const { deviceLog, organization, user, vehicle } = await import('../db/schema.js');
+const { deviceLog, organization, telemetry, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -91,6 +91,15 @@ it('learns the protocol from a session.opened and drops the channels of a Telton
     { id: 'veh-teltonika', ident: 'cam-teltonika', name: 'Tracker' },
     { id: 'veh-jt808', ident: 'cam-jt808', name: 'Camera' },
   ]);
+  await db.insert(telemetry).values(
+    ['cam-teltonika', 'cam-jt808'].map((ident) => ({
+      ident,
+      at: new Date(at(10)),
+      lat: 59,
+      lon: 18,
+      valid: true,
+    })),
+  );
   const batch: IngestBatch = {
     gateway: 'gw-1',
     sentAt: at(30),

@@ -1,6 +1,6 @@
 // Which fixes the live feed judged while a unit's recompute waited to begin, so the recompute acts
 // only on the ones it did not: kept in the unit's REPLAY row.
-import { and, eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { type Pending, REPLAY } from './feed.js';
@@ -43,13 +43,18 @@ export function withUnheard(
 /// Each row written as given, its `live` moved on to the newest fix the live feed took for its unit
 /// when one is given, and `liveFrom` set at the first it took.
 export async function savePending(fed: [string, Pending, Date?, Date?][]): Promise<void> {
-  for (const [vehicleId, pending, newest, first] of fed) {
-    if (newest && pending.live && Date.parse(pending.live) >= newest.getTime()) continue;
+  const rows = fed.flatMap(([id, pending, newest, first]) => {
+    if (newest && pending.live && Date.parse(pending.live) >= newest.getTime()) return [];
     const live = newest ? newest.toISOString() : pending.live;
-    const liveFrom = pending.liveFrom ?? first?.toISOString();
-    await db
-      .update(calcState)
-      .set({ state: { ...pending, live, liveFrom } })
-      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
-  }
+    return [
+      { id, state: { ...pending, live, liveFrom: pending.liveFrom ?? first?.toISOString() } },
+    ];
+  });
+  if (rows.length === 0) return;
+  /// One statement for the batch: a fleet connecting at once has every unit waiting, and a commit
+  /// each would hold the whole intake for the disk.
+  await db.execute(sql`
+    update ${calcState} set state = n.state
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as n(id text, state jsonb)
+    where ${calcState.deviceKey} = n.id and ${calcState.name} = ${REPLAY}`);
 }

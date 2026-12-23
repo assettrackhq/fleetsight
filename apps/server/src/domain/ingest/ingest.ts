@@ -52,8 +52,8 @@ export interface Owed {
   /// The events stored and the camera reasons begun or cleared, for the alerts to match. Absent on
   /// a queue row written before alerts heard moments.
   moments?: Moment[];
-  /// The units that took their protocol's sensors, whose whole history is recomputed with them as
-  /// changeUnit asks. Absent on a queue row written before.
+  /// The units that took their protocol's sensors with messages already stored, whose whole history
+  /// is recomputed with them as changeUnit asks. Absent on a queue row written before.
   learned?: string[];
 }
 
@@ -134,7 +134,10 @@ export async function apply(
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
     await writeLog(tx, batch.log ?? [], known);
-    const learned = await noteProtocols(tx, batch.log ?? [], known);
+    const firstHeard = new Set(
+      written.added.map((p) => p.ident).filter((ident) => !written.heardBefore.has(ident)),
+    );
+    const learned = await noteProtocols(tx, batch.log ?? [], known, firstHeard);
     /// Read against the rows before the batch: a fix brings a camera back online as a notice does,
     /// which is all a batch without notices can change. A notice is heard when it says; a reason
     /// without a time of its own clears with it.
