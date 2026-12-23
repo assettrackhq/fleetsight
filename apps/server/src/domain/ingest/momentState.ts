@@ -5,9 +5,9 @@ import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 import type { StateAt } from '../alerts/index.js';
 import { compileSet, feeding, sensorsOf } from '../sensors/index.js';
-import { alertReadings, askedOf, changeOf } from './engineInputs.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
+import { alertReadings, askedOf, changeOf } from './sensorReadings.js';
 
 export const stateAt: StateAt = async (vehicleId, at, refs, fix) => {
   const [unit] = await db

@@ -118,6 +118,7 @@ async function finish(id: string, now: number) {
   for (let n = 0; n < 100 && (await pendingReplays([id])).has(id); n += 1) await runSweeps(at(now));
   vi.setSystemTime(at(now));
   await runSweeps(at(now));
+  expect((await pendingReplays([id])).has(id), `unit ${id} finished`).toBe(false);
 }
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
@@ -309,6 +310,7 @@ it('shares one immediate budget over the batch and leaves the rest for the sweep
     await runSweeps(at(2_000));
   vi.setSystemTime(at(2_000));
   await runSweeps(at(2_000));
+  expect((await pendingReplays(ids)).size).toBe(0);
   for (const [i, alarm] of alerts.entries()) {
     const starts = (await firings(alarm)).filter((f) => f.edge === 'start');
     expect(starts, `unit ${ids[i]} fires once`).toHaveLength(1);
@@ -597,8 +599,17 @@ it('rolls a failed immediate recompute back whole and stops no other unit', asyn
   expect(goodStarts).toHaveLength(1);
   expect(goodStarts[0]?.status).toBe('fired');
   expect(await actionsFor(goodStarts[0]?.id ?? '')).toBe(1);
+  expect(badCalls).toBe(2);
+  expect((await pendingReplays([goodId])).has(goodId)).toBe(false);
+  const goodState = (await db.select().from(calcState).where(eq(calcState.deviceKey, goodId))).find(
+    (one) => one.name === `interval:alert-${goodAlert}`,
+  )?.state as Record<string, { openedAt?: string; lastActiveAt?: string }> | undefined;
+  expect(Object.values(goodState ?? {}).map((part) => [part.openedAt, part.lastActiveAt])).toEqual([
+    [iso(0), iso(890)],
+  ]);
   for (let n = 0; n < 100 && (await pendingReplays([badId])).has(badId); n += 1)
     await runSweeps(at(2_000));
+  expect((await pendingReplays([badId])).has(badId)).toBe(false);
   const badStarts = (await firings(badAlert)).filter((f) => f.edge === 'start');
   expect(badStarts).toHaveLength(1);
   expect(badStarts[0]?.status).toBe('fired');

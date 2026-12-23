@@ -2,7 +2,28 @@
 // stop the batch, refused immediate reads are charged and not repeated, long alert silences reach
 // back through their own closed episodes, and decisions use heard messages and sensor values.
 import type { AlertBody, IngestPosition } from '@routly/contract';
+import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const inputProbe = vi.hoisted(() => ({
+  rows: 0,
+  calls: [] as { rows: number; ids: string[] }[],
+}));
+vi.mock('../ingest/engineInputs.js', async (original) => {
+  const real = await original<typeof import('../ingest/engineInputs.js')>();
+  return {
+    ...real,
+    engineInputs: vi.fn(async (...args: Parameters<typeof real.engineInputs>) => {
+      const before = inputProbe.rows;
+      const out = await real.engineInputs(...args);
+      inputProbe.calls.push({
+        rows: inputProbe.rows - before,
+        ids: args[0].map((entry) => entry.vehicleId),
+      });
+      return out;
+    }),
+  };
+});
 
 const { db } = await import('../../db/client.js');
 const { alert, alertAction, alertFiring, calcState, interval, vehicle } = await import(
@@ -11,9 +32,8 @@ const { alert, alertAction, alertFiring, calcState, interval, vehicle } = await 
 const { apply, ingestBatch, settleOwed } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { pendingReplays, replayImmediate, storedFixes, storedMessages } = await import(
-  '../../adapters/engine/index.js'
-);
+const { pendingReplays, replayImmediate, requestReplay, storedFixes, storedMessages } =
+  await import('../../adapters/engine/index.js');
 const { limits } = await import('../../config/limits.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { asc, eq, inArray } = await import('drizzle-orm');
@@ -386,4 +406,247 @@ it('does not ask a swept alert for an unrelated reading it does not hear', async
   } finally {
     Object.assign(limits.units, { replayImmediateBatchMessages: budget });
   }
+});
+
+it('does not overwrite a newer ask with the too-long marker', async () => {
+  const id = 'too-long-race';
+  await unit(id);
+  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+  await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
+  vi.setSystemTime(at(400));
+  await apply({
+    gateway: 't',
+    sentAt: iso(400),
+    positions: Array.from({ length: 300 }, (_, i) => ({
+      ...placeless(id, i, { 'io.alarm': true }),
+      receivedAt: iso(400),
+    })),
+  });
+  await db.insert(calcState).values({
+    deviceKey: id,
+    name: 'replay',
+    state: { from: iso(0), ask: 'a1', heardOnly: true, heard: { from: iso(0) } },
+  });
+  const chunk = storedMessages.chunk;
+  let wrote = false;
+  vi.spyOn(storedMessages, 'chunk').mockImplementation(async (...args) => {
+    const rows = await chunk.apply(storedMessages, args);
+    if (!wrote && args[0] === id) {
+      wrote = true;
+      await db
+        .update(calcState)
+        .set({ state: { from: iso(0), ask: 'a2', heardOnly: true, heard: { from: iso(0) } } })
+        .where(eq(calcState.deviceKey, id));
+    }
+    return rows;
+  });
+  expect(await replayImmediate(id, at(500))).toEqual({
+    used: limits.units.replayImmediateMessages + 1,
+    finished: false,
+  });
+  expect(wrote).toBe(true);
+  const [row] = await db.select().from(calcState).where(eq(calcState.deviceKey, id));
+  const state = (row?.state ?? {}) as Record<string, unknown>;
+  expect(state.ask).toBe('a2');
+  expect(state.tooLong).toBeUndefined();
+});
+
+async function telemetryReads<T>(work: () => Promise<T>): Promise<{ value: T; rows: number }> {
+  let rows = 0;
+  const execute = PglitePreparedQuery.prototype.execute;
+  PglitePreparedQuery.prototype.execute = async function (
+    this: unknown,
+    ...args: Parameters<typeof execute>
+  ) {
+    const out = await execute.apply(this as never, args);
+    const query = (this as { queryString?: string }).queryString ?? '';
+    if (/\b(from|join)\s+"telemetry"/i.test(query)) {
+      const result = out as unknown;
+      const count = Array.isArray(result)
+        ? result.length
+        : (((result as { rows?: unknown[] } | undefined)?.rows?.length ?? 0) as number);
+      rows += count;
+      inputProbe.rows += count;
+    }
+    return out;
+  } as typeof execute;
+  try {
+    return { value: await work(), rows };
+  } finally {
+    PglitePreparedQuery.prototype.execute = execute;
+  }
+}
+
+async function sweptUnit(id: string, extra?: () => Promise<void>) {
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+  await sensors.createSensor(id, {
+    name: 'Temperature',
+    type: 'custom',
+    formula: 'io.temperature',
+  });
+  await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
+  await send([placeless(id, 0, { 'io.alarm': true })], 5);
+  if (extra) await extra();
+  vi.setSystemTime(at(950));
+  await runSweeps(at(950));
+  await apply({
+    gateway: 't',
+    sentAt: iso(90_305),
+    positions: Array.from({ length: 1_500 }, (_, i) => ({
+      ...placeless(id, 60 + i * 60, { 'io.temperature': 5 }),
+      receivedAt: iso(90_305),
+    })),
+  });
+}
+
+it('reads only the batch messages before deciding a swept alert', async () => {
+  const id = 'decision-window';
+  await sweptUnit(id);
+  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
+  try {
+    const first = await telemetryReads(() =>
+      send(
+        [placeless(id, 30, { 'io.alarm': true }), placeless(id, 90_300, { 'io.temperature': 5 })],
+        90_310,
+      ),
+    );
+    expect(first.rows).toBeLessThanOrEqual(10);
+  } finally {
+    Object.assign(limits.units, { replayImmediateBatchMessages: 1_000 });
+  }
+});
+
+it('reads only the batch messages before deciding a swept alert on a prev sensor', async () => {
+  const id = 'decision-prev-window';
+  await sweptUnit(id, async () => {
+    await sensors.createSensor(id, {
+      name: 'Previous',
+      type: 'custom',
+      formula: 'prev(io.temperature)',
+    });
+    await made(
+      id,
+      { kind: 'sensor', sensor: 'Previous', test: 'above', above: 1 },
+      { ignoreUnderS: 0 },
+      ['start'],
+    );
+  });
+  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
+  try {
+    const first = await telemetryReads(() =>
+      send(
+        [placeless(id, 30, { 'io.alarm': true }), placeless(id, 90_300, { 'io.temperature': 12 })],
+        90_310,
+      ),
+    );
+    expect(first.rows).toBeLessThanOrEqual(12);
+  } finally {
+    Object.assign(limits.units, { replayImmediateBatchMessages: 1_000 });
+  }
+});
+
+it('keeps the live memory untouched when deciding with a changed alert that never had a value', async () => {
+  const id = 'changed-live-memory';
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+  await sensors.createSensor(id, { name: 'Never', type: 'custom', formula: 'io.never' });
+  await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
+  await made(id, { kind: 'sensor', sensor: 'Never', test: 'changed', by: 1 }, { ignoreUnderS: 0 }, [
+    'start',
+  ]);
+  vi.setSystemTime(at(0));
+  await apply({
+    gateway: 't',
+    sentAt: iso(0),
+    positions: Array.from({ length: 1_500 }, (_, i) => ({
+      ...placeless(id, -90_000 + i * 60, { 'io.temperature': 5 }),
+      receivedAt: iso(0),
+    })),
+  });
+  await send([placeless(id, 0, { 'io.alarm': true })], 5);
+  vi.setSystemTime(at(950));
+  await runSweeps(at(950));
+  inputProbe.calls = [];
+  const savedBudget = limits.units.replayImmediateBatchMessages;
+  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
+  try {
+    await telemetryReads(() =>
+      send([fixed(id, 30, { 'io.alarm': true }), fixed(id, 1_010)], 1_015),
+    );
+  } finally {
+    Object.assign(limits.units, { replayImmediateBatchMessages: savedBudget });
+  }
+  const calls = inputProbe.calls.filter((call) => call.ids.includes(id));
+  expect(calls.length).toBeGreaterThan(0);
+  expect(calls.every((call) => call.rows <= 12)).toBe(true);
+});
+
+it('keeps a changed alert right after a decision read compared with one pass', async () => {
+  const liveId = 'changed-live';
+  const refId = 'changed-ref';
+  for (const id of [liveId, refId]) {
+    await unit(id, { ...TRIP, gapMinutes: 15 });
+    await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+    await sensors.createSensor(id, { name: 'Temp', type: 'custom', formula: 'io.temperature' });
+  }
+  const liveAlarm = await made(
+    liveId,
+    { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    { ignoreUnderS: 0 },
+    ['start'],
+  );
+  const liveChanged = await made(
+    liveId,
+    { kind: 'sensor', sensor: 'Temp', test: 'changed', by: 30 },
+    { ignoreUnderS: 0 },
+    ['start'],
+  );
+  await made(refId, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, [
+    'start',
+  ]);
+  const refChanged = await made(
+    refId,
+    { kind: 'sensor', sensor: 'Temp', test: 'changed', by: 30 },
+    { ignoreUnderS: 0 },
+    ['start'],
+  );
+  await send([placeless(liveId, 0, { 'io.alarm': true, 'io.temperature': 10 })], 5);
+  await apply({
+    gateway: 't',
+    sentAt: iso(150),
+    positions: [60, 120].map((second) => ({
+      ...placeless(liveId, second, { 'io.temperature': second === 60 ? 20 : 35 }),
+      receivedAt: iso(150),
+    })),
+  });
+  vi.setSystemTime(at(950));
+  await runSweeps(at(950));
+  await send(
+    [placeless(liveId, 30, { 'io.alarm': true }), placeless(liveId, 1_000, { 'io.alarm': false })],
+    1_015,
+  );
+  await send([placeless(liveId, 1_030, { 'io.temperature': 60 })], 1_035);
+  await finish(liveId, 4_000);
+  expect((await firings(liveAlarm)).filter((f) => f.edge === 'start').length).toBeGreaterThan(0);
+
+  await apply({
+    gateway: 't',
+    sentAt: iso(150),
+    positions: [
+      { ...placeless(refId, 0, { 'io.alarm': true, 'io.temperature': 10 }), receivedAt: iso(5) },
+      { ...placeless(refId, 30, { 'io.alarm': true }), receivedAt: iso(1_015) },
+      { ...placeless(refId, 60, { 'io.temperature': 20 }), receivedAt: iso(150) },
+      { ...placeless(refId, 120, { 'io.temperature': 35 }), receivedAt: iso(150) },
+      { ...placeless(refId, 1_000, { 'io.alarm': false }), receivedAt: iso(1_015) },
+      { ...placeless(refId, 1_030, { 'io.temperature': 60 }), receivedAt: iso(1_035) },
+    ],
+  });
+  await requestReplay(refId, at(0));
+  await finish(refId, 4_000);
+  const changedOf = async (alertId: string) =>
+    (await firings(alertId))
+      .filter((one) => one.edge === 'start')
+      .map((one) => one.at.toISOString());
+  expect(await changedOf(liveChanged)).toEqual(await changedOf(refChanged));
 });

@@ -9,6 +9,31 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 /// from the live feed, never from a recompute or a history test, so a message timestamp in this
 /// set is one the live feed fed its heard thread.
 const liveJudged = vi.hoisted(() => new Set<number>());
+const injected = vi.hoisted(() => ({
+  placed: new Set<string>(),
+  heard: new Set<string>(),
+}));
+vi.mock('../../adapters/engine/feed.js', async (original) => {
+  const real = await original<typeof import('../../adapters/engine/feed.js')>();
+  return {
+    ...real,
+    lastFixBefore: vi.fn(async (...args: Parameters<typeof real.lastFixBefore>) => {
+      if (injected.placed.has(args[0])) throw new Error('injected placed failure');
+      return real.lastFixBefore(...args);
+    }),
+  };
+});
+vi.mock('../../adapters/engine/replayStore.js', async (original) => {
+  const real = await original<typeof import('../../adapters/engine/replayStore.js')>();
+  return {
+    ...real,
+    recomputeStart: vi.fn(async (...args: Parameters<typeof real.recomputeStart>) => {
+      if (injected.heard.has(args[0]) && args[4] === 'heard')
+        throw new Error('injected heard failure');
+      return real.recomputeStart(...args);
+    }),
+  };
+});
 vi.mock('../../adapters/engine/heard.js', async (original) => {
   const real = await original<typeof import('../../adapters/engine/heard.js')>();
   return {
@@ -133,6 +158,7 @@ interface Generated {
   starts?: { type: 'alarm' | 'temp' | 'speed'; at: number[] };
   timings?: AlertTimings;
   trip?: Record<string, unknown>;
+  fail?: { thread: 'placed' | 'heard'; sweeps: number[] };
 }
 
 /// A panic parameter sent only while pressed, with ordinary messages every 20 s missing it: a
@@ -207,6 +233,52 @@ function waitingSensorScenario(seed: number, ident: string): Generated {
     end: b3,
     liveCheck: { afterBatch: 2, type: 'temp', at: 30 + offset },
     expected: { type: 'temp', intervals: [[30 + offset, 30 + offset]] },
+  };
+}
+
+/// A thread fails before its first cursor for several sweeps: either the placed one over a stored
+/// placeless alarm, or the heard one over placed fixes. Recovery keeps the other thread and the
+/// reference still matches.
+function failedBeforeCursorScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  if (next() < 0.5) {
+    const alarm = arrived(looseAt(ident, offset, { 'io.alarm': true }), 5 + offset);
+    return {
+      positions: [alarm],
+      batches: [
+        { at: 5 + offset, staged: true, positions: [alarm] },
+        { at: 800 + offset, positions: [] },
+      ],
+      sweeps: [100, 200, 300, 400, 500, 600, 700].map((one) => one + offset),
+      end: 800 + offset,
+      waiting: { from: iso(offset), ask: 'fail-placed' },
+      fail: {
+        thread: 'placed',
+        sweeps: [100, 200, 300, 400, 500].map((one) => one + offset),
+      },
+      timings: { alarm: { ignoreUnderS: 0 }, temp: { ignoreUnderS: 0 } },
+      trip: { ...TRIP, gapMinutes: 15 },
+    };
+  }
+  const fixes = Array.from({ length: 12 }, (_, i) =>
+    arrived(fixedAt(ident, offset + i * 10, 120, { 'io.alarm': false }), 5 + offset),
+  );
+  return {
+    positions: fixes,
+    batches: [
+      { at: 5 + offset, staged: true, positions: fixes },
+      { at: 800 + offset, positions: [] },
+    ],
+    sweeps: [100, 200, 300, 400, 500, 600, 700].map((one) => one + offset),
+    end: 800 + offset,
+    waiting: { from: iso(offset), ask: 'fail-heard', heard: { from: iso(offset) } },
+    fail: {
+      thread: 'heard',
+      sweeps: [100, 200, 300, 400, 500].map((one) => one + offset),
+    },
+    timings: { alarm: { ignoreUnderS: 0 }, temp: { ignoreUnderS: 0 } },
+    trip: { ...TRIP, gapMinutes: 15 },
   };
 }
 
@@ -669,9 +741,9 @@ function sweptUnrelatedScenario(seed: number, ident: string): Generated {
 
 /// Small streams with fixes, placeless messages with and without sensors, silences either side of
 /// the one-minute trip gap, delays from seconds to minutes and batches of one to five. In every
-/// sixteen streams fourteen carry the silence, live-wait, pending-start, late-alarm, late-cursor,
+/// sixteen streams fifteen carry the silence, live-wait, pending-start, late-alarm, late-cursor,
 /// pending-sweep, swept-reading, swept-then-live, swept-live, long-ignore, budget-wait,
-/// given-up-placed, repaid-long-ignore or swept-unrelated repair scenario.
+/// given-up-placed, repaid-long-ignore, swept-unrelated or failed-before-cursor repair scenario.
 function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 0) return silenceScenario(seed, ident);
   if (index % 16 === 1) return waitingSensorScenario(seed, ident);
@@ -687,6 +759,7 @@ function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 11) return givenUpPlacedScenario(seed, ident);
   if (index % 16 === 12) return repaidLongIgnoreScenario(seed, ident);
   if (index % 16 === 14) return sweptUnrelatedScenario(seed, ident);
+  if (index % 16 === 15) return failedBeforeCursorScenario(seed, ident);
   const next = rng(seed);
   const count = 8 + Math.floor(next() * 8);
   const logical: { at: number; arrival: number; position: IngestPosition }[] = [];
@@ -797,6 +870,10 @@ function knownSweepSpeedSplit(
           first.begin !== whole.begin ||
           second.end !== whole.end ||
           first.end >= second.begin ||
+          first.severity !== whole.severity ||
+          second.severity !== whole.severity ||
+          first.partitionKey !== whole.partitionKey ||
+          second.partitionKey !== whole.partitionKey ||
           JSON.stringify(actualSpeed.filter((_, i) => i !== a && i !== b)) !==
             JSON.stringify(expectedSpeed.filter((_, i) => i !== e))
         )
@@ -1000,6 +1077,8 @@ it(
       const stream = generate(seed, liveId, index);
       await clean();
       liveJudged.clear();
+      injected.placed.clear();
+      injected.heard.clear();
       const live = await setupUnit(liveId, stream.timings, stream.trip);
       if (stream.waiting)
         await db
@@ -1085,12 +1164,15 @@ it(
           const small = stream.replay?.at === when ? stream.replay : undefined;
           if (small)
             Object.assign(units, { replayChunk: small.chunk, replayChunksPerSweep: small.turns });
+          const failing = stream.fail?.sweeps.includes(when) ? stream.fail.thread : undefined;
+          if (failing) injected[failing].add(liveId);
           try {
             vi.setSystemTime(at(when));
             steps.push({ kind: 'sweep', at: when, positions: received });
             await runSweeps(at(when));
             await observe();
           } finally {
+            if (failing) injected[failing].delete(liveId);
             if (small) Object.assign(units, { replayChunk: chunk, replayChunksPerSweep: turns });
           }
           sweep += 1;

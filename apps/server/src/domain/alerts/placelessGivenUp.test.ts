@@ -2,11 +2,15 @@
 import type { IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+vi.mock('../../adapters/engine/feed.js', async (original) => {
+  const real = await original<typeof import('../../adapters/engine/feed.js')>();
+  return { ...real, lastFixBefore: vi.fn(real.lastFixBefore) };
+});
+
 const { db } = await import('../../db/client.js');
-const { alert, calcState, deviceLog, interval, telemetry, vehicle } = await import(
-  '../../db/schema.js'
-);
-const { ingestBatch } = await import('../ingest/ingest.js');
+const { alert, alertAction, alertFiring, calcState, deviceLog, interval, telemetry, vehicle } =
+  await import('../../db/schema.js');
+const { apply, ingestBatch } = await import('../ingest/ingest.js');
 const { limits } = await import('../../config/limits.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
@@ -14,7 +18,11 @@ const { pendingReplays, requestReplay, runReplays, storedFixes, storedMessages }
   '../../adapters/engine/index.js'
 );
 const { failedTurn } = await import('../../adapters/engine/replayStore.js');
-const { eq } = await import('drizzle-orm');
+const { runSweeps } = await import('../../jobs/intervals.js');
+const { lastFixBefore } = await import('../../adapters/engine/feed.js');
+const { asc, eq } = await import('drizzle-orm');
+const lastFixMock = vi.mocked(lastFixBefore);
+const realLastFix = lastFixMock.getMockImplementation() as typeof lastFixBefore;
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const at = (second: number) => new Date(START + second * 1_000);
@@ -246,4 +254,113 @@ it('keeps the newest reading of a unit whose clock runs ahead', async () => {
     .where(eq(telemetry.ident, 'ahead'));
   await send([reading(5, 20, 1000)], 20);
   expect(await odometer()).toBe(first);
+});
+
+async function firingsOf(alertId: string) {
+  return await db
+    .select()
+    .from(alertFiring)
+    .where(eq(alertFiring.alertId, alertId))
+    .orderBy(asc(alertFiring.at), asc(alertFiring.edge));
+}
+
+async function actionsOf(firingId: string) {
+  return await db.select().from(alertAction).where(eq(alertAction.firingId, firingId));
+}
+
+it('keeps the heard thread when the placed one fails before its first cursor', async () => {
+  const id = 'lost-heard';
+  const alertId = await watched(id);
+  await db.insert(interval).values({
+    vehicleId: id,
+    type: 'trip',
+    begin: at(10),
+    end: at(50),
+    id: 'lost-heard-trip',
+    partitionKey: 'p',
+    metrics: {},
+  });
+  /// The alarm is stored without having been fed live, so only the recompute can fire it.
+  await apply({
+    gateway: 't',
+    sentAt: iso(5),
+    positions: [{ ...message(id, 0, false, true), receivedAt: iso(5) }],
+  });
+  await requestReplay(id, at(0));
+  const waiting = await row(id);
+  expect(waiting?.heard).toBeUndefined();
+  expect(waiting?.next).toBeUndefined();
+  lastFixMock.mockRejectedValue(new Error('fix before failed'));
+  try {
+    for (let n = 0; n < limits.units.replayMostFailures; n += 1) await runSweeps(at(100));
+  } finally {
+    lastFixMock.mockImplementation(realLastFix);
+  }
+  expect((await row(id))?.givenUp).toBe(true);
+  for (let n = 0; n < 100 && (await row(id)); n += 1) await runSweeps(at(200));
+  expect(await row(id)).toBeUndefined();
+  const starts = (await firingsOf(alertId)).filter((one) => one.edge === 'start');
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.status).toBe('fired');
+  expect(await actionsOf(starts[0]?.id ?? '')).toHaveLength(1);
+  const left = await db.select().from(interval).where(eq(interval.vehicleId, id));
+  expect(left.map((one) => one.type)).toContain('trip');
+});
+
+it('lets the row go when the placed thread fails before its first cursor with no heard work', async () => {
+  const id = 'no-heard-work';
+  await watched(id);
+  await db.insert(interval).values({
+    vehicleId: id,
+    type: 'trip',
+    begin: at(10),
+    end: at(50),
+    id: 'no-heard-work-trip',
+    partitionKey: 'p',
+    metrics: {},
+  });
+  await requestReplay(id, at(0));
+  expect((await row(id))?.heard).toBeUndefined();
+  lastFixMock.mockRejectedValue(new Error('fix before failed'));
+  try {
+    for (let n = 0; n < limits.units.replayMostFailures; n += 1) await runSweeps(at(100));
+  } finally {
+    lastFixMock.mockImplementation(realLastFix);
+  }
+  expect(await row(id)).toBeUndefined();
+  const left = await db.select().from(interval).where(eq(interval.vehicleId, id));
+  expect(left.map((one) => one.type)).toEqual(['trip']);
+
+  const quiet = 'no-heard-alert';
+  await db.insert(vehicle).values({ id: quiet, ident: quiet, name: quiet, protocol: 'jt808' });
+  await db.insert(interval).values({
+    vehicleId: quiet,
+    type: 'trip',
+    begin: at(10),
+    end: at(50),
+    id: 'no-heard-alert-trip',
+    partitionKey: 'p',
+    metrics: {},
+  });
+  await put(quiet, { from: iso(0), ask: 'quiet', failures: limits.units.replayMostFailures - 1 });
+  await failedTurn(quiet, 'quiet', new Error('fix before failed'), at(70), 'placed');
+  expect(await row(quiet)).toBeUndefined();
+  const quietLeft = await db.select().from(interval).where(eq(interval.vehicleId, quiet));
+  expect(quietLeft.map((one) => one.type)).toEqual(['trip']);
+});
+
+it('keeps the placed work when the heard thread is given up before its first cursor', async () => {
+  const id = 'heard-gives-up';
+  await watched(id);
+  await apply({
+    gateway: 't',
+    sentAt: iso(5),
+    positions: [{ ...message(id, 10, true, false), receivedAt: iso(5) }],
+  });
+  await put(id, { from: iso(0), ask: 'heard', heard: { from: iso(0) } });
+  for (let n = 0; n < limits.units.replayMostFailures; n += 1)
+    await failedTurn(id, 'heard', new Error('heard broke'), at(20), 'heard');
+  expect(await row(id)).toMatchObject({ heard: { givenUp: true } });
+  await runReplays(at(30));
+  expect(await row(id)).toBeUndefined();
 });

@@ -117,6 +117,7 @@ export async function stepReplay(
     });
   } else if (!heardOnly && next === undefined && !placedGone) {
     const heardGone = heard?.givenUp === true;
+    turn.thread = 'placed';
     const start = await recomputeStart(
       vehicleId,
       pending.from,
@@ -125,8 +126,12 @@ export async function stepReplay(
       'placed',
       silences,
     );
-    const heardFrom =
-      hasHeard && !heardGone ? await heardStartFrom(heard?.from ?? pending.from) : start;
+    let heardFrom = start;
+    if (hasHeard && !heardGone) {
+      turn.thread = 'heard';
+      heardFrom = await heardStartFrom(heard?.from ?? pending.from);
+    }
+    turn.thread = 'placed';
     const heardStart = heardFrom;
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;

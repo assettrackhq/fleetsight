@@ -20,6 +20,7 @@ import {
 import { limits } from '../../config/limits.js';
 import { failed } from '../../infra/log.js';
 import { fireTransitions, type Moment } from '../alerts/index.js';
+import { decisionInputs } from './decisionInputs.js';
 import { engineInputs } from './engineInputs.js';
 import type { Ingested } from './ingest.js';
 import { keepReadings } from './keptReadings.js';
@@ -103,8 +104,7 @@ export async function feedEngine(
       const entry = rawHeardById.get(id);
       return entry && (named || closed) ? [entry] : [];
     });
-    const heardRead =
-      heardInputs.length > 0 ? await engineInputs(heardInputs, undefined, undefined, covering) : [];
+    const heardRead = heardInputs.length > 0 ? await decisionInputs(heardInputs, covering) : [];
     const enriched = new Map(heardRead.map((entry) => [entry.vehicleId, entry]));
     const heardById = new Map(
       [...rawHeardById].map(([id, entry]) => [id, enriched.get(id) ?? entry]),

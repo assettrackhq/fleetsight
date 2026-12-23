@@ -1,6 +1,6 @@
 // Which fixes the live feed judged while a unit's recompute waited to begin, so the recompute acts
 // only on the ones it did not: kept in the unit's REPLAY row.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { type HeardState, type Pending, REPLAY, type Unheard } from './feed.js';
@@ -138,5 +138,11 @@ export async function savePendingState(vehicleId: string, state: Pending): Promi
   await db
     .update(calcState)
     .set({ state })
-    .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    .where(
+      and(
+        eq(calcState.deviceKey, vehicleId),
+        eq(calcState.name, REPLAY),
+        sql`${calcState.state}->>'ask' is not distinct from ${state.ask ?? null}`,
+      ),
+    );
 }

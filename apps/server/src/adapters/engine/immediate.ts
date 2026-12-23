@@ -1,6 +1,6 @@
 // A short waiting recompute run inside the ingest turn that asked for it, so a heard row does not
 // wait for the sweep and its live feed cannot run over a state missing held messages.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { calcState, vehicle } from '../../db/schema.js';
@@ -119,8 +119,12 @@ export async function replayImmediate(
 }
 
 async function markTooLong(vehicleId: string, pending: Pending, ask: string): Promise<void> {
+  const same =
+    pending.ask !== undefined
+      ? sql`${calcState.state}->>'ask' = ${pending.ask}`
+      : sql`${calcState.state}->>'ask' is null and ${calcState.state}->>'from' = ${pending.from}`;
   await db
     .update(calcState)
-    .set({ state: { ...pending, tooLong: ask } })
-    .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    .set({ state: sql`jsonb_set(${calcState.state}, '{tooLong}', to_jsonb(${ask}::text))` })
+    .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY), same));
 }

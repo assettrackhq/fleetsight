@@ -227,8 +227,10 @@ async function identOf(vehicleId: string): Promise<string | undefined> {
 }
 
 async function morePlaced(pending: Pending, ident: string): Promise<boolean> {
-  if (pending.givenUp || pending.next === undefined) return false;
-  const rows = await storedFixes.chunk(ident, new Date(pending.next), pending.after ?? false, 1);
+  if (pending.givenUp || pending.heardOnly) return false;
+  const next = pending.next ?? pending.from;
+  const after = pending.next === undefined ? false : (pending.after ?? false);
+  const rows = await storedFixes.chunk(ident, new Date(next), after, 1);
   return rows.length > 0;
 }
 
@@ -242,14 +244,10 @@ async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<b
 }
 
 /**
- * A unit's turn that failed, counted on the ask it ran for; one made since the turn began is left
- * alone. `replayMostFailures` failures with no chunk getting further is the data, not a passing
- * fault: that thread is given up, said in the unit's log and the server's. Giving up cuts only that
- * thread from its own cursor: heard alerts' intervals and states from the heard cursor, everything
- * else from the placed one. When the other thread still has chunks the row stays for it; otherwise
- * the row goes so the sweeper and the live feed take the unit again. A recompute that never began
- * has no cursor and keeps every interval. All of it and the row go in one transaction. The fixes
- * stay stored, so a later ask recomputes them.
+ * A unit's turn that failed, counted on the ask it ran for; one made since is left alone. At
+ * `replayMostFailures` the failing thread is given up without cutting the other's states or
+ * intervals; the row stays while the other has chunks, else goes for the sweeper and live feed.
+ * A recompute that never began keeps every interval. The fixes stay stored for a later ask.
  */
 export async function failedTurn(
   vehicleId: string,
@@ -286,22 +284,35 @@ export async function failedTurn(
   const covering = await alertsFor([vehicleId]);
   const heardIds = (covering.get(vehicleId) ?? []).filter(isHeard).map((row) => alertSlug(row.id));
   const ident = await identOf(vehicleId);
+  /// A placed thread failing before its first cursor leaves the heard thread at the row's own
+  /// start; a row-level failure before either thread is named goes as before.
+  const placedFailed = which === 'placed' && thread === 'placed';
+  const heardResume: HeardState | undefined =
+    heardNow !== undefined
+      ? placedFailed &&
+        heardNow.next === undefined &&
+        heardNow.from === undefined &&
+        !heardNow.givenUp
+        ? { ...heardNow, from: pending.from }
+        : heardNow
+      : placedFailed && !pending.givenUp
+        ? { ...heardPair(pending), from: pending.from }
+        : undefined;
   const otherActive =
     ident === undefined
       ? false
       : which === 'heard'
         ? await morePlaced(pending, ident)
-        : heardNow && heardIds.length > 0
-          ? await moreHeard(heardNow, ident, now)
+        : heardResume && heardIds.length > 0
+          ? await moreHeard(heardResume, ident, now)
           : false;
   /// Without a cursor nothing was dropped for this ask, so no interval is: `began` is an earlier
   /// ask's, and the intervals since are not written again.
   const from = which === 'heard' ? heardNow?.next : pending.next;
   const cut = from ? new Date(from) : null;
   await db.transaction(async (tx) => {
-    /// A heard thread with a start of its own outlives the placed one, and so do its states.
-    if (cut || which === 'heard' || heardOwn) await dropThread(tx, vehicleId, cut, heardIds, which);
-    else await dropSince(tx, vehicleId, null);
+    /// Giving up one thread keeps the other thread's states and intervals in its cleanup.
+    await dropThread(tx, vehicleId, cut, heardIds, which);
     if (otherActive) {
       const next: Pending =
         which === 'heard'
@@ -314,7 +325,7 @@ export async function failedTurn(
                 givenUp: true,
               },
             }
-          : { ...pending, heard: heardNow, failures: undefined, givenUp: true };
+          : { ...pending, heard: heardResume, failures: undefined, givenUp: true };
       await tx
         .update(calcState)
         .set({ state: next, updatedAt: turnedAt() })

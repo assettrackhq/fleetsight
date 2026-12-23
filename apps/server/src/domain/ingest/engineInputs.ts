@@ -3,13 +3,11 @@
 // the live feed and a recompute read the same values. The sensors the unit's alerts read go the
 // same way, into the fix's `rawData`.
 
-import { type SensorDef, type SensorType, SINGLE_TYPES, signalSensorOf } from '@routly/contract';
+import { type SensorDef, signalSensorOf } from '@routly/contract';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   alertsFor,
-  changeKey,
   type Span,
-  sensorKey,
   sensorRefs,
   spanKey,
   spans,
@@ -34,6 +32,7 @@ import type { MessageRow } from './along.js';
 import { keepColumns, type Read } from './keepColumns.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
+import { type Asked, alertReadings, askedOf, changeOf } from './sensorReadings.js';
 
 type Values = Map<string, SensorValue>;
 
@@ -78,57 +77,16 @@ export async function windowRows(
   return out;
 }
 
-/// A sensor an alert reads on this unit, and whether it asks for its change.
-export type Asked = { ref: string; def: SensorDef; changed: boolean };
-
-/// The sensor an alert names: by its name, or by a type the unit holds one of. A name with `]` in
-/// it cannot be written as `$[name]` and is left unread rather than break the unit's set.
-export function askedOf(defs: SensorDef[], refs: { ref: string; changed: boolean }[]): Asked[] {
-  return refs.flatMap(({ ref, changed }) => {
-    const def =
-      defs.find((d) => d.name === ref) ??
-      (SINGLE_TYPES.includes(ref as SensorType) ? defs.find((d) => d.type === ref) : undefined);
-    return def && !def.name.includes(']') ? [{ ref, def, changed }] : [];
-  });
-}
-
-export const changeId = (def: SensorDef) => `change:${def.id}`;
-
-/// A sensor's change since the last message it had a value on, as one more sensor of the set.
-export const changeOf = (def: SensorDef): SensorDef => ({
-  ...def,
-  id: changeId(def),
-  name: `change:${def.name}`,
-  type: 'custom',
-  formula: `$[${def.name}] - prev($[${def.name}])`,
-  calibration: [],
-  min: null,
-  max: null,
-  validator: null,
-  digital: null,
-  intervals: [],
-  unavailable: null,
-  channel: null,
-});
-
-/// What a fix's `rawData` gains: each asked sensor's value, and its change where asked.
-export const alertReadings = (asked: Asked[], values: Values | undefined) =>
-  Object.fromEntries(
-    asked.flatMap(({ ref, def, changed }) => [
-      [sensorKey(ref), values?.get(def.id) ?? null],
-      ...(changed ? [[changeKey(ref), values?.get(changeId(def)) ?? null]] : []),
-    ]),
-  );
-
-interface Unit {
+export type BaseUnit = {
   entry: VehicleMessages;
   asked: Asked[];
   ident: string;
   set: CompiledSet;
-  key: string;
-  shape: string;
-  from: Span | undefined;
-}
+  fed: SensorDef[];
+  bare: boolean;
+};
+
+type Unit = BaseUnit & { key: string; shape: string; from: Span | undefined };
 
 const lastOf = (u: { entry: VehicleMessages }) => u.entry.messages.at(-1)?.timestamp as Date;
 
@@ -155,6 +113,69 @@ async function protocolIgnition(ids: string[]): Promise<Map<string, SensorDef>> 
   );
 }
 
+/** The sensors and alerts shared by the live and decision reads of these entries. */
+export async function baseUnits(
+  entries: VehicleMessages[],
+  opts: {
+    draft?: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>[];
+    covering?: Map<string, AlertRow[]>;
+    engine: boolean;
+  },
+): Promise<BaseUnit[]> {
+  const ids = entries.map((e) => e.vehicleId);
+  const [defs, alerts] = await Promise.all([
+    sensorsOf(ids),
+    opts.draft
+      ? Promise.resolve(new Map<string, AlertRow[]>())
+      : opts.covering
+        ? Promise.resolve(opts.covering)
+        : alertsFor(ids),
+  ]);
+  const bare = opts.engine
+    ? await protocolIgnition(
+        ids.filter((id) => !(defs.get(id) ?? []).some((d) => d.type === 'ignition')),
+      )
+    : new Map<string, SensorDef>();
+  const units: BaseUnit[] = [];
+  for (const entry of entries) {
+    const first = entry.messages[0];
+    const all = defs.get(entry.vehicleId) ?? [];
+    const own = opts.engine ? bare.get(entry.vehicleId) : undefined;
+    const asked = askedOf(all, sensorRefs(opts.draft ?? alerts.get(entry.vehicleId) ?? []));
+    const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
+    const signal = opts.engine ? signalSensorOf(all)?.id : undefined;
+    const fed = opts.engine
+      ? [
+          ...feeding(all, ENGINE_TYPES, [
+            ...asked.map((a) => a.def.id),
+            ...(signal ? [signal] : []),
+          ]),
+          ...changes.values(),
+          ...(own ? [own] : []),
+        ]
+      : [
+          ...feeding(
+            all,
+            [],
+            asked.map((a) => a.def.id),
+          ),
+          ...changes.values(),
+        ];
+    const set = compileSet(fed);
+    // A stored set that does not compile cannot come through the API; it reads nothing.
+    if (!first?.ident || fed.length === 0 || 'error' in set) continue;
+    units.push({
+      entry,
+      asked,
+      ident: first.ident,
+      set,
+      fed,
+      bare: own === bare.get(entry.vehicleId) && bare.has(entry.vehicleId),
+    });
+  }
+  return units;
+}
+
 /**
  * The entries with each fix's `ignition` and `mileage` taken from the unit's sensors: on when its
  * Ignition sensor reads 1, off when it reads 0 or nothing, and off without one, which then detects
@@ -173,49 +194,23 @@ export async function engineInputs(
   heardThread = false,
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
-  const ids = entries.map((e) => e.vehicleId);
-  const [defs, alerts] = await Promise.all([
-    sensorsOf(ids),
-    draft
-      ? Promise.resolve(new Map<string, AlertRow[]>())
-      : covering
-        ? Promise.resolve(covering)
-        : alertsFor(ids),
-  ]);
-  const bare = await protocolIgnition(
-    ids.filter((id) => !(defs.get(id) ?? []).some((d) => d.type === 'ignition')),
+  const units: Unit[] = (await baseUnits(entries, { draft, covering, engine: true })).map(
+    (unit) => {
+      const key = spanKey(unit.entry.vehicleId, ask ? (heardThread ? 'heard' : 'replay') : 'live');
+      const shape = JSON.stringify(unit.fed);
+      const first = unit.entry.messages[0];
+      const kept = spans.get(key);
+      const from =
+        !draft &&
+        usesPrev(unit.set) &&
+        kept?.thread === thread &&
+        kept.set === shape &&
+        kept.after <= (first?.timestamp as Date)
+          ? kept
+          : undefined;
+      return { ...unit, key, shape, from };
+    },
   );
-  const units: Unit[] = [];
-  for (const entry of entries) {
-    const first = entry.messages[0];
-    const all = defs.get(entry.vehicleId) ?? [];
-    const own = bare.get(entry.vehicleId);
-    const asked = askedOf(all, sensorRefs(draft ?? alerts.get(entry.vehicleId) ?? []));
-    const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
-    const signal = signalSensorOf(all)?.id;
-    const fed = [
-      ...feeding(all, ENGINE_TYPES, [...asked.map((a) => a.def.id), ...(signal ? [signal] : [])]),
-      ...changes.values(),
-      ...(own ? [own] : []),
-    ];
-    const set = compileSet(fed);
-    // A stored set that does not compile cannot come through the API; it reads nothing.
-    if (!first?.ident || fed.length === 0 || 'error' in set) continue;
-    const key = spanKey(entry.vehicleId, ask ? (heardThread ? 'heard' : 'replay') : 'live');
-    const shape = JSON.stringify(fed);
-    const kept = spans.get(key);
-    // shortcut: each chunk's prev() starts from its window's look-back, as a first span does;
-    // carry a test span if chunk edges ever show wrong changes.
-    const from =
-      !draft &&
-      usesPrev(set) &&
-      kept?.thread === thread &&
-      kept.set === shape &&
-      kept.after <= first.timestamp
-        ? kept
-        : undefined;
-    units.push({ entry, asked, ident: first.ident, set, key, shape, from });
-  }
   /// What a memory has not seen is read forward from it a page at a time; a page that does not reach
   /// the span's end means it fell too far behind, and the span is read as a first one is.
   const most = limits.sensors.lookBackPageMost;
@@ -312,13 +307,13 @@ export async function engineInputs(
   if (!draft) {
     const write = out
       .filter((e) => {
-        const set = units.find((u) => u.entry.vehicleId === e.vehicleId)?.set;
+        const unit = units.find((u) => u.entry.vehicleId === e.vehicleId);
         return (
-          set &&
-          (idOf(set, 'ignition') ||
-            idOf(set, 'mileage') ||
-            signalSensorOf(set.order) ||
-            bare.has(e.vehicleId))
+          unit &&
+          (idOf(unit.set, 'ignition') ||
+            idOf(unit.set, 'mileage') ||
+            signalSensorOf(unit.set.order) ||
+            unit.bare)
         );
       })
       .map((e) => ({ ...e, messages: e.messages.filter((m) => m.positionValid) }))
