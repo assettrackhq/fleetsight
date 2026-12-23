@@ -25,7 +25,7 @@ const SIZE: Record<Size, string> = {
   // One control height across the console (32px, 13px text), so a button, a field and a
   // dropdown side by side line up. sm is for tight rows like a card header. On a touch screen
   // every control grows to 44px, the size a finger hits (WCAG 2.5.5, Apple, Material).
-  sm: 'h-7 px-2.5 text-label gap-1.5 pointer-coarse:h-11',
+  sm: 'h-control-sm px-2.5 text-label gap-1.5 pointer-coarse:h-11',
   md: 'h-control px-3 text-body gap-1.5 pointer-coarse:h-11',
   icon: 'size-control justify-center pointer-coarse:size-11',
 };

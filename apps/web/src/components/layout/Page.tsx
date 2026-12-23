@@ -113,7 +113,7 @@ export function PageHeader({
               to={back.to}
               aria-label={back.label}
               title={back.label}
-              className="-ml-1.5 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="-ml-1.5 grid size-control-sm place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <ArrowLeft className="size-4.5" />
             </Link>

@@ -43,7 +43,7 @@ export function Share() {
             <Clip
               src={clip.fileUrl}
               startedAt={clip.media.startedAt}
-              className="aspect-video w-full bg-black"
+              className="aspect-video w-full bg-media-backdrop"
             />
             <CardHead
               title={`${clip.media.vehicleName ?? clip.media.ident} · ${at(clip.media.startedAt)}`}

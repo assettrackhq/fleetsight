@@ -130,7 +130,7 @@ export function ReportPanel({
                   <Select
                     aria-label={m.reports_field_aggregate()}
                     value={metric.agg}
-                    className="h-7 w-auto"
+                    className="h-control-sm w-auto"
                     onChange={(e) => onSpec(withAgg(spec, key, e.currentTarget.value))}
                   >
                     {offered.map((agg) => (

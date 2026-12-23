@@ -32,7 +32,7 @@ function useNow(on: boolean) {
 }
 
 const PILL =
-  'inline-flex h-7 shrink-0 items-stretch overflow-hidden rounded-md border border-danger/40 bg-danger/10 text-label font-medium';
+  'inline-flex h-control-sm shrink-0 items-stretch overflow-hidden rounded-md border border-danger/40 bg-danger/10 text-label font-medium';
 // Each part fills the pill's height, so its hover reads like a picked option in a segmented control.
 const PART =
   'flex h-full items-center gap-1.5 rounded-inner px-2 transition-colors hover:bg-danger/15 disabled:opacity-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';

@@ -66,7 +66,12 @@ export function SegmentRow<T extends string>({
       className={cn(useRowClass(false), 'min-w-0 disabled:opacity-50')}
     >
       <Head icon={icon} label={label} />
-      <Segmented className="ml-auto h-7" value={value} onChange={onChange} options={options} />
+      <Segmented
+        className="ml-auto h-control-sm"
+        value={value}
+        onChange={onChange}
+        options={options}
+      />
     </fieldset>
   );
 }

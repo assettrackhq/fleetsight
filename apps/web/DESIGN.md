@@ -28,6 +28,25 @@ maps: `bg-background`, `bg-card`, `bg-muted`, `bg-subtle`, `text-foreground`,
 - No hex, `rgb()`, `oklch()` or Tailwind palette class (`bg-blue-500`, `text-gray-400`) in a
   component. A rebrand touches `theme.css` only, and the account's accent, base, palette and brand
   colour (`packages/contract/src/plain/appearance.ts`) switch only what reads a token.
+  `src/styles/design.test.ts` scans every production component and stylesheet under `src/` and
+  fails on a hit. Only the two token sources are outside the scan: `styles/theme.css`, and
+  `styles/tokens.ts`, its TypeScript mirror for MapLibre and three.js, which
+  `styles/tokens.test.ts` holds to `theme.css`. A fixed colour that cannot read a token (a drawing
+  baked into a data URL) is the one escape: the line carries `design-allow-colour: <reason>` and
+  the reason is a rule in this file.
+- Media chrome sits on a picture rather than on a surface of the theme, so it is the same dark in
+  both modes: `bg-media-backdrop` (the black a picture stands on), `bg-media-scrim` at a fraction
+  (`bg-media-scrim/55`, the dim behind text laid over a picture), `text-media-ink` (the white on
+  top of both) and `--media-shadow` for a label's stroke. These are tokens, not `bg-black` and
+  `text-white`.
+- What is a colour of its own and not of the theme is a fixed token in `theme.css`, read through
+  `src/styles/tokens.ts`: `--pole` (a flag's pole), `--sign-face`, `--sign-ink`, `--sign-stop`,
+  `--sign-park` (the traffic signs beside a unit), `--vehicle-sky`, `--vehicle-ground`,
+  `--vehicle-sun` (the light on the vehicle model), `--paint-*` (the twelve paints a unit may
+  pick), `--building` (what a tilted map raises) and `--edge` (the ring a map mark wears). A map
+  paint colour is the token resolved to hex at module load, because MapLibre does not read a CSS
+  variable; `src/styles/tokens.test.ts` and `src/components/domain/map.test.ts` hold it to
+  `theme.css`.
 - Colour means state. A status is a `Badge` with a `Tone` (`components/ui/tone.ts`): neutral,
   info, success, warning, danger, accent. Nothing else paints a status, not a coloured border, a
   coloured row or a coloured icon on its own.
@@ -44,11 +63,14 @@ maps: `bg-background`, `bg-card`, `bg-muted`, `bg-subtle`, `text-foreground`,
   pixels (`rounded-[10px]`) escapes the account's Corners setting. A mark smaller than a control
   (a status dot, a swatch) takes `rounded-full` or `--radius-inner`, since the one corner would
   turn it into a circle anyway.
-- Three heights: a control (button, field, tab strip) is `h-control` (32px), a row of a list,
-  table, menu or the sidebar is `min-h-row` (36px), a head over a card, panel or the sidebar is
-  `h-head` (44px). Touch raises controls and rows to 44px (`pointer-coarse:h-11`, as `Button`
-  does). The same heights spelled as Tailwind steps (`h-8`, `h-9`) do not follow a change of the
-  token, so they are findings too.
+- Four heights: a compact control (small button, colour input, a camera tag or tool button over a
+  picture) is `h-control-sm` (`size-control-sm` square, 28px), a control (button, field, tab strip,
+  a calendar cell) is `h-control` (`size-control`, 32px), a row of a list, table, menu or the
+  sidebar is `min-h-row` (36px), a head over a card, panel or the sidebar is `h-head` (44px). Touch
+  raises controls and rows to 44px (`pointer-coarse:h-11`, as `Button` does). The same heights
+  spelled as Tailwind steps (`h-7`, `h-8`, `h-9`) do not follow a change of the token, so they
+  are findings too; `src/styles/design.test.ts` holds the calendar, the small button and the colour
+  input to the token.
 - Type sizes come only from the scale in `index.css`: `text-micro`, `text-tick`, `text-caption`,
   `text-label`, `text-body`, `text-field`, `text-title`, `text-heading`, `text-figure`,
   `text-figure-lg`, `text-stat`, `text-hero`. The default Tailwind sizes are dropped, so
@@ -155,7 +177,7 @@ Named so a reviewer can point at them. Each is a finding when it appears.
 The narrowest place that will hold it:
 
 - Checkable from the source → a test beside the code, as `components/icons.test.ts`,
-  `src/styles/popups.test.ts` and the dropped type scale do.
+  `src/styles/popups.test.ts`, `src/styles/design.test.ts` and the dropped type scale do.
 - A mechanic several screens share → the component in `components/ui` or `components/layout`.
 - A judgement → a rule in this file, written so it can be checked: "a table takes the full width
   of its pane", not "make the table feel less cramped".

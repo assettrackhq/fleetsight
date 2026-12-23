@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CELL_REM, holdSize, weeksOf } from './calendar-lazy';
 import { CALENDAR } from './shared';
 
 describe('the calendar placeholder', () => {
   it('is drawn on the same cell as the calendar', () => {
-    expect(CALENDAR.day).toContain(`size-${CELL_REM * 4}`);
-    expect(CALENDAR.weekday).toContain(`size-${CELL_REM * 4}`);
-    expect(CALENDAR.month_caption).toContain(`h-${CELL_REM * 4}`);
+    expect(CALENDAR.day).toContain('size-control');
+    expect(CALENDAR.weekday).toContain('size-control');
+    expect(CALENDAR.month_caption).toContain('h-control');
+    const css = readFileSync(join(import.meta.dirname, '../../../styles/index.css'), 'utf8');
+    expect(css).toMatch(/--spacing-control:\s*2rem;/);
+    expect(CELL_REM).toBe(2);
   });
 
   it('counts the rows of a Monday-first month', () => {

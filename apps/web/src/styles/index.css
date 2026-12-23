@@ -31,6 +31,11 @@
   --color-info: var(--info);
   --color-overlay: var(--overlay);
   --color-knob: var(--knob);
+  --color-media-backdrop: var(--media-backdrop);
+  --color-media-scrim: var(--media-scrim);
+  --color-media-ink: var(--media-ink);
+  --color-sign-face: var(--sign-face);
+  --color-sign-ink: var(--sign-ink);
 
   /* One corner for everything square-ish — buttons, fields, menus, cards — so nothing side by side
      disagrees. Circles (avatars, dots, switches) use rounded-full. */
@@ -42,9 +47,12 @@
   /* A pill inside a control that already has the one corner: segmented tabs, the record bar. */
   --radius-inner: 5px;
 
-  /* The console's three heights. A control (button, field, tab strip) is 32px; every row of a
-     list, a table, a menu or the sidebar is 36px, so a cell's own control fits with 2px to spare;
-     a head over a card, panel or the sidebar is 44px. Touch screens raise controls and rows to 44px. */
+  /* The console's heights. A compact control (small button, colour input, camera chip in a dense
+     row or over a picture) is 28px; a control (button, field, tab strip, calendar) is 32px; every
+     row of a list, a table, a menu or the sidebar is 36px, so a cell's own control fits with 2px to
+     spare; a head over a card, panel or the sidebar is 44px. Touch screens raise controls and rows
+     to 44px. */
+  --spacing-control-sm: 1.75rem;
   --spacing-control: 2rem;
   --spacing-row: 2.25rem;
   --spacing-head: 2.75rem;

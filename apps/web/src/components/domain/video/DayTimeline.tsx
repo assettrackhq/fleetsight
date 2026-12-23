@@ -41,7 +41,7 @@ export function ZoomBar({
         <Button
           variant="ghost"
           size="icon"
-          className="size-7"
+          className="size-control-sm"
           aria-label={m.common_button_zoom_out()}
           onClick={() => onZoom(2)}
         >
@@ -50,13 +50,19 @@ export function ZoomBar({
         <Button
           variant="ghost"
           size="icon"
-          className="size-7"
+          className="size-control-sm"
           aria-label={m.common_button_zoom_in()}
           onClick={() => onZoom(0.5)}
         >
           <Plus className="size-4" />
         </Button>
-        <Button variant="ghost" size="sm" className="h-7 px-2" disabled={!reset} onClick={onReset}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-control-sm px-2"
+          disabled={!reset}
+          onClick={onReset}
+        >
           {m.common_term_day()}
         </Button>
       </div>
@@ -141,7 +147,10 @@ export function DayTimeline({
         onLostPointerCapture={cancel}
       >
         {lanes.map((lane) => (
-          <div key={lane.n} className="relative h-7 overflow-hidden rounded-md bg-muted/70">
+          <div
+            key={lane.n}
+            className="relative h-control-sm overflow-hidden rounded-md bg-muted/70"
+          >
             <span className={LANE_NAME}>{lane.name}</span>
             {clips
               .filter((c) => c.channel === lane.n)

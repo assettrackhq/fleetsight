@@ -108,7 +108,7 @@ export function useRangeDrag(
   return { down, move, up, cancel };
 }
 
-const GRIP = 'h-2/5 w-0.5 rounded-full bg-white/80';
+const GRIP = 'h-2/5 w-0.5 rounded-full bg-media-ink/80';
 const HANDLE =
   'pointer-events-auto absolute top-0 bottom-0 z-20 grid w-2 cursor-ew-resize place-items-center bg-accent touch-none after:absolute after:-inset-x-1.5 after:inset-y-0';
 

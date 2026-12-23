@@ -110,7 +110,7 @@ function Large({ item, unit }: { item: Media; unit: Unit }) {
         src={`/v1/media/${item.id}/file`}
         alt={titleOf(item)}
         title={titleOf(item)}
-        className="aspect-video w-full rounded-lg border border-border bg-black object-contain"
+        className="aspect-video w-full rounded-lg border border-border bg-media-backdrop object-contain"
       />
     );
   if (many(item))

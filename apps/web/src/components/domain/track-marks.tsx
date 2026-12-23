@@ -68,12 +68,9 @@ export function useTrackEnds(map: maplibregl.Map | null, points: TrackPoint[], o
     if (!map || !on || !first || !last || points.length < 2) return;
     // White discs in both themes: a chequered flag is black on white by nature, and the start
     // matches it so the two read as a pair.
-    const start = badge(
-      <StartFlag className="size-4" />,
-      'size-6 bg-white text-success [--pole:var(--color-neutral-900)]',
-    );
+    const start = badge(<StartFlag className="size-4" />, 'size-6 bg-sign-face text-success');
     start.el.title = m.common_term_start();
-    const end = badge(<FinishFlag className="size-4" />, 'size-6 bg-white text-neutral-900');
+    const end = badge(<FinishFlag className="size-4" />, 'size-6 bg-sign-face text-sign-ink');
     end.el.title = m.common_term_end();
     const made = [
       new maplibregl.Marker({ element: start.el })

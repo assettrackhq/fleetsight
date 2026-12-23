@@ -90,7 +90,7 @@ export const StartFlag = icon(
 /** Where a trip ends: a chequered flag, three squares by two, as a finish line is drawn. */
 export const FinishFlag = icon(
   <>
-    <path d="M5 21V3.5" />
+    <path d="M5 21V3.5" stroke="var(--pole)" />
     <rect x="5" y="4" width="15" height="9" />
     <path d="M5 4h5v4.5H5zM15 4h5v4.5h-5zM10 8.5h5V13h-5z" fill="currentColor" stroke="none" />
   </>,
