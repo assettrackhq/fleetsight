@@ -62,7 +62,8 @@ services:
       POSTGRES_USER: routly
       # The superuser: administration and pg_dump. The server does not connect as it.
       POSTGRES_PASSWORD: ${FS_DB_PASSWORD:?set the database password}
-      # The login the server connects as, created by postgres-init.sh on the first start.
+      # The login the server connects as, created by postgres-init.sh on the first start and
+      # updated from .env on upgrades.
       FS_DB_APP_PASSWORD: ${FS_DB_APP_PASSWORD:?set the password of the server's database role}
       # Byte order for text, as the embedded Postgres in development and tests sorts it.
       POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
@@ -70,6 +71,9 @@ services:
     volumes:
       - postgres:/var/lib/postgresql/data
       - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-owner.sh:ro
+      # Also run by install.sh on an existing cluster to create or update routly_app without
+      # recreating the volume.
+      - ./postgres-init.sh:/usr/local/bin/routly-app-role:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "routly", "-d", "routly"]
       interval: 5s
@@ -142,6 +146,7 @@ services:
     environment:
       FS_DOMAIN: ${FS_DOMAIN:?set the name the console is opened at}
       FS_ACME_EMAIL: ${FS_ACME_EMAIL:?set an email for the certificate}
+      FS_MOST_BODY_MB: ${FS_MOST_BODY_MB:-64}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
