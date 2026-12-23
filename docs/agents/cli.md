@@ -157,4 +157,5 @@ with, or until its owner is removed.
 
 A flag would put the key in the process list, where `ps` shows it to every user of the machine, and
 in shell history. The remote commands read `ROUTLY_KEY` or the stored file and accept no key on
-the command line. `routly mcp --key <id>` names a key by its id, which is not a secret.
+the command line. `routly mcp --key fsk_…` takes the secret itself, visible to `ps` on the box;
+`ROUTLY_KEY` keeps it out of the argument list.

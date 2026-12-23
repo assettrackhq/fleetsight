@@ -39,8 +39,9 @@ are worse than the one it removes.
 ## The decision
 
 **Keys with an explicit action set, plus discovery metadata.** A key stays what it is today —
-an opaque `fsk_…` secret sent as `Authorization: Bearer` or `x-api-key` — and gains three
-things: the set of actions it may perform, an expiry, and a visible last-used stamp. The
+an opaque `fsk_…` secret sent as `Authorization: Bearer` or `x-api-key` — and gains two
+things: the set of actions it may perform and a visible last-used stamp. A key has no expiry:
+the contract takes only a name, and the server always writes `expiresAt: null`. The
 server publishes Protected Resource Metadata and answers a keyless call with a
 `WWW-Authenticate` challenge, so a client that speaks the spec can at least learn what it is
 talking to and what rights exist, rather than guessing from a 401.
@@ -53,14 +54,14 @@ blast radius of a leak a property the issuer chose rather than a property of the
 
 **Nothing about how a key reaches a client changes.** The header is the same, the
 `.mcp.json` snippet the console shows is the same, and every key already minted keeps working;
-it simply carries the full action set its role allowed before, and no expiry until the owner
-re-mints it. There is no breaking change here, which is the main reason this option wins over
-the next one.
+it simply carries the full action set its role allowed before, and has no expiry. There is no
+breaking change here, which is the main reason this option wins over the next one.
 
 ### What the action set is
 
-The one action table in `access/rbac.ts` stays the only list of rights in the product. A key's
-actions are always a subset of what its role allows, and always a subset of `KEY_ACTIONS` —
+The one action table in `packages/contract/src/plain/access.ts`, which `access/rbac.ts` only
+re-exports, stays the only list of rights in the product. A key's actions are always a subset of
+what its role allows, and always a subset of `KEY_ACTIONS` —
 the ceiling of what any key may ever do, whatever role it carries. Three actions sit
 permanently outside that ceiling: `keys.write`, because a key that can mint keys is a
 privilege escalation with extra steps; `users.write`, because a leaked key must not be able to
@@ -99,7 +100,8 @@ over the one table, not a table of its own.
 
 ## Thresholds
 
-Default and maximum key lifetimes live in `config/limits.ts` under `access`, as `FS_*`
-variables like every other number an install might want different. A key with no expiry is
-accepted — the ones minted before this change have none — but the console never issues one
-again.
+A key has no expiry: `createApiKey` always writes `expiresAt: null`, and the console mints one
+from a name alone. The access thresholds that do exist — how often a last-used stamp is
+written, how long a device code waits for approval, and the sign-in and passkey limits —
+live in `config/limits.ts` under `access`, as `FS_*` variables like every other number an
+install might want different.

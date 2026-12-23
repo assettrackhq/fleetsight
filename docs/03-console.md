@@ -11,7 +11,7 @@
 | **Dashboards** | widgets over the report sources, from templates or built by hand, shared by link or printed                                                 |
 | **Reports**    | trips, utilisation and camera health over a window: read on screen, saved to run again, or taken as CSV or Markdown                         |
 | **Objects**    | zones, groups of zones and units, drivers with their cards and assignments, and the tachograph archive                                      |
-| **Settings**   | the install's connection details, brand, units, sensor templates, alerts, people, share links, API keys, the audit log                      |
+| **Settings**   | the install's connection details, units, sensor templates, alerts, people, share links, API keys, the audit log                             |
 
 A unit is any device the gateway takes: a camera, a Howen recorder or a Teltonika tracker. A
 tracker has no video, so Video and the live tile have nothing for it; everything else (the map,
@@ -97,8 +97,9 @@ Something that is not a browser gets an API key instead, and the same action tab
 about the fleet, a unit, a card, a trip, a sensor, a report or a dashboard, and the writes that go
 with them — review a card and comment on it, pull footage, share a clip, keep and drop a report or a
 screen, register and change a unit, change the install's settings, read the audit log. A key
-carries an explicit set of those, narrower than its role, with a term it expires at; it cannot mint
-keys, touch people or delete footage whatever role it holds, and it cannot sign in to the console.
+carries an explicit set of those, narrower than its role, and has no expiry — it stays live until
+an owner revokes it; it cannot mint keys, touch people or delete footage whatever role it holds,
+and it cannot sign in to the console.
 Every write either kind of actor makes is a row in the audit log, naming the key that made it. A
 client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
 [`plugin/clients/`](../plugin/clients/README.md) holds the snippet for Claude Code, Codex, Cursor and
