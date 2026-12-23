@@ -25,9 +25,16 @@ await db.insert(vehicle).values([
   { id: 'veh-n9m-unset', ident: 'cam-n9m-unset', name: 'Unset recorder', protocol: 'n9m' },
   { id: 'veh-jt-unset', ident: 'cam-jt-unset', name: 'Unset camera', expectedProtocol: 'jt808' },
 ]);
+await db.insert(vehicle).values({
+  id: 'veh-old-jt',
+  ident: 'cam-old-jt',
+  name: 'Old camera',
+  expectedProtocol: 'jt808',
+});
 await db.insert(calcState).values([
   { deviceKey: 'veh-n9m', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
   { deviceKey: 'veh-n9m-expected', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
+  { deviceKey: 'veh-old-jt', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
 ]);
 await db.insert(sdRequest).values({
   id: 'p1',
@@ -157,6 +164,7 @@ it('leaves every n9m timestamp as the gateway sent it, whatever offset is stored
     'position.altitude': 0,
     kind: 'live',
     params: { 'position.valid': true },
+    utc: true,
     ...patch,
   });
   const out = await toUtc({
@@ -180,6 +188,7 @@ it('leaves every n9m timestamp as the gateway sent it, whatever offset is stored
         lon: null,
         speedKmh: null,
         source: 'n9m/105',
+        utc: true,
       },
     ],
     media: [
@@ -195,6 +204,7 @@ it('leaves every n9m timestamp as the gateway sent it, whatever offset is stored
         storageKey: 'k.mp4',
         contentType: 'video/mp4',
         fileName: 'k.mp4',
+        utc: true,
       },
     ],
   });
@@ -229,4 +239,94 @@ it('still learns and shifts another protocol in the same batch', async () => {
     ],
   });
   expect(out.positions?.[0]?.timestamp).toBe('2026-12-23T09:09:13.000Z');
+});
+
+it('leaves marked rows alone whatever the unit protocol, and never learns from them', async () => {
+  const before = (await db.select().from(calcState)).find(
+    (row) => row.deviceKey === 'veh-jt-unset',
+  )?.state;
+  const at = '2026-12-23T09:00:00.000Z';
+  const receivedAt = '2026-12-23T11:00:00.000Z';
+  const marked: IngestPosition = {
+    ident: 'cam-jt-unset',
+    timestamp: at,
+    receivedAt,
+    'position.latitude': 52.2,
+    'position.longitude': 21,
+    'position.speed': 0,
+    'position.direction': 0,
+    'position.altitude': 0,
+    kind: 'live',
+    params: { 'position.valid': true },
+    utc: true,
+  };
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: receivedAt,
+    positions: [marked],
+    events: [
+      {
+        key: 'marked-event',
+        ident: 'cam-jt-unset',
+        type: 'device_fault',
+        occurredAt: at,
+        receivedAt,
+        confidence: null,
+        lat: null,
+        lon: null,
+        speedKmh: null,
+        source: 'n9m/105',
+        utc: true,
+      },
+    ],
+    media: [
+      clip({
+        key: 'marked-clip',
+        ident: 'cam-jt-unset',
+        kind: 'live_record',
+        startedAt: at,
+        utc: true,
+      }),
+    ],
+  });
+  expect(out.positions?.[0]?.timestamp).toBe(at);
+  expect(out.events?.[0]?.occurredAt).toBe(at);
+  expect(out.media?.[0]?.startedAt).toBe(at);
+  const after = (await db.select().from(calcState)).find(
+    (row) => row.deviceKey === 'veh-jt-unset',
+  )?.state;
+  expect(after).toEqual(before);
+  /// An unmarked row from the old gateway or the server queue still takes the stored offset.
+  const old = await toUtc({
+    gateway: 'gw',
+    sentAt: receivedAt,
+    positions: [
+      {
+        ...marked,
+        ident: 'cam-old-jt',
+        timestamp: '2026-12-23T12:00:00.000Z',
+        receivedAt,
+        kind: 'stored',
+        utc: undefined,
+      },
+    ],
+  });
+  expect(old.positions?.[0]?.timestamp).toBe(at);
+  /// An unmarked N9M row from the old gateway's spool still gets the stored offset: the old
+  /// gateway read its wall clock in the fallback zone and the server learned the difference.
+  const oldN9m = await toUtc({
+    gateway: 'gw',
+    sentAt: receivedAt,
+    positions: [
+      {
+        ...marked,
+        ident: 'cam-n9m',
+        timestamp: '2026-12-23T12:00:00.000Z',
+        receivedAt,
+        kind: 'stored',
+        utc: undefined,
+      },
+    ],
+  });
+  expect(oldN9m.positions?.[0]?.timestamp).toBe(at);
 });

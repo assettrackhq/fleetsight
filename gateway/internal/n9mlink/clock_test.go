@@ -52,6 +52,9 @@ func TestN9MSequenceWithoutDeclaredZoneKeepsUTC(t *testing.T) {
 	if !got[0].OccurredAt.Equal(time.Date(2026, 12, 23, 9, 8, 42, 0, time.UTC)) {
 		t.Fatalf("fix at %s", got[0].OccurredAt)
 	}
+	if !got[0].UTC {
+		t.Fatal("an N9M position reached the sink without its UTC mark")
+	}
 
 	clk.set(time.Date(2026, 12, 23, 9, 8, 53, 0, time.UTC))
 	alarmAt := time.Date(2026, 12, 23, 9, 8, 53, 0, time.UTC)
@@ -404,8 +407,8 @@ func TestN9MBufferBurstDoesNotTeach(t *testing.T) {
 				wall := want.Add(time.Duration(i) * 10 * time.Second).Add(3 * time.Hour)
 				sendJSON(t, c, syntheticIOPositionFrame(wall.Format("20060102150405"), i%2))
 				got := waitPositions(t, plat, i+1)
-				if got[i].OccurredAt.After(base.Add(time.Second)) {
-					t.Fatalf("burst message %d stored hours ahead of receipt: %s", i, got[i].OccurredAt)
+				if got[i].OccurredAt.After(base.Add(clock.Slack)) {
+					t.Fatalf("burst message %d stored more than slack ahead of receipt: %s", i, got[i].OccurredAt)
 				}
 				if tc.declared && !got[i].OccurredAt.Equal(want.Add(time.Duration(i)*10*time.Second)) {
 					t.Fatalf("declared burst message %d at %s, want %s", i, got[i].OccurredAt, want.Add(time.Duration(i)*10*time.Second))
@@ -666,4 +669,55 @@ func TestN9MRepeatedOldPTDoesNotTeach(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestN9MDeclaredClockBehindLogsOnceAndReturns(t *testing.T) {
+	capture := &logCapture{}
+	oldLog := slog.Default()
+	slog.SetDefault(slog.New(capture))
+	t.Cleanup(func() { slog.SetDefault(oldLog) })
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	clk := &fixedClock{at: base}
+	books, err := clock.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, plat, _, srv := newRigAt(t, clk.now, books)
+	c, _ := connectTestRecorder(t, addr)
+	sendJSON(t, c, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"TIMEP":{"OFS":480}}},"SESSION":"s1"}`)
+	eventually(t, "declared UTC+8", func() bool {
+		off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553")
+		return ok && off == 8*time.Hour
+	})
+	at := func(step int) time.Time { return base.Add(time.Duration(step) * 30 * time.Second) }
+	// The recorder runs five hours behind its declaration.
+	for i := range 4 {
+		clk.set(at(i))
+		wall := clk.at.Add(3 * time.Hour).Format("20060102150405")
+		sendJSON(t, c, syntheticIOPositionFrame(wall, i%2))
+		got := waitPositions(t, plat, i+1)
+		if i >= 2 && !got[i].OccurredAt.Equal(clk.at) {
+			t.Fatalf("behind message %d at %s, want %s", i, got[i].OccurredAt, clk.at)
+		}
+	}
+	if off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553"); !ok || off != 3*time.Hour {
+		t.Fatalf("offset after behind clock %v %v, want UTC+3", off, ok)
+	}
+	// It returns to the declared zone.
+	for i := range 4 {
+		clk.set(at(10 + i))
+		wall := clk.at.Add(8 * time.Hour).Format("20060102150405")
+		sendJSON(t, c, syntheticIOPositionFrame(wall, i%2))
+		got := waitPositions(t, plat, 5+i)
+		if !got[4+i].OccurredAt.Equal(clk.at) {
+			t.Fatalf("returned message %d at %s, want %s", i, got[4+i].OccurredAt, clk.at)
+		}
+	}
+	if off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553"); !ok || off != 8*time.Hour {
+		t.Fatalf("offset after return %v %v, want UTC+8", off, ok)
+	}
+	eventually(t, "the leave and return logged once each", func() bool {
+		return len(capture.matching("recorder clock behind declaration")) == 1 &&
+			len(capture.matching("recorder clock follows declaration")) == 1
+	})
 }

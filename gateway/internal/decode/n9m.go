@@ -204,6 +204,7 @@ func (d *Decoder) n9mPosition(ident string, at time.Time, lat, lon, speed, headi
 		AltitudeM:  altitude,
 		Kind:       "live",
 		Params:     params,
+		UTC:        true,
 	}
 	return pos, f
 }
@@ -451,6 +452,7 @@ func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n
 		Ident: ident, OccurredAt: at, ReceivedAt: now,
 		Kind:   "live",
 		Params: map[string]any{},
+		UTC:    true,
 	}
 	if p := a.Position; p != nil && p.Valid {
 		pos.Lat, pos.Lon = p.Latitude, p.Longitude
@@ -526,5 +528,7 @@ func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
 		f.OccurredAt = f.ReceivedAt
 	}
 	key := f.Ident + ":n9m:" + a.UUID
-	return f.event(key, kind, "n9m/"+strconv.Itoa(a.Type)), true
+	e := f.event(key, kind, "n9m/"+strconv.Itoa(a.Type))
+	e.UTC = true
+	return e, true
 }

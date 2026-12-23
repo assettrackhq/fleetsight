@@ -37,6 +37,7 @@ func (c Collector) Keep(r Recording) {
 	m := contract.Media{
 		// One session, one clip: the same recording redelivered lands on the same row, and two
 		// channels recorded in the same second are two rows.
+		UTC:        r.UTC,
 		Key:        "live:" + r.Ident + ":" + strconv.Itoa(channel) + ":" + r.StartedAt.UTC().Format(time.RFC3339),
 		Ident:      r.Ident,
 		Kind:       "live_record",

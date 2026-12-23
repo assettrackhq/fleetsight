@@ -2,7 +2,7 @@ import type { IngestBatch, IngestPosition } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { batchQueue, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
+const { batchQueue, calcState, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { jobs } = await import('../../ports/index.js');
 const { apply, dropSetAside, queueBatch, retrySetAside, INTAKE } = await import('./index.js');
@@ -139,4 +139,25 @@ it('pays what a stored batch owed when the process stopped before it did', async
   expect(await stored()).toBe(before);
   const [pull] = await db.select().from(sdRequest).where(eq(sdRequest.id, 'pull-owed'));
   expect(pull?.status).toBe('failed');
+});
+
+it('keeps the utc mark through the queue', async () => {
+  await db.insert(vehicle).values({ id: 'veh-queue-utc', ident: 'cam-queue-utc', name: 'Utc' });
+  await db.insert(calcState).values({
+    deviceKey: 'veh-queue-utc',
+    name: 'clock',
+    state: { offsetMs: 3 * 3_600_000 },
+  });
+  const timestamp = new Date(Date.UTC(2026, 4, 4, 8, 10)).toISOString();
+  const marked = { ...fix(10, 'cam-queue-utc'), utc: true };
+  await queueBatch({ gateway: 'test', sentAt: new Date().toISOString(), positions: [marked] });
+  for (let i = 0; i < 100; i += 1) {
+    const rows = await db.select().from(telemetry).where(eq(telemetry.ident, 'cam-queue-utc'));
+    if (rows.length) {
+      expect(rows[0]?.at.toISOString()).toBe(timestamp);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('queued batch was not applied');
 });

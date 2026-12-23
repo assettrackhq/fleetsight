@@ -15,6 +15,7 @@ import (
 	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
+	zonehold "github.com/assettrackhq/routly/gateway/internal/zone"
 )
 
 // writeWait bounds a write to a recorder whose modem stopped reading.
@@ -95,6 +96,9 @@ type link struct {
 	// rawMu guards rawWait, the one raw diagnostic command waiting for an answer.
 	rawMu   sync.Mutex
 	rawWait *rawTap
+	// procMu serialises message handling with the zone timer that releases held frames.
+	procMu sync.Mutex
+	hold   zonehold.Hold[heldFrame]
 }
 
 func (s *Server) serveConn(c net.Conn) {
@@ -145,6 +149,7 @@ func (s *Server) serveConn(c net.Conn) {
 		}
 	}
 	if ln != nil {
+		s.releaseZone(ln)
 		s.door.Closed(ln, ln.ident, err)
 		ln.close()
 		s.linkClosed(ln)
@@ -188,6 +193,7 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 	// The link is known before the session book says the recorder is online, so an
 	// order that follows the online report has a control link to go out on.
 	s.addLink(ln)
+	s.startZoneHold(ln)
 	// A recorder that reconnects before its old socket is noticed has two, and only the newer
 	// one is real.
 	if old, ok := s.door.Opened(ln, ident, addr, info.Firmware, s.opts.Decoder.N9MHealth(info)).(*link); ok {
@@ -199,8 +205,19 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 // message handles one frame from a registered recorder. Only a failed write ends the link:
 // a frame this gateway cannot read is written down and the next one is read.
 func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
+	ln.procMu.Lock()
+	defer ln.procMu.Unlock()
+	return s.messageLocked(ln, typ, payload, true)
+}
+
+// messageLocked handles one frame, replaying held frames after their zone is known. arrived is
+// false on replay so the raw tap does not record it twice.
+func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arrived bool) error {
 	s.door.Active(ln, ln.ident)
 	if typ == n9m.FrameTypeBinary {
+		if arrived && s.holdFrame(ln, typ, payload) {
+			return nil
+		}
 		p, err := n9m.DecodeBinaryPosition(payload, time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
@@ -219,7 +236,12 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
 		return nil
 	}
-	ln.tap(m.Raw())
+	if arrived {
+		ln.tap(m.Raw())
+	}
+	if arrived && n9mTimeBearing(m) && s.holdFrame(ln, typ, payload) {
+		return nil
+	}
 	if m.Module == n9m.ModuleStorm && hasSTORMResponse(m) {
 		if ln.resolveStorm(m) {
 			return nil
@@ -257,6 +279,9 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		}
 		ln.setFPS(parsed.main, parsed.sub)
 		s.applyFPS(ln.ident, parsed.main, parsed.sub)
+		if offsetOK {
+			s.releaseHeldLocked(ln)
+		}
 		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))

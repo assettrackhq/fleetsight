@@ -1,11 +1,13 @@
 package clock
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -118,7 +120,7 @@ func TestReadingIgnoresWaitedReportsAndUnsetClocks(t *testing.T) {
 	}
 }
 
-func TestALearnedOffsetIsNotSavedAndADeclaredZoneWins(t *testing.T) {
+func TestALearnedOffsetIsSavedAndANewDeclarationClearsIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clocks.json")
 	b, err := Open(path)
 	if err != nil {
@@ -136,19 +138,37 @@ func TestALearnedOffsetIsNotSavedAndADeclaredZoneWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if off, ok := again.Offset("cam"); ok {
-		t.Fatalf("a learned offset survived a restart: %v", off)
+	if off, ok := again.Offset("cam"); !ok || off != -11*time.Hour {
+		t.Fatalf("a learned offset did not survive a restart: %v %v, want -11h", off, ok)
+	}
+	// An older gateway reads only the declaration from the same file.
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy map[string]struct {
+		Declared *int `json:"declared"`
+	}
+	if err := json.Unmarshal(raw, &legacy); err != nil {
+		t.Fatalf("an older reader cannot decode %s: %v", raw, err)
 	}
 	b.Declare("cam", 3*time.Hour)
 	if off, ok := b.Offset("cam"); !ok || off != 3*time.Hour {
 		t.Fatalf("declared zone did not win: %v %v", off, ok)
 	}
-	for i := range 5 {
-		at := recv.Add(time.Duration(i) * 10 * time.Second)
-		b.Resolve("cam", at.Add(-11*time.Hour), at)
+	cleared, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if off, _ := b.Offset("cam"); off != 3*time.Hour {
-		t.Fatalf("a live report overrode the declared zone with %v", off)
+	if off, ok := cleared.Offset("cam"); !ok || off != 3*time.Hour {
+		t.Fatalf("new declaration did not clear the proven offset: %v %v", off, ok)
+	}
+	clearedRaw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(clearedRaw), "proven") {
+		t.Fatalf("a new declaration left the proven offset in %s", clearedRaw)
 	}
 }
 
@@ -171,41 +191,60 @@ func TestRandomRecorderTimelines(t *testing.T) {
 		epoch             int
 		backlog           bool
 	}
+	path := filepath.Join(t.TempDir(), "clocks.json")
 	for seed := int64(1); seed <= int64(seeds); seed++ {
 		rng := rand.New(rand.NewSource(seed))
-		b, err := Open("")
+		_ = os.Remove(path)
+		b, err := Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		offset := zones[rng.Intn(len(zones))]
 		declared := rng.Intn(2) == 0
 		declaredZone := offset
+		declareDelay := time.Duration(0)
 		if declared {
-			b.Declare("cam", offset)
+			// A declared recorder's clock may run behind its declaration too.
+			if rng.Intn(2) == 0 {
+				behind := declaredZone - time.Hour
+				if behind >= -12*time.Hour {
+					offset = behind
+				}
+			}
+			if rng.Intn(2) == 0 {
+				// Frames can arrive before the configuration answer carrying OFS.
+				declareDelay = time.Duration(1+rng.Intn(90)) * time.Second
+			}
+		}
+		declaredActive := false
+		if declared && declareDelay == 0 {
+			b.Declare("cam", declaredZone)
+			declaredActive = true
 		}
 		// One fixed reporting pace per recorder, from 1 s to 30 s.
 		pace := time.Duration(1+rng.Intn(30)) * time.Second
 		// Once the offset is right and the clock has not changed since, it must stay right and
-		// every message must store its true time. A declared recorder is right from the start.
-		stable := declared
+		// every message must store its true time.
+		stable := declaredActive && offset == declaredZone
 		epoch := 0
 		now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 		liveTime := time.Duration(0)
 		const total = 25 * time.Minute
 		nextChange := time.Duration(1+rng.Intn(3)) * time.Minute
 		nextOutage := time.Duration(8+rng.Intn(8)) * time.Minute
+		nextRestart := time.Duration(5+rng.Intn(15)) * time.Minute
 		quietUntil := time.Duration(0)
 		mustKnowAt := time.Duration(0)
 		mustKnowWhy := ""
-		if !declared {
-			// An undeclared recorder must learn its zone from live traffic at the start too.
+		if !stable {
+			// A recorder with nothing right known yet must learn its zone from live traffic.
 			quietUntil, mustKnowAt, mustKnowWhy = 3*time.Minute, 3*time.Minute, "start"
 		}
 		var backlog, recent []msg
 		deliver := func(m msg) {
 			got := b.Resolve("cam", m.wall, m.recv)
-			if got.After(m.recv) {
-				t.Fatalf("seed %d: stored %s ahead of receipt %s", seed, got, m.recv)
+			if got.After(m.recv.Add(Slack)) {
+				t.Fatalf("seed %d: stored %s more than slack ahead of receipt %s", seed, got, m.recv)
 			}
 			off, ok := b.Offset("cam")
 			if stable {
@@ -231,12 +270,45 @@ func TestRandomRecorderTimelines(t *testing.T) {
 				}
 				mustKnowAt = 0
 			}
+			if declared && !declaredActive && liveTime >= declareDelay {
+				b.Declare("cam", declaredZone)
+				declaredActive = true
+				stable = false
+				quietUntil = liveTime + 3*time.Minute
+				mustKnowAt, mustKnowWhy = quietUntil, "declaration"
+				if nextChange < liveTime+4*time.Minute {
+					nextChange = liveTime + 4*time.Minute
+				}
+			}
+			if liveTime < total && nextRestart >= 0 && liveTime >= nextRestart {
+				beforeOff, beforeOK := b.Offset("cam")
+				again, err := Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				afterOff, afterOK := again.Offset("cam")
+				if beforeOK != afterOK || (beforeOK && beforeOff != afterOff) {
+					t.Fatalf("seed %d: restart changed offset %v %v to %v %v", seed, beforeOff, beforeOK, afterOff, afterOK)
+				}
+				b = again
+				nextRestart = -1
+				if mustKnowAt > 0 || quietUntil > liveTime {
+					quietUntil = liveTime + 3*time.Minute
+					mustKnowAt, mustKnowWhy = quietUntil, "restart"
+					if nextChange < liveTime+4*time.Minute {
+						nextChange = liveTime + 4*time.Minute
+					}
+				}
+			}
 			if liveTime < total && liveTime >= nextChange {
-				if declared {
-					// A declared recorder's clock stays on its declaration or ahead of it.
-					choices := []time.Duration{declaredZone, declaredZone + time.Hour, declaredZone + 2*time.Hour}
+				if declaredActive {
+					// A declared recorder may run behind, on, or ahead of its declaration.
+					choices := append([]time.Duration{}, zones...)
+					choices = append(choices, declaredZone+time.Hour, declaredZone+2*time.Hour,
+						declaredZone-time.Hour, declaredZone-2*time.Hour)
 					for {
-						if chosen := choices[rng.Intn(len(choices))]; chosen != offset {
+						chosen := choices[rng.Intn(len(choices))]
+						if chosen != offset && chosen >= -12*time.Hour && chosen <= 13*time.Hour {
 							offset = chosen
 							break
 						}
@@ -246,7 +318,7 @@ func TestRandomRecorderTimelines(t *testing.T) {
 					if rng.Intn(2) == 0 {
 						delta = -delta
 					}
-					if offset+delta < -11*time.Hour || offset+delta > 13*time.Hour {
+					if offset+delta < -12*time.Hour || offset+delta > 13*time.Hour {
 						delta = -delta
 					}
 					offset += delta
@@ -408,12 +480,260 @@ func TestRepeatedOldReadingBeforeLearningDoesNoWorse(t *testing.T) {
 	recv := base.Add(29 * time.Minute)
 	for range 5 {
 		got := b.Resolve("r", oldWall, recv)
-		if got.After(recv) {
-			t.Fatalf("repeated old P.T stored %s ahead of receipt %s", got, recv)
+		if got.After(recv.Add(Slack)) {
+			t.Fatalf("repeated old P.T stored %s more than slack ahead of receipt %s", got, recv)
 		}
 		recv = recv.Add(10 * time.Second)
 	}
 	if off, ok := b.Offset("r"); ok && off != 3*time.Hour {
 		t.Fatalf("repeated old P.T taught wrong offset %v", off)
+	}
+}
+
+func TestDeclaredClockBehindDeclarationIsLearned(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const declared = 8 * time.Hour
+	const behind = 3 * time.Hour
+	b.Declare("cam", declared)
+	base := time.Date(2026, 12, 23, 12, 40, 0, 0, time.UTC)
+	for i := range 4 {
+		at := base.Add(time.Duration(i) * 30 * time.Second)
+		got := b.Resolve("cam", at.Add(behind), at)
+		if i < 2 {
+			// The declaration is still trusted until three live readings prove otherwise.
+			want := at.Add(behind - declared)
+			if !got.Equal(want) {
+				t.Fatalf("message %d at %s, want declared reading %s", i, got, want)
+			}
+		}
+		if i >= 2 && !got.Equal(at) {
+			t.Fatalf("message after proof at %s, want %s", got, at)
+		}
+	}
+	if off, ok := b.Offset("cam"); !ok || off != behind {
+		t.Fatalf("offset %v %v, want clock behind at %v", off, ok, behind)
+	}
+}
+
+func TestDeclaredBehindDenseBacklogKeepsEveryTime(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const declared = 4 * time.Hour
+	const offset = 3 * time.Hour
+	b.Declare("r", declared)
+	at := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for range 8 {
+		b.Resolve("r", at.Add(offset), at)
+		at = at.Add(30 * time.Second)
+	}
+	if off, ok := b.Offset("r"); !ok || off != offset {
+		t.Fatalf("initial offset %v %v, want clock behind declaration at %v", off, ok, offset)
+	}
+	recv := at.Add(40 * time.Minute)
+	for i := range 40 * 60 {
+		ev := at.Add(time.Duration(i) * time.Second)
+		if ev.After(recv) {
+			break
+		}
+		if got := b.Resolve("r", ev.Add(offset), recv); !got.Equal(ev) {
+			t.Fatalf("backlog message %d at %s, want %s", i, got, ev)
+		}
+		recv = recv.Add(time.Second)
+	}
+	if off, ok := b.Offset("r"); !ok || off != offset {
+		t.Fatalf("backlog changed offset to %v %v, want %v", off, ok, offset)
+	}
+}
+
+func TestRepeatWithinSlackAheadKeepsItsTime(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", 3*time.Hour)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	wall := base.Add(3*time.Hour + 20*time.Second)
+	want := base.Add(20 * time.Second)
+	for i := range 3 {
+		recv := base.Add(time.Duration(i) * 5 * time.Second)
+		got := b.Resolve("cam", wall, recv)
+		if !got.Equal(want) {
+			t.Fatalf("repeat %d stored at %s, want %s", i, got, want)
+		}
+		if got.Sub(recv) > Slack {
+			t.Fatalf("repeat %d stored %v ahead of receipt, more than slack", i, got.Sub(recv))
+		}
+	}
+}
+
+func TestFarAheadWithoutReadingKeepsSameReceiptOnRepeat(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", 3*time.Hour)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	wall := base.Add(3*time.Hour + 5*time.Minute)
+	first := b.Resolve("cam", wall, base)
+	if !first.Equal(base) {
+		t.Fatalf("far-ahead message stored at %s, want receipt %s", first, base)
+	}
+	for i := range 3 {
+		recv := base.Add(time.Duration(i+1) * 5 * time.Second)
+		got := b.Resolve("cam", wall, recv)
+		if !got.Equal(first) {
+			t.Fatalf("repeat %d stored at %s, want %s as before", i, got, first)
+		}
+	}
+}
+
+func TestNearestQuarterWithoutLearning(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.SetFallback(shanghai)
+	const zone = 3 * time.Hour
+	base := time.Date(2026, 12, 23, 13, 40, 0, 0, time.UTC)
+	for i := range 5 {
+		recv := base.Add(time.Duration(i) * 10 * time.Second)
+		// The camera runs a little slow: no reading fits Slack, so the nearest quarter serves
+		// only this message without being learned.
+		got := b.Resolve("slow", recv.Add(zone-3*time.Minute), recv)
+		want := recv.Add(-3 * time.Minute)
+		if !got.Equal(want) {
+			t.Fatalf("slow message %d stored at %s, want nearest quarter %s", i, got, want)
+		}
+		if off, ok := b.Offset("slow"); ok {
+			t.Fatalf("a near-quarter guess was learned as %v", off)
+		}
+	}
+	// A clock during the same window but no real zone falls back to the default.
+	got := b.Resolve("unset", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), base)
+	if want := time.Date(1999, 12, 31, 16, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("unset clock stored at %s, want fallback zone %s", got, want)
+	}
+}
+
+func TestSavedProvenOffsetRoundTripsAndSurvivesAnotherResolve(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "clocks.json")
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recv := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	for i := range 3 {
+		at := recv.Add(time.Duration(i) * 30 * time.Second)
+		b.Resolve("cam", at.Add(-11*time.Hour), at)
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := recv.Add(10 * time.Minute)
+	want := late.Add(-95 * time.Minute)
+	got := again.Resolve("cam", want.Add(-11*time.Hour), late)
+	if !got.Equal(want) {
+		t.Fatalf("late message after restart stored at %s, want %s", got, want)
+	}
+	if off, ok := again.Offset("cam"); !ok || off != -11*time.Hour {
+		t.Fatalf("offset after restart %v %v, want -11h", off, ok)
+	}
+}
+
+func TestSavedFileChangesOnlyWhenAValueChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "clocks.json")
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", 3*time.Hour)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for i := range 4 {
+		at := base.Add(time.Duration(i) * 30 * time.Second)
+		b.Resolve("cam", at.Add(3*time.Hour), base.Add(time.Duration(i)*30*time.Second))
+	}
+	stat, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stat.ModTime().Equal(old) {
+		t.Fatalf("the file was rewritten without a change: %v -> %v (size was %d)", old, stat.ModTime(), info.Size())
+	}
+	// A proven offset is a change and is written beside the declaration.
+	b2, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path2 := filepath.Join(t.TempDir(), "clocks.json")
+	b2, err = Open(path2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		at := base.Add(time.Duration(i) * 30 * time.Second)
+		b2.Resolve("cam", at.Add(-5*time.Hour), at)
+	}
+	raw, err := os.ReadFile(path2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"proven"`) {
+		t.Fatalf("proven offset was not written: %s", raw)
+	}
+}
+
+func TestSavedDeclarationAndProvenAreBothLoaded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "clocks.json")
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", time.Hour)
+	recv := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	for i := range 3 {
+		at := recv.Add(time.Duration(i) * 30 * time.Second)
+		b.Resolve("cam", at.Add(2*time.Hour), at)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"declared"`) || !strings.Contains(string(raw), `"proven"`) {
+		t.Fatalf("declaration and proven offset not saved together: %s", raw)
+	}
+	var legacy map[string]struct {
+		Declared *int `json:"declared"`
+	}
+	if err := json.Unmarshal(raw, &legacy); err != nil || legacy["cam"].Declared == nil || *legacy["cam"].Declared != 3600 {
+		t.Fatalf("an older reader did not keep the declaration: %s (%v)", raw, err)
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off, ok := again.Declared("cam"); !ok || off != time.Hour {
+		t.Fatalf("declared %v %v, want 1h", off, ok)
+	}
+	if off, ok := again.Offset("cam"); !ok || off != 2*time.Hour {
+		t.Fatalf("proven offset loaded as %v %v, want 2h", off, ok)
+	}
+	late := recv.Add(90 * time.Minute)
+	want := late.Add(-90 * time.Minute)
+	if got := again.Resolve("cam", want.Add(2*time.Hour), late); !got.Equal(want) {
+		t.Fatalf("late message after restart at %s, want %s", got, want)
 	}
 }

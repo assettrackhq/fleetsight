@@ -85,6 +85,9 @@ type recorder struct {
 	candidate   time.Duration
 	seen        int
 	gate        liveGate
+	repeatWall  time.Time
+	repeatAt    time.Time
+	hasRepeat   bool
 }
 
 func (r *recorder) known() (time.Duration, bool) {
@@ -97,10 +100,11 @@ func (r *recorder) known() (time.Duration, bool) {
 	return 0, false
 }
 
-// entry is one camera in the file, seconds east of UTC. Only a zone the camera declared is
-// read; any other key or a bare number is ignored.
+// entry is one camera in the file, seconds east of UTC. Older gateways read only declared and
+// ignore proven; any other key or a bare number is ignored.
 type entry struct {
 	Declared *int `json:"declared,omitempty"`
+	Proven   *int `json:"proven,omitempty"`
 }
 
 // Open reads the zones kept at path, so a restart does not send every camera back to the
@@ -123,10 +127,22 @@ func Open(path string) (*Book, error) {
 	}
 	for ident, raw := range saved {
 		var e entry
-		if json.Unmarshal(raw, &e) == nil && e.Declared != nil {
+		if json.Unmarshal(raw, &e) != nil {
+			continue
+		}
+		r := &recorder{}
+		if e.Declared != nil {
 			if d := time.Duration(*e.Declared) * time.Second; valid(d) {
-				b.recs[ident] = &recorder{declared: d, hasDeclared: true}
+				r.declared, r.hasDeclared = d, true
 			}
+		}
+		if e.Proven != nil {
+			if p := time.Duration(*e.Proven) * time.Second; valid(p) {
+				r.proven, r.hasProven = p, true
+			}
+		}
+		if r.hasDeclared || r.hasProven {
+			b.recs[ident] = r
 		}
 	}
 	return b, nil
@@ -197,14 +213,15 @@ func Reading(wall, received time.Time) (time.Duration, bool) {
 
 // Resolve turns one P.T wall clock (local wall time read as if UTC) into UTC and records any
 // live reading that changes the recorder's proven offset. With a known offset the time is
-// always wall minus known, even for a report late by whole quarter hours. Only when that lies
-// ahead of receipt by more than Slack is the known offset impossible: the message's own reading
-// (when near a quarter hour) is used, else receipt. Up to Slack ahead is clamped to receipt.
-// Three agreeing live readings in a row, each at least 30 s after the last counted one through
-// the burst gate, change the proven offset; with a declaration only readings ahead of it, or
-// fitting it again, count. After the clock goes back under a declaration, messages may be stored
-// too early until three live readings over at least a minute fit the declaration again; that is
-// better than moving late messages.
+// wall minus known, including within Slack ahead of receipt. Only when that lies ahead of
+// receipt by more than Slack is the known offset impossible: the message's own reading (when
+// near a quarter hour) is used, else receipt. Three agreeing live readings in a row, each at
+// least 30 s after the last counted one through the burst gate, change the proven offset in
+// either direction, including below a declaration; after a declaration is first contradicted
+// messages follow the old proven offset until three readings over a minute prove the new one.
+// With nothing known and no usable reading the nearest quarter hour serves this message only,
+// and the fallback zone is used when that is outside the real zones. Up to Slack ahead of
+// receipt is kept so a repeat of the same P.T keeps its time.
 func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	if b == nil || wall.IsZero() {
 		return received.UTC()
@@ -216,11 +233,10 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 		r = &recorder{}
 		b.recs[ident] = r
 	}
-	var logLearn, logAhead, logBack bool
-	var was, ahead time.Duration
-	usable := false
-	if readingOK && (!r.hasDeclared || reading >= r.declared) {
-		usable = true
+	var logLearn, logAhead, logBehind, logBack bool
+	var was, ahead, behind time.Duration
+	changed := false
+	if readingOK {
 		settled := r.hasDeclared && !r.hasProven && reading == r.declared ||
 			r.hasProven && r.proven == reading
 		if settled {
@@ -238,20 +254,25 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 		}
 		if !settled && r.seen >= agree {
 			r.seen = 0
-			if r.hasDeclared {
-				lead := reading - r.declared
-				prev := time.Duration(0)
+			if r.hasDeclared && reading == r.declared {
 				if r.hasProven {
-					prev = r.proven - r.declared
-				}
-				if lead != prev {
-					r.proven, r.hasProven = reading, lead != 0
-					logAhead, ahead = lead > 0, lead
-					logBack = lead == 0
+					was, r.hasProven, r.proven = r.proven, false, 0
+					changed, logBack = true, true
 				}
 			} else if !r.hasProven || r.proven != reading {
-				was, logLearn = r.proven, true
+				had := r.hasProven
+				was = r.proven
 				r.proven, r.hasProven = reading, true
+				changed = true
+				if !r.hasDeclared {
+					logLearn = true
+				} else if !had {
+					if reading > r.declared {
+						logAhead, ahead = true, reading-r.declared
+					} else {
+						logBehind, behind = true, r.declared-reading
+					}
+				}
 			}
 		}
 	}
@@ -259,35 +280,51 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	var result time.Time
 	if hasKnown {
 		at := wall.Add(-known).UTC()
-		switch {
-		case at.After(received.Add(Slack)):
-			if readingOK {
+		if at.After(received.Add(Slack)) {
+			if r.hasRepeat && wall.Equal(r.repeatWall) {
+				result = r.repeatAt
+			} else if readingOK {
 				result = wall.Add(-reading).UTC()
+				r.repeatWall, r.repeatAt, r.hasRepeat = wall, result, true
 			} else {
 				result = received.UTC()
+				r.repeatWall, r.repeatAt, r.hasRepeat = wall, result, true
 			}
-		case at.After(received):
-			result = received.UTC()
-		default:
+		} else {
 			result = at
 		}
-	} else if readingOK && usable {
+	} else if readingOK {
 		result = wall.Add(-reading).UTC()
 	} else {
-		loc := b.fallback
-		if loc == nil {
-			loc = time.UTC
+		near := wall.Sub(received).Round(step)
+		if valid(near) {
+			result = wall.Add(-near).UTC()
+		} else {
+			loc := b.fallback
+			if loc == nil {
+				loc = time.UTC
+			}
+			result = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(),
+				wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
 		}
-		result = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(),
-			wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
 	}
-	if result.After(received) {
-		result = received.UTC()
+	if result.After(received.Add(Slack)) {
+		result = received.Add(Slack).UTC()
+	}
+	var saveErr error
+	if changed {
+		saveErr = b.save()
 	}
 	b.mu.Unlock()
 
+	if saveErr != nil {
+		slog.Warn("camera clocks not saved", slog.String("path", b.path), slog.Any("err", saveErr))
+	}
 	if logAhead {
 		slog.Info("recorder clock ahead of declaration", slog.String("ident", ident), slog.Duration("ahead", ahead))
+	}
+	if logBehind {
+		slog.Info("recorder clock behind declaration", slog.String("ident", ident), slog.Duration("behind", behind))
 	}
 	if logBack {
 		slog.Info("recorder clock follows declaration", slog.String("ident", ident))
@@ -338,9 +375,17 @@ func (b *Book) save() error {
 	}
 	out := make(map[string]entry, len(b.recs))
 	for ident, r := range b.recs {
+		var e entry
 		if r.hasDeclared {
 			s := int(r.declared / time.Second)
-			out[ident] = entry{Declared: &s}
+			e.Declared = &s
+		}
+		if r.hasProven {
+			s := int(r.proven / time.Second)
+			e.Proven = &s
+		}
+		if e.Declared != nil || e.Proven != nil {
+			out[ident] = e
 		}
 	}
 	data, err := json.Marshal(out)

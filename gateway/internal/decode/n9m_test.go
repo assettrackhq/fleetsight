@@ -968,3 +968,20 @@ func TestN9MCurrentTimeIsUTCOrDefaultLocalWithinSlack(t *testing.T) {
 		})
 	}
 }
+
+func TestN9MRowsAreMarkedUTC(t *testing.T) {
+	d := newDecoder()
+	pos, _ := d.n9mPosition("00D2000001", fixed, 1, 2, 3, 4, 5, true, nil)
+	if !pos.UTC {
+		t.Fatal("an N9M position was not marked UTC")
+	}
+	a := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","ALARMTYPE":105,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","SER":"GPS_ALARM"},"SESSION":"s1"}`)
+	apos := d.N9MAlarmPosition("00D2000001", contract.Position{}, a)
+	if !apos.UTC {
+		t.Fatal("an N9M alarm position was not marked UTC")
+	}
+	e, ok := d.N9MAlarm(Frame{Ident: "00D2000001"}, a)
+	if !ok || !e.UTC {
+		t.Fatalf("an N9M alarm event was not marked UTC: %+v %v", e, ok)
+	}
+}

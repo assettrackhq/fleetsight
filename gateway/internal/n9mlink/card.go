@@ -141,7 +141,7 @@ func (ln *link) recorderLocation() (*time.Location, error) {
 	if !ok {
 		return nil, ErrClockUnknown
 	}
-	// TIMEP DST fields are not applied: OFS is the whole recorder clock offset.
+	// Assumption: TIMEP DST fields are not applied, so OFS is the whole recorder clock offset.
 	return time.FixedZone("recorder", offset*60), nil
 }
 

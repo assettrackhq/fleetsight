@@ -17,25 +17,16 @@ const NAME = 'clock';
 
 type Clock = { offsetMs: number };
 
-async function vehiclesOf(
-  idents: string[],
-): Promise<{ ids: Map<string, string>; n9m: Set<string> }> {
-  const ids = new Map<string, string>();
-  const n9m = new Set<string>();
-  if (idents.length === 0) return { ids, n9m };
-  for (const row of await db
-    .select({
-      id: vehicle.id,
-      ident: vehicle.ident,
-      protocol: vehicle.protocol,
-      expected: vehicle.expectedProtocol,
-    })
-    .from(vehicle)
-    .where(inArray(vehicle.ident, idents))) {
-    ids.set(row.ident, row.id);
-    if ((row.protocol ?? row.expected) === 'n9m') n9m.add(row.ident);
-  }
-  return { ids, n9m };
+async function vehiclesOf(idents: string[]): Promise<Map<string, string>> {
+  if (idents.length === 0) return new Map();
+  return new Map(
+    (
+      await db
+        .select({ id: vehicle.id, ident: vehicle.ident })
+        .from(vehicle)
+        .where(inArray(vehicle.ident, idents))
+    ).map((row) => [row.ident, row.id]),
+  );
 }
 
 async function stored(vehicleIds: string[]): Promise<Map<string, number>> {
@@ -58,19 +49,20 @@ export function offsetFrom(occurredAt: string, receivedAt: string): number | nul
 }
 
 /**
- * The batch with every camera-clock time turned to UTC. A live, valid report updates the camera's
- * offset first, so a clock moved for summer time is followed by its next report. An N9M recorder's
- * gateway sends UTC already and owns the recorder zone, so no stored or learned offset touches
- * its positions, events or media. A live clip the gateway stamped itself is UTC already; a pulled
- * one starts where its request does, which this install holds in UTC (the gateway echoes the
- * window it was sent, in the camera's time).
+ * The batch with every camera-clock time turned to UTC. A live, valid, unmarked report updates
+ * the camera's offset first, so a clock moved for summer time is followed by its next report.
+ * A row the gateway already converted is marked `utc: true`: it is left alone and teaches
+ * nothing. An unmarked row is read as it always was, including rows from an older gateway's
+ * spool or the queue. A live clip the gateway stamped itself is UTC already; a pulled one starts
+ * where its request does, which this install holds in UTC (the gateway echoes the window it was
+ * sent, in the camera's time).
  */
 export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   const idents = new Set<string>();
   for (const p of batch.positions ?? []) idents.add(p.ident);
   for (const e of batch.events ?? []) idents.add(e.ident);
   for (const m of batch.media ?? []) idents.add(m.ident);
-  const { ids, n9m } = await vehiclesOf([...idents]);
+  const ids = await vehiclesOf([...idents]);
   const offsets = await stored([...ids.values()]);
 
   /// A camera whose clock moved teaches its new offset with its newest live fix. What the batch
@@ -79,7 +71,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   /// only evidence there is and serves every row.
   const learned = new Map<string, { at: number; before: number }>();
   const live = (batch.positions ?? [])
-    .filter((p) => namedOf(p).valid && p.kind === 'live' && !n9m.has(p.ident))
+    .filter((p) => !p.utc && namedOf(p).valid && p.kind === 'live')
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   for (const p of live) {
     const id = ids.get(p.ident);
@@ -98,10 +90,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
       });
   }
 
-  /// N9M recorders decide their own UTC in the gateway, using the zone they declare or a live
-  /// reading. Neither a stored offset nor a new live fix teaches or shifts an N9M row here.
   const utc = (ident: string, at: string) => {
-    if (n9m.has(ident)) return at;
     const id = ids.get(ident) ?? '';
     const taught = learned.get(id);
     const offsetMs = (taught && Date.parse(at) < taught.at ? taught.before : offsets.get(id)) ?? 0;
@@ -122,9 +111,14 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   );
   return {
     ...batch,
-    positions: batch.positions?.map((p) => ({ ...p, timestamp: utc(p.ident, p.timestamp) })),
-    events: batch.events?.map((e) => ({ ...e, occurredAt: utc(e.ident, e.occurredAt) })),
+    positions: batch.positions?.map((p) =>
+      p.utc ? p : { ...p, timestamp: utc(p.ident, p.timestamp) },
+    ),
+    events: batch.events?.map((e) =>
+      e.utc ? e : { ...e, occurredAt: utc(e.ident, e.occurredAt) },
+    ),
     media: batch.media?.map((m) => {
+      if (m.utc) return m;
       if (m.requestId) return { ...m, startedAt: asked.get(m.requestId) ?? m.startedAt };
       if (m.kind !== 'live_record') return { ...m, startedAt: utc(m.ident, m.startedAt) };
       return m.filmedAt ? { ...m, filmedAt: utc(m.ident, m.filmedAt) } : m;
