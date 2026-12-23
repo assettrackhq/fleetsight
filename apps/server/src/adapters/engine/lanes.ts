@@ -37,10 +37,21 @@ const waiting: Waiting[] = [];
 /// Turns whose work is running, whatever keys they hold: a turn on no keys still excludes `ALL`,
 /// which starts only when nothing at all is running.
 let running = 0;
-/// Keys the calling async chain already holds. Taking one of them again is a no-op, so work that
+/// A turn as the work inside it sees it: its keys, whether it is still running, and the turn it was
+/// started from.
+type Chain = { keys: string[]; live: boolean; outer?: Chain };
+/// Lanes the calling async chain already holds. Taking one of them again is a no-op, so work that
 /// runs under `ALL` (an MCP write, which took the process lane before its transaction) can reach the
-/// lane-taking domain helpers without waiting on the lane its own chain holds.
-const inherited = new AsyncLocalStorage<ReadonlySet<string>>();
+/// lane-taking domain helpers without waiting on the lane its own chain holds. Work that outlives its
+/// turn keeps the context but not the lanes, so it waits like any other.
+const inherited = new AsyncLocalStorage<Chain>();
+
+/// The running turns the caller is inside of; empty outside any turn.
+function insideOf(chain: Chain | undefined): Chain[] {
+  const turns: Chain[] = [];
+  for (let turn = chain; turn; turn = turn.outer) if (turn.live) turns.push(turn);
+  return turns;
+}
 
 function lanesOf(lanes: Lane | Lane[]): string[] {
   const list = Array.isArray(lanes) ? lanes : [lanes];
@@ -107,17 +118,22 @@ function pump(): void {
 export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promise<T> {
   /// Taken here, at the call, because the queue may start this turn from another caller's context.
   const context = AsyncLocalStorage.snapshot();
+  const outer = inherited.getStore();
   const asked = lanesOf(lanes);
-  const mine = inherited.getStore();
-  const keys =
-    mine === undefined ? asked : mine.has(ALL) ? [] : asked.filter((key) => !mine.has(key));
-  /// Nothing new to take: running now cannot be excluded by a key this chain already holds.
-  if (mine !== undefined && keys.length === 0) return Promise.resolve().then(work);
+  const inside = insideOf(outer);
+  const keys = asked.filter(
+    (key) => !inside.some((turn) => turn.keys.includes(ALL) || turn.keys.includes(key)),
+  );
+  /// Nothing new to take, or nothing asked: queued, it would wait behind the turn it is part of.
+  if (inside.length > 0 && keys.length === 0) return Promise.resolve().then(work);
   return new Promise<T>((resolve, reject) => {
+    const chain: Chain = { keys, live: true, outer };
     waiting.push({
       keys,
       work: () =>
-        context(() => inherited.run(new Set([...(mine ?? []), ...keys]), work)) as Promise<unknown>,
+        context(() => inherited.run(chain, work)).finally(() => {
+          chain.live = false;
+        }),
       resolve: resolve as (value: unknown) => void,
       reject,
     });
