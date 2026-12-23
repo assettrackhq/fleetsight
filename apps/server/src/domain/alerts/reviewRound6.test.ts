@@ -945,7 +945,7 @@ it('notifies an unrelated alert at once while a swept recompute waits', async ()
   try {
     await send([placeless(id, 890, { 'io.alarm': true })], 950);
     expect((await pendingReplays([id])).has(id)).toBe(true);
-    await send([placeless(id, 2_000, { 'io.temperature': 12 })], 2_005);
+    await send([placeless(id, 1_200, { 'io.temperature': 12 })], 1_205);
     const tempStarts = (await firings(temp)).filter((f) => f.edge === 'start');
     expect(tempStarts).toHaveLength(1);
     expect(tempStarts[0]?.status).toBe('fired');

@@ -59,8 +59,7 @@ export async function feedEngine(
     if (allHeard.length > 0) sensed = await keepReadings(allHeard, written.storedBefore, seq);
     if (heard.length === 0 && perVehicle.length === 0) return sensed;
     const freshById = new Map(perVehicle.map((entry) => [entry.vehicleId, entry]));
-    const heardById = new Map(heard.map((entry) => [entry.vehicleId, entry]));
-    const ids = [...new Set([...freshById.keys(), ...heardById.keys()])];
+    const ids = [...new Set([...freshById.keys(), ...heard.map((entry) => entry.vehicleId)])];
     const heardRowsById = new Map(
       [...covering].flatMap(([id, rows]) => {
         const heardRows = rows.filter(isHeard);
@@ -69,6 +68,17 @@ export async function feedEngine(
     );
     const hasHeardOf = (id: string) => heardRowsById.has(id);
     const heardIds = ids.filter(hasHeardOf);
+    const rawHeardById = new Map(
+      heard
+        .filter((entry) => hasHeardOf(entry.vehicleId))
+        .map((entry) => [
+          entry.vehicleId,
+          {
+            ...entry,
+            messages: entry.messages.map((m) => heardMessage(m, m.positionValid)),
+          },
+        ]),
+    );
     const waiting = new Map<string, Pending>();
     const trips = new Map<string, TripSettings>();
     const lastSweep = heardIds.length > 0 ? await lastSweepAt() : undefined;
@@ -80,7 +90,25 @@ export async function feedEngine(
       for (const [id, state] of foundWaiting) waiting.set(id, state);
       for (const [id, state] of foundTrips) trips.set(id, state);
     }
-    const sweptEnds = await sweptAlertEnds(heardIds, heardById, heardRowsById, trips, lastSweep);
+    const sweptEnds = await sweptAlertEnds(heardIds, rawHeardById, heardRowsById, trips, lastSweep);
+    /// Decisions only ask which alert hears a message where a sweep closed one of its episodes or
+    /// a held moment names it; those units read their sensor values in one batch first.
+    const heardInputs = heardIds.flatMap((id) => {
+      const pending = waiting.get(id);
+      if (!pending?.heardOnly && (pending?.began || pending?.next || pending?.heard?.next))
+        return [];
+      const waits = pending?.began === undefined && pending?.heard?.next === undefined;
+      const named = waits && pending?.heard?.heldUntil !== undefined;
+      const closed = (sweptEnds?.get(id)?.size ?? 0) > 0;
+      const entry = rawHeardById.get(id);
+      return entry && (named || closed) ? [entry] : [];
+    });
+    const heardRead =
+      heardInputs.length > 0 ? await engineInputs(heardInputs, undefined, undefined, covering) : [];
+    const enriched = new Map(heardRead.map((entry) => [entry.vehicleId, entry]));
+    const heardById = new Map(
+      [...rawHeardById].map(([id, entry]) => [id, enriched.get(id) ?? entry]),
+    );
     const skipped = new Set<string>();
     const heardHeld = new Set<string>();
     const heldHeard = new Map<string, [Date, Date]>();
@@ -133,7 +161,7 @@ export async function feedEngine(
           immediateBudget -= ran.used;
           if (ran.finished) {
             waiting.delete(id);
-            if (pending.heardOnly) heardHeld.add(id);
+            if (pending.heardOnly || pending.givenUp) heardHeld.add(id);
             else skipped.add(id);
           }
         }
@@ -155,7 +183,7 @@ export async function feedEngine(
       const heardRaw = heardById.get(id);
       if (!placedRaw && !heardRaw) continue;
       const merged = new Map<string, VehicleMessages['messages'][number]>();
-      for (const entry of [placedRaw, heardRaw])
+      for (const entry of [heardRaw, placedRaw])
         for (const m of entry?.messages ?? [])
           if (!merged.has(messageKey(m))) merged.set(messageKey(m), m);
       const messages = [...merged.values()].sort(

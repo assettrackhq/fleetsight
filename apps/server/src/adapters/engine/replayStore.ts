@@ -45,6 +45,22 @@ export async function reachBack(
   const among = thread === 'heard' ? inArray : notInArray;
   let from = at;
   for (;;) {
+    const closed =
+      thread === 'heard'
+        ? or(
+            ...heardIds.map((id) =>
+              and(
+                eq(interval.type, id),
+                gte(interval.end, new Date(from.getTime() - (silences.get(id) ?? still))),
+              ),
+            ),
+          )
+        : heardIds.length > 0
+          ? and(
+              notInArray(interval.type, heardIds),
+              gte(interval.end, new Date(from.getTime() - still)),
+            )
+          : gte(interval.end, new Date(from.getTime() - still));
     const spans = (
       await db
         .select({ begin: min(interval.begin) })
@@ -53,9 +69,8 @@ export async function reachBack(
           and(
             eq(interval.vehicleId, vehicleId),
             ne(interval.type, MONITOR_TYPE),
-            heardIds.length > 0 ? among(interval.type, heardIds) : undefined,
+            closed,
             lt(interval.begin, from),
-            gte(interval.end, new Date(from.getTime() - still)),
           ),
         )
     )[0]?.begin;

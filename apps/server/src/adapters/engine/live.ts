@@ -95,9 +95,12 @@ export function decideFeed(
   const gap = gapMs(settings);
   const still = stillMs(settings);
   const placedAsk = askFrom(firstPlaced?.timestamp, fixBefore?.at, now, gap, still);
+  const heardSilence = hasHeard
+    ? Math.max(gap, ...(swept?.rows ?? []).map((row) => silenceOf(row, gap)))
+    : gap;
   const lateHeard =
     hasHeard && firstHeard
-      ? askFrom(firstHeard.timestamp, messageBefore, now, gap, still)
+      ? askFrom(firstHeard.timestamp, messageBefore, now, heardSilence, still)
       : undefined;
   const sweptResult = sweptAsk(swept?.rows, swept?.ends, heardMessages, lastSweep, now, gap);
   const sweptFrom = sweptResult?.from;

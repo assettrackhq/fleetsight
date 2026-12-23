@@ -79,6 +79,8 @@ export type Pending = {
   unheard?: Unheard;
   heard?: HeardState;
   heardOnly?: boolean;
+  /// The ask whose stored rows exceeded replayImmediateMessages; not measured again until it changes.
+  tooLong?: string;
 };
 
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.

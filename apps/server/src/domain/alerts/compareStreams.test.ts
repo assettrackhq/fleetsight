@@ -33,7 +33,7 @@ const {
   telemetry,
   vehicle,
 } = await import('../../db/schema.js');
-const { apply, ingestBatch } = await import('../ingest/ingest.js');
+const { apply, ingestBatch, settleOwed } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
 const { requestReplay, pendingReplays } = await import('../../adapters/engine/index.js');
@@ -46,7 +46,7 @@ const S = 1_000;
 const at = (second: number) => new Date(START + second * S);
 const iso = (second: number) => at(second).toISOString();
 
-const STREAMS = Math.max(1, Math.trunc(Number(process.env.COMPARE_STREAMS ?? 10)));
+const STREAMS = Math.max(1, Math.trunc(Number(process.env.COMPARE_STREAMS ?? 16)));
 const FIRST_SEED = Math.trunc(Number(process.env.COMPARE_SEED ?? 0x5eed));
 const TASK = { kind: 'task', assignee: null, note: '' } as const;
 const TRIP = {
@@ -116,9 +116,16 @@ async function setupUnit(id: string, timings?: AlertTimings, trip: Record<string
 
 interface Generated {
   positions: IngestPosition[];
-  batches: { at: number; positions: IngestPosition[]; staged?: boolean; budgetZero?: boolean }[];
+  batches: {
+    at: number;
+    positions: IngestPosition[];
+    staged?: boolean;
+    repaid?: boolean;
+    budgetZero?: boolean;
+  }[];
   sweeps: number[];
   end: number;
+  waiting?: Record<string, unknown>;
   replay?: { chunk: number; turns: number; at: number };
   liveCheck?: { afterBatch: number; type: 'alarm' | 'temp' | 'speed'; at: number };
   expected?: { type: 'alarm' | 'temp' | 'speed'; intervals: [number, number][] };
@@ -553,11 +560,118 @@ function budgetWaitingScenario(seed: number, ident: string): Generated {
   };
 }
 
+/// A placed thread left given up before its first chunk, then a batch of twelve fixes at 120 km/h
+/// with an unrelated temperature reading: the trip and speed must still be judged live.
+function givenUpPlacedScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  const batches = [
+    {
+      at: 115 + offset,
+      positions: [
+        ...Array.from({ length: 12 }, (_, i) =>
+          arrived(fixedAt(ident, i * 10 + offset, 120, { 'io.alarm': false }), 115 + offset),
+        ),
+        arrived(looseAt(ident, 105 + offset, { 'io.temperature': 12 }), 115 + offset),
+      ],
+    },
+    {
+      at: 170 + offset,
+      positions: [arrived(looseAt(ident, 160 + offset, { 'io.temperature': 5 }), 170 + offset)],
+    },
+  ];
+  return {
+    positions: batches.flatMap((batch) => batch.positions),
+    batches,
+    sweeps: [],
+    end: 170 + offset,
+    waiting: {
+      from: iso(offset),
+      ask: 'given-up-placed',
+      givenUp: true,
+      heard: { from: iso(offset) },
+    },
+    timings: { temp: { ignoreUnderS: 0 } },
+    trip: { ...TRIP, gapMinutes: 15 },
+  };
+}
+
+/// An alarm at 0 s, swept, then a batch repaid through settleOwed carrying an on reading at 3000 s
+/// and an unrelated temperature reading: with the alert ignoring an hour, the sweep's closed
+/// episode is reached back to.
+function repaidLongIgnoreScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  const arrival = 4_610 + offset;
+  const batches = [
+    {
+      at: 5 + offset,
+      positions: [arrived(looseAt(ident, offset, { 'io.alarm': true }), 5 + offset)],
+    },
+    {
+      at: arrival,
+      repaid: true,
+      positions: [
+        arrived(looseAt(ident, 3_000 + offset, { 'io.alarm': true }), arrival),
+        arrived(looseAt(ident, 3_100 + offset, { 'io.temperature': 12 }), arrival),
+      ],
+    },
+  ];
+  return {
+    positions: batches.flatMap((batch) => batch.positions),
+    batches,
+    sweeps: [3_605 + offset],
+    end: arrival,
+    timings: { alarm: { ignoreUnderS: 3_600 }, temp: { ignoreUnderS: 0 } },
+    trip: { ...TRIP, gapMinutes: 15 },
+    expected: { type: 'alarm', intervals: [[offset, 3_000 + offset]] },
+  };
+}
+
+/// An alarm swept at 930 s, its late reading at 890 s waiting for the budget, then an unrelated
+/// temperature reading at 1200 s inside the hold window while that alert ignores an hour.
+function sweptUnrelatedScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  const missing = Array.from({ length: 14 }, (_, i) =>
+    arrived(looseAt(ident, 60 + i * 60 + offset, { 'io.temperature': 5 }), 845 + offset),
+  );
+  const batches = [
+    {
+      at: 5 + offset,
+      positions: [arrived(looseAt(ident, offset, { 'io.alarm': true }), 5 + offset)],
+    },
+    { at: 845 + offset, positions: missing },
+    {
+      at: 950 + offset,
+      budgetZero: true,
+      positions: [arrived(looseAt(ident, 890 + offset, { 'io.alarm': true }), 950 + offset)],
+    },
+    {
+      at: 1_205 + offset,
+      budgetZero: true,
+      positions: [
+        arrived(looseAt(ident, 1_200 + offset, { 'io.temperature': 12 }), 1_205 + offset),
+      ],
+    },
+  ];
+  return {
+    positions: batches.flatMap((batch) => batch.positions),
+    batches,
+    sweeps: [930 + offset],
+    end: 1_205 + offset,
+    timings: { alarm: { ignoreUnderS: 0 }, temp: { ignoreUnderS: 3_600 } },
+    trip: { ...TRIP, gapMinutes: 15 },
+    liveCheck: { afterBatch: 3, type: 'temp', at: 1_200 + offset },
+    expected: { type: 'alarm', intervals: [[offset, 890 + offset]] },
+  };
+}
+
 /// Small streams with fixes, placeless messages with and without sensors, silences either side of
 /// the one-minute trip gap, delays from seconds to minutes and batches of one to five. In every
-/// sixteen streams eleven carry the silence, live-wait, pending-start, late-alarm, late-cursor,
-/// pending-sweep, swept-reading, swept-then-live, swept-live, long-ignore or budget-wait repair
-/// scenario.
+/// sixteen streams fourteen carry the silence, live-wait, pending-start, late-alarm, late-cursor,
+/// pending-sweep, swept-reading, swept-then-live, swept-live, long-ignore, budget-wait,
+/// given-up-placed, repaid-long-ignore or swept-unrelated repair scenario.
 function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 0) return silenceScenario(seed, ident);
   if (index % 16 === 1) return waitingSensorScenario(seed, ident);
@@ -570,6 +684,9 @@ function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 8) return sweptLiveScenario(seed, ident);
   if (index % 16 === 9) return longIgnoreScenario(seed, ident);
   if (index % 16 === 10) return budgetWaitingScenario(seed, ident);
+  if (index % 16 === 11) return givenUpPlacedScenario(seed, ident);
+  if (index % 16 === 12) return repaidLongIgnoreScenario(seed, ident);
+  if (index % 16 === 14) return sweptUnrelatedScenario(seed, ident);
   const next = rng(seed);
   const count = 8 + Math.floor(next() * 8);
   const logical: { at: number; arrival: number; position: IngestPosition }[] = [];
@@ -884,6 +1001,10 @@ it(
       await clean();
       liveJudged.clear();
       const live = await setupUnit(liveId, stream.timings, stream.trip);
+      if (stream.waiting)
+        await db
+          .insert(calcState)
+          .values({ deviceKey: liveId, name: 'replay', state: stream.waiting });
       const sensorAlerts = [
         { type: 'alarm' as const, id: live.alarm },
         { type: 'temp' as const, id: live.temp },
@@ -978,7 +1099,14 @@ it(
         const savedBudget = limits.units.replayImmediateBatchMessages;
         if (batch.budgetZero) Object.assign(units, { replayImmediateBatchMessages: 0 });
         try {
-          if (batch.staged)
+          if (batch.repaid) {
+            const { owed } = await apply({
+              gateway: 't',
+              sentAt: iso(batch.at),
+              positions: batch.positions,
+            });
+            await settleOwed(owed);
+          } else if (batch.staged)
             await apply({ gateway: 't', sentAt: iso(batch.at), positions: batch.positions });
           else
             await ingestBatch({
