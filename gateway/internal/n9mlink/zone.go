@@ -1,4 +1,4 @@
-// Waiting for the recorder's first OFS answer before resolving time-bearing frames.
+// Waiting for a connection's OFS answer before resolving time-bearing and next-position frames.
 package n9mlink
 
 import (
@@ -7,7 +7,7 @@ import (
 	"github.com/assettrackhq/n9m"
 )
 
-// zoneWait is how long a new connection holds time-bearing frames for the configuration answer.
+// zoneWait is how long a new connection holds frames for the configuration answer.
 var zoneWait = 5 * time.Second
 
 // Bounds on frames held while waiting for the recorder's zone; the first frame past a bound
@@ -26,27 +26,22 @@ func (s *Server) startZoneHold(ln *link) {
 	if s.opts.Decoder == nil || s.opts.Decoder.Clocks == nil {
 		return
 	}
-	if _, known := s.opts.Decoder.Clocks.Offset(ln.ident); known {
-		return
-	}
 	ln.procMu.Lock()
 	ln.hold.Start(zoneWait, func() { s.releaseZone(ln) }, maxHeldFrames, maxHeldBytes)
 	ln.procMu.Unlock()
 }
 
-func n9mTimeBearing(m *n9m.Message) bool {
+func n9mHeld(m *n9m.Message) bool {
 	switch m.Kind() {
-	case n9m.KindAlarm:
+	case n9m.KindAlarm, n9m.KindIOStatus, n9m.KindTelemetry, n9m.KindDevInfoChange:
 		return true
-	case n9m.KindIOStatus:
-		st, err := m.IOStatus(time.UTC)
-		return err == nil && st.Position != nil
 	}
 	return false
 }
 
-// holdFrame queues one time-bearing frame while no zone is known. When a bound is reached it
-// releases what waited and returns false so the current frame is read in order, losing nothing.
+// holdFrame queues one frame while the connection waits for its OFS answer. When a bound is
+// reached it releases what waited and returns false so the current frame is read in order,
+// losing nothing.
 func (s *Server) holdFrame(ln *link, typ n9m.FrameType, payload []byte) bool {
 	if !ln.hold.Active() {
 		return false

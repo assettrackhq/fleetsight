@@ -50,11 +50,13 @@ func (c Collector) Keep(r Recording) {
 	}
 	if r.RequestID != "" {
 		// A card pull: the clip is filed at the time it was filmed, not when it was played back.
+		// Its start is resolved through its request, so it never carries the UTC mark.
 		m.Key = "pull:" + r.RequestID + ":" + strconv.Itoa(channel)
 		m.Kind = "clip"
 		m.StartedAt = r.FootageAt.UTC()
 		m.FilmedAt = nil
 		m.RequestID = r.RequestID
+		m.UTC = false
 	}
 	m, err = c.Files.Keep(m, f)
 	_ = f.Close()

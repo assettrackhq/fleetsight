@@ -59,3 +59,24 @@ func TestAMarkedRecordingStaysUTC(t *testing.T) {
 		t.Fatalf("a recording already in UTC was not marked: %+v", rows)
 	}
 }
+
+func TestAPulledClipIsNotMarkedUTC(t *testing.T) {
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows published
+	c := live.Collector{Files: media.Keeper{Store: store, Sink: &rows}}
+	path := filepath.Join(t.TempDir(), "clip.mp4")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	c.Keep(live.Recording{Ident: camera, Channel: 1, UTC: true, RequestID: "pull-1", FootageAt: at, Path: path, StartedAt: at, EndedAt: at.Add(time.Minute)})
+	if len(rows) != 1 {
+		t.Fatalf("rows: %+v", rows)
+	}
+	if rows[0].RequestID != "pull-1" || rows[0].UTC || rows[0].Kind != "clip" {
+		t.Fatalf("a pulled clip carried utc or the wrong shape: %+v", rows[0])
+	}
+}

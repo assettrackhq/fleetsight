@@ -47,8 +47,11 @@ type Book struct {
 // once at least liveSpan of receipt has passed since the anchor and its wall clock advanced by
 // the same amount within liveJitter; before that it neither counts nor moves the anchor. After
 // liveSpan a positive advance outside the jitter starts the count again from this message, while
-// a repeated P.T with no advance never counts. A backlog drained at exactly the pace it was
-// recorded advances P.T and receipt together and cannot be told from a clock change.
+// a repeated P.T with no advance never counts. Resolve also compares each report with the one
+// directly before it: a wall clock advancing faster than receipt by more than liveJitter is a
+// backlog and starts the count again. A backlog drained at exactly the pace it was recorded, and
+// an upload with a single delayed report and no report after it to show the backlog, advance
+// P.T and receipt together and cannot be told from a clock change.
 type liveGate struct {
 	wall, recv time.Time
 }
@@ -88,6 +91,8 @@ type recorder struct {
 	repeatWall  time.Time
 	repeatAt    time.Time
 	hasRepeat   bool
+	prevWall    time.Time
+	prevRecv    time.Time
 }
 
 func (r *recorder) known() (time.Duration, bool) {
@@ -236,11 +241,15 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	var logLearn, logAhead, logBehind, logBack bool
 	var was, ahead, behind time.Duration
 	changed := false
+	backlog := !r.prevWall.IsZero() && wall.Sub(r.prevWall)-received.Sub(r.prevRecv) > liveJitter
+	r.prevWall, r.prevRecv = wall, received
 	if readingOK {
 		settled := r.hasDeclared && !r.hasProven && reading == r.declared ||
 			r.hasProven && r.proven == reading
 		if settled {
 			r.seen = 0
+		} else if backlog {
+			r.candidate, r.seen, r.gate = reading, 1, liveGate{wall: wall, recv: received}
 		} else if r.seen > 0 && r.candidate == reading {
 			switch r.gate.check(wall, received) {
 			case gateCount:
@@ -275,6 +284,8 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 				}
 			}
 		}
+	} else if backlog {
+		r.seen = 0
 	}
 	known, hasKnown := r.known()
 	var result time.Time

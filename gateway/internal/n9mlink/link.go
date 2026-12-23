@@ -239,8 +239,18 @@ func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arri
 	if arrived {
 		ln.tap(m.Raw())
 	}
-	if arrived && n9mTimeBearing(m) && s.holdFrame(ln, typ, payload) {
-		return nil
+	if arrived && n9mHeld(m) {
+		if m.Kind() == n9m.KindTelemetry {
+			if _, _, err := s.opts.Decoder.N9MTelemetry(m); err != nil {
+				s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+				return nil
+			}
+			if s.holdFrame(ln, typ, payload) {
+				return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+			}
+		} else if s.holdFrame(ln, typ, payload) {
+			return nil
+		}
 	}
 	if m.Module == n9m.ModuleStorm && hasSTORMResponse(m) {
 		if ln.resolveStorm(m) {
@@ -297,7 +307,10 @@ func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arri
 		if satellites != nil {
 			ln.satellites = satellites
 		}
-		return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+		if arrived {
+			return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+		}
+		return nil
 	case n9m.KindIOStatus:
 		st, err := m.IOStatus(time.UTC)
 		if err != nil {
