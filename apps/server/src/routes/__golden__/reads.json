@@ -5896,6 +5896,7 @@
   },
   "/v1/unit-views": {
     "body": {
+      "deleted": [],
       "views": []
     },
     "status": 200

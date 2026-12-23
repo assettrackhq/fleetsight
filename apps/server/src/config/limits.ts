@@ -322,9 +322,10 @@ export const limits = {
     widgets: num('FS_DASHBOARD_WIDGETS', 24),
     /// What a widget's own query may carry back before it is a download and not a screen.
     widgetRows: num('FS_WIDGET_ROWS', 500),
-    /// Views of a unit's General, over all units and groups. Protects the server: they are one
-    /// row, read whole by every unit's page. Room for a few per group and for the odd unit's own.
+    /// Views of a unit's General: protects the server, one row read whole. Room per group and unit.
     unitViews: num('FS_UNIT_VIEWS', 100),
+    /// Deleted views kept for the restore window, beside active ones. Protects the server: one row.
+    deletedUnitViews: num('FS_DELETED_UNIT_VIEWS', 100),
   },
 
   /// What is kept of text that came from outside.

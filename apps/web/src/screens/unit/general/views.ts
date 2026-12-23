@@ -2,10 +2,12 @@
 // server and changed in Objects or on a unit's General. The standard one is every unit's first.
 //
 // A save sends only the views it adds or changes, the views it deletes and the tab order when it
-// moved them, so two people changing different views do not overwrite each other.
+// moved them, so two people changing different views do not overwrite each other. A deleted view
+// stays on the server with its cards and target until it is restored or its days are up.
 
 import {
   api,
+  type DeletedUnitView,
   type UnitCard,
   type UnitGroup,
   type UnitView,
@@ -20,6 +22,7 @@ import type { Config } from './data/model';
 /** A stored card, its config read as this console's model. */
 export type Card = Omit<UnitCard, 'config'> & { config: Config };
 export type View = Omit<UnitView, 'cards'> & { cards: Card[] };
+export type DeletedView = Omit<DeletedUnitView, 'cards'> & { cards: Card[] };
 
 export const BUILT_IN = 'standard';
 export const BUILT_IN_NAME = m.unit_text_standard_view();
@@ -38,13 +41,29 @@ export function readViews(stored: UnitView[]): View[] {
   return [standard, ...views.filter((v) => v.id !== BUILT_IN)];
 }
 
+/** A deleted view, its cards read as this console's model. */
+export const readDeleted = (stored: DeletedUnitView[]): DeletedView[] =>
+  stored.map((v) => ({ ...v, cards: cleanCards(v.cards) }));
+
+const onUnit = (shownOn: UnitView['shownOn'], unitId: string, groups: UnitGroup[]) => {
+  if (!shownOn) return true;
+  if ('unitId' in shownOn) return shownOn.unitId === unitId;
+  return groups.some((g) => g.id === shownOn.groupId && g.unitIds.includes(unitId));
+};
+
 /** The views a unit's page shows: its own, its groups' and every unit's, in their stored order. */
-export const viewsOf = (views: View[], unitId: string, groups: UnitGroup[]): View[] =>
-  views.filter(({ shownOn }) => {
-    if (!shownOn) return true;
-    if ('unitId' in shownOn) return shownOn.unitId === unitId;
-    return groups.some((g) => g.id === shownOn.groupId && g.unitIds.includes(unitId));
-  });
+export const viewsOf = <T extends { shownOn?: UnitView['shownOn'] }>(
+  views: T[],
+  unitId: string,
+  groups: UnitGroup[],
+): T[] => views.filter((v) => onUnit(v.shownOn, unitId, groups));
+
+/** The deleted views a page may bring back: those shown on that unit, or every one over the fleet. */
+export const deletedOf = (
+  deleted: DeletedView[],
+  unitId: string | null,
+  groups: UnitGroup[],
+): DeletedView[] => (unitId ? viewsOf(deleted, unitId, groups) : deleted);
 
 /**
  * Every view, with one moved past its neighbour among the tabs `shown`: the views between the two
@@ -98,11 +117,22 @@ export async function putViews(from: View[], to: View[]): Promise<View[]> {
   return readViews(answer.views);
 }
 
+/** Brings one deleted view back with its cards and target; the answer is every active view. */
+export async function restoreView(view: { id: string; version: number }): Promise<View[]> {
+  const answer = await api.put<UnitViews>('/unit-views', {
+    views: [],
+    restored: [{ id: view.id, version: view.version }],
+  });
+  return readViews(answer.views);
+}
+
 export function useFleetViews() {
   const { data, error, reload } = useLoad<UnitViews>('/unit-views');
   const views = data ? readViews(data.views) : null;
+  const deleted = data ? readDeleted(data.deleted) : null;
   return {
     views,
+    deleted,
     error,
     reload,
     /** Saves what changed from `from` to `to`, returning every view as the server now holds them. */
@@ -114,6 +144,17 @@ export function useFleetViews() {
       } catch (failed) {
         // A refusal (a view somebody else changed) still refreshes what is stored, so Cancel shows
         // the newer version; the caller's draft stays as it was.
+        reload();
+        throw failed;
+      }
+    },
+    /** Brings a deleted view back, refreshing what is stored even when the server refuses it. */
+    restore: async (one: { id: string; version: number }) => {
+      try {
+        const back = await restoreView(one);
+        reload();
+        return back;
+      } catch (failed) {
         reload();
         throw failed;
       }
