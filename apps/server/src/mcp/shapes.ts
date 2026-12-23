@@ -1,3 +1,10 @@
+import {
+  CARD_MOST_ROWS,
+  GRID_COLUMNS,
+  SCREEN_RANGES,
+  SHOW_OF_VIEW,
+  VIEW_KINDS,
+} from '@routly/contract';
 import type { z } from 'zod';
 import { FIELDS, SOURCES } from '../domain/dashboards/index.js';
 import type { Caller } from './caller.js';
@@ -111,6 +118,29 @@ export const SHAPES = {
         FIELDS[source]?.map((field) => `${field.key} (${field.label}, ${field.kind})`) ?? [],
       ]),
     ),
+  },
+  dashboard: {
+    about:
+      "The definition `save_dashboard` and `update_dashboard` take: `parameters` and either `cards` or the `widgets` shorthand. A report card's `config.widget.query` is a report spec, whose sources and fields `describe_schema({ of: 'report' })` lists.",
+    fields: {
+      parameters: `The bar over the screen: from, to, range (${SCREEN_RANGES.join(', ')}), unitIds, groupIds, groupBy, compare, compareFrom, compareTo.`,
+      cards: `The cards on the screen; one of cards or widgets is required. Each sits on a ${GRID_COLUMNS}-column, ${CARD_MOST_ROWS}-row grid.`,
+      'cards[].key': 'A unique id for the card on its screen.',
+      'cards[].x': `0 to ${GRID_COLUMNS - 1}; defaults to 0.`,
+      'cards[].y': '0 or more; defaults to 0.',
+      'cards[].w': `1 to ${GRID_COLUMNS}.`,
+      'cards[].h': `1 to ${CARD_MOST_ROWS}.`,
+      'cards[].config.data': 'info, events, tasks, sensors, video, report or note.',
+      'cards[].config.show': `How the card draws: list, map or ${Object.values(SHOW_OF_VIEW).join(', ')}.`,
+      'cards[].config.widget.query':
+        'A report spec; required unless the card is a note or a template.',
+      'cards[].config.reportId': 'A saved report template to show as a table.',
+      widgets:
+        'Shorthand: report widgets read as cards, each { layout {x,y,w,h}, view {kind, field?, text?}, query? }. A text view may go without query.',
+      'widgets[].layout': `x 0 to ${GRID_COLUMNS - 1}, y 0 or more, w 1 to ${GRID_COLUMNS}, h 1 to ${CARD_MOST_ROWS}.`,
+      'widgets[].view.kind': `One of ${VIEW_KINDS.join(', ')}.`,
+      'widgets[].query': 'A report spec; required unless the view is text.',
+    },
   },
 } as const;
 

@@ -34,11 +34,13 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
       once('save_dashboard', caller, input, async () => {
         const row = await saveDashboard(input.name, input.definition, actorOf(caller));
         if ('error' in row) {
-          return fail(
-            'bad_request',
-            row.error,
-            'A dashboard wants a name and cards (or widgets) whose queries run: `describe_schema` lists every source and field, and a `text` widget takes no query.',
-          );
+          return row.hint
+            ? fail('invalid', row.error, row.hint)
+            : fail(
+                'bad_request',
+                row.error,
+                'A dashboard wants a name and cards (or widgets) whose queries run: `describe_schema` lists every source and field, and a `text` widget takes no query.',
+              );
         }
         await audited(caller, 'report.save', row.id, {
           name: row.name,
@@ -107,11 +109,13 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
       }
       if ('error' in row) {
         if (row.error === 'no such dashboard') return noSuchDashboard(id);
-        return fail(
-          'bad_request',
-          row.error,
-          'Ids come from `list_dashboards`; a definition wants cards (or widgets) whose queries run.',
-        );
+        return row.hint
+          ? fail('invalid', row.error, row.hint)
+          : fail(
+              'bad_request',
+              row.error,
+              'Ids come from `list_dashboards`; a definition wants cards (or widgets) whose queries run.',
+            );
       }
       await audited(caller, 'report.save', row.id, {
         dashboard: 'changed',

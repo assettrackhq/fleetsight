@@ -1,3 +1,4 @@
+import { VIEW_KINDS } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
@@ -64,14 +65,30 @@ it('refuses a widget the compiler cannot answer, and a layout the grid has no ro
     screen([tile({ ...COUNT, metrics: [{ field: 'nope', agg: 'sum' }] })]),
     ME,
   );
-  expect(bad).toEqual({ error: 'cards.0.config.widget.query: no such field: nope' });
+  expect(bad).toMatchObject({
+    error: 'cards[0].config.widget.query.metrics[0].field: expected a field of the `events` source',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
 
   const wide = await saveDashboard(
     'Wide',
     screen([{ ...tile(COUNT), layout: { x: 0, y: 0, w: 13, h: 4 } }]),
     ME,
   );
-  expect('error' in wide && wide.error.startsWith('widgets.0.layout.w:')).toBe(true);
+  expect(wide).toMatchObject({
+    error: 'widgets[0].layout.w: expected a number at most 12',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+
+  const wrongView = await saveDashboard(
+    'Wrong view',
+    screen([{ ...tile(COUNT), view: { kind: 'donut' } }]),
+    ME,
+  );
+  expect(wrongView).toMatchObject({
+    error: `widgets[0].view.kind: expected one of ${VIEW_KINDS.join(', ')}`,
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
 
   expect(await saveDashboard('  ', screen([]), ME)).toEqual({ error: 'a name' });
 });
@@ -286,9 +303,13 @@ it('keeps cards of every kind, runs the ones a report answers, and leaves the re
       },
       ME,
     ),
-  ).toEqual({ error: 'cards: two cards share a key' });
-  expect(await saveDashboard('None', {}, ME)).toEqual({
-    error: 'cards: a screen is a list of cards, empty or not',
+  ).toMatchObject({
+    error: 'cards[1].key: expected a key no other card has',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+  expect(await saveDashboard('None', {}, ME)).toMatchObject({
+    error: 'cards: expected a list of cards or widgets, empty or not',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
   });
 });
 
@@ -299,14 +320,25 @@ it('refuses a widget with a field it does not know, or a chart with no question'
     screen([{ layout: { x: 0, y: 0, w: 6, h: 4 }, spec: COUNT, view: { kind: 'line' } }]),
     ME,
   );
-  expect(misnamed).toMatchObject({ error: expect.stringContaining('spec') });
+  expect(misnamed).toMatchObject({
+    error: 'widgets[0].spec: not accepted here; expected one of id, title, layout, query, view',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+
+  const beyond = await saveDashboard('Beyond', { widgets: [], spec: COUNT }, ME);
+  expect(beyond).toMatchObject({
+    error: 'spec: not accepted here; expected one of parameters, cards, widgets',
+  });
 
   const blank = await saveDashboard(
     'Blank',
     screen([{ layout: { x: 0, y: 0, w: 6, h: 4 }, view: { kind: 'line' } }]),
     ME,
   );
-  expect(blank).toMatchObject({ error: expect.stringContaining('query') });
+  expect(blank).toMatchObject({
+    error: 'widgets[0].query: expected a query unless the view is text',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
 });
 
 /// Runs the next read as it would have run, then removes the row before its caller goes on.

@@ -1,5 +1,5 @@
-import { DAY_MS, dayOf, isZone } from '@routly/contract';
 import { inputsOf } from '../catalog.js';
+import { bad, type Path, type SpecBad } from '../refusal.js';
 import {
   AGGS,
   aliasOf,
@@ -13,14 +13,12 @@ import {
 } from '../spec.js';
 import type { Shapes } from './catalog.js';
 import { asObject, COMPARISONS, NUMBERS, numeric, PLAIN, type Sort } from './pure.js';
-import { tooManyBuckets } from './window.js';
+import { tooManyBuckets, windowIn } from './window.js';
 
 /// The aggregations whose answers add up across rows: a sum of sums, a count of counts.
 const ADDING = new Set(['sum', 'count', 'countDistinct']);
 
-type Bad = { error: string };
-type Day = NonNullable<ReturnType<typeof dayOf>>;
-
+type Bad = SpecBad;
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : [];
 
@@ -34,16 +32,18 @@ export function specFrom(shapes: Shapes): {
    * The list itself is `and`, so a flat list of conditions — every report ever stored — parses
    * unchanged, and a branch is checked leaf by leaf with the same rules.
    */
-  function filtersIn(value: unknown, source: Source): Filter[] | Bad {
+  function filtersIn(value: unknown, source: Source, base: Path = ['filter']): Filter[] | Bad {
     if (value === undefined) return [];
-    if (!Array.isArray(value)) return { error: 'filter must be a list of conditions' };
+    if (!Array.isArray(value))
+      return bad('filter must be a list of conditions', base, 'a list of conditions');
     const conditions: Filter[] = [];
-    for (const raw of value) {
+    for (const [index, raw] of value.entries()) {
       const one = asObject(raw);
+      const here = [...base, index];
       const nodes =
         one.all !== undefined || one.any !== undefined
-          ? branchesIn(one, source)
-          : [conditionIn(one, source)];
+          ? branchesIn(one, source, here)
+          : [conditionIn(one, source, here)];
       for (const node of nodes) {
         if ('error' in node) return node;
         conditions.push(node);
@@ -52,49 +52,67 @@ export function specFrom(shapes: Shapes): {
     return conditions;
   }
 
-  function branchesIn(one: Record<string, unknown>, source: Source): (Filter | Bad)[] {
+  function branchesIn(one: Record<string, unknown>, source: Source, base: Path): (Filter | Bad)[] {
     const nodes: (Filter | Bad)[] = [];
     for (const branch of ['all', 'any'] as const) {
       if (one[branch] === undefined) continue;
-      if (!Array.isArray(one[branch])) return [{ error: `${branch} must be a list of conditions` }];
-      const inside = filtersIn(one[branch], source);
+      const at = [...base, branch];
+      if (!Array.isArray(one[branch]))
+        return [bad(`${branch} must be a list of conditions`, at, 'a list of conditions')];
+      const inside = filtersIn(one[branch], source, at);
       if ('error' in inside) return [inside];
-      if (inside.length === 0) return [{ error: `${branch} needs at least one condition` }];
+      if (inside.length === 0)
+        return [bad(`${branch} needs at least one condition`, at, 'at least one condition')];
       nodes.push(branch === 'all' ? { all: inside } : { any: inside });
     }
     return nodes;
   }
 
-  function conditionIn(one: Record<string, unknown>, source: Source): Filter | Bad {
+  function conditionIn(one: Record<string, unknown>, source: Source, base: Path): Filter | Bad {
     const field = typeof one.field === 'string' ? one.field : '';
-    if (!fieldOf(source, field)) return { error: `no such field: ${field}` };
+    if (!fieldOf(source, field))
+      return bad(
+        `no such field: ${field}`,
+        [...base, 'field'],
+        `a field of the \`${source}\` source`,
+      );
     const op = OPS.find((known) => known === one.op);
-    if (!op) return { error: `an op: ${OPS.join(', ')}` };
+    if (!op) return bad(`an op: ${OPS.join(', ')}`, [...base, 'op'], `one of ${OPS.join(', ')}`);
     /// The value has to be the shape its op reads, or the condition matches nothing and the report
     /// comes back empty as though the fleet had done nothing: `in` compares against a list, and the
     /// four comparisons are arithmetic on both sides.
-    if (op === 'in' && !Array.isArray(one.value)) return { error: `${field} in: a list of values` };
-    if (op !== 'in' && Array.isArray(one.value)) {
-      return { error: `${field} ${op}: one value, not a list` };
-    }
-    if (COMPARISONS.has(op) && !numeric(one.value)) return { error: `${field} ${op}: a number` };
+    if (op === 'in' && !Array.isArray(one.value))
+      return bad(`${field} in: a list of values`, [...base, 'value'], 'a list of values');
+    if (op !== 'in' && Array.isArray(one.value))
+      return bad(`${field} ${op}: one value, not a list`, [...base, 'value'], 'one value');
+    if (COMPARISONS.has(op) && !numeric(one.value))
+      return bad(`${field} ${op}: a number`, [...base, 'value'], 'a number');
     return { field, op, value: one.value };
   }
 
-  function metricIn(raw: unknown, source: Source): Metric | Bad {
+  function metricIn(raw: unknown, source: Source, base: Path): Metric | Bad {
     const one = asObject(raw);
     const field = typeof one.field === 'string' ? one.field : '';
     const found = fieldOf(source, field);
-    if (!found) return { error: `no such field: ${field}` };
+    if (!found)
+      return bad(
+        `no such field: ${field}`,
+        [...base, 'field'],
+        `a field of the \`${source}\` source`,
+      );
     const agg = AGGS.find((known) => known === one.agg);
-    if (!agg) return { error: `an agg: ${AGGS.join(', ')}` };
+    if (!agg)
+      return bad(`an agg: ${AGGS.join(', ')}`, [...base, 'agg'], `one of ${AGGS.join(', ')}`);
     /// Counting works on anything, and so does taking a value out of the group — the first alarm of
     /// the day is a word. The rest is arithmetic: a `sum` of a plate answers 0, which reads like an
     /// answer and is not one, so an added-up field has to hold a number.
-    if (!PLAIN.has(agg) && !NUMBERS.has(found.shape)) {
-      return { error: `${agg} needs a number; ${field} is text` };
-    }
-    const where = filtersIn(one.where, source);
+    if (!PLAIN.has(agg) && !NUMBERS.has(found.shape))
+      return bad(
+        `${agg} needs a number; ${field} is text`,
+        [...base, 'field'],
+        `a number field for ${agg}`,
+      );
+    const where = filtersIn(one.where, source, [...base, 'where']);
     if ('error' in where) return where;
     return {
       field,
@@ -106,12 +124,12 @@ export function specFrom(shapes: Shapes): {
     };
   }
 
-  function metricsIn(value: unknown, source: Source): Metric[] | Bad {
+  function metricsIn(value: unknown, source: Source, base: Path = ['metrics']): Metric[] | Bad {
     if (value === undefined) return [];
-    if (!Array.isArray(value)) return { error: 'metrics must be a list' };
+    if (!Array.isArray(value)) return bad('metrics must be a list', base, 'a list of metrics');
     const metrics: Metric[] = [];
-    for (const raw of value) {
-      const metric = metricIn(raw, source);
+    for (const [index, raw] of value.entries()) {
+      const metric = metricIn(raw, source, [...base, index]);
       if ('error' in metric) return metric;
       metrics.push(metric);
     }
@@ -140,61 +158,61 @@ export function specFrom(shapes: Shapes): {
     return { on, label: 'Total', of };
   }
 
-  function windowIn(value: unknown): { from: Day; to: Day; tz?: string } | Bad {
-    const window = asObject(value);
-    const from = dayOf(window.from);
-    const to = dayOf(window.to);
-    if (!from || !to) return { error: 'window.from and window.to must be YYYY-MM-DD' };
-    if (to.at + DAY_MS <= from.at) return { error: 'window.to is before window.from' };
-    const tz = window.tz;
-    if (tz === undefined) return { from, to };
-    if (typeof tz !== 'string' || !isZone(tz)) {
-      return { error: `window.tz: no such time zone: ${String(tz)}` };
-    }
-    return { from, to, tz };
-  }
-
-  function groupingsIn(value: unknown, source: Source): Grouping[] | Bad {
+  function groupingsIn(value: unknown, source: Source, base: Path = ['groupBy']): Grouping[] | Bad {
     if (value === undefined) return [];
-    if (!Array.isArray(value)) return { error: 'groupBy must be a list' };
+    if (!Array.isArray(value)) return bad('groupBy must be a list', base, 'a list of groups');
     /// Two is what a table can be read as — rows inside rows — and the third level is a report of
     /// its own rather than a column nobody can scan.
-    if (value.length > groupLevels) return { error: `groupBy: at most ${groupLevels} levels` };
+    if (value.length > groupLevels)
+      return bad(`groupBy: at most ${groupLevels} levels`, base, `at most ${groupLevels} groups`);
     const groupBy: Grouping[] = [];
-    for (const raw of value) {
+    for (const [index, raw] of value.entries()) {
       /// The three names the templates have always used, which stay shorthand for their fields.
       const level =
         typeof raw === 'string' || raw === undefined || raw === null
-          ? dimensionIn(raw, source)
-          : levelIn(asObject(raw), source);
+          ? dimensionIn(raw, source, [...base, index])
+          : levelIn(asObject(raw), source, [...base, index]);
       if (typeof level !== 'string' && 'error' in level) return level;
       groupBy.push(level);
     }
     return groupBy;
   }
 
-  function dimensionIn(raw: unknown, source: Source): Grouping | Bad {
+  function dimensionIn(raw: unknown, source: Source, base: Path): Grouping | Bad {
     const dim = DIMENSIONS.find((one) => one === raw);
-    if (!dim) return { error: `groupBy: ${DIMENSIONS.join(', ')}` };
+    if (!dim)
+      return bad(`groupBy: ${DIMENSIONS.join(', ')}`, base, `one of ${DIMENSIONS.join(', ')}`);
     /// A dimension this source has no field for puts every row in one blank group, so it is refused
     /// by name: `trips` has a kind and not a type, and a unit has no day.
     if (fieldOf(source, dimField(dim))) return dim;
     const can = DIMENSIONS.filter((one) => fieldOf(source, dimField(one)));
-    return { error: `groupBy: ${source} groups by ${can.join(', ')}` };
+    return bad(`groupBy: ${source} groups by ${can.join(', ')}`, base, `one of ${can.join(', ')}`);
   }
 
-  function levelIn(level: Record<string, unknown>, source: Source): Grouping | Bad {
+  function levelIn(level: Record<string, unknown>, source: Source, base: Path): Grouping | Bad {
     const field = typeof level.field === 'string' ? level.field : '';
     const found = fieldOf(source, field);
-    if (!found) return { error: `no such field: ${field}` };
+    if (!found)
+      return bad(
+        `no such field: ${field}`,
+        [...base, 'field'],
+        `a field of the \`${source}\` source`,
+      );
     /// A group is a value a row can be named by. Adding up a measure makes a number, and a number
     /// computed per row is not a name — except a time, which is a name once it is a bucket.
     const time = field === 'day' || found.shape === 'stamp';
-    if (found.kind === 'measure' && !time) return { error: `groupBy: ${field} is a measure` };
+    if (found.kind === 'measure' && !time)
+      return bad(`groupBy: ${field} is a measure`, [...base, 'field'], 'a dimension or time field');
     if (level.granularity === undefined) return { field };
     const granularity = GRANULARITIES.find((one) => one === level.granularity);
-    if (!granularity) return { error: `granularity: ${GRANULARITIES.join(', ')}` };
-    if (!time) return { error: `granularity: ${field} is not a time` };
+    if (!granularity)
+      return bad(
+        `granularity: ${GRANULARITIES.join(', ')}`,
+        [...base, 'granularity'],
+        `one of ${GRANULARITIES.join(', ')}`,
+      );
+    if (!time)
+      return bad(`granularity: ${field} is not a time`, [...base, 'granularity'], 'a time field');
     return { field, granularity };
   }
 
@@ -226,14 +244,15 @@ export function specFrom(shapes: Shapes): {
     return { carried, shown };
   }
 
-  function sortIn(value: unknown, carried: Set<string>): Sort[] | Bad {
+  function sortIn(value: unknown, carried: Set<string>, base: Path = ['sort']): Sort[] | Bad {
     if (value === undefined) return [];
-    if (!Array.isArray(value)) return { error: 'sort must be a list' };
+    if (!Array.isArray(value)) return bad('sort must be a list', base, 'a list of sort keys');
     const sort: Sort[] = [];
-    for (const raw of value) {
+    for (const [index, raw] of value.entries()) {
       const one = asObject(raw);
       const by = typeof one.by === 'string' ? one.by : '';
-      if (!carried.has(by)) return { error: `no such column: ${by}` };
+      if (!carried.has(by))
+        return bad(`no such column: ${by}`, [...base, index, 'by'], 'a column this answer carries');
       sort.push({ by, ...(one.dir === 'desc' ? { dir: 'desc' as const } : {}) });
     }
     return sort;
@@ -252,10 +271,21 @@ export function specFrom(shapes: Shapes): {
     if (value === undefined || value === false) return { totals: undefined };
     const line = asObject(value);
     const on = typeof line.on === 'string' ? line.on : '';
-    if (!columns.includes(on)) return { error: `totals.on must be a column: ${on || '(none)'}` };
+    if (!columns.includes(on)) {
+      return bad(
+        `totals.on must be a column: ${on || '(none)'}`,
+        ['totals', 'on'],
+        'a column this answer carries',
+      );
+    }
     const of = strings(line.of);
     const stray = of.find((key) => !columns.includes(key));
-    if (stray !== undefined) return { error: `totals.of: no such column: ${stray}` };
+    if (stray !== undefined)
+      return bad(
+        `totals.of: no such column: ${stray}`,
+        ['totals', 'of'],
+        'columns this answer carries',
+      );
     return { totals: { on, label: typeof line.label === 'string' ? line.label : 'Total', of } };
   }
 
@@ -267,7 +297,8 @@ export function specFrom(shapes: Shapes): {
   function parseSpec(value: unknown): { spec: ReportSpec } | Bad {
     const body = asObject(value);
     const source = SOURCES.find((one) => one === body.source);
-    if (!source) return { error: `a source: ${SOURCES.join(', ')}` };
+    if (!source)
+      return bad(`a source: ${SOURCES.join(', ')}`, ['source'], `one of ${SOURCES.join(', ')}`);
     const window = windowIn(body.window);
     if ('error' in window) return window;
     const filter = filtersIn(body.filter, source);
@@ -281,19 +312,20 @@ export function specFrom(shapes: Shapes): {
 
     const { carried, shown } = carriedOf(source, groupBy, metrics);
     const asked = strings(body.columns);
-    const unknown = asked.find((key) => !carried.has(key));
-    if (unknown !== undefined) return { error: `no such column: ${unknown}` };
+    const unknown = asked.findIndex((key) => !carried.has(key));
+    if (unknown !== -1)
+      return bad(
+        `no such column: ${asked[unknown]}`,
+        ['columns', unknown],
+        'a column this answer carries',
+      );
     const columns = asked.length > 0 ? asked : shown;
 
     const sort = sortIn(body.sort, carried);
     if ('error' in sort) return sort;
     const limit = body.limit;
-    if (
-      limit !== undefined &&
-      (typeof limit !== 'number' || !Number.isFinite(limit) || limit < 1)
-    ) {
-      return { error: 'limit must be a count' };
-    }
+    if (limit !== undefined && (typeof limit !== 'number' || !Number.isFinite(limit) || limit < 1))
+      return bad('limit must be a count', ['limit'], 'a whole number of at least 1');
     const line = totalsIn(body.totals, source, columns, metrics);
     if ('error' in line) return line;
     const { from, to, tz } = window;

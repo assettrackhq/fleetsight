@@ -39,6 +39,22 @@ describe('window bounds', () => {
   });
 });
 
+describe('refusal metadata', () => {
+  it('keeps the compiler sentence and carries the path, what is accepted and the schema to read', () => {
+    const refused = reports.parseSpec({
+      source: 'events',
+      window: WINDOW,
+      metrics: [{ field: 'nope', agg: 'sum' }],
+    });
+    if (!('error' in refused)) throw new Error('expected a refusal');
+    expect(refused.error).toBe('no such field: nope');
+    expect(refused.path).toEqual(['metrics', 0, 'field']);
+    expect(refused.accepted).toBe('a field of the `events` source');
+    expect(refused.schema).toBe('report');
+    expect(JSON.parse(JSON.stringify(refused))).toEqual({ error: 'no such field: nope' });
+  });
+});
+
 describe('totals', () => {
   it('sums the unrounded values of every row, not the rows the limit kept', async () => {
     const parsed = reports.parseSpec({
