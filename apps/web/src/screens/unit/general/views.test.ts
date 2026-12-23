@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configOf, SOURCES, sourcesIn } from './data';
 import { showsIn } from './data/model';
 import { targetsFor } from './target';
-import { BUILT_IN, moved, putViews, readViews, type View, viewsOf } from './views';
+import { BUILT_IN, changesOf, moved, putViews, readViews, type View, viewsOf } from './views';
 
 describe('readViews', () => {
   it('serves the built-in view while the fleet has none', () => {
     const [only] = readViews([]);
     expect(only?.id).toBe(BUILT_IN);
+    expect(only?.version).toBe(0);
     expect(only?.cards.length).toBeGreaterThan(5);
   });
 
@@ -15,6 +16,7 @@ describe('readViews', () => {
     const views = readViews([
       {
         id: 'a',
+        version: 1,
         name: 'A',
         cards: [
           {
@@ -25,20 +27,21 @@ describe('readViews', () => {
           },
         ],
       },
-      { id: 'b', name: 'B', cards: [] },
+      { id: 'b', version: 2, name: 'B', cards: [] },
     ]);
     expect(views.map((v) => v.id)).toEqual([BUILT_IN, 'a', 'b']);
     expect(views[1]?.cards).toEqual([]);
+    expect(views[2]?.version).toBe(2);
   });
 
   it('puts the stored standard view first and shows it on every unit', () => {
     const views = readViews([
-      { id: 'a', name: 'A', cards: [] },
-      { id: BUILT_IN, name: 'Ours', cards: [], shownOn: { unitId: 'v1' } },
+      { id: 'a', version: 1, name: 'A', cards: [] },
+      { id: BUILT_IN, version: 3, name: 'Ours', cards: [], shownOn: { unitId: 'v1' } },
     ]);
     expect(views).toEqual([
-      { id: BUILT_IN, name: 'Ours', cards: [] },
-      { id: 'a', name: 'A', cards: [] },
+      { id: BUILT_IN, version: 3, name: 'Ours', cards: [] },
+      { id: 'a', version: 1, name: 'A', cards: [] },
     ]);
   });
 });
@@ -51,12 +54,12 @@ describe('putViews', () => {
       'fetch',
       vi.fn(
         async () =>
-          new Response(JSON.stringify({ views: [{ id: 'b', name: 'B', cards: [] }] }), {
+          new Response(JSON.stringify({ views: [{ id: 'b', version: 1, name: 'B', cards: [] }] }), {
             status: 200,
           }),
       ),
     );
-    const saved = await putViews([{ id: 'a', name: 'A', cards: [] }]);
+    const saved = await putViews([], [{ id: 'b', version: 0, name: 'B', cards: [] }]);
     expect(saved.map((v) => v.id)).toEqual([BUILT_IN, 'b']);
   });
 
@@ -65,12 +68,58 @@ describe('putViews', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ error: 'Too many views' }), { status: 400 })),
     );
-    await expect(putViews([{ id: 'a', name: 'A', cards: [] }])).rejects.toThrow('Too many views');
+    await expect(putViews([], [{ id: 'a', version: 0, name: 'A', cards: [] }])).rejects.toThrow(
+      'Too many views',
+    );
+  });
+});
+
+describe('changesOf', () => {
+  const stored = (id: string, version: number, name = id): View => ({
+    id,
+    version,
+    name,
+    cards: [],
+  });
+
+  it('sends only the view that changed, at the version it was read at', () => {
+    const from = [stored(BUILT_IN, 0), stored('a', 1), stored('b', 1)];
+    const to = [stored(BUILT_IN, 0), stored('a', 1), stored('b', 1, 'B changed')];
+    expect(changesOf(from, to)).toEqual({
+      views: [{ id: 'b', version: 1, name: 'B changed', cards: [] }],
+    });
+  });
+
+  it('sends a new view at version 0 and the order it was placed in', () => {
+    const from = [stored(BUILT_IN, 0), stored('a', 1)];
+    const copy = { ...stored('copy', 0, 'A copy') };
+    const to = [stored(BUILT_IN, 0), stored('a', 1), copy];
+    expect(changesOf(from, to)).toEqual({
+      views: [{ id: 'copy', version: 0, name: 'A copy', cards: [] }],
+      order: [BUILT_IN, 'a', 'copy'],
+    });
+  });
+
+  it('sends the views removed at the version they were read at, and the remaining order', () => {
+    const from = [stored(BUILT_IN, 0), stored('a', 1), stored('b', 2)];
+    const to = [stored(BUILT_IN, 0), stored('b', 2)];
+    expect(changesOf(from, to)).toEqual({
+      views: [],
+      removed: [{ id: 'a', version: 1 }],
+      order: [BUILT_IN, 'b'],
+    });
+  });
+
+  it('sends the order alone when views were only moved', () => {
+    const from = [stored(BUILT_IN, 0), stored('a', 1), stored('b', 1)];
+    const to = [stored(BUILT_IN, 0), stored('b', 1), stored('a', 1)];
+    expect(changesOf(from, to)).toEqual({ views: [], order: [BUILT_IN, 'b', 'a'] });
   });
 });
 
 const view = (id: string, shownOn?: View['shownOn']): View => ({
   id,
+  version: 1,
   name: id,
   cards: [],
   shownOn,

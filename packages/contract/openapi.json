@@ -3626,7 +3626,7 @@
         }
       },
       "put": {
-        "summary": "Replace the views whole: the tabs, their order and every card.",
+        "summary": "Save the views one person added, changed, moved or deleted; the rest stay as stored.",
         "parameters": [],
         "responses": {
           "200": {
@@ -3669,6 +3669,16 @@
               }
             }
           },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "A refusal.",
             "content": {
@@ -3685,7 +3695,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UnitViews"
+                "$ref": "#/components/schemas/UnitViewsIn"
               }
             }
           }
@@ -27310,9 +27320,60 @@
             "items": {
               "$ref": "#/components/schemas/UnitCard"
             }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "One for a new view, one more on every saved change to it."
           }
         },
-        "required": ["id", "name", "cards"],
+        "required": ["id", "name", "cards", "version"],
+        "additionalProperties": false
+      },
+      "UnitViewIn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shownOn": {
+            "description": "The one group or the one unit whose page shows the view; every unit when absent.",
+            "$ref": "#/components/schemas/UnitViewTarget"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitCard"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The version the save is based on; 0 for a view it adds."
+          }
+        },
+        "required": ["id", "name", "cards", "version"],
+        "additionalProperties": false
+      },
+      "UnitViewRemoval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The version the view was read at."
+          }
+        },
+        "required": ["id", "version"],
         "additionalProperties": false
       },
       "UnitViewTarget": {
@@ -27346,6 +27407,34 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UnitView"
+            }
+          }
+        },
+        "required": ["views"],
+        "additionalProperties": false
+      },
+      "UnitViewsIn": {
+        "type": "object",
+        "properties": {
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitViewIn"
+            },
+            "description": "The views this save adds or changes; the ones absent stay as they are stored. A change over a newer version, or of a view deleted meanwhile, answers 409."
+          },
+          "removed": {
+            "description": "The views this save deletes; a view deleted meanwhile is no error, and a delete over a newer version answers 409.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitViewRemoval"
+            }
+          },
+          "order": {
+            "description": "The tab order by view id when this save moved views; views it does not name are added after them, so a view added meanwhile is kept. Two moves both land: the last save decides the order.",
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         },
