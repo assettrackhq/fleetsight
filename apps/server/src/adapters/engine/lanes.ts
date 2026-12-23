@@ -12,10 +12,12 @@
 //
 // A turn runs under a lease: the keys it holds, marked dead when the turn releases them. A `serially`
 // called from inside a live lease is a nested turn of the same chain: it borrows the lease's keys
-// (counted again, so a child outliving its parent keeps them held) and waits only for keys the chain
-// does not hold yet. The nested turn still counts as running. A callback reactivated from a released
-// turn's async context still sees that lease, but the lease is dead, so it queues as a root turn
-// rather than borrowing keys nobody holds any more.
+// (counted again, so a child outliving its parent keeps them held) and still counts as running. It
+// may only borrow: asking for a key outside the lease (including `ALL`) is refused at once, because
+// waiting on it while the parent holds its keys lets crossed nested turns and a keyed turn asking for
+// `ALL` deadlock each other. A callback reactivated from a released turn's async context still sees
+// that lease, but the lease is dead, so it queues as a root turn rather than borrowing keys nobody
+// holds any more.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const ALL = '*';
@@ -134,29 +136,33 @@ function pump(): void {
  * Runs `work` once every key in `lanes` is free. Turns asking for the same key run in the order they
  * were asked; turns on disjoint keys run beside each other. Keys are released before the returned
  * promise settles. Inside a running turn's async context, keys the live lease already holds are
- * borrowed instead of waited for, and counted so they stay held until the nested turn ends.
+ * borrowed instead of waited for, and counted so they stay held until the nested turn ends; a
+ * nested call asking for any other key rejects at once, because holding its parent's keys while
+ * waiting on them is a deadlock (crossed upgrades, or a keyed turn asking for `ALL`).
  */
 export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promise<T> {
   /// Taken here, at the call, because the queue may start this turn from another caller's context.
   const context = AsyncLocalStorage.snapshot();
   const asked = lanesOf(lanes);
+  const enter = (lease: Lease) => context(() => leases.run(lease, work)) as Promise<unknown>;
   const parent = leases.getStore();
   const live = parent?.live ? parent : undefined;
-  const keys =
-    live === undefined
-      ? asked
-      : live.keys.has(ALL)
-        ? []
-        : asked.filter((key) => !live.keys.has(key));
-  const borrowed = live === undefined ? [] : [...live.keys];
-  const enter = (lease: Lease) => context(() => leases.run(lease, work)) as Promise<unknown>;
-  /// A nested turn with nothing new to take cannot be blocked: it already holds what it touches.
-  if (live !== undefined && keys.length === 0) {
+  if (live !== undefined) {
+    const extra = live.keys.has(ALL) ? [] : asked.filter((key) => !live.keys.has(key));
+    if (extra.length > 0) {
+      return Promise.reject(
+        new Error(
+          `nested serially cannot take new lanes (${extra.join(', ')}); the live turn holds ${[...live.keys].join(', ')}`,
+        ),
+      );
+    }
+    /// A nested turn with nothing new to take cannot be blocked: it already holds what it touches.
+    const borrowed = [...live.keys];
     addHeld(borrowed);
     return new Promise<T>((resolve, reject) => {
       start(
         {
-          keys,
+          keys: [],
           borrowed,
           enter,
           resolve: resolve as (value: unknown) => void,
@@ -166,11 +172,10 @@ export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promi
       );
     });
   }
-  if (borrowed.length > 0) addHeld(borrowed);
   return new Promise<T>((resolve, reject) => {
     waiting.push({
-      keys,
-      borrowed,
+      keys: asked,
+      borrowed: [],
       enter,
       resolve: resolve as (value: unknown) => void,
       reject,

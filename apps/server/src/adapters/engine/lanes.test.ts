@@ -10,6 +10,24 @@ const held = (lane: string) => {
 
 const tick = () => new Promise((done) => setTimeout(done, 5));
 
+/// Resolves with `work`, or rejects once `limit` ms pass without it: a deadlock fails the test
+/// instead of hanging until the runner's own timeout.
+const within = <T>(work: Promise<T>, what: string, limit = 2_000): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hung = new Promise<never>((_, no) => {
+    timer = setTimeout(() => no(new Error(what)), limit);
+  });
+  return Promise.race([work, hung]).finally(() => clearTimeout(timer));
+};
+
+const until = async (check: () => boolean, what: string) => {
+  for (let tries = 0; tries < 1_000; tries++) {
+    if (check()) return;
+    await new Promise<void>((done) => setImmediate(done));
+  }
+  throw new Error(what);
+};
+
 it('runs turns on different units beside each other', async () => {
   const slow = held(unitLane('a'));
   const order: string[] = [];
@@ -203,32 +221,66 @@ it('keeps a unit lane held for a nested turn that outlives the turn that spawned
   expect(heldKeys()).toEqual([]);
 });
 
-it('keeps borrowed keys held while a nested turn waits for a new lane', async () => {
-  const holder = held(unitLane('new-lane'));
-  let releaseChild = () => {};
-  let childBegan = () => {};
-  const childStarted = new Promise<void>((done) => (childBegan = done));
-  let child: Promise<void> | undefined;
+it('refuses crossed nested turns instead of holding two units while waiting', async () => {
+  const a = unitLane('cross-a');
+  const b = unitLane('cross-b');
+  const gate: { open: () => void } = { open: () => {} };
+  const opened = new Promise<void>((done) => (gate.open = done));
+  let refusalA: unknown;
+  let refusalB: unknown;
+  const turnA = serially(a, async () => {
+    await opened;
+    await serially(b, async () => {}).catch((err: unknown) => (refusalA = err));
+  });
+  const turnB = serially(b, async () => {
+    await opened;
+    await serially(a, async () => {}).catch((err: unknown) => (refusalB = err));
+  });
+  await until(
+    () => heldKeys().includes(a) && heldKeys().includes(b),
+    'both parent turns never held their units',
+  );
+  gate.open();
+  await within(Promise.all([turnA, turnB]), 'crossed nested turns deadlocked');
+  expect(String(refusalA)).toMatch(`nested serially cannot take new lanes (${b})`);
+  expect(String(refusalB)).toMatch(`nested serially cannot take new lanes (${a})`);
+  expect(heldKeys()).toEqual([]);
+  expect(waitingKeys()).toEqual([]);
+});
+
+it('refuses a nested process-wide turn while a unit lane is held', async () => {
+  let refusal: unknown;
+  let allBegan = false;
+  let release = () => {};
+  const parent = serially(unitLane('keyed-all'), async () => {
+    expect(heldKeys()).toEqual([unitLane('keyed-all')]);
+    const refused = serially(ALL, async () => {
+      allBegan = true;
+    }).catch((err: unknown) => (refusal = err));
+    await refused;
+    await new Promise<void>((done) => (release = done));
+  });
+  await until(() => refusal !== undefined, 'the nested process-wide turn was never refused');
+  await until(() => heldKeys().includes(unitLane('keyed-all')), 'the parent let go too early');
+  expect(String(refusal)).toMatch(`nested serially cannot take new lanes (${ALL})`);
+  expect(allBegan).toBe(false);
+  expect(heldKeys()).toEqual([unitLane('keyed-all')]);
+  release();
+  await within(parent, 'a nested process-wide turn deadlocked its parent');
+  expect(heldKeys()).toEqual([]);
+  expect(waitingKeys()).toEqual([]);
+});
+
+it('refuses a nested turn that asks for one lane its chain does not hold among its own', async () => {
+  let refusal: unknown;
   await serially(unitLane('borrowed'), async () => {
-    child = serially(unitLane('new-lane'), async () => {
-      childBegan();
-      await new Promise<void>((done) => (releaseChild = done));
-    });
+    await serially([unitLane('borrowed'), unitLane('new-lane')], async () => {}).catch(
+      (err: unknown) => (refusal = err),
+    );
   });
-  expect(heldKeys().sort()).toEqual([unitLane('borrowed'), unitLane('new-lane')].sort());
-  expect(waitingKeys()).toEqual([unitLane('new-lane')]);
-  let sameRan = false;
-  const same = serially(unitLane('borrowed'), async () => {
-    sameRan = true;
-  });
-  expect(waitingKeys()).toContain(unitLane('borrowed'));
-  holder.release();
-  await holder.done;
-  await childStarted;
-  expect(sameRan).toBe(false);
-  releaseChild();
-  await Promise.all([child, same]);
-  expect(sameRan).toBe(true);
+  expect(String(refusal)).toMatch(
+    `nested serially cannot take new lanes (${unitLane('new-lane')})`,
+  );
   expect(heldKeys()).toEqual([]);
 });
 

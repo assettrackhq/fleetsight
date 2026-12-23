@@ -271,19 +271,31 @@ export async function trashPage(filter: TrashFilter = {}): Promise<TrashPage> {
   return { items: rows.map(toItem), total };
 }
 
+/// Runs the kind's `purged` hook and deletes the trash row inside one transaction holding the row
+/// lock: a restore consumes the row by delete in its own transaction, so the two serialise on the
+/// row and whichever takes it first wins. A restore that won leaves nothing to find (`false`, no
+/// `purged`); a drop that won leaves the restore's delete zero rows, so a restored record never
+/// points at an object this deleted.
+async function purgeRow(trashId: string, seen?: { kind: string }): Promise<boolean> {
+  return await db.transaction(async (tx) => {
+    const [found] = await tx.select().from(trash).where(eq(trash.id, trashId)).for('update');
+    if (!found) return false;
+    if (seen) seen.kind = found.kind;
+    await kinds.get(found.kind)?.purged?.(found.rows);
+    const dropped = await tx.delete(trash).where(eq(trash.id, trashId)).returning({ id: trash.id });
+    return dropped.length > 0;
+  });
+}
+
 export async function dropFromTrash(trashId: string): Promise<boolean> {
-  const [found] = await db.select().from(trash).where(eq(trash.id, trashId));
-  if (!found) return false;
-  const spec = kinds.get(found.kind);
+  const seen = { kind: '' };
   try {
-    await spec?.purged?.(found.rows);
+    return await purgeRow(trashId, seen);
   } catch (err) {
-    failed('dropping a trashed record', err, { id: trashId, kind: found.kind });
+    failed('dropping a trashed record', err, { id: trashId, kind: seen.kind });
     await db.update(trash).set({ purgeAfter: new Date() }).where(eq(trash.id, trashId));
     return true;
   }
-  const dropped = await db.delete(trash).where(eq(trash.id, trashId)).returning({ id: trash.id });
-  return dropped.length > 0;
 }
 
 export async function purgeTrash(now = new Date()): Promise<number> {
@@ -304,14 +316,11 @@ export async function purgeTrash(now = new Date()): Promise<number> {
         )
         .limit(limits.retention.batch);
       if (due.length === 0) break;
-      const dropped: string[] = [];
       let stopped = false;
       for (const row of due) {
-        const spec = kinds.get(row.kind);
         const started = Date.now();
         try {
-          await spec?.purged?.(row.rows);
-          dropped.push(row.id);
+          if (await purgeRow(row.id)) total += 1;
         } catch (err) {
           failedFor += Date.now() - started;
           refused += 1;
@@ -329,10 +338,6 @@ export async function purgeTrash(now = new Date()): Promise<number> {
             break;
           }
         }
-      }
-      if (dropped.length > 0) {
-        await db.delete(trash).where(inArray(trash.id, dropped));
-        total += dropped.length;
       }
       if (stopped || due.length < limits.retention.batch) break;
     }
