@@ -46,6 +46,10 @@ it('stamps the migrations folder by path and content, in sorted order', () =>
     expect(migrationStamp(a)).not.toBe(edited);
   }));
 
+it('refuses an empty dump path instead of silently migrating each file', async () => {
+  await expect(openDumpDatabase({ url: '', dumpPath: '' })).rejects.toThrow(/dump path/);
+});
+
 it(
   'reuses a dump whose stamp matches, and migrates from zero when it is missing or stale',
   () =>

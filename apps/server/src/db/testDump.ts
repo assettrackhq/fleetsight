@@ -52,6 +52,10 @@ export async function openDumpDatabase({
   dumpPath: string;
   folder?: string;
 }): Promise<Database> {
+  /// No dump means the run has no migrated database to share; failing here is louder than
+  /// migrating a fresh one per test file. A run against FS_TEST_DATABASE_URL needs no dump.
+  if (!dumpPath && !url)
+    throw new Error('openDumpDatabase needs a dump path; FS_TEST_DUMP is unset');
   const stamp = stampOf(dumpPath);
   if (stamp !== undefined && stamp === migrationStamp(folder)) {
     return await openDatabase({
