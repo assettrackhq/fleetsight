@@ -51,7 +51,6 @@ type Event struct {
 	Key        string    `json:"key"`
 	Ident      string    `json:"ident"`
 	Type       string    `json:"type"`
-	Severity   int       `json:"severity"`
 	OccurredAt time.Time `json:"occurredAt"`
 	ReceivedAt time.Time `json:"receivedAt"`
 	// Confidence is always null on JT/T 808 and T/JSATL12 — neither carries one.

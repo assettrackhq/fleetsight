@@ -592,6 +592,11 @@ it('changes the install, field by field, and refuses a change nobody asked for',
   const flagOnly = await run('update_settings', { dryRun: false });
   expect(flagOnly.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
 
+  const retired = await run('update_settings', { letters: { digestSubject: 'Tonight' } });
+  expect(retired.err).toMatchObject({
+    code: 'bad_request',
+    error: 'letters has no digestSubject',
+  });
   const bad = await run('update_settings', { timezone: 'Mars/Olympus' });
   expect(bad.answer.isError).toBe(true);
   expect(bad.err.hint).toContain('get_settings');

@@ -102,5 +102,15 @@ VS Code, and in Claude Code the repository installs as a plugin, skills and slas
 [06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.
 
 Log → API requests lists what each API key asked of `/v1/mcp`: every tool call, resource read and
-refused request, with its result, duration, address and user agent, never its arguments. Owners
-read it, and it is kept as long as the install's retention.
+refused request, with its result, duration, address, country and user agent, never its arguments.
+Owners read it, and it is kept as long as the install's retention. The country is read from a file
+on the server and is "Unknown country" without one; [04-deploy.md](04-deploy.md) says which file.
+
+A live key can be limited to IP ranges and to countries: by its owner on Account → API keys, or by
+whoever manages keys on Settings → Access. A request from anywhere else gets 403 before its body is
+read and leaves a row in that log. An address or a country that cannot be told is refused too. A key
+used by `routly mcp` over stdio has no address, so its restrictions do not apply there.
+
+When a key is used from a country it has not been used from before, its owner gets one mail naming the
+key, the country and the time. The key's first country is only remembered, an unknown country never
+counts, and an install with no mail relay sends nothing.

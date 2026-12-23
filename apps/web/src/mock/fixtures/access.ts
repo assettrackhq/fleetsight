@@ -24,6 +24,8 @@ export const keys: ApiKey[] = [
     expiresAt: null,
     lastUsedAt: back(9 * HOUR),
     revokedAt: null,
+    ranges: ['203.0.113.0/24', '2001:db8::/32'],
+    countries: ['NL'],
   },
   {
     id: 'k2',
@@ -38,6 +40,8 @@ export const keys: ApiKey[] = [
     expiresAt: null,
     lastUsedAt: back(40 * MIN),
     revokedAt: null,
+    ranges: [],
+    countries: [],
   },
   {
     id: 'k3',
@@ -52,6 +56,8 @@ export const keys: ApiKey[] = [
     expiresAt: back(110 * DAY),
     lastUsedAt: back(120 * DAY),
     revokedAt: back(100 * DAY),
+    ranges: [],
+    countries: [],
   },
 ];
 
@@ -135,6 +141,7 @@ export const apiRequests: ApiRequest[] = Array.from({ length: 60 }, (_, i) => {
     code,
     ms: 12 + ((i * 37) % 180),
     ip: i % 7 === 3 ? '198.51.100.23' : '203.0.113.7',
+    country: i % 7 === 3 ? null : 'NL',
     userAgent: i % 7 === 3 ? 'python-httpx/0.28' : 'routly-cli/0.2.2 (codex)',
   };
 });

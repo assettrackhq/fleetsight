@@ -29,8 +29,6 @@ export const notifyLimits = {
     /// Things one person may have muted at once. Past this the screen is a second intake filter,
     /// and that one belongs in Events and alerts.
     mostMutes: num('FS_ALERT_MOST_MUTES', 100),
-    /// The longest template an owner may write. A letter is read on a phone.
-    longestTemplate: num('FS_LETTER_LONGEST', 4000),
     /// A button is a few words; a long one wraps badly in a narrow mail client.
     longestButton: num('FS_LETTER_LONGEST_BUTTON', 40),
     /// What closes every letter: a name and a line or two, not a second letter.

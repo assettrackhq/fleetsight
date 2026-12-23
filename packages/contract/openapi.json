@@ -1416,6 +1416,81 @@
       }
     },
     "/v1/auth/keys/{id}": {
+      "patch": {
+        "summary": "Limit one of the caller's own live keys to IP ranges and countries; anyone else's answers 404. Refused in a session opened for someone else.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRestrictions"
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "Revoke one of the caller's own keys; anyone else's answers 404.",
         "parameters": [
@@ -1512,6 +1587,82 @@
       }
     },
     "/v1/keys/{id}": {
+      "patch": {
+        "summary": "Limit anyone's live key to IP ranges and countries. Refused in a session opened for someone else.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRestrictions"
+              }
+            }
+          }
+        },
+        "x-routly-action": "keys.write"
+      },
       "delete": {
         "summary": "Revoke anyone's key. The row stays, so the audit log keeps its actor.",
         "parameters": [
@@ -2269,6 +2420,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -2282,6 +2443,16 @@
           "400": {
             "description": "JSON-RPC 2.0"
           },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "JSON-RPC 2.0"
           }
@@ -2293,6 +2464,16 @@
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0"
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -14023,6 +14204,20 @@
                 "type": "null"
               }
             ]
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses and CIDR ranges the key works from; empty is anywhere."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere."
           }
         },
         "required": [
@@ -14037,7 +14232,9 @@
           "actions",
           "expiresAt",
           "lastUsedAt",
-          "revokedAt"
+          "revokedAt",
+          "ranges",
+          "countries"
         ],
         "additionalProperties": false
       },
@@ -14087,6 +14284,10 @@
             "type": "string",
             "description": "Empty when no readable address came with the request."
           },
+          "country": {
+            "description": "ISO 3166 alpha-2, from a database on the server; null when unknown.",
+            "type": ["string", "null"]
+          },
           "userAgent": {
             "type": "string"
           }
@@ -14103,6 +14304,7 @@
           "code",
           "ms",
           "ip",
+          "country",
           "userAgent"
         ],
         "additionalProperties": false
@@ -14136,9 +14338,20 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Rows kept per key per minute for a dead key and for rate limit refusals; past it none are."
+          },
+          "countryAttribution": {
+            "type": "boolean",
+            "description": "Whether the countries come from DB-IP, whose licence asks for a visible link."
           }
         },
-        "required": ["entries", "total", "page", "pageSize", "refusedPerMinute"],
+        "required": [
+          "entries",
+          "total",
+          "page",
+          "pageSize",
+          "refusedPerMinute",
+          "countryAttribution"
+        ],
         "additionalProperties": false
       },
       "Appearance": {
@@ -16017,6 +16230,7 @@
             "type": "string"
           },
           "severity": {
+            "description": "Sent by gateways before the alert set the level, and ignored.",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -16068,7 +16282,6 @@
           "key",
           "ident",
           "type",
-          "severity",
           "occurredAt",
           "receivedAt",
           "confidence",
@@ -16563,6 +16776,20 @@
               }
             ]
           },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses and CIDR ranges the key works from; empty is anywhere."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere."
+          },
           "secret": {
             "type": "string"
           }
@@ -16580,8 +16807,31 @@
           "expiresAt",
           "lastUsedAt",
           "revokedAt",
+          "ranges",
+          "countries",
           "secret"
         ],
+        "additionalProperties": false
+      },
+      "KeyRestrictions": {
+        "type": "object",
+        "properties": {
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CIDR ranges or bare addresses, IPv4 and IPv6."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes, in either case."
+          }
+        },
+        "required": ["ranges", "countries"],
         "additionalProperties": false
       },
       "Keys": {
@@ -16592,9 +16842,13 @@
             "items": {
               "$ref": "#/components/schemas/ApiKey"
             }
+          },
+          "countryAttribution": {
+            "type": "boolean",
+            "description": "Countries come from DB-IP, whose licence asks for a link where they are shown."
           }
         },
-        "required": ["keys"],
+        "required": ["keys", "countryAttribution"],
         "additionalProperties": false
       },
       "Knocking": {
@@ -16687,19 +16941,6 @@
         "required": ["layouts"],
         "additionalProperties": false
       },
-      "LetterKind": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "button": {
-            "type": "boolean"
-          }
-        },
-        "required": ["enabled", "button"],
-        "additionalProperties": false
-      },
       "LetterSender": {
         "type": "object",
         "properties": {
@@ -16719,41 +16960,9 @@
       "Letters": {
         "type": "object",
         "properties": {
-          "singleSubject": {
-            "type": "string"
-          },
-          "singleHeading": {
-            "type": "string"
-          },
-          "singleBody": {
-            "type": "string"
-          },
           "singleButton": {
-            "type": "string"
-          },
-          "digestSubject": {
-            "type": "string"
-          },
-          "digestHeading": {
-            "type": "string"
-          },
-          "digestBody": {
-            "type": "string"
-          },
-          "line": {
-            "type": "string"
-          },
-          "more": {
-            "type": "string"
-          },
-          "digestButton": {
-            "type": "string"
-          },
-          "single": {
-            "$ref": "#/components/schemas/LetterKind"
-          },
-          "digest": {
-            "$ref": "#/components/schemas/LetterKind"
+            "type": "string",
+            "description": "The label of the button in an alert's letter."
           },
           "sender": {
             "$ref": "#/components/schemas/LetterSender"
@@ -16765,25 +16974,11 @@
             },
             "additionalProperties": {
               "type": "string"
-            }
+            },
+            "description": "An event type to its name in letters."
           }
         },
-        "required": [
-          "singleSubject",
-          "singleHeading",
-          "singleBody",
-          "singleButton",
-          "digestSubject",
-          "digestHeading",
-          "digestBody",
-          "line",
-          "more",
-          "digestButton",
-          "single",
-          "digest",
-          "sender",
-          "names"
-        ],
+        "required": ["singleButton", "sender", "names"],
         "additionalProperties": false
       },
       "LiveBody": {

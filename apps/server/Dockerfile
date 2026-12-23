@@ -30,6 +30,14 @@ COPY packages/contract packages/contract
 COPY apps/web apps/web
 RUN pnpm --filter @routly/web build
 
+# DB-IP Lite Country (CC BY 4.0), so an install names countries without asking anyone. DB-IP publishes
+# a file a month: a newer one is both arguments moved together.
+FROM --platform=$BUILDPLATFORM node:26-slim AS countries
+ARG DBIP_MONTH=2026-12
+ARG DBIP_SHA256=377db6bea7629904eace4bfc84291d1bf9008bc05c71a1b24af2ffa37b10c521
+ADD --checksum=sha256:${DBIP_SHA256} https://download.db-ip.com/free/dbip-country-lite-${DBIP_MONTH}.mmdb.gz /country.mmdb.gz
+RUN gunzip /country.mmdb.gz
+
 FROM base
 # tsx runs the sources, so what the build stage installed is the runtime: there is nothing to emit.
 COPY --from=deps /app/node_modules ./node_modules
@@ -38,8 +46,10 @@ COPY --from=deps /app/packages/contract/node_modules ./packages/contract/node_mo
 COPY packages/contract packages/contract
 COPY apps/server apps/server
 COPY --from=console /app/apps/web/dist ./apps/server/console
+COPY --from=countries --chmod=644 /country.mmdb /app/geoip/country.mmdb
 WORKDIR /app/apps/server
-ENV FS_CONSOLE_DIR=/app/apps/server/console FS_MEDIA_DIR=/media FS_LIVE_DIR=/media/live
+ENV FS_CONSOLE_DIR=/app/apps/server/console FS_MEDIA_DIR=/media FS_LIVE_DIR=/media/live \
+    FS_GEOIP_DB=/app/geoip/country.mmdb
 EXPOSE 5181
 # node directly, not through pnpm, which does not pass SIGTERM on: the server has to hear it to
 # close the database before Docker kills the container.

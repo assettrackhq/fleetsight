@@ -3,6 +3,7 @@
 import { API_RESULTS } from '@routly/contract';
 import { useMemo } from 'react';
 import { type ApiRequestPage, type Keys as KeyList, useLoad } from '@/api';
+import { CountryCredit } from '@/components/domain/CountryCredit';
 import { FindBar } from '@/components/domain/FindBar';
 import { ScrollText } from '@/components/icons';
 import { Card, CardHead } from '@/components/ui/card';
@@ -92,6 +93,7 @@ export function ApiRequests() {
         {data ? (
           <p className="border-t border-border px-4 py-3 text-caption text-muted-foreground">
             {m.settings_tip_api_capped({ count: data.refusedPerMinute })}
+            {data.countryAttribution ? <CountryCredit className="mt-1" /> : null}
           </p>
         ) : null}
         <Pager

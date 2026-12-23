@@ -248,6 +248,10 @@ export function minuteOfDay(iso: string): number {
   return d.getHours() * 60 + d.getMinutes();
 }
 
+const regions = new Intl.DisplayNames(LOCALE, { type: 'region' });
+/** "Netherlands" for `NL`; a code Intl has no name for stays as it is. */
+export const country = (code: string): string => regions.of(code) ?? code;
+
 const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric' });
 /** The month a moment falls in, as a list's group heading: "December 2026". */
 export function month(iso: string): string {

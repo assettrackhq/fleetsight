@@ -19,6 +19,7 @@ func write(t *testing.T, body string) string {
 	return path
 }
 
+// The second addition still has the `severity` an older file sets, which is ignored.
 func TestADialectFromAFileNamesTheEvent(t *testing.T) {
 	path := write(t, `{
       "name": "test",
@@ -49,8 +50,7 @@ func TestADialectFromAFileNamesTheEvent(t *testing.T) {
 		t.Fatalf("want both additions read, got %+v", res.Events)
 	}
 	smoking := res.Events[0]
-	// Base 2 for smoking, raised by the severe level in the second byte.
-	if smoking.Type != "smoking" || smoking.Severity != 3 {
+	if smoking.Type != "smoking" || smoking.Detail["alarmLevel"] != uint8(1) {
 		t.Fatalf("smoking: %+v", smoking)
 	}
 	if smoking.Source != "dialect/test/0xe5" {
@@ -59,8 +59,11 @@ func TestADialectFromAFileNamesTheEvent(t *testing.T) {
 	if smoking.Detail["raw"] != "0201" {
 		t.Fatalf("the bytes did not travel with it: %+v", smoking.Detail)
 	}
-	if res.Events[1].Type != "sos" || res.Events[1].Severity != 5 {
+	if res.Events[1].Type != "sos" {
 		t.Fatalf("fixed type: %+v", res.Events[1])
+	}
+	if _, said := res.Events[1].Detail["alarmLevel"]; said {
+		t.Fatalf("a level nobody reported: %+v", res.Events[1].Detail)
 	}
 	if len(unclaimed) != 0 {
 		t.Fatalf("a claimed addition was also reported unknown: %v", unclaimed)
@@ -102,8 +105,6 @@ func TestABrokenDialectRefusesToLoad(t *testing.T) {
 		"not json":             `{`,
 		"negative codeAt":      `{"name":"t","additions":[{"id":"0xe5","codeAt":-1,"codes":{"0x01":"sos"}}]}`,
 		"negative levelAt":     `{"name":"t","additions":[{"id":"0xe5","type":"sos","levelAt":-2}]}`,
-		"severity too high":    `{"name":"t","additions":[{"id":"0xe5","type":"sos","severity":6}]}`,
-		"negative severity":    `{"name":"t","additions":[{"id":"0xe5","type":"sos","severity":-1}]}`,
 		"code is not a number": `{"name":"t","additions":[{"id":"0xe5","codeAt":0,"codes":{"one":"sos"}}]}`,
 		"code wider than one":  `{"name":"t","additions":[{"id":"0xe5","codeAt":0,"codes":{"0x0101":"sos"}}]}`,
 		"code twice":           `{"name":"t","additions":[{"id":"0xe5","codeAt":0,"codes":{"0x1":"sos","0x01":"fatigue"}}]}`,

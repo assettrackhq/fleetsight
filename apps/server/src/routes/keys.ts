@@ -1,11 +1,14 @@
-// Every person's API keys, for whoever may manage them: list and revoke. A key is minted by its
+// Every person's API keys, for whoever may manage them: list, restrict and revoke. A key is minted by its
 // owner, under /v1/auth/keys or through the device flow, never here.
 // A revoked key is kept and not deleted, so the audit log's actor still has a row to name.
 
-import { Hono } from 'hono';
+import { keyRestrictions } from '@routly/contract';
+import { type Context, Hono } from 'hono';
 import { actionsOf, listApiKeys, revokeApiKey } from '../access/apikey.js';
+import { readRestrictions, restrictApiKey } from '../access/restrictions.js';
 import type { ApiKey } from '../db/schema.js';
-import { audited, may, type Vars } from './kit.js';
+import { countriesNeedCredit } from '../infra/geoip.js';
+import { audited, bodyOf, may, type Vars } from './kit.js';
 
 /** The console never sees the digest: a key is named by its prefix and nothing else. The owner's
  *  name is there when the caller read it with the key; a key just minted or revoked by its owner
@@ -25,6 +28,8 @@ export const shown = (row: ApiKey & { ownerName?: string | null }) => ({
   expiresAt: row.expiresAt,
   lastUsedAt: row.lastUsedAt,
   revokedAt: row.revokedAt,
+  ranges: row.ranges,
+  countries: row.countries,
 });
 
 export const keys = new Hono<Vars>();
@@ -35,7 +40,10 @@ const KEY_NAME_MOST = 120;
 /// Everybody's keys are for whoever may manage them; a person's own are under /v1/auth/keys.
 keys.get('/', may('keys.write'), async (c) => {
   const owner = c.req.query('owner') || undefined;
-  return c.json({ keys: (await listApiKeys({ owner })).map(shown) });
+  return c.json({
+    keys: (await listApiKeys({ owner })).map(shown),
+    countryAttribution: countriesNeedCredit(),
+  });
 });
 
 /** The name a key is asked for, or the sentence a 400 answers with. */
@@ -48,6 +56,31 @@ export function nameOf(parsed: unknown): { name: string } | { error: string } {
     return { error: `a key name is at most ${KEY_NAME_MOST} characters` };
   return { name };
 }
+
+/** Replaces a live key's restrictions: any key's, or only `owner`'s when one is given. */
+export async function restrict(c: Context<Vars>, id: string, owner?: string) {
+  /// Loosening a restriction hands a key to callers it was kept from, which is as strong as minting.
+  if (c.get('actingFor')) {
+    return c.json({ error: 'a support session cannot change API keys' }, 403);
+  }
+  const parsed = keyRestrictions.safeParse(await bodyOf<object>(c));
+  if (!parsed.success) return c.json({ error: 'ranges and countries are lists of text' }, 400);
+  const asked = readRestrictions(parsed.data);
+  if ('error' in asked) return c.json(asked, 400);
+  const found = await restrictApiKey(id, asked, owner);
+  if (!found) return c.json({ error: 'no such key' }, 404);
+  const { row, before } = found;
+  await audited(c, 'keys.restrict', id, {
+    name: row.name,
+    owner: row.ownerUserId,
+    prefix: row.prefix,
+    ...asked,
+    before,
+  });
+  return c.json(shown(row));
+}
+
+keys.patch('/:id', may('keys.write'), (c) => restrict(c, c.req.param('id')));
 
 keys.delete('/:id', may('keys.write'), async (c) => {
   const id = c.req.param('id');

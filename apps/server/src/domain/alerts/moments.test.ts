@@ -139,6 +139,27 @@ it('fires an event of a listed type once, keyed by its row, and a redelivery fir
   ).toHaveLength(1);
 });
 
+it('hears a covered lens under its retired name, sent now or queued before an update', async () => {
+  await unit('lens');
+  const id = await made({
+    trigger: { kind: 'event', types: ['lens_blocked'] },
+    units: only('lens'),
+  });
+  const old = { type: 'camera_obstructed', severity: 3, detail: { byAlert: true, alarmLevel: 1 } };
+  await send({ events: [alarm('lens', 'l-1', 10, old)] }, 10);
+  await queueBatch({ gateway: 't', sentAt: iso(20), events: [alarm('lens', 'l-2', 20, old)] });
+  await jobs().run('intake');
+  const rows = await db.select().from(event).where(eq(event.ident, 'lens'));
+  expect(rows).toHaveLength(2);
+  for (const row of rows)
+    expect(row).toMatchObject({ type: 'lens_blocked', severity: 0, detail: { alarmLevel: 1 } });
+  expect(rows.some((row) => 'byAlert' in (row.detail as object))).toBe(false);
+  expect(await seen(id)).toEqual([
+    ['start', 10, 'fired'],
+    ['start', 20, 'fired'],
+  ]);
+});
+
 it('holds an event to its channel', async () => {
   await unit('chan');
   const id = await made({

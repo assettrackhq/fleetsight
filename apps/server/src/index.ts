@@ -7,6 +7,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { buildApp } from './app.js';
 import { env } from './config/env.js';
 import { limits } from './config/limits.js';
+import { openCountries } from './infra/geoip.js';
 import { failed, log, startReporting } from './infra/log.js';
 import { schedule } from './jobs/index.js';
 import { openDeps } from './ports/open.js';
@@ -33,6 +34,7 @@ if (!env.ingestSecret && !env.unsignedIngest) {
 
 await startReporting();
 process.on('unhandledRejection', (err) => failed('unhandled rejection', err));
+await openCountries(env.geoipDb);
 
 schedule(deps.jobs);
 deps.jobs.start();

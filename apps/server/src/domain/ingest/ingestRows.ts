@@ -38,7 +38,6 @@ export async function writeEvents(
         ident: e.ident,
         vehicleId: unitId,
         type: e.type,
-        severity: e.severity,
         confidence: e.confidence,
         occurredAt: ms(e.occurredAt),
         receivedAt: ms(e.receivedAt),

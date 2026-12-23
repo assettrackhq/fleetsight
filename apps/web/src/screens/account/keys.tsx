@@ -1,4 +1,4 @@
-// The person's own API keys: made by name, the secret shown once, listed, revoked.
+// The person's own API keys: made by name, the secret shown once, listed, restricted, revoked.
 
 import { useState } from 'react';
 import {
@@ -10,6 +10,11 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import {
+  expired,
+  KeyRestrictionsDialog,
+  restrictionsOf,
+} from '@/components/domain/KeyRestrictions';
 import { KeyRound, Network, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Copyable } from '@/components/ui/copyable';
@@ -26,21 +31,30 @@ import type { AccountProps } from '.';
 export function KeyRows({
   keys,
   loading,
+  onRestrict,
   onRevoke,
 }: {
   keys: ApiKey[];
   loading?: boolean;
+  /** Left out where the list is only for review and revocation. */
+  onRestrict?: (k: ApiKey) => void;
   onRevoke: (k: ApiKey) => void;
 }) {
   const columns: Column<ApiKey>[] = [
     {
       key: 'name',
       header: m.common_term_name(),
-      cell: (k) => <span className="font-medium">{k.name}</span>,
+      cell: (k) => (
+        <div className="flex flex-col">
+          <span className="font-medium">{k.name}</span>
+          <span className="text-caption text-muted-foreground">{restrictionsOf(k)}</span>
+        </div>
+      ),
     },
     {
       key: 'created',
       header: m.account_table_created(),
+      hide: 'sm',
       cell: (k) => (
         <span className="text-muted-foreground" title={at(k.createdAt)}>
           {ago(k.createdAt)}
@@ -61,9 +75,16 @@ export function KeyRows({
       header: '',
       className: 'text-right',
       cell: (k) => (
-        <Button variant="ghost" size="sm" onClick={() => onRevoke(k)}>
-          {m.common_button_revoke()}
-        </Button>
+        <div className="flex flex-wrap justify-end gap-1">
+          {onRestrict && !expired(k) ? (
+            <Button variant="ghost" size="sm" onClick={() => onRestrict(k)}>
+              {m.common_button_key_restrictions()}
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="sm" onClick={() => onRevoke(k)}>
+            {m.common_button_revoke()}
+          </Button>
+        </div>
       ),
     },
   ];
@@ -89,6 +110,7 @@ export function KeysSection(_: AccountProps) {
   const [name, setName] = useState('');
   const [made, setMade] = useState<KeyMade | null>(null);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
+  const [restricting, setRestricting] = useState<ApiKey | null>(null);
 
   const close = () => {
     clear();
@@ -120,7 +142,12 @@ export function KeysSection(_: AccountProps) {
     <>
       <Problem error={revokeError ?? loadError} />
       {data || !loadError ? (
-        <KeyRows keys={data?.keys ?? []} loading={loading} onRevoke={(k) => setRevoking(k)} />
+        <KeyRows
+          keys={data?.keys ?? []}
+          loading={loading}
+          onRestrict={setRestricting}
+          onRevoke={setRevoking}
+        />
       ) : null}
       <ActionRow
         icon={Plus}
@@ -175,6 +202,16 @@ export function KeysSection(_: AccountProps) {
           </form>
         )}
       </Modal>
+
+      {restricting ? (
+        <KeyRestrictionsDialog
+          apiKey={restricting}
+          path="/auth/keys"
+          credit={data?.countryAttribution ?? false}
+          onClose={() => setRestricting(null)}
+          onSaved={reload}
+        />
+      ) : null}
 
       <Confirm
         open={revoking !== null}

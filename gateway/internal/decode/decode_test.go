@@ -103,14 +103,10 @@ func TestFatigueAlarmBecomesAnEvent(t *testing.T) {
 	if e.Type != "fatigue" {
 		t.Fatalf("type: %s", e.Type)
 	}
-	// Fatigue is a four, a first-level alarm makes it a five.
-	if e.Severity != 5 {
-		t.Fatalf("severity: %d", e.Severity)
-	}
 	if e.Confidence != nil {
 		t.Fatalf("the protocol carries no confidence, got %v", *e.Confidence)
 	}
-	if e.Detail["fatigueLevel"] != uint8(7) {
+	if e.Detail["fatigueLevel"] != uint8(7) || e.Detail["alarmLevel"] != uint8(jsatl.LevelSevere) {
 		t.Fatalf("detail: %+v", e.Detail)
 	}
 	// The alarm number is what 0x9208 asks the attachments by, and what ties them back.
@@ -131,27 +127,26 @@ func TestFatigueAlarmBecomesAnEvent(t *testing.T) {
 
 func TestAdasAndHarshDrivingMapOntoTheContract(t *testing.T) {
 	cases := []struct {
-		name     string
-		add      jt808.Addition
-		kind     string
-		severity int
+		name string
+		add  jt808.Addition
+		kind string
 	}{
 		{"forward collision", alarm(jsatl.ExtADAS, jsatl.ADASForwardCollision, 1, func(a *jsatl.Alarm) {
 			a.FrontSpeed, a.Headway = 40, 8
-		}), "forward_collision", 4},
+		}), "forward_collision"},
 		{"lane departure", alarm(jsatl.ExtADAS, jsatl.ADASLaneDeparture, 2, func(a *jsatl.Alarm) {
 			a.Deviation = jsatl.DeviationLeft
-		}), "lane_departure", 3},
+		}), "lane_departure"},
 		{"tailgating", alarm(jsatl.ExtADAS, jsatl.ADASTailgating, 3, func(a *jsatl.Alarm) {
 			a.Level, a.FrontSpeed, a.Headway = jsatl.LevelSevere, 60, 5
-		}), "tailgating", 4},
-		{"phone", alarm(jsatl.ExtDMS, jsatl.DMSPhone, 4, nil), "phone_use", 3},
+		}), "tailgating"},
+		{"phone", alarm(jsatl.ExtDMS, jsatl.DMSPhone, 4, nil), "phone_use"},
 		{"blind spot", alarm(jsatl.ExtBSD, jsatl.BSDRearLeft, 5, func(a *jsatl.Alarm) {
 			a.Level = 0
-		}), "blind_spot", 3},
+		}), "blind_spot"},
 		{"harsh brake", alarm(jsatl.ExtHarsh, jsatl.HarshBrake, 6, func(a *jsatl.Alarm) {
 			a.Level, a.Seconds, a.Threshold = 0, 3, 45
-		}), "harsh_brake", 2},
+		}), "harsh_brake"},
 	}
 	d := newDecoder()
 	for _, c := range cases {
@@ -160,8 +155,8 @@ func TestAdasAndHarshDrivingMapOntoTheContract(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("want one event, got %d", len(events))
 			}
-			if events[0].Type != c.kind || events[0].Severity != c.severity {
-				t.Fatalf("got %s/%d, want %s/%d", events[0].Type, events[0].Severity, c.kind, c.severity)
+			if events[0].Type != c.kind {
+				t.Fatalf("got %s, want %s", events[0].Type, c.kind)
 			}
 		})
 	}
@@ -228,7 +223,7 @@ func TestHeldAlarmBitRaisesOneEvent(t *testing.T) {
 	m := report(t, sos, 0b11, 0)
 
 	first := d.Location("dev", m, 0)
-	if len(first.Events) != 1 || first.Events[0].Type != "sos" || first.Events[0].Severity != 5 {
+	if len(first.Events) != 1 || first.Events[0].Type != "sos" {
 		t.Fatalf("first report: %+v", first.Events)
 	}
 	// The bit stays set while the driver holds the button; the queue must not fill up.
@@ -250,6 +245,9 @@ func TestObstructedLensIsAnEventAndHealth(t *testing.T) {
 	res := d.Location("dev", m, 0)
 	if len(res.Events) != 2 {
 		t.Fatalf("want an event per covered channel, got %d", len(res.Events))
+	}
+	if res.Events[0].Type != "lens_blocked" || res.Events[1].Type != "lens_blocked" {
+		t.Fatalf("types: %+v", res.Events)
 	}
 	if *res.Events[0].Channel != 1 || *res.Events[1].Channel != 3 {
 		t.Fatalf("channels: %+v", res.Events)

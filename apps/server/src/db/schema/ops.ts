@@ -113,6 +113,8 @@ export const apiRequest = pgTable(
     code: text('code'),
     ms: integer('ms').notNull(),
     ip: text('ip').notNull().default(''),
+    /// ISO 3166 alpha-2 as the database read it at the time; null is unknown.
+    country: text('country'),
     userAgent: text('user_agent').notNull().default(''),
   },
   (t) => [

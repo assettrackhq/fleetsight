@@ -160,7 +160,6 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
           key: alarmNo,
           ident: unit.ident,
           type: kind.type,
-          severity,
           occurredAt: when,
           receivedAt: when,
           confidence: Math.round((0.6 + random() * 0.39) * 100) / 100,

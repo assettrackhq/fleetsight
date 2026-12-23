@@ -29,10 +29,8 @@ type Rule struct {
 	// vendor that numbers its alarms past 255 needs 2, and reading those two bytes as one
 	// collapses every code in a hundred onto the same event.
 	CodeWidth int `json:"codeWidth"`
-	// LevelAt is the byte where 0x01 means the severe one of the standard's two levels.
+	// LevelAt is the byte holding the alarm's level, sent as it is in detail.alarmLevel.
 	LevelAt *int `json:"levelAt"`
-	// Severity overrides the product's own table for this addition. 0 leaves it alone.
-	Severity int `json:"severity"`
 	// MinLen is the shortest body that can be read. A shorter one is not this addition.
 	MinLen int `json:"minLen"`
 
@@ -91,9 +89,6 @@ func LoadDialect(path string) (Dialect, error) {
 		if r.LevelAt != nil && *r.LevelAt < 0 {
 			return nil, fmt.Errorf("dialect %s: addition %s has levelAt %d, which is a byte offset from 0", path, r.ID, *r.LevelAt)
 		}
-		if r.Severity < 0 || r.Severity > maxSeverity {
-			return nil, fmt.Errorf("dialect %s: addition %s has severity %d, which is 1 to %d", path, r.ID, r.Severity, maxSeverity)
-		}
 		codes, err := canonicalCodes(r.Codes, r.CodeWidth)
 		if err != nil {
 			return nil, fmt.Errorf("dialect %s: addition %s: %w", path, r.ID, err)
@@ -107,9 +102,6 @@ func LoadDialect(path string) (Dialect, error) {
 	}
 	return d, nil
 }
-
-// maxSeverity is the top of the contract's 1 to 5 scale.
-const maxSeverity = 5
 
 // canonicalCodes rewrites each key into the form Event looks codes up by: "0x" and as many
 // hex digits as the width has nibbles. "0xAB" and "0x1" are the numbers they say, and left as
@@ -161,21 +153,15 @@ func (d fileDialect) Event(id uint8, data []byte, f Frame) (contract.Event, bool
 		}
 	}
 
-	var level byte
-	if r.LevelAt != nil && *r.LevelAt >= 0 && *r.LevelAt < len(data) {
-		level = data[*r.LevelAt]
-	}
-	sev := r.Severity
-	if sev == 0 {
-		sev = severity(kind, level)
-	}
-
 	// No alarm number: a vendor addition is not something 0x9208 can ask for files about.
 	// The key is what makes a redelivered batch land once, so it is the event itself.
 	key := fmt.Sprintf("%s:%s:%d", f.Ident, kind, f.OccurredAt.UnixMilli())
-	e := f.event(key, kind, fmt.Sprintf("dialect/%s/%#02x", d.name, id), sev)
+	e := f.event(key, kind, fmt.Sprintf("dialect/%s/%#02x", d.name, id))
 	// The bytes travel with the event while a dialect is young: the first weeks are spent
 	// checking that what was written in the file is what the camera meant.
 	e.Detail = map[string]any{"raw": hex.EncodeToString(data)}
+	if r.LevelAt != nil && *r.LevelAt >= 0 && *r.LevelAt < len(data) {
+		e.Detail["alarmLevel"] = data[*r.LevelAt]
+	}
 	return e, true
 }

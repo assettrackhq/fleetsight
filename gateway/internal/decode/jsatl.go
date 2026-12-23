@@ -104,7 +104,7 @@ func standardEvent(a *jsatl.Alarm, f Frame) (contract.Event, bool) {
 		detail["code"] = int(a.Type)
 	}
 	no := a.Sign.No()
-	e := f.event(f.Ident+":"+no, kind, source, severity(kind, a.Level))
+	e := f.event(f.Ident+":"+no, kind, source)
 	e.AlarmNo = no
 	e.Detail = detail
 	return e, true

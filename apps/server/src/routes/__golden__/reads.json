@@ -429,6 +429,7 @@
   },
   "/v1/api-requests": {
     "body": {
+      "countryAttribution": false,
       "entries": [],
       "page": 1,
       "pageSize": 50,
@@ -530,6 +531,7 @@
   },
   "/v1/auth/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200
@@ -2599,7 +2601,7 @@
             "comments": 0,
             "confidence": 0.93,
             "detail": {
-              "cameraSeverity": 3,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000012",
@@ -2635,7 +2637,7 @@
             "comments": 0,
             "confidence": 0.69,
             "detail": {
-              "cameraSeverity": 5,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000022",
@@ -2671,7 +2673,7 @@
             "comments": 0,
             "confidence": 0.72,
             "detail": {
-              "cameraSeverity": 6,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000021",
@@ -2707,7 +2709,7 @@
             "comments": 0,
             "confidence": 0.97,
             "detail": {
-              "cameraSeverity": 5,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000011",
@@ -2743,7 +2745,7 @@
             "comments": 0,
             "confidence": 0.71,
             "detail": {
-              "cameraSeverity": 5,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000010",
@@ -2779,7 +2781,7 @@
             "comments": 0,
             "confidence": 0.84,
             "detail": {
-              "cameraSeverity": 6,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000020",
@@ -2831,7 +2833,7 @@
         "comments": 0,
         "confidence": 0.93,
         "detail": {
-          "cameraSeverity": 3,
+          "byAlert": true,
           "demo": true
         },
         "id": "id000012",
@@ -3114,6 +3116,7 @@
   },
   "/v1/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200
@@ -5319,7 +5322,6 @@
         "smoking",
         "no_seatbelt",
         "no_driver",
-        "lens_blocked",
         "cabin_alert",
         "blind_spot",
         "harsh_brake",
@@ -5332,7 +5334,7 @@
         "tow",
         "vibration",
         "door",
-        "camera_obstructed",
+        "lens_blocked",
         "power_cut",
         "low_battery",
         "low_power",
@@ -5347,30 +5349,13 @@
       "fleetName": "Wisła Kurier",
       "installName": "Routly Core",
       "letters": {
-        "digest": {
-          "button": true,
-          "enabled": true
-        },
-        "digestBody": "These came in on {fleet}:\n\n{events}",
-        "digestButton": "Open Events",
-        "digestHeading": "{count} events need looking at",
-        "digestSubject": "{fleet}: {count} events need looking at",
-        "line": "{time}  {unit}  {type}, {level}",
-        "more": "…and {count} more on the board.",
         "names": {},
         "sender": {
           "name": "",
           "replyTo": "",
           "signature": ""
         },
-        "single": {
-          "button": true,
-          "enabled": true
-        },
-        "singleBody": "Level: {level}.\nAt {time}, speed {speed}.",
-        "singleButton": "Open the event",
-        "singleHeading": "{type} on {unit}",
-        "singleSubject": "{fleet}: {type} on {unit}"
+        "singleButton": "Open the event"
       },
       "mail": {
         "configured": false,
