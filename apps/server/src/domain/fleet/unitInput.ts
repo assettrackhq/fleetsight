@@ -2,6 +2,7 @@
 import {
   DEVICE_KINDS,
   deviceIdOf,
+  deviceIdOfUnknownProtocol,
   isDeviceProtocol,
   TRIP_DETECTION,
   TRIP_RANGES,
@@ -43,11 +44,9 @@ export function newUnitOf(raw: {
       field: 'protocol',
     };
   const protocol = raw.protocol;
-  if (protocol) {
-    const read = deviceIdOf(protocol, ident);
-    if ('error' in read) return { error: read.error, field: 'ident' };
-    ident = read.ident;
-  }
+  const read = protocol ? deviceIdOf(protocol, ident) : deviceIdOfUnknownProtocol(ident);
+  if ('error' in read) return { error: read.error, field: 'ident' };
+  ident = read.ident;
   const asked = raw.cameraChannels === undefined ? 2 : raw.cameraChannels;
   const channels = protocol && !DEVICE_KINDS[protocol].camera ? null : asked;
   const refused = channelsRefusal(channels);

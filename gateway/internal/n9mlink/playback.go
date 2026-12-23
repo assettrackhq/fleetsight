@@ -716,6 +716,17 @@ func (s *Server) servePlaybackMedia(req *playbackRequest, c net.Conn, br *bufio.
 	_ = c.Close()
 }
 
+// takeRate sets the session clock to the requested stream's rate when it is not
+// known yet. The caller holds sess.feedMu.
+func (sess *playbackSession) takeRate(ln *link) {
+	if ln == nil || sess.clock.FPS > 0 {
+		return
+	}
+	if fps := ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub); fps > 0 {
+		sess.clock.FPS = fps
+	}
+}
+
 func (s *Server) playbackFPS(sess *playbackSession) float64 {
 	sess.feedMu.Lock()
 	defer sess.feedMu.Unlock()
@@ -725,12 +736,9 @@ func (s *Server) playbackFPS(sess *playbackSession) float64 {
 	s.liveMu.Lock()
 	ln := s.links[sess.ident]
 	s.liveMu.Unlock()
-	if ln != nil {
-		// Playback is the main stream (STREAMTYPE 1), so its clock uses the MAIN rate.
-		if fps := ln.fpsForStream(sess.channel, false); fps > 0 {
-			sess.clock.FPS = fps
-			return fps
-		}
+	sess.takeRate(ln)
+	if sess.clock.FPS > 0 {
+		return sess.clock.FPS
 	}
 	return annexb.DefaultFPS
 }
@@ -796,13 +804,7 @@ func (s *Server) feedPlaybackFrame(sess *playbackSession, c net.Conn, frame []by
 			fallback = true
 		}
 	}
-	if sess.clock.FPS <= 0 {
-		if ln := s.links[sess.ident]; ln != nil {
-			if fps := ln.fpsForStream(sess.channel, false); fps > 0 {
-				sess.clock.FPS = fps
-			}
-		}
-	}
+	sess.takeRate(s.links[sess.ident])
 	at := uint64(sess.clock.Next() / time.Millisecond)
 	s.liveMu.Unlock()
 	if fallback {

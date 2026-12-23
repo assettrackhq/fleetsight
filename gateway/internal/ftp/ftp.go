@@ -54,8 +54,9 @@ type Upload struct {
 // package speaks FTP and nothing else — where bytes go and what they mean is the caller's.
 type Options struct {
 	Addr string
-	// User and Pass are what the camera is told in 0x9206. Empty means any login is
-	// accepted, which is a laptop convenience and a warning at boot in production.
+	// User and Pass are what the camera is told in 0x9206. An empty User accepts any
+	// name; an empty Pass refuses every login rather than accepting any camera that finds
+	// the port. Config requires a password whenever the listener is enabled.
 	User, Pass string
 	// PublicIP is the address PASV hands back. Behind NAT it is not the address the
 	// listener is bound to; empty means the connection's own local address is used.
@@ -245,16 +246,11 @@ func (c *session) command(verb, arg string) bool {
 	switch verb {
 	case "USER":
 		c.user = arg
-		c.authed = c.srv.opts.Pass == ""
-		if c.authed {
-			c.admitted()
-			c.reply(230, "logged in")
-		} else {
-			c.reply(331, "password required")
-		}
+		c.authed = false
+		c.reply(331, "password required")
 	case "PASS":
-		want := c.srv.opts.User == "" || c.user == c.srv.opts.User
-		if want && (c.srv.opts.Pass == "" || subtle.ConstantTimeCompare([]byte(arg), []byte(c.srv.opts.Pass)) == 1) {
+		want := c.srv.opts.Pass != "" && (c.srv.opts.User == "" || c.user == c.srv.opts.User)
+		if want && subtle.ConstantTimeCompare([]byte(arg), []byte(c.srv.opts.Pass)) == 1 {
 			c.authed = true
 			c.admitted()
 			c.reply(230, "logged in")

@@ -228,13 +228,15 @@ export const sharedScreen = answer({
 }).meta({ id: 'SharedScreen' });
 export type SharedScreen = z.infer<typeof sharedScreen>;
 
+const refusals = { 401: apiError, 403: apiError, 413: apiError };
+
 export const DASHBOARD_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/dashboards',
     summary: "Every screen this caller may read: the install's, and their own private ones.",
     action: 'report.run',
-    answers: { 200: dashboards, 401: apiError, 403: apiError },
+    answers: { 200: dashboards, ...refusals },
   },
   {
     method: 'post',
@@ -242,14 +244,14 @@ export const DASHBOARD_ROUTES: Route[] = [
     summary: 'Keep a screen.',
     action: 'report.save',
     body: newDashboard,
-    answers: { 201: dashboard, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 201: dashboard, 400: apiError, ...refusals },
   },
   {
     method: 'get',
     path: '/v1/dashboards/templates',
     summary: 'The screens an install can start from, as cards.',
     action: 'report.run',
-    answers: { 200: templateCatalog, 401: apiError, 403: apiError },
+    answers: { 200: templateCatalog, ...refusals },
   },
   {
     method: 'post',
@@ -258,7 +260,7 @@ export const DASHBOARD_ROUTES: Route[] = [
     action: 'report.save',
     readerZone: true,
     body: templateCopy,
-    answers: { 201: dashboard, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 201: dashboard, 400: apiError, 404: apiError, ...refusals },
   },
   {
     method: 'get',
@@ -266,14 +268,14 @@ export const DASHBOARD_ROUTES: Route[] = [
     summary: 'A page of the links somebody made onto a screen, newest first.',
     action: 'report.save',
     query: pageQuery,
-    answers: { 200: screenShares, 401: apiError, 403: apiError },
+    answers: { 200: screenShares, ...refusals },
   },
   {
     method: 'delete',
     path: '/v1/dashboards/shares/{id}',
     summary: 'Withdraw a link.',
     action: 'report.save',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 404: apiError, ...refusals },
   },
   {
     method: 'post',
@@ -282,14 +284,14 @@ export const DASHBOARD_ROUTES: Route[] = [
     action: 'report.run',
     readerZone: true,
     body: runScreenBody,
-    answers: { 200: ranScreen, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 200: ranScreen, 400: apiError, ...refusals },
   },
   {
     method: 'get',
     path: '/v1/dashboards/{id}',
     summary: 'One screen and its definition.',
     action: 'report.run',
-    answers: { 200: dashboard, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: dashboard, 404: apiError, ...refusals },
   },
   {
     method: 'patch',
@@ -297,14 +299,14 @@ export const DASHBOARD_ROUTES: Route[] = [
     summary: 'Rename a screen, replace its cards, or change who may read it.',
     action: 'report.save',
     body: dashboardPatch,
-    answers: { 200: dashboard, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: dashboard, 400: apiError, 404: apiError, ...refusals },
   },
   {
     method: 'delete',
     path: '/v1/dashboards/{id}',
     summary: 'The screen goes; the links onto it stop answering.',
     action: 'report.save',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -313,7 +315,7 @@ export const DASHBOARD_ROUTES: Route[] = [
     action: 'report.run',
     readerZone: true,
     body: runScreenBody,
-    answers: { 200: ranScreen, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: ranScreen, 400: apiError, 404: apiError, ...refusals },
   },
   {
     /// 403 is the install's own narrowing of who may share, which is a setting and not a role.
@@ -322,7 +324,7 @@ export const DASHBOARD_ROUTES: Route[] = [
     summary: 'A link onto a screen for somebody with no account, live or a snapshot.',
     action: 'report.save',
     body: newScreenShare,
-    answers: { 201: screenShareMade, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 201: screenShareMade, 400: apiError, 404: apiError, ...refusals },
   },
   {
     method: 'post',
@@ -335,6 +337,7 @@ export const DASHBOARD_ROUTES: Route[] = [
       401: apiError,
       404: apiError,
       410: apiError,
+      413: apiError,
       429: apiError,
     },
   },

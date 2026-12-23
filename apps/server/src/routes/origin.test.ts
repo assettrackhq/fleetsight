@@ -36,3 +36,11 @@ it('leaves reads, ingest and MCP to their own checks', async () => {
   /// 406 is the MCP transport asking for its Accept header: past the origin check, at its own.
   expect([ingest.status, mcp.status]).toEqual([202, 406]);
 });
+
+it('does not let a path that merely starts with an exception through', async () => {
+  const cross = { 'sec-fetch-site': 'cross-site' };
+  for (const path of ['/v1/ingestXYZ', '/v1/mcpXYZ']) {
+    const res = await app.request(path, { method: 'POST', headers: cross, body: '{}' });
+    expect(res.status, path).toBe(403);
+  }
+});

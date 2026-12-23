@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 import { setThousands } from '@/format';
 import { readLocal, writeLocal } from '@/lib/persist';
+import { tokenHex } from '@/styles/tokens';
 import { SETTLE_MS } from './settle';
 
 export type { Appearance };
@@ -18,8 +19,13 @@ const KEY = 'routly-appearance';
 /// empty, then written under the current key so the fallback is used once.
 const OLD = { theme: 'routly-theme', chart: 'routly-chart-look' };
 
-// The browser chrome follows --background from styles/theme.css; a meta tag cannot read a token.
-const CHROME = { light: '#f2f2f2', dark: '#0f0f0f' };
+// The browser chrome follows --background from styles/theme.css; a meta tag cannot read a token,
+// so it takes the token's plain hex from styles/tokens.ts, the mirror tokens.test.ts holds to
+// theme.css.
+const CHROME = {
+  light: tokenHex('light', 'background'),
+  dark: tokenHex('dark', 'background'),
+};
 
 const FIELDS = Object.keys(PLAIN_APPEARANCE) as (keyof Appearance)[];
 

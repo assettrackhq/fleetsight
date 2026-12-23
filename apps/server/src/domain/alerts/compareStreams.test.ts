@@ -1199,7 +1199,8 @@ it(
           | undefined;
         const givenUpThreads =
           (stream.fail ? 1 : 0) + (waiting?.givenUp ? 1 : 0) + (waiting?.heard?.givenUp ? 1 : 0);
-        const stormBudget = 2 * (lateBatches + givenUpThreads);
+        /// The end a sweep sent before (true then), the start that moved and the end that moved.
+        const stormBudget = 3 * (lateBatches + givenUpThreads);
         const extrasByAlert = new Map<string, FiringRow[]>();
         for (const row of extraRows) {
           const list = extrasByAlert.get(row.type) ?? [];

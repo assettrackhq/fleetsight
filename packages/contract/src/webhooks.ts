@@ -39,7 +39,14 @@ export const WEBHOOK_ROUTES: Route[] = [
       'The signing secret of a webhook address an alert holds. Reading it leaves an audit row.',
     action: 'alerts.write',
     body: webhookSecretBody,
-    answers: { 200: webhookSecret, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: webhookSecret,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'post',
@@ -48,6 +55,13 @@ export const WEBHOOK_ROUTES: Route[] = [
       'A new signing secret for a webhook address; the old one goes on signing beside it for `keepHours`.',
     action: 'alerts.write',
     body: webhookRollBody,
-    answers: { 200: webhookSecret, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: webhookSecret,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
 ];

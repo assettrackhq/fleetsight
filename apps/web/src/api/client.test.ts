@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { m } from '@/paraglide/messages.js';
 import { api } from './client';
+import { REQUEST_DEADLINE_MS } from './deadline';
 import { onSessionLost } from './session';
 
 const answer = (status: number, body: unknown) =>
@@ -8,7 +10,32 @@ const answer = (status: number, body: unknown) =>
     vi.fn(async () => new Response(JSON.stringify(body), { status })),
   );
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('gives up on a request that never settles and says it cannot reach the server', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise<Response>(() => {})),
+  );
+  const failed = expect(api.get('/vehicles')).rejects.toThrow(m.common_error_unreachable());
+  await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+  await failed;
+  expect(vi.mocked(fetch).mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+});
+
+it('turns a failed fetch into the sentence the console shows instead of browser text', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }),
+  );
+  await expect(api.get('/vehicles')).rejects.toThrow(m.common_error_unreachable());
+});
 
 it('reports a lost session when a call outside the sign-in routes answers 401', async () => {
   const lost = vi.fn();

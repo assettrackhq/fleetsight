@@ -1,20 +1,19 @@
 // Third-party secrets at rest: AES-256-GCM under the install's FS_SECRET_KEY.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { env } from '../config/env.js';
+import { env, SECRET_KEY_MIN } from '../config/env.js';
 
 const VERSION = 'v1';
-const MIN_KEY = 32;
 /// GCM's standard nonce and tag lengths.
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-export const canSeal = () => env.secretKey.length >= MIN_KEY;
+export const canSeal = () => env.secretKey.length >= SECRET_KEY_MIN;
 
 /// The variable is a passphrase an operator types, not raw key bytes, so it is hashed down to the
 /// 32 bytes AES-256 takes. A passphrase of 32 characters or more is enough entropy that a slow KDF
 /// would add nothing here.
 const key = () => {
-  if (!canSeal()) throw new Error(`FS_SECRET_KEY must be at least ${MIN_KEY} characters`);
+  if (!canSeal()) throw new Error(`FS_SECRET_KEY must be at least ${SECRET_KEY_MIN} characters`);
   return createHash('sha256').update(env.secretKey).digest();
 };
 

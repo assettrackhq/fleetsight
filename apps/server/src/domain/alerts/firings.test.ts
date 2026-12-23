@@ -19,7 +19,7 @@ const {
   zone,
 } = await import('../../db/schema.js');
 const { runFirings } = await import('./act.js');
-const { ingestBatch } = await import('../ingest/ingest.js');
+const { apply, ingestBatch } = await import('../ingest/ingest.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { limits } = await import('../../config/limits.js');
 const { saveAlert } = await import('./index.js');
@@ -1330,4 +1330,885 @@ it('finishes a REPLAY row in the old shape without error', async () => {
     turns += 1;
   }
   expect((await pendingReplays(['old-row'])).has('old-row')).toBe(false);
+});
+
+/// Stores the messages as an upload that arrived at `now` and recomputes the unit from the start.
+async function uploadAndRecompute(ident: string, positions: IngestPosition[], now: Date) {
+  vi.setSystemTime(now);
+  await apply({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    positions: positions.map((p) => ({ ...p, receivedAt: now.toISOString() })),
+  });
+  await requestReplay(ident, new Date(0));
+  for (let n = 0; n < 30 && (await pendingReplays([ident])).has(ident); n += 1)
+    await runReplays(now);
+}
+
+it('records both edges of a three-day-old upload late for speed, sensor and trip alerts', async () => {
+  const DAY = 86_400;
+  const now = at(3 * DAY + 200);
+  await unit('old-upload');
+  await alarmSensor('old-upload');
+  const scope = { unitIds: ['old-upload'], groupIds: [] };
+  const ids = [
+    await made({ trigger: { kind: 'speed', test: 'above', above: 90 }, units: scope }),
+    await made({ trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' }, units: scope }),
+    await made({ trigger: { kind: 'trip' }, units: scope }),
+  ];
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  await uploadAndRecompute(
+    'old-upload',
+    fixes(
+      'old-upload',
+      0,
+      300,
+      () => 100,
+      () => ({ 'io.alarm': true }),
+    ),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  for (const id of ids) {
+    const rows = await firings(id);
+    expect(rows.map((f) => [f.edge, f.status])).toEqual([
+      ['start', 'late'],
+      ['end', 'late'],
+    ]);
+    for (const row of rows) expect(await actionsOf(row.id)).toEqual([]);
+  }
+});
+
+it('fires the end of a unit that goes silent now, also with a recompute just before', async () => {
+  for (const recomputeDuringSweep of [false, true]) {
+    const id = recomputeDuringSweep ? 'silent-during' : 'silent-before';
+    await unit(id);
+    const alertId = await made({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    await send(fixes(id, 0, 100, () => 100));
+    await requestReplay(id, new Date(0));
+    if (!recomputeDuringSweep) {
+      await runReplays(new Date());
+      vi.setSystemTime(at(1_300));
+    } else {
+      vi.setSystemTime(at(1_300));
+    }
+    await runSweeps(at(1_300));
+    expect(await seen(alertId)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'fired'],
+    ]);
+    const rows = await firings(alertId);
+    expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+  }
+});
+
+it('fires the end today of a late start that pulled nothing', async () => {
+  await unit('late-end');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    units: { unitIds: ['late-end'], groupIds: [] },
+    edges: ['start', 'end'],
+  });
+  const now = at(2 * 3_600);
+  await uploadAndRecompute(
+    'late-end',
+    fixes('late-end', 0, 5_400, () => 100, undefined, 600),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'late'],
+    ['end', 5_400, 'fired'],
+  ]);
+  const rows = await firings(id);
+  expect(await actionsOf(rows[0]?.id ?? '')).toEqual([]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+});
+
+it('keeps the end today of a late start that pulled video', async () => {
+  await unit('pulled-end');
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 10,
+    afterS: 20,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    units: { unitIds: ['pulled-end'], groupIds: [] },
+    edges: ['start', 'end'],
+    actions: [TASK, video],
+  });
+  const now = at(2 * 3_600);
+  await uploadAndRecompute(
+    'pulled-end',
+    fixes('pulled-end', 0, 5_400, () => 100, undefined, 600),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['end', 5_400, 'fired'],
+  ]);
+  expect((await actionsOf(rows[0]?.id ?? '')).map((a) => a.kind)).toEqual(['video']);
+  expect((await actionsOf(rows[1]?.id ?? '')).map((a) => a.kind)).toEqual(['task', 'video']);
+});
+
+it('does not notify an end-only alert of an old upload but notifies a real silence', async () => {
+  const DAY = 86_400;
+  const now = at(3 * DAY + 200);
+  await unit('end-old');
+  const oldAlert = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['end-old'], groupIds: [] },
+    edges: ['end'],
+  });
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  await uploadAndRecompute(
+    'end-old',
+    fixes('end-old', 0, 100, () => 100),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  expect(await seen(oldAlert)).toEqual([['end', 100, 'late']]);
+  const oldRows = await firings(oldAlert);
+  expect(await actionsOf(oldRows[0]?.id ?? '')).toEqual([]);
+
+  await unit('end-now');
+  const nowAlert = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['end-now'], groupIds: [] },
+    edges: ['end'],
+  });
+  await send(fixes('end-now', 0, 100, () => 100));
+  vi.setSystemTime(at(1_300));
+  await runSweeps(at(1_300));
+  expect(await seen(nowAlert)).toEqual([['end', 100, 'fired']]);
+  const [nowRow] = await firings(nowAlert);
+  expect(await actionsOf(nowRow?.id ?? '')).toHaveLength(1);
+});
+
+it('fires the swept end of a 90-minute gap, while its three-day-old upload stays late', async () => {
+  const gapped = async (id: string) => {
+    await unit(id, { gapMinutes: 90 });
+    await alarmSensor(id);
+    const scope = { unitIds: [id], groupIds: [] };
+    return [
+      await made({ trigger: { kind: 'speed', test: 'above', above: 90 }, units: scope }),
+      await made({ trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' }, units: scope }),
+    ];
+  };
+  const live = await gapped('gap-live');
+  await send(
+    fixes(
+      'gap-live',
+      0,
+      100,
+      () => 100,
+      () => ({ 'io.alarm': true }),
+    ),
+  );
+  vi.setSystemTime(at(5_505));
+  await runSweeps(at(5_505));
+  for (const id of live) {
+    const rows = await firings(id);
+    expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'fired'],
+    ]);
+    expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+  }
+
+  const DAY = 86_400;
+  const now = at(3 * DAY + 200);
+  const old = await gapped('gap-old');
+  await uploadAndRecompute(
+    'gap-old',
+    fixes(
+      'gap-old',
+      0,
+      300,
+      () => 100,
+      () => ({ 'io.alarm': true }),
+    ),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  for (const id of old) {
+    const rows = await firings(id);
+    expect(rows.map((f) => [f.edge, f.status])).toEqual([
+      ['start', 'late'],
+      ['end', 'late'],
+    ]);
+    for (const row of rows) expect(await actionsOf(row.id)).toEqual([]);
+  }
+});
+
+it('records an end swept after a three-hour outage late', async () => {
+  await unit('down-three');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['down-three'], groupIds: [] },
+  });
+  await send(fixes('down-three', 0, 100, () => 100));
+  await runSweeps(at(105));
+  const now = at(105 + 3 * 3_600);
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 100, 'late'],
+  ]);
+});
+
+it('finds a connection end closed by a sweep no later than the last sweep', async () => {
+  await unit('link');
+  const id = await made({
+    trigger: { kind: 'connection' },
+    units: { unitIds: ['link'], groupIds: [] },
+    edges: ['end'],
+  });
+  await send(fixes('link', 0, 0, () => 0));
+  await runSweeps(at(60));
+  await runSweeps(at(11_300));
+  await sendLate(
+    fixes('link', 7_200, 7_200, () => 0),
+    at(11_400),
+  );
+  vi.setSystemTime(at(11_400));
+  await runSweeps(at(11_400));
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['end', 7_200, 'fired'],
+  ]);
+  expect(await actionsOf(rows[0]?.id ?? '')).toHaveLength(1);
+});
+
+it('fires swept ends after the sum of the gap and ignore-under, keeping each old upload late', async () => {
+  const rows = [
+    { gapMinutes: 90, ignoreUnderS: 5_400, closesAt: 11_100 },
+    { gapMinutes: 60, ignoreUnderS: 3_600, closesAt: 7_500 },
+    { gapMinutes: 70, ignoreUnderS: 3_600, closesAt: 8_100 },
+    { gapMinutes: 15, ignoreUnderS: 5_400, closesAt: 6_600 },
+    { gapMinutes: 90, ignoreUnderS: 0, closesAt: 5_700 },
+  ];
+  const live = [];
+  for (const row of rows) {
+    const id = `sum-live-${row.gapMinutes}-${row.ignoreUnderS}`;
+    await unit(id, { gapMinutes: row.gapMinutes });
+    const alertId = await made({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      timing: { ignoreUnderS: row.ignoreUnderS },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    live.push({ row, id, alertId });
+  }
+  for (const { id } of live) await send(fixes(id, 0, 100, () => 100));
+  const closed = new Map<string, number>();
+  for (let second = 300; second <= 11_100 && closed.size < live.length; second += 300) {
+    vi.setSystemTime(at(second));
+    await runSweeps(at(second));
+    for (const { alertId } of live) {
+      if (closed.has(alertId)) continue;
+      const end = (await firings(alertId)).find((f) => f.edge === 'end');
+      if (end) closed.set(alertId, second);
+    }
+  }
+  for (const { row, alertId } of live) {
+    const label = `${row.gapMinutes} min, ${row.ignoreUnderS} s`;
+    expect(closed.get(alertId), label).toBe(row.closesAt);
+    const found = await firings(alertId);
+    expect(
+      found.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]),
+      label,
+    ).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'fired'],
+    ]);
+    expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
+  }
+
+  const DAY = 86_400;
+  const now = at(3 * DAY + 200);
+  const old = [];
+  for (const row of rows) {
+    const id = `sum-old-${row.gapMinutes}-${row.ignoreUnderS}`;
+    await unit(id, { gapMinutes: row.gapMinutes });
+    const alertId = await made({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      timing: { ignoreUnderS: row.ignoreUnderS },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    old.push({ row, id, alertId });
+    await uploadAndRecompute(
+      id,
+      fixes(id, 0, 300, () => 100),
+      now,
+    );
+  }
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  for (const { row, alertId } of old) {
+    const found = await firings(alertId);
+    expect(
+      found.map((f) => [f.edge, f.status]),
+      `${row.gapMinutes} min, ${row.ignoreUnderS} s`,
+    ).toEqual([
+      ['start', 'late'],
+      ['end', 'late'],
+    ]);
+    for (const rowSeen of found) expect(await actionsOf(rowSeen.id)).toEqual([]);
+  }
+});
+
+it.each([
+  {
+    gapMinutes: 15,
+    ignoreUnderS: 300,
+    placed: false,
+    label: 'silence shorter than gap, placeless',
+  },
+  {
+    gapMinutes: 15,
+    ignoreUnderS: 300,
+    placed: true,
+    label: 'silence shorter than gap, with a place',
+  },
+  {
+    gapMinutes: 5,
+    ignoreUnderS: 1_800,
+    placed: false,
+    label: 'silence longer than gap, placeless',
+  },
+  {
+    gapMinutes: 5,
+    ignoreUnderS: 1_800,
+    placed: true,
+    label: 'silence longer than gap, with a place',
+  },
+])(
+  'records a swept sensor end late at its own silence: $label',
+  async ({ gapMinutes, ignoreUnderS, placed }) => {
+    const id = `sensor-silence-${gapMinutes}-${ignoreUnderS}-${placed}`;
+    await unit(id, { gapMinutes });
+    await alarmSensor(id);
+    const alertId = await made({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      timing: { ignoreUnderS },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    const positions = placed
+      ? fixes(
+          id,
+          0,
+          100,
+          () => 50,
+          () => ({ 'io.alarm': true }),
+          100,
+        )
+      : [placeless(id, 0, { 'io.alarm': true }), placeless(id, 100, { 'io.alarm': true })];
+    await send(positions);
+    await runSweeps(at(105));
+    const silence = Math.max(gapMinutes * 60, ignoreUnderS);
+    const now = at(100 + silence + limits.firings.latest / S + 1);
+    vi.setSystemTime(now);
+    await runSweeps(now);
+    expect(await seen(alertId)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'late'],
+    ]);
+    const end = (await firings(alertId)).find((one) => one.edge === 'end');
+    expect(await actionsOf(end?.id ?? '')).toEqual([]);
+  },
+);
+
+it.each([false, true])(
+  'recognises a swept sensor end at its own shorter-than-gap silence, placed: %s',
+  async (placed) => {
+    const id = `sensor-short-${placed}`;
+    await unit(id, { gapMinutes: 15 });
+    await alarmSensor(id);
+    const alertId = await made({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      timing: { ignoreUnderS: 300 },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    await send(
+      placed
+        ? fixes(
+            id,
+            0,
+            100,
+            () => 50,
+            () => ({ 'io.alarm': true }),
+            100,
+          )
+        : [placeless(id, 0, { 'io.alarm': true }), placeless(id, 100, { 'io.alarm': true })],
+    );
+    await runSweeps(at(105));
+    const now = at(100 + 300 + limits.firings.latest / S + 1);
+    vi.setSystemTime(now);
+    await runSweeps(now);
+    expect(await seen(alertId)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'fired'],
+    ]);
+    const end = (await firings(alertId)).find((one) => one.edge === 'end');
+    expect(await actionsOf(end?.id ?? '')).toHaveLength(1);
+  },
+);
+
+it('fires a real sensor end delayed by a pending recompute for over an hour', async () => {
+  await unit('sensor-pending');
+  await alarmSensor('sensor-pending');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['sensor-pending'], groupIds: [] },
+  });
+  await send(
+    Array.from({ length: 21 }, (_, i) => placeless('sensor-pending', i * 10, { 'io.alarm': true })),
+  );
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    await requestReplay('sensor-pending', new Date(0));
+    for (let second = 300; second <= 9_000; second += 300) {
+      if (!(await pendingReplays(['sensor-pending'])).has('sensor-pending')) break;
+      vi.setSystemTime(at(second));
+      await runSweeps(at(second));
+    }
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+  expect((await pendingReplays(['sensor-pending'])).has('sensor-pending')).toBe(false);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 200, 'fired'],
+  ]);
+  const end = (await firings(id)).find((one) => one.edge === 'end');
+  expect(await actionsOf(end?.id ?? '')).toHaveLength(1);
+});
+
+it('does not send a sensor end again when an upload moves its episode beginning back', async () => {
+  await unit('sensor-twice');
+  await alarmSensor('sensor-twice');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['sensor-twice'], groupIds: [] },
+  });
+  await send(
+    [0, 100, 300].map((second) => placeless('sensor-twice', second, { 'io.alarm': true })),
+  );
+  vi.setSystemTime(at(1_300));
+  await runSweeps(at(1_300));
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 300, 'fired'],
+  ]);
+
+  const now = at(3 * 86_400 + 200);
+  vi.setSystemTime(at(3 * 86_400 - 100));
+  await runSweeps(at(3 * 86_400 - 100));
+  await uploadAndRecompute(
+    'sensor-twice',
+    [-100, -10].map((second) => placeless('sensor-twice', second, { 'io.alarm': true })),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+
+  const rows = await firings(id);
+  const starts = rows
+    .filter((one) => one.edge === 'start')
+    .map((one) => [(one.at.getTime() - START) / S, one.status])
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  expect(starts).toEqual([
+    [-100, 'late'],
+    [0, 'fired'],
+  ]);
+  const ends = rows.filter((one) => one.edge === 'end');
+  expect(ends.map((one) => [one.status, (one.at.getTime() - START) / S]).sort()).toEqual([
+    ['fired', 300],
+    ['late', 300],
+  ]);
+  for (const end of ends) {
+    expect(await actionsOf(end.id)).toHaveLength(end.status === 'fired' ? 1 : 0);
+  }
+});
+
+it('fires the end now of an episode that began out of coverage with a late start', async () => {
+  await unit('offline-return', { gapMinutes: 180 });
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['offline-return'], groupIds: [] },
+  });
+  const uploadedAt = at(2 * 3_600);
+  await uploadAndRecompute(
+    'offline-return',
+    [
+      ...fixes('offline-return', 0, 50, () => 100),
+      ...fixes('offline-return', 7_200, 7_200, () => 100),
+    ],
+    uploadedAt,
+  );
+  expect(await seen(id)).toEqual([['start', 0, 'late']]);
+  await send(fixes('offline-return', 7_210, 7_210, () => 40));
+  const found = await firings(id);
+  expect(found.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['end', 7_200, 'fired'],
+  ]);
+  expect(await actionsOf(found[0]?.id ?? '')).toEqual([]);
+  expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
+});
+
+it('fires a connection end after an outage that recorded its start late', async () => {
+  await unit('conn-outage');
+  const id = await made({
+    trigger: { kind: 'connection' },
+    units: { unitIds: ['conn-outage'], groupIds: [] },
+  });
+  await send(fixes('conn-outage', 0, 50, () => 0));
+  await runSweeps(at(60));
+  await runSweeps(at(10_860));
+  await sendLate(
+    fixes('conn-outage', 11_160, 11_160, () => 0),
+    at(11_160),
+  );
+  vi.setSystemTime(at(11_165));
+  await runSweeps(at(11_165));
+  const found = await firings(id);
+  expect(found.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 50, 'late'],
+    ['end', 11_160, 'fired'],
+  ]);
+  expect(await actionsOf(found[0]?.id ?? '')).toEqual([]);
+  expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
+});
+
+it('fires the end after a recompute writes a second late start', async () => {
+  for (const ending of ['silence', 'message']) {
+    const unitId = `second-start-${ending}`;
+    await unit(unitId);
+    const id = await made({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      timing: { forAtLeastS: 30 },
+      units: { unitIds: [unitId], groupIds: [] },
+    });
+    await send(fixes(unitId, 0, 60, () => 100));
+    expect(await seen(id)).toEqual([['start', 40, 'fired']]);
+    await sendLate(
+      fixes(unitId, 5, 5, () => 40),
+      at(70),
+    );
+    await send(fixes(unitId, 70, 100, () => 100));
+    while ((await pendingReplays([unitId])).has(unitId)) await runReplays(new Date());
+    if (ending === 'silence') {
+      vi.setSystemTime(at(1_300));
+      await runSweeps(at(1_300));
+    } else {
+      await send(fixes(unitId, 110, 110, () => 40));
+    }
+    const found = await firings(id);
+    expect(
+      found.filter((f) => f.edge === 'start').map((f) => [(f.at.getTime() - START) / S, f.status]),
+      ending,
+    ).toEqual([
+      [40, 'fired'],
+      [50, 'late'],
+    ]);
+    const ends = found.filter((f) => f.edge === 'end');
+    expect(
+      ends.map((f) => [f.status]),
+      ending,
+    ).toEqual([['fired']]);
+    expect(await actionsOf(ends[0]?.id ?? '')).toHaveLength(1);
+  }
+});
+
+it('fires a real end delayed by a pending recompute for over an hour', async () => {
+  await unit('pending-silence');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['pending-silence'], groupIds: [] },
+  });
+  await send(fixes('pending-silence', 0, 200, () => 100));
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    await requestReplay('pending-silence', new Date(0));
+    for (let second = 300; second <= 9_000; second += 300) {
+      if (!(await pendingReplays(['pending-silence'])).has('pending-silence')) break;
+      vi.setSystemTime(at(second));
+      await runSweeps(at(second));
+    }
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+  expect((await pendingReplays(['pending-silence'])).has('pending-silence')).toBe(false);
+  const found = await firings(id);
+  expect(found.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 200, 'fired'],
+  ]);
+  expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
+});
+
+it('keeps an end-only end behind a long recompute late because it has no fired start, with an old-upload end in the same batch', async () => {
+  const pendingId = 'end-pending-batch';
+  await unit(pendingId);
+  const pendingAlert = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: [pendingId], groupIds: [] },
+    edges: ['end'],
+  });
+  await send(fixes(pendingId, 0, 200, () => 100));
+  expect(await firings(pendingAlert)).toEqual([]);
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    await requestReplay(pendingId, new Date(0));
+    let second = 0;
+    for (let n = 0; n < 100; n += 1) {
+      second += 300;
+      vi.setSystemTime(at(second));
+      await runSweeps(at(second));
+      const pending = (await pendingReplays([pendingId])).get(pendingId);
+      if (pending?.next === at(200).toISOString()) break;
+    }
+    expect((await pendingReplays([pendingId])).get(pendingId)?.next).toBe(at(200).toISOString());
+
+    const oldId = 'end-old-batch';
+    const oldSecond = -3 * 86_400;
+    await unit(oldId);
+    const oldAlert = await made({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      units: { unitIds: [oldId], groupIds: [] },
+      edges: ['end'],
+    });
+    const final = second + 300;
+    vi.setSystemTime(at(final));
+    await apply({
+      gateway: 't',
+      sentAt: at(final).toISOString(),
+      positions: fixes(oldId, oldSecond, oldSecond, () => 100).map((p) => ({
+        ...p,
+        receivedAt: at(final).toISOString(),
+      })),
+    });
+    await requestReplay(oldId, new Date(0));
+    units.replayChunksPerSweep = 4;
+    vi.setSystemTime(at(final));
+    await runSweeps(at(final));
+    expect((await pendingReplays([pendingId])).has(pendingId)).toBe(false);
+    expect((await pendingReplays([oldId])).has(oldId)).toBe(false);
+
+    const pendingRows = await firings(pendingAlert);
+    expect(pendingRows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+      ['end', 200, 'late'],
+    ]);
+    expect(await actionsOf(pendingRows[0]?.id ?? '')).toEqual([]);
+    const oldRows = await firings(oldAlert);
+    expect(oldRows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+      ['end', oldSecond, 'late'],
+    ]);
+    expect(await actionsOf(oldRows[0]?.id ?? '')).toEqual([]);
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+});
+
+it('does not count an earlier episode fired start for a late swept end', async () => {
+  await unit('earlier-start');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['earlier-start'], groupIds: [] },
+  });
+  await send(fixes('earlier-start', 0, 100, (s) => (s <= 50 ? 100 : 40)));
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 50, 'fired'],
+  ]);
+
+  const DAY = 86_400;
+  const startAt = DAY;
+  const now = at(3 * DAY + 200);
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  await uploadAndRecompute(
+    'earlier-start',
+    fixes('earlier-start', startAt, startAt + 300, () => 100),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 50, 'fired'],
+    ['start', startAt, 'late'],
+    ['end', startAt + 300, 'late'],
+  ]);
+  for (const row of rows.filter((f) => f.at.getTime() >= START + startAt * S))
+    expect(await actionsOf(row.id)).toEqual([]);
+});
+
+it('records an old batch held by the gateway with its original on-time receivedAt late', async () => {
+  const DAY = 86_400;
+  const now = at(3 * DAY + 200);
+  await unit('held-batch');
+  const scope = { unitIds: ['held-batch'], groupIds: [] };
+  const both = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: scope,
+  });
+  const ends = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: scope,
+    edges: ['end'],
+  });
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  await apply({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    positions: fixes('held-batch', 0, 300, () => 100).map((p) => ({
+      ...p,
+      receivedAt: p.timestamp,
+    })),
+  });
+  await requestReplay('held-batch', new Date(0));
+  while ((await pendingReplays(['held-batch'])).has('held-batch')) await runReplays(now);
+  vi.setSystemTime(now);
+  await runSweeps(now);
+
+  const bothRows = await firings(both);
+  expect(bothRows.map((f) => [f.edge, f.status])).toEqual([
+    ['start', 'late'],
+    ['end', 'late'],
+  ]);
+  for (const row of bothRows) expect(await actionsOf(row.id)).toEqual([]);
+  const endRows = await firings(ends);
+  expect(endRows.map((f) => [f.edge, f.status])).toEqual([['end', 'late']]);
+  expect(await actionsOf(endRows[0]?.id ?? '')).toEqual([]);
+});
+
+it('does not send an end again when an upload moves the episode beginning back', async () => {
+  await unit('twice');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['twice'], groupIds: [] },
+  });
+  await send(fixes('twice', 0, 300, () => 100));
+  vi.setSystemTime(at(1_300));
+  await runSweeps(at(1_300));
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 300, 'fired'],
+  ]);
+
+  const now = at(3 * 86_400 + 200);
+  vi.setSystemTime(at(3 * 86_400 - 100));
+  await runSweeps(at(3 * 86_400 - 100));
+  await uploadAndRecompute(
+    'twice',
+    fixes('twice', -100, -10, () => 100),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+
+  const rows = await firings(id);
+  const starts = rows
+    .filter((f) => f.edge === 'start')
+    .map((f) => [(f.at.getTime() - START) / S, f.status])
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  expect(starts).toEqual([
+    [-100, 'late'],
+    [0, 'fired'],
+  ]);
+  const ends = rows.filter((f) => f.edge === 'end');
+  expect(ends.map((f) => f.status).sort()).toEqual(['fired', 'late']);
+  expect(ends.map((f) => (f.at.getTime() - START) / S)).toEqual([300, 300]);
+  for (const end of ends) {
+    const actions = await actionsOf(end.id);
+    expect(actions).toHaveLength(end.status === 'fired' ? 1 : 0);
+  }
+  for (const start of rows.filter((f) => f.edge === 'start' && f.status === 'late'))
+    expect(await actionsOf(start.id)).toEqual([]);
+});
+
+it('keeps a message-closed end late when its age is between the limit and the limit plus the gap', async () => {
+  for (const path of ['live', 'recompute']) {
+    const id = `close-next-${path}`;
+    await unit(id, { leastKm: 0, shortestSeconds: 0 });
+    await alarmSensor(id);
+    const scope = { unitIds: [id], groupIds: [] };
+    const alerts = [
+      await made({ trigger: { kind: 'speed', test: 'above', above: 90 }, units: scope }),
+      await made({ trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' }, units: scope }),
+      await made({ trigger: { kind: 'trip' }, units: scope }),
+    ];
+    const next = 4_520;
+    const positions = [
+      ...fixes(
+        id,
+        0,
+        200,
+        () => 100,
+        () => ({ 'io.alarm': true }),
+      ),
+      ...fixes(
+        id,
+        next,
+        next,
+        () => 0,
+        () => ({ 'io.alarm': false }),
+      ),
+    ];
+    const now = at(next + 5);
+    if (path === 'live') await sendLate(positions, now);
+    else {
+      await uploadAndRecompute(id, positions, now);
+      vi.setSystemTime(now);
+      await runSweeps(now);
+    }
+    for (const alertId of alerts) {
+      const rows = await firings(alertId);
+      expect(
+        rows.map((f) => [f.edge, f.status]),
+        `${path} ${alertId}`,
+      ).toEqual([
+        ['start', 'late'],
+        ['end', 'late'],
+      ]);
+      for (const row of rows) expect(await actionsOf(row.id)).toEqual([]);
+    }
+  }
 });

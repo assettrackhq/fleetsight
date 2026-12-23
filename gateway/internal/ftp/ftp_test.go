@@ -70,6 +70,15 @@ func (c *client) expect(code int) string {
 	return line
 }
 
+const testPass = "secret"
+
+// login is the USER/PASS exchange every authenticated test needs.
+func login(c *client, user string) {
+	c.t.Helper()
+	c.must(331, c.say("USER "+user))
+	c.must(230, c.say("PASS "+testPass))
+}
+
 func (c *client) must(code int, line string) string {
 	c.t.Helper()
 	if !strings.HasPrefix(line, strconv.Itoa(code)) {
@@ -189,11 +198,31 @@ func TestLoginIsRequiredBeforeAnythingHappens(t *testing.T) {
 	}
 }
 
+// Without a configured password nobody is let in: an FTP port that accepts any USER can be
+// written to by anything that finds it.
+func TestAnEmptyPasswordRefusesEveryLogin(t *testing.T) {
+	_, rec, addr := serve(t, Options{})
+	c := dial(t, addr)
+
+	c.must(331, c.say("USER camera"))
+	for _, pass := range []string{"", "secret"} {
+		c.must(530, c.say("PASS "+pass))
+	}
+	c.must(530, c.say("PASV"))
+	c.must(530, c.say("STOR clip.mp4"))
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.stored) != 0 {
+		t.Fatalf("a file was stored without a password: %+v", rec.stored)
+	}
+}
+
 // A camera that walks out of the root with .. must not produce a key with .. in it.
 func TestPathsStayInsideTheRoot(t *testing.T) {
-	_, _, addr := serve(t, Options{})
+	_, _, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
-	c.must(230, c.say("USER camera"))
+	login(c, "camera")
 
 	c.must(250, c.say("CWD /sd/req_1"))
 	c.must(250, c.say("CWD ../../../../etc"))
@@ -208,20 +237,20 @@ func TestPathsStayInsideTheRoot(t *testing.T) {
 // Resume is refused rather than half-answered: a 350 we do not honour writes a file with
 // a hole in it and calls it evidence.
 func TestResumeIsRefused(t *testing.T) {
-	_, _, addr := serve(t, Options{})
+	_, _, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
-	c.must(230, c.say("USER camera"))
+	login(c, "camera")
 	c.must(502, c.say("REST 1024"))
 }
 
 func TestPassivePortsStayInTheConfiguredRange(t *testing.T) {
 	// Two ports, three sessions: the range is walked and reused rather than exhausted.
 	base := freePorts(t, 2)
-	_, _, addr := serve(t, Options{PassiveFrom: base[0], PassiveTo: base[1]})
+	_, _, addr := serve(t, Options{Pass: testPass, PassiveFrom: base[0], PassiveTo: base[1]})
 
 	for range 3 {
 		c := dial(t, addr)
-		c.must(230, c.say("USER camera"))
+		login(c, "camera")
 		line := c.must(227, c.say("PASV"))
 		open, close := strings.Index(line, "("), strings.Index(line, ")")
 		parts := strings.Split(line[open+1:close], ",")
@@ -254,7 +283,7 @@ func freePorts(t *testing.T, n int) []int {
 }
 
 func TestShutdownWaitsForASessionThenCutsIt(t *testing.T) {
-	s, _, addr := serve(t, Options{})
+	s, _, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
 
 	finished := make(chan error, 1)
@@ -273,7 +302,7 @@ func TestShutdownWaitsForASessionThenCutsIt(t *testing.T) {
 		t.Fatalf("a session that ended on its own is not an error: %v", err)
 	}
 
-	s2, _, addr2 := serve(t, Options{})
+	s2, _, addr2 := serve(t, Options{Pass: testPass})
 	c2 := dial(t, addr2)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()

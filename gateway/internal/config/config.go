@@ -294,6 +294,11 @@ func Load() (Config, error) {
 	} else if c.FTPPassiveFrom > c.FTPPassiveTo {
 		ev.add(fmt.Errorf("FS_FTP_PASSIVE_FROM %d is above FS_FTP_PASSIVE_TO %d", c.FTPPassiveFrom, c.FTPPassiveTo))
 	}
+	// An FTP listener without a password would let any camera that finds the port write into
+	// the media store.
+	if c.FTPPublicHost != "" && c.FTPPass == "" {
+		ev.add(errors.New("FS_FTP_PASS is required when FS_FTP_PUBLIC_HOST is set"))
+	}
 	for key, d := range map[string]time.Duration{
 		"FS_UPLOAD_READ_TIMEOUT_SECONDS": c.UploadReadTimeout, "FS_API_READ_TIMEOUT_SECONDS": c.APIReadTimeout,
 		"FS_API_WRITE_TIMEOUT_SECONDS": c.APIWriteTimeout, "FS_HTTP_IDLE_TIMEOUT_SECONDS": c.HTTPIdleTimeout,
@@ -307,7 +312,7 @@ func Load() (Config, error) {
 			ev.add(fmt.Errorf("%s must be above zero", key))
 		}
 	}
-	for key, n := range map[string]int{"FS_FTP_MAX_MB": c.FTPMaxMB, "FS_S3_PART_MB": c.S3PartMB, "FS_UPLOAD_MAX_MB": c.UploadMaxMB} {
+	for key, n := range map[string]int{"FS_FTP_MAX_MB": c.FTPMaxMB, "FS_S3_PART_MB": c.S3PartMB, "FS_UPLOAD_MAX_MB": c.UploadMaxMB, "FS_UPLOAD_SPOOLS": c.UploadSpools} {
 		if n <= 0 {
 			ev.add(fmt.Errorf("%s must be above zero", key))
 		}

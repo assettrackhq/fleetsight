@@ -5,7 +5,7 @@ const { db, rowsOf } = await import('../../db/client.js');
 const { layout, trash, user, vehicle, event } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
-const { purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashOf } = await import(
+const { purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashPage } = await import(
   './index.js'
 );
 
@@ -52,7 +52,7 @@ it('snapshots the row and removes it, listing the label and a purge date', async
   const item = await putInTrash('layout', 'l-put', by);
   expect(item).not.toBeNull();
   expect(await db.select().from(layout).where(eq(layout.id, 'l-put'))).toEqual([]);
-  const items = await trashOf();
+  const items = (await trashPage()).items;
   expect(items.map((one) => [one.label, one.kind, one.recordId])).toEqual([
     ['Put Wall', 'layout', 'l-put'],
   ]);
@@ -71,7 +71,7 @@ it('restores every column with the same id and empties the trash', async () => {
     sql`select to_jsonb(t) as row from layout t where id = ${'l-restore'}`,
   );
   expect(after).toEqual(before);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
   expect(restored).toHaveBeenCalledTimes(1);
   expect(restored.mock.calls[0]?.[0]).toBe('l-restore');
 });
@@ -81,7 +81,7 @@ it('reports a unique conflict by constraint and keeps the item in the trash', as
   const item = await putInTrash('layout', 'l-conflict', by);
   await aLayout('l-other', 'Conflict Wall');
   expect(await restoreFromTrash(item!.id)).toEqual({ conflict: 'layout_user' });
-  expect((await trashOf()).map((one) => one.id)).toEqual([item!.id]);
+  expect((await trashPage()).items.map((one) => one.id)).toEqual([item!.id]);
 });
 
 it('purges a snapshot whose days are up and calls purged', async () => {
@@ -93,7 +93,7 @@ it('purges a snapshot whose days are up and calls purged', async () => {
     .where(eq(trash.id, item!.id));
   expect(await purgeTrash()).toBe(1);
   expect(purged).toHaveBeenCalledTimes(1);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });
 
 it('ends a purge after a batch of instant refusals or its time budget, keeping the rows', async () => {
@@ -114,7 +114,7 @@ it('ends a purge after a batch of instant refusals or its time budget, keeping t
     }
     expect(await purgeTrash()).toBe(0);
     expect(purged).toHaveBeenCalledTimes(3);
-    expect(await trashOf()).toHaveLength(5);
+    expect((await trashPage()).items).toHaveLength(5);
 
     await db.delete(trash);
     purged.mockReset();
@@ -135,7 +135,7 @@ it('ends a purge after a batch of instant refusals or its time budget, keeping t
     expect(result).toBe(0);
     expect(purged.mock.calls.length).toBeGreaterThanOrEqual(1);
     expect(purged.mock.calls.length).toBeLessThan(4);
-    expect(await trashOf()).toHaveLength(4);
+    expect((await trashPage()).items).toHaveLength(4);
   } finally {
     purged.mockReset();
     retention.batch = savedBatch;

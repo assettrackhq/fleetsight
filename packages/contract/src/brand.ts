@@ -2,7 +2,7 @@
 // sign-in page says, and where its people go for help. Stored with the settings, and read without
 // a session at /v1/brand, because the sign-in page and a public link are drawn before anyone signs in.
 import { z } from 'zod';
-import { answer } from './primitives.js';
+import { answer, apiError } from './primitives.js';
 import type { Route } from './route.js';
 
 /// The image types a logo may be. SVG is allowed because a vector mark stays sharp at every size;
@@ -62,6 +62,10 @@ export const PLAIN_BRAND: Brand = {
 /// What a page drawn before sign-in needs: the brand and the name it stands for.
 export const publicBrand = answer({
   name: z.string(),
+  passkeyOrigin: z
+    .string()
+    .nullable()
+    .describe('The origin passkeys work at, or null when this install cannot hold any.'),
   ...brand.shape,
 }).meta({ id: 'PublicBrand' });
 export type PublicBrand = z.infer<typeof publicBrand>;
@@ -72,6 +76,6 @@ export const BRAND_ROUTES: Route[] = [
     path: '/v1/brand',
     summary: 'The organisation’s name and brand, for the pages drawn before anyone signs in.',
     action: null,
-    answers: { 200: publicBrand },
+    answers: { 200: publicBrand, 413: apiError },
   },
 ];

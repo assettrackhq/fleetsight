@@ -39,6 +39,13 @@ export const ALERT_TEST_ROUTES: Route[] = [
     summary: 'What an alert would have fired on one unit over its last days; nothing is written.',
     action: 'alerts.write',
     body: alertTestBody,
-    answers: { 200: alertTest, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: alertTest,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
 ];

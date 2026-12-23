@@ -3,8 +3,13 @@
 
 import { useState } from 'react';
 import { api, type ShareMade, useSend } from '@/api';
-import { limits } from '@/app/limits';
-import { ExpiryRow, SHARE_READY, ShareFooter, ShareReady } from '@/components/domain/ShareLinks';
+import {
+  ExpiryRow,
+  SHARE_READY,
+  ShareFooter,
+  ShareReady,
+  useShareDays,
+} from '@/components/domain/ShareLinks';
 import { Check } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
@@ -26,7 +31,7 @@ export function ShareDialog({
   onClose: () => void;
   onMade: () => void;
 }) {
-  const [days, setDays] = useState(() => limits().shareDefaultDays);
+  const { days, setDays, reset } = useShareDays();
   const [until, setUntil] = useState<string | null>(null);
   const [off, setOff] = useState<string[]>([]);
   const [map, setMap] = useState(true);
@@ -37,7 +42,7 @@ export function ShareDialog({
 
   async function make() {
     if (!item) return;
-    const when = until ? { until } : { days };
+    const when = until ? { until } : { days: days ?? undefined };
     const body = choice ? { ...when, ids, map, sensors } : when;
     const answer = await send(() => api.post<ShareMade>(`/media/${item.id}/share`, body));
     if (!answer) return;
@@ -47,7 +52,7 @@ export function ShareDialog({
 
   function close() {
     setMade(null);
-    setDays(limits().shareDefaultDays);
+    reset();
     setUntil(null);
     setOff([]);
     onClose();
@@ -86,7 +91,9 @@ export function ShareDialog({
               <Check label={m.common_term_sensors()} checked={sensors} onChange={setSensors} />
             </div>
           ) : null}
-          <ExpiryRow days={days} onDays={setDays} until={until} onUntil={setUntil} />
+          {days === null ? null : (
+            <ExpiryRow days={days} onDays={setDays} until={until} onUntil={setUntil} />
+          )}
         </div>
       )}
     </Modal>

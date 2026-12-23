@@ -5,6 +5,7 @@
 import { NO_PLACE } from '@routly/contract';
 import type { ReportTemplate, SpecCondition, SpecField, SpecMetric } from '@/api';
 import { m } from '@/paraglide/messages.js';
+import { isCondition } from '../unit/general/data/filters';
 
 const SOURCE_LABEL: Record<string, string> = {
   trips: m.common_term_trips(),
@@ -164,7 +165,7 @@ const ranking = new WeakSet<object>();
 /** A spec without what grouping by place gave it; a condition a person wrote themselves stays. */
 function unplaced(spec: ReportTemplate): ReportTemplate {
   if (groupingOf(spec) !== 'place') return spec;
-  const at = spec.filter?.map(isPlaced).lastIndexOf(true) ?? -1;
+  const at = spec.filter?.map((c) => isCondition(c) && isPlaced(c)).lastIndexOf(true) ?? -1;
   const filter = spec.filter?.filter((_, i) => i !== at);
   return {
     ...spec,
@@ -243,7 +244,7 @@ export function withGrouping(
 export function runnable(spec: ReportTemplate): ReportTemplate {
   const filled = (value: unknown) =>
     value !== '' && value !== undefined && !(Array.isArray(value) && value.length === 0);
-  const filter = spec.filter?.filter((c) => filled(c.value));
+  const filter = spec.filter?.filter((c) => !isCondition(c) || filled(c.value));
   return { ...spec, filter: filter?.length ? filter : undefined };
 }
 

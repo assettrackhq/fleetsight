@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEVICE_KINDS,
   deviceIdOf,
+  deviceIdOfUnknownProtocol,
   isDeviceProtocol,
   PROTOCOL_NAMES,
   UNIT_PROTOCOLS,
@@ -57,5 +58,21 @@ describe('a protocol a unit cannot be added with yet', () => {
     expect(isDeviceProtocol('howen')).toBe(false);
     expect(deviceIdOf('howen', ' HW-0007 ')).toEqual({ ident: 'HW-0007' });
     expect(deviceIdOf('howen', '  ')).toMatchObject({ error: expect.any(String) });
+  });
+});
+
+describe('a device ID a unit was added with, whose protocol is unknown', () => {
+  it('drops the leading zeros of a JT/T 808 ID and keeps 15 digits whole', () => {
+    expect(deviceIdOfUnknownProtocol(' 02081107352 ')).toEqual({ ident: '2081107352' });
+    expect(deviceIdOfUnknownProtocol('012345678901234')).toEqual({ ident: '012345678901234' });
+  });
+
+  it('uppercases a Streamax N9M ID that carries a letter', () => {
+    expect(deviceIdOfUnknownProtocol('00d204c553')).toEqual({ ident: '00D204C553' });
+  });
+
+  it('keeps free text and a short number as trimmed', () => {
+    expect(deviceIdOfUnknownProtocol(' HW-0007 ')).toEqual({ ident: 'HW-0007' });
+    expect(deviceIdOfUnknownProtocol('0007')).toEqual({ ident: '0007' });
   });
 });

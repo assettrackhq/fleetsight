@@ -34,7 +34,10 @@ const at = (pathname: string, state?: unknown, search = '') =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[{ pathname, search, hash: '', state }]}>
       <Routes>
-        <Route path="/settings/*" element={<SettingsRoutes me={me} refresh={() => {}} />} />
+        <Route
+          path="/settings/*"
+          element={<SettingsRoutes me={me} problem={null} refresh={() => {}} />}
+        />
       </Routes>
     </MemoryRouter>,
   );

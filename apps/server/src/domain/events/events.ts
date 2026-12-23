@@ -1,10 +1,10 @@
 // The board's events: the card, its filters and counts. The thread and a person's writes are in
 // eventThread.ts.
-import { and, count, desc, eq, gte, inArray, isNull, like, lte, or, sql } from 'drizzle-orm';
+import { dayOf, daySpan, previousDayReturn } from '@routly/contract';
+import { and, count, desc, eq, gte, inArray, isNull, like, lt, lte, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type Event, event, place, vehicle } from '../../db/schema.js';
-import { dayOf, daySpan } from '../../reports/day.js';
 import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 import { withWeather } from './weather.js';
@@ -27,15 +27,24 @@ function moment(value: string | undefined, endOfDay: boolean, zone: string): Dat
 }
 
 /// No `from` is no lower bound: the list pages through every card stored up to `to`.
-export function cardWindow(q: Param, zone: string): { from: Date | null; to: Date } {
+export function cardWindow(q: Param, zone: string) {
   const to = moment(q('to'), true, zone) ?? new Date();
-  return { from: moment(q('from'), false, zone), to };
+  const from = moment(q('from'), false, zone);
+  const gap = from && dayOf(q('from')) && previousDayReturn(from.getTime(), zone);
+  const tail = dayOf(q('to')) && previousDayReturn(to.getTime() + 1, zone);
+  const at = event.occurredAt;
+  return and(
+    from ? gte(at, from) : undefined,
+    gap ? or(lt(at, new Date(gap.start)), gte(at, new Date(gap.end))) : undefined,
+    tail
+      ? or(lte(at, to), and(gte(at, new Date(tail.start)), lt(at, new Date(tail.end))))
+      : lte(at, to),
+  );
 }
 
 /// The screen's filters, shared by the list and the counts: everything but `review` and
 /// `assignee`, which the two answer differently.
 export async function cardFilters(q: Param, zone: string) {
-  const { from, to } = cardWindow(q, zone);
   const type = q('type');
   const unit = q('unit');
   const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));
@@ -45,8 +54,7 @@ export async function cardFilters(q: Param, zone: string) {
 
   return and(
     eq(event.onBoard, true),
-    from ? gte(event.occurredAt, from) : undefined,
-    lte(event.occurredAt, to),
+    cardWindow(q, zone),
     type ? eq(event.type, type) : undefined,
     Number.isFinite(severity) ? gte(event.severity, severity) : undefined,
     unit ? eq(event.vehicleId, unit) : undefined,

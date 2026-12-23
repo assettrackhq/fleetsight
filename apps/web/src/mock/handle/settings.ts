@@ -46,7 +46,7 @@ export function handleSettings(
     if (method === 'PUT') unitViews = (body as { views: UnitView[] }).views;
     return { views: unitViews };
   }
-  if (root === 'brand') return { name: settings.installName, ...PLAIN_BRAND };
+  if (root === 'brand') return { name: settings.installName, passkeyOrigin: null, ...PLAIN_BRAND };
   if (root === 'settings') {
     if (method === 'PUT') setSettings(body as Partial<Settings>);
     return settings;

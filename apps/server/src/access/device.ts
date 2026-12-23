@@ -3,13 +3,12 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
-import { SECOND_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
 import { type ApiKey, type DeviceLogin, deviceLogin, user } from '../db/schema.js';
 import { writeAudit } from '../infra/audit.js';
 import { newId } from '../infra/id.js';
-import { state } from '../ports/index.js';
+import { roomWait } from '../infra/throttle.js';
 import { createApiKey, hashApiKey } from './apikey.js';
 
 /// Consonants only, without the ones read as digits or each other: no word can be spelt by
@@ -31,11 +30,12 @@ function normalUserCode(typed: string): string {
 
 /// Seconds a caller must wait before starting another sign-in, or zero. Each start writes a row and
 /// sweeps the table across organisations, and anyone may ask.
-export async function startWait(ip: string, now = Date.now()): Promise<number> {
-  const run = await state().count(`device-start:${ip || 'anon'}`, limits.access.deviceStartWindow);
-  if (run.count <= limits.access.deviceStarts) return 0;
-  return Math.max(1, Math.ceil((run.until - now) / SECOND_MS));
-}
+export const startWait = (ip: string): Promise<number> =>
+  roomWait(
+    `device-start:${ip || 'anon'}`,
+    limits.access.deviceStarts,
+    limits.access.deviceStartWindow,
+  );
 
 export async function startDevice(input: { client: string; ip: string }) {
   const now = new Date();

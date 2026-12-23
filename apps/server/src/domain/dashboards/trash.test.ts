@@ -5,7 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { dashboardShare, savedReport, trash } = await import('../../db/schema.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 const { getDashboard, removeDashboard, saveDashboard } = await import('./dashboard.js');
 const { deleteSavedReport, getSavedReport, saveReport } = await import('./report.js');
 
@@ -33,7 +33,7 @@ it('sends a dashboard and its shares to the trash and restores both', async () =
   expect(await getDashboard(saved.id)).toBeUndefined();
   expect(await db.select().from(dashboardShare).where(eq(dashboardShare.id, shareId))).toEqual([]);
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'dashboard',
     recordId: saved.id,
@@ -48,7 +48,7 @@ it('sends a dashboard and its shares to the trash and restores both', async () =
   expect(await db.select().from(dashboardShare).where(eq(dashboardShare.id, shareId))).toHaveLength(
     1,
   );
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });
 
 it('sends a saved report to the trash and restores it', async () => {
@@ -59,7 +59,7 @@ it('sends a saved report to the trash and restores it', async () => {
   expect(await getSavedReport(saved.id)).toBeUndefined();
   expect(await db.select().from(savedReport).where(eq(savedReport.id, saved.id))).toEqual([]);
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'saved_report',
     recordId: saved.id,
@@ -74,5 +74,5 @@ it('sends a saved report to the trash and restores it', async () => {
   const back = await getSavedReport(saved.id);
   expect(back).toMatchObject({ id: saved.id, name: 'Units', createdBy: ME.id });
   expect(back?.spec).toEqual(saved.spec);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });

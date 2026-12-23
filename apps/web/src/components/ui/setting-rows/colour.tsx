@@ -1,6 +1,6 @@
 // A colour picked or typed as #rrggbb; the value is handed over as it is.
 
-import { contrast, isHexColour } from '@routly/contract';
+import { contrast, DEFAULT_BRAND_COLOR, inkOn, isHexColour } from '@routly/contract';
 import { useState } from 'react';
 import { FILL, FILL_DISABLED } from '@/components/ui/field/shared';
 import { CONTROL_W, Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base';
@@ -17,7 +17,7 @@ export function ColourRow({
   value,
   onChange,
   fallback,
-  unset = '#2563eb',
+  unset = DEFAULT_BRAND_COLOR,
   disabled,
 }: {
   icon: Icon;
@@ -32,7 +32,7 @@ export function ColourRow({
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const shown = typed ?? value ?? '';
-  const ink = value ? Math.max(contrast(value, '#ffffff'), contrast(value, '#111111')) : null;
+  const ink = value ? contrast(value, inkOn(value)) : null;
   const keep = (next: string) => {
     setTyped(null);
     const hex = next.trim().toLowerCase();
@@ -67,7 +67,7 @@ export function ColourRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') keep(e.currentTarget.value);
           }}
-          className={`h-7 min-w-0 flex-1 rounded-md ${FILL} ${FILL_DISABLED} px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground`}
+          className={`h-control-sm min-w-0 flex-1 rounded-md ${FILL} ${FILL_DISABLED} px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground`}
         />
       </span>
     </div>

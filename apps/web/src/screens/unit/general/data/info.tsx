@@ -84,7 +84,7 @@ function SimUsage({ unit }: { unit: Unit }) {
   return (
     <span
       className="inline-flex min-w-0 items-center gap-2"
-      title={`${m.unit_field_sim_usage()}\n${title}`}
+      title={`${m.unit_tip_sim_days()}\n${title}`}
     >
       <span className="tabular-nums">{size(data.monthBytes)}</span>
       <span className="inline-flex h-4 items-end gap-px" aria-hidden>

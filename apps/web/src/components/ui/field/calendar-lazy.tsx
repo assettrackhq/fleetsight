@@ -1,5 +1,6 @@
 import { type CSSProperties, lazy, Suspense } from 'react';
 import type { DayCalendarProps, RangeCalendarProps } from './calendar.js';
+import { calendarDayOf } from './typed.js';
 
 const load = () => import('./calendar.js');
 const Day = lazy(() => load().then((m) => ({ default: m.DayCalendar })));
@@ -15,11 +16,11 @@ export const preloadCalendar = () => {
   void load().catch(() => undefined);
 };
 
-/** The size of one day cell, in rem: `size-8` in `CALENDAR`, which calendar-lazy.test.ts holds. */
+/** The size of one day cell, in rem: `size-control` in `CALENDAR`, which calendar-lazy.test.ts holds. */
 export const CELL_REM = 2;
 /** The gap between two months side by side: `gap-6` on `months` of the range calendar. */
 const MONTHS_GAP_REM = 1.5;
-/** The caption row (`h-8`), the grid's top margin (`mt-1`) and the weekday row (`size-8`). */
+/** The caption row (`h-control`), the grid's top margin (`mt-1`) and the weekday row (`size-control`). */
 const HEAD_REM = 2 * CELL_REM + 0.25;
 
 /** Rows of day cells a month needs when weeks start on Monday and outside days fill them. */
@@ -67,7 +68,7 @@ const Hold = ({ month, months }: { month: Date; months: 1 | 2 }) => {
 };
 
 export function LazyDayCalendar(props: DayCalendarProps) {
-  const month = props.picked ?? props.to ?? props.from ?? new Date();
+  const month = props.picked ?? props.to ?? props.from ?? calendarDayOf(new Date(), props.zone);
   return (
     <Suspense fallback={<Hold month={month} months={1} />}>
       <Day {...props} />

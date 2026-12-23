@@ -71,7 +71,7 @@ export const KEY_ROUTES: Route[] = [
     path: '/v1/auth/keys',
     summary: "The caller's own live keys.",
     action: null,
-    answers: { 200: keys, 401: apiError },
+    answers: { 200: keys, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -81,7 +81,7 @@ export const KEY_ROUTES: Route[] = [
       'Refused in a session opened for someone else.',
     action: null,
     body: newKey,
-    answers: { 201: keyMade, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 201: keyMade, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -91,14 +91,21 @@ export const KEY_ROUTES: Route[] = [
       '404. Refused in a session opened for someone else.',
     action: null,
     body: keyRestrictions,
-    answers: { 200: apiKey, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: apiKey,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'delete',
     path: '/v1/auth/keys/{id}',
     summary: "Revoke one of the caller's own keys; anyone else's answers 404.",
     action: null,
-    answers: { 200: apiKey, 401: apiError, 404: apiError },
+    answers: { 200: apiKey, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -106,7 +113,7 @@ export const KEY_ROUTES: Route[] = [
     summary: "Every person's keys, live and revoked, each with its owner.",
     action: 'keys.write',
     query: keysQuery,
-    answers: { 200: keys, 401: apiError, 403: apiError },
+    answers: { 200: keys, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -116,13 +123,20 @@ export const KEY_ROUTES: Route[] = [
       'someone else.',
     action: 'keys.write',
     body: keyRestrictions,
-    answers: { 200: apiKey, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: apiKey,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'delete',
     path: '/v1/keys/{id}',
     summary: "Revoke anyone's key. The row stays, so the audit log keeps its actor.",
     action: 'keys.write',
-    answers: { 200: apiKey, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: apiKey, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
 ];

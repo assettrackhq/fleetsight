@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   deleteSavedReport,
-  runReport,
+  runReportCounted,
   saveReport,
   updateReport,
 } from '../../domain/dashboards/index.js';
@@ -24,7 +24,7 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
       ...over,
     },
     run: async (input, caller) => {
-      const result = await runReport(input, await installZone());
+      const result = await runReportCounted(input, await installZone());
       if ('error' in result) {
         return fail(
           'bad_request',
@@ -33,10 +33,10 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
         );
       }
       const id = typeof input.reportId === 'string' ? input.reportId : '';
-      await audited(caller, 'report.run', id, { rows: result.rows.length });
+      await audited(caller, 'report.run', id, { rows: result.rows.length, total: result.total });
       return ok(
-        `${result.rows.length} row${result.rows.length === 1 ? '' : 's'} over ${result.columns.length} column${result.columns.length === 1 ? '' : 's'}.`,
-        { ...result, rows: result.rows, total: result.rows.length },
+        `${result.total} row${result.total === 1 ? '' : 's'} over ${result.columns.length} column${result.columns.length === 1 ? '' : 's'}, ${result.rows.length} sent.`,
+        { ...result, rows: result.rows, total: result.total },
       );
     },
   },

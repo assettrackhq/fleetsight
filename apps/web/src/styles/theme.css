@@ -42,6 +42,8 @@
      both modes: a switch knob reads as a physical cap, not as a surface of the theme. */
   --overlay: oklch(0 0 0 / 0.45);
   --knob: oklch(1 0 0);
+  /* The buildings a tilted map raises: the basemap grey of this style. */
+  --building: oklch(0.869 0 0);
 
   --radius: 0.75rem;
   --shadow-card: none;
@@ -82,6 +84,7 @@
 
   --overlay: oklch(0 0 0 / 0.6);
   --knob: oklch(0.95 0 0);
+  --building: oklch(0.301 0 0);
 
   --radius: 0.75rem;
   --shadow-card: none;
@@ -201,11 +204,43 @@
 }
 
 /* The road under a moving vehicle sits on the map, not on a surface of the theme, so it is the
-   same grey in both modes; its centre dashes are --knob. */
+   same grey in both modes; its centre dashes are --knob. Media chrome sits on a picture rather
+   than on a surface of the theme too, so it is the same in both modes: the black a picture stands
+   on, the scrim behind text laid over it, the ink on top of both, the shadow that strokes a label
+   on a bright frame, and the ring a mark wears to stay crisp on any street map. */
 [data-theme='light'],
 [data-theme='dark'] {
   --road: oklch(0.526 0.022 263);
   --road-edge: oklch(0.707 0.019 261);
+  --media-backdrop: oklch(0 0 0);
+  --media-scrim: oklch(0 0 0);
+  --media-ink: oklch(1 0 0);
+  --media-shadow: oklch(0 0 0 / 0.7);
+  --edge: 0 0 0 2px oklch(1 0 0), 0 0 0 2.5px oklch(0 0 0 / 0.22), 0 1px 3px oklch(0 0 0 / 0.35);
+
+  /* What is a colour of its own rather than of the surface under it: a flag's pole and the face
+     and ink of a traffic sign, the light on the vehicle model, and the paints a unit may pick.
+     They are fixed in both modes; only the paint swatch names come from the contract. */
+  --pole: oklch(0.205 0 0);
+  --sign-face: oklch(1 0 0);
+  --sign-ink: oklch(0 0 0);
+  --sign-stop: oklch(0.62329 0.19541 28.13);
+  --sign-park: oklch(0.55725 0.17158 259.65);
+  --vehicle-sky: oklch(1 0 0);
+  --vehicle-ground: oklch(0.80523 0.01909 258.36);
+  --vehicle-sun: oklch(0.97638 0.02084 79.1);
+  --paint-white: oklch(0.95475 0.00577 264.53);
+  --paint-silver: oklch(0.75507 0.01761 259.42);
+  --paint-black: oklch(0.30412 0.01384 261.71);
+  --paint-red: oklch(0.59619 0.18721 27.71);
+  --paint-orange: oklch(0.70077 0.16898 47.91);
+  --paint-yellow: oklch(0.83988 0.1598 89.19);
+  --paint-green: oklch(0.64984 0.13031 154.93);
+  --paint-teal: oklch(0.63415 0.09831 192.34);
+  --paint-blue: oklch(0.56459 0.1696 263.46);
+  --paint-navy: oklch(0.38408 0.10323 267.34);
+  --paint-purple: oklch(0.5466 0.17047 295.59);
+  --paint-brown: oklch(0.51306 0.07769 53.03);
 }
 
 /* The one hue the console acts in, as an attribute beside the theme. Only the hue and the chroma

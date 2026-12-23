@@ -109,8 +109,8 @@ function SelectDemo({ disabled, empty }: SelectArgs) {
       </Row>
       <Row label={m.reports_field_order()}>
         <Select value={order} disabled={disabled} onChange={(e) => setOrder(e.currentTarget.value)}>
-          <option value="asc">{m.reports_select_ascending()}</option>
-          <option value="desc">{m.reports_select_descending()}</option>
+          <option value="asc">{m.reports_select_oldest_first()}</option>
+          <option value="desc">{m.reports_select_newest_first()}</option>
           <option value="none" disabled>
             {m.common_badge_none()}
           </option>

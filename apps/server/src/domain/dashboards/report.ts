@@ -1,7 +1,7 @@
 // This install's reports: the fleet catalog and its SQL loaders handed to the compiler, and the
 // report templates it keeps. Everything a report can be asked about is in reports/fleet/catalog.ts.
 import { fileURLToPath } from 'node:url';
-import { namesTown, type ReportTemplate } from '@routly/contract';
+import { namesTown, type ReportTemplate, reportTemplate } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, rawQuery } from '../../db/client.js';
@@ -50,9 +50,14 @@ const credited = (answer: Answer): Answer => ({
 export const reports: typeof engine = {
   ...engine,
   runSpec: async (...asked) => credited(await engine.runSpec(...asked)),
+  runSpecCounted: async (...asked) => {
+    const { answer, total } = await engine.runSpecCounted(...asked);
+    return { answer: credited(answer), total };
+  },
 };
 
-export const { SOURCES, FIELDS, fieldOf, columnOf, parseSpec, runSpec, newMemo } = reports;
+export const { SOURCES, FIELDS, fieldOf, columnOf, parseSpec, runSpec, runSpecCounted, newMemo } =
+  reports;
 
 /**
  * What a question may be built out of: every source with its fields, and the aggregations,
@@ -129,7 +134,10 @@ export function templateOf(stored: unknown): ReportTemplate | null {
     );
   }
   if (body.totals !== undefined && body.totals !== false) template.totals = true;
-  return template as ReportTemplate;
+  /// A row stored before the filter tree or another field was checked may no longer parse; the
+  /// contract is what decides, so what it refuses is no template at all.
+  const parsed = reportTemplate.safeParse(template);
+  return parsed.success ? parsed.data : null;
 }
 
 /// A template is checked over a day nobody asked about, because it has no window of its own.
@@ -204,7 +212,7 @@ export async function saveReport(
       })
       .returning(columns(savedReport))
   )[0]!;
-  return readRow(row) as SavedTemplate;
+  return readRow(row) ?? { error: `a spec with a source: ${SOURCES.join(', ')}` };
 }
 
 /// A rename, a new question, or both. Every card showing the template draws the new one next run.
@@ -278,15 +286,16 @@ export function specFor(
  * thing: a canned question, and a spec with its own window, at the top of the body. `zone` is where
  * its days begin.
  */
-export async function runReport(
+async function perform(
   input: unknown,
   zone: string,
-): Promise<ReportResult | { error: string }> {
+): Promise<{ result: ReportResult; total: number } | { error: string }> {
   const body = asObject(input);
   const id = typeof body.reportId === 'string' ? body.reportId : null;
-  const asked = id ? (await getSavedReport(id))?.spec : (body.spec ?? body);
-  if (id && !asked) return { error: `no such report: ${id}` };
-  const template = id ? (asked as ReportTemplate) : templateOf(asked);
+  const saved = id ? await getSavedReport(id) : undefined;
+  if (id && !saved) return { error: `no such report: ${id}` };
+  const asked: unknown = saved ? saved.spec : (body.spec ?? body);
+  const template = saved ? saved.spec : templateOf(asked);
   if (!template) return { error: 'a reportId, or a spec with a source' };
   const was = asObject(asObject(asked).window);
   const window = { from: body.from ?? was.from, to: body.to ?? was.to };
@@ -294,7 +303,24 @@ export async function runReport(
   const parsed = parseSpec(specFor(template, window, units));
   /// The window is the run's `from` and `to`, so a refusal names them as the caller sent them.
   if ('error' in parsed) return { error: parsed.error.replaceAll('window.', '') };
-  const result = await runSpec(parsed.spec, zone);
+  const { answer, total } = await runSpecCounted(parsed.spec, zone);
   if (id) await db.update(savedReport).set({ lastRunAt: new Date() }).where(eq(savedReport.id, id));
-  return result;
+  return { result: answer, total };
+}
+
+export async function runReport(
+  input: unknown,
+  zone: string,
+): Promise<ReportResult | { error: string }> {
+  const done = await perform(input, zone);
+  return 'error' in done ? done : done.result;
+}
+
+/// The same run with the count before the spec's `limit` cut the rows, for a caller that pages.
+export async function runReportCounted(
+  input: unknown,
+  zone: string,
+): Promise<(ReportResult & { total: number }) | { error: string }> {
+  const done = await perform(input, zone);
+  return 'error' in done ? done : { ...done.result, total: done.total };
 }

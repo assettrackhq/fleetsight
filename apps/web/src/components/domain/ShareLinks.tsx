@@ -1,8 +1,8 @@
 // The parts a share dialog and the list of links already given out have in common, whether the
 // thing shared is a clip or a screen. The dialogs keep their own state and their own endpoint.
 
-import type { ReactNode } from 'react';
-import { api, LoadMore, useInfinite, useLoad, useSend } from '@/api';
+import { type ReactNode, useState } from 'react';
+import { api, LoadMore, type Settings, useInfinite, useLoad, useSend } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
 import { limits } from '@/app/limits';
 import { byColumn, stateColumn } from '@/components/domain/columns';
@@ -16,8 +16,8 @@ import { EmptyState } from '@/components/ui/feedback';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
-import { DAY_MS } from '@/domain/time';
-import { ago, at, day, dayTitle } from '@/format';
+import { DAY_MS, fromLocalInput, iso, toLocalInput } from '@/domain/time';
+import { ago, at, clock, dayTitle } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export const SHARE_READY = {
@@ -29,6 +29,20 @@ export function expiryOptions(days: number, longest: number): number[] {
   const presets = [...new Set([1, ...(longest > 7 ? [7] : []), longest])];
   if (presets.includes(days)) return presets;
   return [...presets, days].sort((a, b) => a - b);
+}
+
+/**
+ * The days a link is asked for: the owner's setting until the person picks others. Null while the
+ * setting is not known; a link asked for with no days gets that setting from the server.
+ */
+export function useShareDays() {
+  const { data } = useLoad<Settings>('/settings');
+  const [picked, setPicked] = useState<number | null>(null);
+  return {
+    days: picked ?? data?.sharing.defaultExpiryDays ?? null,
+    setDays: setPicked,
+    reset: () => setPicked(null),
+  };
 }
 
 /**
@@ -47,8 +61,6 @@ export function ExpiryRow({
   /** Offers the calendar; absent, only the presets show. */
   onUntil?: (until: string | null) => void;
 }) {
-  // What a datetime-local field reads and writes: the browser's own day and minute.
-  const local = (ms: number) => `${day(new Date(ms))}T${new Date(ms).toTimeString().slice(0, 5)}`;
   const longest = limits().shareMostDays;
   const choices = expiryOptions(days, longest);
   const end = until ? Date.parse(until) : Date.now() + days * DAY_MS;
@@ -56,8 +68,8 @@ export function ExpiryRow({
     <Row
       label={m.common_term_expires()}
       hint={m.parts_text_stops_working({
-        day: dayTitle(new Date(end).toISOString()),
-        time: new Date(end).toTimeString().slice(0, 5),
+        day: dayTitle(iso(end)),
+        time: clock(iso(end)),
       })}
     >
       <div className="flex flex-wrap gap-2">
@@ -99,12 +111,12 @@ export function ExpiryRow({
           <Input
             type="datetime-local"
             aria-label={m.parts_field_expires_on()}
-            value={local(end)}
-            min={local(Date.now())}
-            max={local(Date.now() + longest * DAY_MS)}
+            value={toLocalInput(iso(end))}
+            min={toLocalInput(iso(Date.now()))}
+            max={toLocalInput(iso(Date.now() + longest * DAY_MS))}
             onChange={(e) => {
-              const picked = new Date(e.currentTarget.value);
-              if (!Number.isNaN(+picked)) onUntil(picked.toISOString());
+              const picked = fromLocalInput(e.currentTarget.value);
+              if (picked) onUntil(picked);
             }}
             className="w-auto"
           />

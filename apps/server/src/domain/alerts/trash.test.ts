@@ -4,7 +4,7 @@ const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { alert, alertFiring, trash } = await import('../../db/schema.js');
 const { deleteAlert } = await import('./index.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 
 const by = { id: 'u-trash', name: 'Kim' };
 
@@ -45,7 +45,7 @@ it('puts an alert in the trash, unlinks its firings and points them back on rest
     (await db.select().from(alertFiring).where(eq(alertFiring.id, 'firing-trash')))[0]?.alertId,
   ).toBeNull();
 
-  const item = (await trashOf()).find((one) => one.recordId === 'alert-trash')!;
+  const item = (await trashPage()).items.find((one) => one.recordId === 'alert-trash')!;
   expect(item).toMatchObject({
     kind: 'alert',
     label: 'Speeding',

@@ -12,8 +12,10 @@ import (
 
 	"github.com/assettrackhq/n9m"
 
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
+	zonehold "github.com/assettrackhq/routly/gateway/internal/zone"
 )
 
 // writeWait bounds a write to a recorder whose modem stopped reading.
@@ -22,6 +24,22 @@ const writeWait = 10 * time.Second
 // maxPendingParams bounds the telemetry values held for the next position: a device inventing
 // keys would otherwise hold memory on the link without end.
 const maxPendingParams = 64
+
+// maxWholeSeconds bounds the recent whole seconds a link remembers to space positions in.
+const maxWholeSeconds = 8
+
+// maxWholeMs is the highest millisecond offset a whole second may take; it also bounds the
+// payloads remembered for one second.
+const maxWholeMs = 99
+
+type wholePayload struct {
+	pos contract.Position
+	ms  int
+}
+
+type wholeSecond struct {
+	payloads []wholePayload
+}
 
 // errRefused ends a link whose DSNO is not on the allowlist. The protocol has no answer that
 // means "not this server", so the socket closing is the answer.
@@ -60,10 +78,13 @@ type link struct {
 	fps   map[int]channelFPS
 	// clockMu guards the recorder's clock offset in minutes east of UTC, from
 	// TIMEP.OFS. Card commands and playback carry recorder-clock times; positions and
-	// alarms stay on the decoder's clocks.
+	// alarms use the same clock book the decoder reads.
 	clockMu         sync.RWMutex
 	recorderOffset  int
 	recorderClockOK bool
+	// clocks is the gateway's clock book, where the declared TIMEP.OFS is kept over a
+	// restart and a live P.T may teach an offset until the recorder declares one.
+	clocks *clock.Book
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -73,15 +94,11 @@ type link struct {
 	// params are telemetry values waiting for the next position: telemetry carries no
 	// position, so its mapped fields are merged into the next one and cleared.
 	params map[string]any
-	// wholeAt is the newest whole-second position time on this link; wholeMs is the
-	// millisecond added to its latest position, and wholePrev is that position at the
-	// whole second without ReceivedAt, to recognise an exact repeat.
-	// shortcut: only the newest second is remembered, so seconds that arrive
-	// interleaved can still collide; upgrade: remember more seconds.
-	wholeSet  bool
-	wholeAt   time.Time
-	wholeMs   int
-	wholePrev contract.Position
+	// whole maps each recent whole second (by Unix time) to the payloads placed in it
+	// and the millisecond each was given; wholeOrder keeps insertion order so the
+	// oldest second is evicted past maxWholeSeconds.
+	whole      map[int64]*wholeSecond
+	wholeOrder []int64
 	// modemOfflineLogged keeps a recorder's offline modem report to one INFO line per link.
 	modemOfflineLogged bool
 	// configDecodeLogged keeps a recorder's undecodable frame rate block to one line per link.
@@ -91,6 +108,9 @@ type link struct {
 	// rawMu guards rawWait, the one raw diagnostic command waiting for an answer.
 	rawMu   sync.Mutex
 	rawWait *rawTap
+	// procMu serialises message handling with the zone timer that releases held frames.
+	procMu sync.Mutex
+	hold   zonehold.Hold[heldFrame]
 }
 
 func (s *Server) serveConn(c net.Conn) {
@@ -141,6 +161,7 @@ func (s *Server) serveConn(c net.Conn) {
 		}
 	}
 	if ln != nil {
+		s.releaseZone(ln)
 		s.door.Closed(ln, ln.ident, err)
 		ln.close()
 		s.linkClosed(ln)
@@ -160,7 +181,8 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 		return nil, errRefused
 	}
 
-	ln := &link{ident: ident, session: m.Session, conn: c, done: make(chan struct{})}
+	ln := &link{ident: ident, session: m.Session, conn: c, done: make(chan struct{}),
+		clocks: s.opts.Decoder.Clocks}
 	if err := ln.writeJSON(n9m.AckConnect(m.Session)); err != nil {
 		return nil, err
 	}
@@ -183,6 +205,7 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 	// The link is known before the session book says the recorder is online, so an
 	// order that follows the online report has a control link to go out on.
 	s.addLink(ln)
+	s.startZoneHold(ln)
 	// A recorder that reconnects before its old socket is noticed has two, and only the newer
 	// one is real.
 	if old, ok := s.door.Opened(ln, ident, addr, info.Firmware, s.opts.Decoder.N9MHealth(info)).(*link); ok {
@@ -194,13 +217,25 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 // message handles one frame from a registered recorder. Only a failed write ends the link:
 // a frame this gateway cannot read is written down and the next one is read.
 func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
+	ln.procMu.Lock()
+	defer ln.procMu.Unlock()
+	return s.messageLocked(ln, typ, payload, true)
+}
+
+// messageLocked handles one frame, replaying held frames after their zone is known. arrived is
+// false on replay so the raw tap does not record it twice.
+func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arrived bool) error {
 	s.door.Active(ln, ln.ident)
 	if typ == n9m.FrameTypeBinary {
-		p, err := n9m.DecodeBinaryPosition(payload, s.opts.Decoder.LocOf(ln.ident))
+		if arrived && s.holdFrame(ln, typ, payload) {
+			return nil
+		}
+		p, err := n9m.DecodeBinaryPosition(payload, time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
 			return nil
 		}
+		p.Time = s.n9mPositionTime(ln, wallUTC(p.Time))
 		pos, f := s.opts.Decoder.N9MBinaryPosition(ln.ident, p)
 		s.position(ln, pos, f)
 		return nil
@@ -213,7 +248,22 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
 		return nil
 	}
-	ln.tap(m.Raw())
+	if arrived {
+		ln.tap(m.Raw())
+	}
+	if arrived && n9mHeld(m) {
+		if m.Kind() == n9m.KindTelemetry {
+			if _, _, err := s.opts.Decoder.N9MTelemetry(m); err != nil {
+				s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+				return nil
+			}
+			if s.holdFrame(ln, typ, payload) {
+				return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+			}
+		} else if s.holdFrame(ln, typ, payload) {
+			return nil
+		}
+	}
 	if m.Module == n9m.ModuleStorm && hasSTORMResponse(m) {
 		if ln.resolveStorm(m) {
 			return nil
@@ -245,9 +295,15 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		}
 		if offsetOK {
 			ln.setRecorderOffset(offset)
+			// The recorder states the zone its clock runs in; the same book JT/T 808 declares
+			// its zone into carries it to position and alarm decoding.
+			s.opts.Decoder.Clocks.Declare(ln.ident, time.Duration(offset)*time.Minute)
 		}
 		ln.setFPS(parsed.main, parsed.sub)
 		s.applyFPS(ln.ident, parsed.main, parsed.sub)
+		if offsetOK {
+			s.releaseHeldLocked(ln)
+		}
 		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))
@@ -263,15 +319,20 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		if satellites != nil {
 			ln.satellites = satellites
 		}
-		return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+		if arrived {
+			return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+		}
+		return nil
 	case n9m.KindIOStatus:
-		st, err := m.IOStatus(s.opts.Decoder.LocOf(ln.ident))
+		st, err := m.IOStatus(time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
 		}
 		if st.Position != nil {
-			pos, f := s.opts.Decoder.N9MPosition(ln.ident, st.Position, st.Ignition, st.Inputs)
+			p := *st.Position
+			p.Time = s.n9mPositionTime(ln, wallUTC(p.Time))
+			pos, f := s.opts.Decoder.N9MPosition(ln.ident, &p, st.Ignition, st.Inputs)
 			s.position(ln, pos, f)
 		} else {
 			if st.Ignition != nil {
@@ -298,10 +359,13 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		}
 		ln.mergeParams(s.opts.Decoder.N9MModem(modem))
 	case n9m.KindAlarm:
-		a, err := m.Alarm(s.opts.Decoder.LocOf(ln.ident))
+		a, err := m.Alarm(time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
+		}
+		if a.Position != nil {
+			a.Position.Time = s.n9mPositionTime(ln, wallUTC(a.Position.Time))
 		}
 		last := ln.last
 		last.Ident = ln.ident
@@ -342,7 +406,11 @@ func (ln *link) addParam(k string, v any) {
 }
 
 func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
-	if ln.params != nil {
+	// A repeat is recognised on the decoded frame, since what the link holds differs
+	// between two copies of it. The server drops a repeat, so the pending params wait
+	// for the next new position.
+	repeat := ln.spaceWholeSecond(&pos)
+	if ln.params != nil && !repeat {
 		merged := make(map[string]any, len(ln.params)+len(pos.Params))
 		for k, v := range ln.params {
 			merged[k] = v
@@ -356,7 +424,6 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 	if ln.satellites != nil {
 		pos.Satellites = ln.satellites
 	}
-	ln.spaceWholeSecond(&pos)
 	s.opts.Sink.Position(pos)
 	s.door.Count(ln, ln.ident, 1, 0)
 	ln.last = f
@@ -367,30 +434,44 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 
 // spaceWholeSecond gives each position in a whole second its own millisecond so the
 // server, which drops a repeated (ident, time), keeps them all. An exact repeat keeps
-// the previous position's time.
-func (ln *link) spaceWholeSecond(pos *contract.Position) {
+// the millisecond it was given before and is reported as one.
+func (ln *link) spaceWholeSecond(pos *contract.Position) bool {
 	if pos.OccurredAt.Nanosecond() != 0 {
-		return
+		return false
 	}
 	base := pos.OccurredAt
 	prev := *pos
 	prev.ReceivedAt = time.Time{}
-	if ln.wholeSet && base.Equal(ln.wholeAt) {
-		if reflect.DeepEqual(prev, ln.wholePrev) {
-			pos.OccurredAt = base.Add(time.Duration(ln.wholeMs) * time.Millisecond)
-			return
+	key := base.Unix()
+	second := ln.whole[key]
+	if second == nil {
+		if ln.whole == nil {
+			ln.whole = map[int64]*wholeSecond{}
 		}
-		if ln.wholeMs < 99 {
-			ln.wholeMs++
+		second = &wholeSecond{}
+		ln.whole[key] = second
+		ln.wholeOrder = append(ln.wholeOrder, key)
+		for len(ln.wholeOrder) > maxWholeSeconds {
+			oldest := ln.wholeOrder[0]
+			ln.wholeOrder = ln.wholeOrder[1:]
+			delete(ln.whole, oldest)
 		}
-		pos.OccurredAt = base.Add(time.Duration(ln.wholeMs) * time.Millisecond)
-		ln.wholePrev = prev
-		return
 	}
-	ln.wholeSet = true
-	ln.wholeAt = base
-	ln.wholeMs = 0
-	ln.wholePrev = prev
+	for _, seen := range second.payloads {
+		if reflect.DeepEqual(prev, seen.pos) {
+			pos.OccurredAt = base.Add(time.Duration(seen.ms) * time.Millisecond)
+			return true
+		}
+	}
+	ms := len(second.payloads)
+	if ms > maxWholeMs {
+		ms = maxWholeMs
+	}
+	if len(second.payloads) < maxWholeMs {
+		second.payloads = append(second.payloads, wholePayload{pos: prev, ms: ms})
+	}
+	pos.OccurredAt = base.Add(time.Duration(ms) * time.Millisecond)
+	return false
 }
 
 func (ln *link) configAnswered() {

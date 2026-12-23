@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { PASSWORD_MIN } from '@routly/contract';
 import { eq, or, sql } from 'drizzle-orm';
 import { createApiKey } from '../access/apikey.js';
+import { dropPasskeysOf } from '../access/passkeys.js';
 import { stopTwoFactor } from '../access/twofactor.js';
 import { requestReplay, serially } from '../adapters/engine/index.js';
 import { hashPassword, randomPassword } from '../auth/password.js';
@@ -13,9 +14,16 @@ import { env } from '../config/env.js';
 import { db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { vehicle } from '../db/schema.js';
+import { atomically } from '../domain/core/index.js';
 import { addUnit } from '../domain/fleet/index.js';
 import { retrySetAside } from '../domain/ingest/index.js';
-import { addPerson, personByEmail, personOrg, setPasswordHash } from '../domain/people/index.js';
+import {
+  addPerson,
+  lockPerson,
+  personByEmail,
+  personOrg,
+  setPasswordHash,
+} from '../domain/people/index.js';
 import { writeAudit } from '../infra/audit.js';
 import { deps } from '../ports/index.js';
 
@@ -88,8 +96,9 @@ export async function seedOwner(asked: {
 
 /**
  * A new password for someone who cannot change it in the console: forgotten, or never known. Without a mail
- * relay there is no reset link, so this is the reset. Every session that person had is ended, because a reset is
- * usually because the old password is lost or leaked.
+ * relay there is no reset link, so this is the reset. Every session that person had is ended and
+ * their passkeys are removed, all or nothing, because a reset is usually because the old password is
+ * lost or leaked.
  */
 export async function setPassword(
   email: string,
@@ -102,16 +111,21 @@ export async function setPassword(
     return { ok: false, why: `a password of at least ${PASSWORD_MIN} characters` };
   }
 
-  await asTheirs(found.id, async () => {
-    await setPasswordHash(found.id, await hashPassword(password));
-    await endOtherSessions(found.id, undefined);
-    await writeAudit({
-      actorName: 'cli',
-      action: 'users.password',
-      target: found.id,
-      detail: { by: 'cli' },
-    });
-  });
+  const passwordHash = await hashPassword(password);
+  await asTheirs(found.id, () =>
+    atomically(async () => {
+      await lockPerson(found.id);
+      await setPasswordHash(found.id, passwordHash);
+      await endOtherSessions(found.id, undefined);
+      await dropPasskeysOf(found.id);
+      await writeAudit({
+        actorName: 'cli',
+        action: 'users.password',
+        target: found.id,
+        detail: { by: 'cli' },
+      });
+    }),
+  );
   return { ok: true, password };
 }
 

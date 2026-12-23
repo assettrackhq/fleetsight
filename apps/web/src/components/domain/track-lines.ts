@@ -3,7 +3,7 @@
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { TrackPoint } from '@/api';
-import { EDGE, type Theme, useRedraw } from './map';
+import { EDGE, LAYER_COLOR, type Theme, useRedraw } from './map';
 import { nearestFix } from './track-math';
 
 /** One unit's track; `color` is any CSS colour, the theme's oklch tokens included. */
@@ -31,7 +31,7 @@ function hexOf(css: string): string {
     ? getComputedStyle(document.documentElement).getPropertyValue(css.slice(4, -1)).trim()
     : css;
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  if (!ctx || !value) return '#888888';
+  if (!ctx || !value) return LAYER_COLOR.light.neutral;
   ctx.fillStyle = value;
   ctx.fillRect(0, 0, 1, 1);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
@@ -69,7 +69,7 @@ export function useLines(map: maplibregl.Map | null, theme: Theme, lines: Line[]
       id: HIT,
       type: 'line',
       source: SOURCE,
-      paint: { 'line-color': '#000', 'line-width': 16, 'line-opacity': 0 },
+      paint: { 'line-color': LAYER_COLOR[theme].neutral, 'line-width': 16, 'line-opacity': 0 },
     });
   }, [lines, theme]);
 }

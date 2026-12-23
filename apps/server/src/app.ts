@@ -2,10 +2,12 @@
 // Ingest is mounted before the session middleware matters, since the gateway carries no cookie.
 import openapi from '@routly/contract/openapi.json' with { type: 'json' };
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
 import { requestId } from 'hono/request-id';
 import { readApiKey, readApiKeyHeader } from './access/apikey.js';
 import { COOKIE, readSession } from './auth/session.js';
+import { limits } from './config/limits.js';
 import { withOrg } from './db/org.js';
 import { databaseAnswers } from './domain/core/index.js';
 import { overview } from './domain/events/index.js';
@@ -36,6 +38,8 @@ import { clips } from './routes/media.js';
 import { sameOrigin } from './routes/origin.js';
 import { ownEmail } from './routes/ownEmail.js';
 import { ownKeys } from './routes/ownKeys.js';
+import { ownPasskeys } from './routes/ownPasskeys.js';
+import { passkeySignIn } from './routes/passkeySignIn.js';
 import { push } from './routes/push.js';
 import { reports } from './routes/reports.js';
 import { sdCard, sdQueue } from './routes/sd.js';
@@ -61,6 +65,14 @@ import { zones } from './routes/zones.js';
 const isMcpPath = (path: string) => path === '/v1/mcp' || path.startsWith('/v1/mcp/');
 
 const loggedPath = (path: string) => path.replace(/^(\/v1\/shared?\/)[^/]+/, '$1…');
+
+/// A body over the install's ceiling is refused before a route reads it. The ingest, MCP and
+/// tachograph upload routes carry larger caps of their own and answer in their own shapes.
+const boundedBody = bodyLimit({
+  maxSize: limits.http.bodyBytes,
+  onError: (c) =>
+    c.json({ error: `a request body is at most ${limits.http.bodyBytes} bytes` }, 413),
+});
 
 /// Calls a client repeats on its own every second or so: a line each would bury the rest. The
 /// live playlist and its segments, as many a second as there are people watching.
@@ -149,8 +161,17 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   });
 
   /// Under the suite only: every answer is held to the contract's schemas, so the tests that
-  /// already call these routes are what notices a route and its description parting ways.
+  /// already call these routes are what notices a route and its description parting ways. It sits
+  /// before the body limit so a refusal that stops the request early is checked like any other.
   if (process.env.FS_CONTRACT_CHECK === 'on') app.use('*', checkContract);
+
+  app.use('/v1/*', async (c, next) => {
+    const path = c.req.path;
+    if (path === '/v1/ingest' || path === '/v1/tacho/files' || isMcpPath(path)) {
+      return next();
+    }
+    return boundedBody(c, next);
+  });
 
   app.get('/health', async (c) => {
     if (!databaseAnswers()) return c.json({ error: 'the database does not answer' }, 503);
@@ -167,6 +188,8 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/ingest', ingest);
   app.route('/v1/auth/keys', ownKeys);
   app.route('/v1/auth/email', ownEmail);
+  app.route('/v1/auth/passkeys', ownPasskeys);
+  app.route('/v1/auth/sign-in/passkey', passkeySignIn);
   app.route('/v1/auth', auth);
   app.route('/v1/vehicles', vehicles);
   app.route('/v1/vehicles', trips);

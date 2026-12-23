@@ -4,6 +4,7 @@
 
 import type { DirectionalLight, OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import type { UnitIcon } from '@/api';
+import { tokenHex } from '@/styles/tokens';
 import { loadModel, type Model, three } from './vehicle-model';
 
 export type VehicleKind = UnitIcon;
@@ -73,9 +74,15 @@ function makeStage() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight('#ffffff', '#b8c0cc', 1.6));
+    scene.add(
+      new THREE.HemisphereLight(
+        tokenHex('light', 'vehicle-sky'),
+        tokenHex('light', 'vehicle-ground'),
+        1.6,
+      ),
+    );
     // The sun stays at the picture's upper left whatever the map's bearing, as the eye expects.
-    const sun = new THREE.DirectionalLight('#fff6e8', 2.4);
+    const sun = new THREE.DirectionalLight(tokenHex('light', 'vehicle-sun'), 2.4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(512, 512);
     sun.shadow.radius = 4;

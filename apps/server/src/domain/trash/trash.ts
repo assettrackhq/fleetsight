@@ -1,7 +1,7 @@
 // A deleted record kept whole until it is restored or its days are up: any registered kind of
 // record is snapshotted with the rows that hang on it, then deleted, and can come back with the
 // same ids.
-import { and, desc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, lt, notInArray, sql } from 'drizzle-orm';
 import type { Action } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -62,6 +62,11 @@ export function registerTrashKind(spec: TrashKind): void {
 
 export function trashKind(kind: string): TrashKind | undefined {
   return kinds.get(kind);
+}
+
+/// Every kind registered, so a caller can narrow the list to what a role may restore.
+export function registeredTrashKinds(): TrashKind[] {
+  return [...kinds.values()];
 }
 
 const toItem = (row: typeof trash.$inferSelect): TrashItem => ({
@@ -207,13 +212,44 @@ export async function trashItemOf(trashId: string): Promise<TrashItem | null> {
   return found ? toItem(found) : null;
 }
 
-export async function trashOf(): Promise<TrashItem[]> {
+export interface TrashFilter {
+  /// The kinds the caller may see; every kind otherwise. An empty list sees nothing, not everything.
+  kinds?: string[];
+  /// Free text the label holds, case ignored.
+  q?: string;
+  /// 1-based; anything unreadable means the first page.
+  page?: number;
+  /// Capped at the install's page limit, whatever the caller asks for.
+  pageSize?: number;
+}
+
+export interface TrashPage {
+  items: TrashItem[];
+  /// Every item that matches the filter, not only the page's.
+  total: number;
+}
+
+export async function trashPage(filter: TrashFilter = {}): Promise<TrashPage> {
+  if (filter.kinds?.length === 0) return { items: [], total: 0 };
+  const page = Math.max(1, Math.trunc(filter.page ?? 1) || 1);
+  const asked =
+    Math.trunc(filter.pageSize ?? limits.pages.listing.size) || limits.pages.listing.size;
+  const pageSize = Math.min(limits.pages.listing.most, Math.max(1, asked));
+  const q = (filter.q ?? '').replace(/[%_]/g, '').trim();
+  const narrow = [
+    filter.kinds ? inArray(trash.kind, filter.kinds) : undefined,
+    q ? ilike(trash.label, `%${q}%`) : undefined,
+  ].filter((part) => part !== undefined);
+  const clause = narrow.length > 0 ? and(...narrow) : undefined;
+  const total = (await db.select({ n: count() }).from(trash).where(clause))[0]?.n ?? 0;
   const rows = await db
     .select()
     .from(trash)
-    .orderBy(desc(trash.deletedAt))
-    .limit(limits.trash.listMax);
-  return rows.map(toItem);
+    .where(clause)
+    .orderBy(desc(trash.deletedAt), desc(trash.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  return { items: rows.map(toItem), total };
 }
 
 export async function dropFromTrash(trashId: string): Promise<boolean> {

@@ -1,6 +1,8 @@
 // When each tracked unit and driver card is next due. Read from the rows alone, never from a file,
 // so the daily sweep opens nothing.
 import {
+  dayIn,
+  shiftDay,
   TACHO_DUE_DAYS,
   TACHO_DUE_STATES,
   TACHO_SUBJECTS,
@@ -19,7 +21,6 @@ import {
   tachoUnit,
   vehicle,
 } from '../../db/schema.js';
-import { dayIn, shiftDay } from '../../reports/day.js';
 import { installZone } from '../settings/index.js';
 
 /** Today in the install's zone: a download made late in the evening belongs to that day. */

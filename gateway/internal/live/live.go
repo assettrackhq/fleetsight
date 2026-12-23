@@ -428,7 +428,7 @@ func (s *Server) start(owner any, ident string, channel uint8, codec uint8) *wri
 		filepath.Join(dir, "index.m3u8"),
 	)
 	w := &writer{
-		owner: owner, dir: dir, log: s.log, problems: &tail{}, out: out,
+		owner: owner, utc: owner == feedWriter, dir: dir, log: s.log, problems: &tail{}, out: out,
 		ffmpeg: s.opts.FFmpeg, demuxer: demuxer, onRecorded: s.recorded, kept: &s.kept,
 		linger: s.opts.Linger, ident: ident, channel: int(channel),
 	}
@@ -445,7 +445,9 @@ func (s *Server) start(owner any, ident string, channel uint8, codec uint8) *wri
 type writer struct {
 	// owner is the connection whose frames it carries, so the end of a different
 	// connection cannot close it.
-	owner    any
+	owner any
+	// utc marks recordings of frames already converted to UTC by their protocol listener.
+	utc      bool
 	in       pipe
 	cmd      *exec.Cmd
 	dir      string

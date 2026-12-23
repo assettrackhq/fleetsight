@@ -203,25 +203,12 @@
   "common_term_week": "Week",
   "common_term_vin": "VIN",
   "common_term_zones": "Zones",
-  "common_text_channels": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} channel",
-        "countPlural=*": "{count} channels"
-      }
-    }
-  ],
   "common_text_copy_name": "{name} copy",
   "common_text_gone": "It may have been deleted, or the link is wrong.",
   "common_text_more": "{count} more",
   "common_text_not_set": "Not set",
+  "common_text_times_zone": "Times in {zone}",
+  "common_text_organization_zone": "In the organization's time zone, {zone}",
   "common_text_nothing_in_period": "Pick a longer period, or another day.",
   "common_text_nothing_matches": "Nothing fits the search and filters set now.",
   "common_text_quoted": "“{text}”",

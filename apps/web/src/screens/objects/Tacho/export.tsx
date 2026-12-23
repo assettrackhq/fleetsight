@@ -3,6 +3,7 @@
 
 import { TACHO_DUE_DAYS } from '@routly/contract';
 import { useState } from 'react';
+import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import { Download } from '@/components/icons';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Row } from '@/components/ui/field';
@@ -10,6 +11,7 @@ import { DateField } from '@/components/ui/field/date';
 import { Modal } from '@/components/ui/modal';
 import { lastDays } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
+import { organizationZone } from '@/readerZone';
 
 export function ExportDialog({
   driver,
@@ -20,7 +22,10 @@ export function ExportDialog({
   onClose: () => void;
 }) {
   // The default asks for the stretch one download of the card or the unit is due to cover.
-  const period = lastDays(driver ? TACHO_DUE_DAYS.driver : TACHO_DUE_DAYS.vehicle);
+  const period = lastDays(
+    driver ? TACHO_DUE_DAYS.driver : TACHO_DUE_DAYS.vehicle,
+    organizationZone(),
+  );
   const [from, setFrom] = useState(period.from);
   const [to, setTo] = useState(period.to);
   const ready = from !== '' && to !== '' && from <= to;
@@ -61,11 +66,22 @@ export function ExportDialog({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Row label={m.tacho_field_from()}>
-          <DateField value={from} max={to} onChange={(e) => setFrom(e.currentTarget.value)} />
+          <DateField
+            zone={organizationZone()}
+            value={from}
+            max={to}
+            onChange={(e) => setFrom(e.currentTarget.value)}
+          />
         </Row>
         <Row label={m.tacho_field_to()}>
-          <DateField value={to} min={from} onChange={(e) => setTo(e.currentTarget.value)} />
+          <DateField
+            zone={organizationZone()}
+            value={to}
+            min={from}
+            onChange={(e) => setTo(e.currentTarget.value)}
+          />
         </Row>
+        <OrganizationZone />
       </div>
     </Modal>
   );

@@ -1,22 +1,24 @@
+import { instantOf, instantsOf, wallAt } from '@routly/contract';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { HOUR_MS, MINUTE_MS, SECOND_MS } from '@/domain/time';
+import { timeZone } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const PARTS = [
-  { name: 'hours', tip: m.unit_tip_hours, ms: HOUR_MS, max: 23, of: (d: Date) => d.getHours() },
+  { name: 'hours', tip: m.unit_tip_hours, ms: HOUR_MS, max: 23, of: (d: Date) => d.getUTCHours() },
   {
     name: 'minutes',
     tip: m.unit_tip_minutes,
     ms: MINUTE_MS,
     max: 59,
-    of: (d: Date) => d.getMinutes(),
+    of: (d: Date) => d.getUTCMinutes(),
   },
   {
     name: 'seconds',
     tip: m.unit_tip_seconds,
     ms: SECOND_MS,
     max: 59,
-    of: (d: Date) => d.getSeconds(),
+    of: (d: Date) => d.getUTCSeconds(),
   },
 ] as const;
 
@@ -30,7 +32,8 @@ export function MomentField({
   value: number;
   onChange: (next: number) => void;
 }) {
-  const at = new Date(value);
+  // The reader's clock read as UTC, so the parts come off it with the UTC getters.
+  const at = new Date(wallAt(value, timeZone()));
   return (
     <span className="tabular-nums inline-flex items-center" title={label}>
       {PARTS.map((part, i) => (
@@ -40,12 +43,24 @@ export function MomentField({
             label={part.tip({ label })}
             shown={part.of(at)}
             max={part.max}
-            onSet={(n) => onChange(value + (n - part.of(at)) * part.ms)}
+            onSet={(n) => onChange(typedMoment(value, (n - part.of(at)) * part.ms))}
+            onStep={(n) => onChange(value + (n - part.of(at)) * part.ms)}
           />
         </Fragment>
       ))}
     </span>
   );
+}
+
+/**
+ * The moment whose clock reads `by` more than the one at `value`, the nearer of two in an hour shown
+ * twice. A step counts elapsed time instead, so holding an arrow key crosses a clock change.
+ */
+export function typedMoment(value: number, by: number): number {
+  const zone = timeZone();
+  const wall = wallAt(value, zone) + by;
+  const [first = instantOf(wall, zone), second = first] = instantsOf(wall, zone);
+  return Math.abs(second - value) < Math.abs(first - value) ? second : first;
 }
 
 /** The number a typed draft stands for, if it is a whole part in range. */
@@ -70,18 +85,22 @@ function TimePart({
   shown,
   max,
   onSet,
+  onStep,
 }: {
   label: string;
   shown: number;
   max: number;
+  /** A whole part typed in. */
   onSet: (n: number) => void;
+  /** An arrow key or a scroll, which may run past the part's range. */
+  onStep: (n: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const step = useRef<(delta: number) => void>(() => {});
   step.current = (delta) => {
     setDraft(null);
-    onSet(steppedPart(draft, shown, delta, max));
+    onStep(steppedPart(draft, shown, delta, max));
   };
   // Attached by hand: React's wheel listener is passive, and the pane would scroll instead.
   useEffect(() => {

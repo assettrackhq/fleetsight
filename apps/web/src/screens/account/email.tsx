@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { api, type Me, useSend } from '@/api';
-import { Hash, Lock, Mail } from '@/components/icons';
+import { Mail } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { InputRow, ValueRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
+import { ProofRows } from './proofRows';
 
 /** The body to send, or null while the form cannot be submitted. */
 export function emailChange(
@@ -80,24 +81,13 @@ export function EmailDialog({ me, onClose }: { me: Me; onClose: () => void }) {
           value={email}
           onChange={(e) => setEmail(e.currentTarget.value)}
         />
-        <InputRow
-          icon={Lock}
-          label={m.account_field_current_password()}
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.currentTarget.value)}
+        <ProofRows
+          me={me}
+          password={password}
+          setPassword={setPassword}
+          code={code}
+          setCode={setCode}
         />
-        {me.twoFactor ? (
-          <InputRow
-            icon={Hash}
-            label={m.account_field_authenticator_code()}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={code}
-            onChange={(e) => setCode(e.currentTarget.value)}
-          />
-        ) : null}
         <Problem error={error} />
       </form>
     </Modal>

@@ -39,7 +39,7 @@ export function SectionsMenu({
   const layer = useLayer();
   const [open, setOpen] = useState(false);
   // A ghost button looks the same disabled, so an arrow with nowhere to go is not drawn at all.
-  const arrow = 'size-7 pointer-coarse:size-11 disabled:invisible';
+  const arrow = 'size-control-sm pointer-coarse:size-11 disabled:invisible';
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>

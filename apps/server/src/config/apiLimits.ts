@@ -1,10 +1,16 @@
-// What one request to /v1/mcp may carry and how much the request log keeps of refusals. Part of
-// the `limits` table, kept apart only for its length.
+// Request bodies, what one request to /v1/mcp may carry and how much the request log keeps of
+// refusals. Part of the `limits` table, kept apart only for its length.
 
 import { num } from './env.js';
 import { HOUR_MS, MINUTE_MS } from './time.js';
 
 export const apiLimits = {
+  http: {
+    /// Protects the server: a larger body is refused with 413 before any route reads it. Every
+    /// route here parses its whole JSON body in memory; a dashboard or brand image is well under
+    /// this, while ingest, MCP and tachograph uploads keep their own larger ceilings.
+    bodyBytes: num('FS_BODY_MAX_MB', 1) * 1024 * 1024,
+  },
   api: {
     /// Protects the server: a longer body is refused. The MCP transport's own ceiling, which it
     /// does not apply to a body handed to it parsed.

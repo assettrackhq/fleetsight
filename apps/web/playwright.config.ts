@@ -1,9 +1,19 @@
 // The console end to end: a real server on a demo fleet, driven through a real browser. Run with
 // `pnpm --filter @routly/web e2e`; CI runs it in the `e2e` job.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import { OWNER, SIGNED_IN } from './e2e/owner.ts';
 
-const port = Number(process.env.E2E_PORT ?? 5199);
+// One port for the stand and the browser; when nobody named one, a free port so parallel runs and
+// a dev server on 5199 do not meet.
+const port = Number(
+  process.env.E2E_PORT ??
+    execFileSync('node', [fileURLToPath(new URL('e2e/port.mjs', import.meta.url))])
+      .toString()
+      .trim(),
+);
+process.env.E2E_PORT = String(port);
 const ci = Boolean(process.env.CI);
 // Baselines are the CI runner's rendering, which another machine does not reproduce to the pixel.
 const screens = ci || Boolean(process.env.E2E_SCREENS);
@@ -56,6 +66,7 @@ export default defineConfig({
       url: `http://localhost:${port}/health`,
       timeout: 180_000,
       reuseExistingServer: false,
+      gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
       stdout: 'ignore',
       stderr: 'pipe',
     },
@@ -66,6 +77,7 @@ export default defineConfig({
             url: demoUrl,
             timeout: 180_000,
             reuseExistingServer: false,
+            gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
             stdout: 'ignore' as const,
             stderr: 'pipe' as const,
           },

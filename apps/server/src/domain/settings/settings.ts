@@ -1,13 +1,12 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
-import { type Brand, EVENT_TYPES, type Letters } from '@routly/contract';
+import { type Brand, EVENT_TYPES, isZone, type Letters } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { event, setting } from '../../db/schema.js';
-import { isZone } from '../../reports/day.js';
 import { brandFrom } from './brand.js';
 import { checkLetters, lettersFrom, lettersToStore } from './lettersStore.js';
 

@@ -85,6 +85,16 @@ lowered). That includes events already stored when you set the contact: once it 
 of events from the hour before are sent too, and those events get their weather. Anything older, or
 arriving more than an hour late, keeps no weather and its position is not sent.
 
+## Passkeys
+
+People can sign in with a passkey when `FS_CONSOLE_URL` is an `https` address with a domain name; the
+compose file sets it from `FS_DOMAIN`. At an IP address or over plain `http` the console offers none
+(`http://localhost` is the exception, for development).
+
+A passkey belongs to one host name. If the install moves to another, the passkeys people have stop
+working: they sign in with their passwords and add new ones. The old ones stay in Account until they
+are removed. A password reset, by mail or with `routly password`, removes every passkey of that person.
+
 ## Object storage
 
 Clips and tachograph files can live in an S3-compatible bucket instead of on the box's disk. The
@@ -170,12 +180,18 @@ The token is printed once, on stdout alone, so it can be piped.
 Or, on Hetzner, paste `deploy/install.sh` into the **user-data** field of the create-server
 form: the machine comes up already serving.
 
-Run the same line again to upgrade: it keeps the `.env` and pulls the new images.
+Run the same line again to upgrade: it keeps the `.env` and the data volume, pulls the new images,
+starts Postgres first, and runs `postgres-init.sh` (mounted in the postgres container as
+`/usr/local/bin/routly-app-role`) to create or update the `routly_app` login from
+`FS_DB_APP_PASSWORD` before the rest of the stack starts. If an older `.env` has no
+`FS_DB_APP_PASSWORD`, the installer adds a generated value to it and the role is updated from
+that. The helper is idempotent and safe on an existing cluster; nothing deletes the volume or
+`.env`. To run it by hand from the install directory:
 
-The release that introduced the `routly_app` login needs a fresh database volume: an existing
-install keeps its old `.env` and volume, so the role is never created. Run `docker compose down -v`
-in the install directory, delete the `.env` and run the install line again. The data is not carried
-over.
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres sh /usr/local/bin/routly-app-role
+```
 
 ## Three steps that stay manual
 
@@ -196,10 +212,11 @@ how long a footage pull may wait, how many rows a page holds, how long a shared 
 in one table, [`apps/server/src/config/limits.ts`](../apps/server/src/config/limits.ts), and each
 line of it reads one `FS_` variable with a default beside it.
 
-So tuning is editing `.env` and restarting:
+So tuning is editing `.env` and restarting the services that read it — `server`, and `caddy` for
+its own settings such as `FS_MOST_BODY_MB`:
 
 ```sh
-docker compose up -d server
+docker compose up -d server caddy
 ```
 
 `deploy/.env.example` lists every name, commented out, with the default it falls back to; the
@@ -213,7 +230,9 @@ One value is set in `compose.yaml` instead: `FS_TRUSTED_PROXIES: 1`, because Cad
 in front of the server. The rate limit, the audit log and the IP restrictions of an API key take the
 caller's address from the entry that many proxies from the right of `X-Forwarded-For`; the entries
 left of it are whatever the client wrote. A server run without compose and reached directly leaves
-it at 0, and the socket's peer is the caller; one behind a load balancer and Caddy sets 2.
+it at 0, and the socket's peer is the caller; one behind a load balancer and Caddy sets 2. The
+Caddy request-body ceiling is `FS_MOST_BODY_MB` (64 by default), which compose passes to the
+`caddy` service from `.env`.
 
 ## The country database
 
@@ -298,6 +317,7 @@ a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, t
 the image is created with (`FS_DB_PASSWORD`), which the command above uses, and `routly_app`
 (`FS_DB_APP_PASSWORD`), which the server connects as. The server's login is not a superuser, so the
 policies hold it like anyone else; it owns the database and may create roles, which the migrations
-need. `postgres-init.sh` creates it the first time the volume is empty, so both passwords are set
-before the first `docker compose up`. Run as `routly_app` the dump fails, and with
+need. `postgres-init.sh` creates it the first time the volume is empty, and `install.sh` runs it on
+every upgrade to keep the role's password and ownership in step with `.env`, so both passwords are
+set before the first `docker compose up`. Run as `routly_app` the dump fails, and with
 `--enable-row-security` it succeeds with every table empty.

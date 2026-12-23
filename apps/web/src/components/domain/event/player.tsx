@@ -212,7 +212,7 @@ export function EventPlayer({
     <div
       ref={box}
       className={cn(
-        'group/stage relative w-full overflow-hidden bg-black',
+        'group/stage relative w-full overflow-hidden bg-media-backdrop',
         full ? 'h-screen' : 'aspect-video max-h-[70vh] rounded-lg',
       )}
     >
@@ -264,7 +264,7 @@ export function EventPlayer({
                   type="button"
                   onClick={toggle}
                   onDoubleClick={() => focus(first.lane)}
-                  className="absolute inset-0 grid cursor-pointer place-items-center text-label text-white/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  className="absolute inset-0 grid cursor-pointer place-items-center text-label text-media-ink/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 >
                   {m.events_text_no_video_here()}
                 </button>
@@ -281,7 +281,7 @@ export function EventPlayer({
                     title={m.common_button_screenshot()}
                     aria-label={m.events_tip_screenshot_camera({ camera: first.label })}
                     onClick={() => snap(vids.current[active.i], first.label)}
-                    className={cn(TOOL, 'size-7')}
+                    className={cn(TOOL, 'size-control-sm')}
                   >
                     <Camera className="size-3.5" />
                   </button>
@@ -290,7 +290,7 @@ export function EventPlayer({
                       href={`${active.p.src}${active.p.src.includes('?') ? '&' : '?'}download=1`}
                       title={m.common_button_download()}
                       aria-label={m.events_tip_download_camera({ camera: first.label })}
-                      className={cn(TOOL, 'size-7')}
+                      className={cn(TOOL, 'size-control-sm')}
                     >
                       <ArrowDownToLine className="size-3.5" />
                     </a>
@@ -339,7 +339,7 @@ export function EventPlayer({
         />
         <span className="tabular-nums ml-1 min-w-0 truncate text-label">
           {mmss(t * SECOND_MS)} / {mmss(span)}
-          <span className="text-white/60">
+          <span className="text-media-ink/60">
             {' · '}
             {clockExact(new Date(zero + t * SECOND_MS).toISOString())}
           </span>

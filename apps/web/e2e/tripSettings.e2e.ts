@@ -6,6 +6,16 @@ import type { Units, UnitTrip } from '@routly/contract';
 import { read } from './read.ts';
 
 const MOVING = 'Minimum moving speed';
+const CLEARED = {
+  detection: null,
+  movingKmh: null,
+  stillSeconds: null,
+  minMovingSeconds: null,
+  shortestSeconds: null,
+  leastKm: null,
+  idleShortestSeconds: null,
+  gapMinutes: null,
+};
 
 const tripOf = async (page: Page, unit: string) =>
   (await read<{ trip: UnitTrip }>(page, `/v1/vehicles/${unit}`)).trip;
@@ -28,50 +38,55 @@ test('a unit keeps its trip detection settings and the default returns when clea
     await page.getByRole('textbox', { name: MOVING }).press('Enter');
   };
 
-  await page.goto(url);
-  const before = await tripOf(page, unit.id);
-  expect(before.own).not.toContain('movingKmh');
-  expect(before.ignitionSensor, 'the demo unit has an Ignition sensor').toBe(true);
-  await expect(movingRow).toContainText('3 km/h');
+  try {
+    await page.goto(url);
+    const before = await tripOf(page, unit.id);
+    expect(before.own).not.toContain('movingKmh');
+    expect(before.ignitionSensor, 'the demo unit has an Ignition sensor').toBe(true);
+    await expect(movingRow).toContainText('3 km/h');
 
-  await type('7');
-  await expect(page.getByRole('status')).toHaveText('Saved.');
-  await expect(movingRow).toContainText('7 km/h');
-  await page.reload();
-  await expect(movingRow).toContainText('7 km/h');
-  const set = await tripOf(page, unit.id);
-  expect(set.settings.movingKmh).toBe(7);
-  expect(set.own).toContain('movingKmh');
+    await type('7');
+    await expect(page.getByRole('status')).toHaveText('Saved.');
+    await expect(movingRow).toContainText('7 km/h');
+    await page.reload();
+    await expect(movingRow).toContainText('7 km/h');
+    const set = await tripOf(page, unit.id);
+    expect(set.settings.movingKmh).toBe(7);
+    expect(set.own).toContain('movingKmh');
 
-  await type('7,5');
-  await expect(movingRow).toContainText('7.5 km/h');
-  expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
-
-  // Out of range: nothing is sent, the problem line says why in words and the row keeps what was saved.
-  for (const refused of ['0', '60']) {
-    await type(refused);
-    await expect(
-      page.getByText('Minimum moving speed is a number from 1 km/h to 50 km/h.'),
-    ).toBeVisible();
+    await type('7,5');
     await expect(movingRow).toContainText('7.5 km/h');
     expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
+
+    // Out of range: nothing is sent, the problem line says why in words and the row keeps what was saved.
+    for (const refused of ['0', '60']) {
+      await type(refused);
+      await expect(
+        page.getByText('Minimum moving speed is a number from 1 km/h to 50 km/h.'),
+      ).toBeVisible();
+      await expect(movingRow).toContainText('7.5 km/h');
+      expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
+    }
+
+    await type('');
+    await expect(movingRow).toContainText('3 km/h');
+    const cleared = await tripOf(page, unit.id);
+    expect(cleared.settings.movingKmh).toBe(3);
+    expect(cleared.own).not.toContain('movingKmh');
+
+    await expect(detection).toContainText('Ignition and speed');
+    await detection.click();
+    await page.getByRole('button', { name: 'Speed only', exact: true }).click();
+    await expect(detection).toContainText('Speed only');
+    expect((await tripOf(page, unit.id)).settings.detection).toBe('speed');
+    await page.reload();
+    await expect(detection).toContainText('Speed only');
+    await detection.click();
+    await page.getByRole('button', { name: 'Ignition and speed', exact: true }).click();
+    await expect(detection).toContainText('Ignition and speed');
+    expect((await tripOf(page, unit.id)).settings.detection).toBe('ignition');
+  } finally {
+    // A retry finds the unit on the install defaults, not with this run's overrides.
+    await page.request.patch(`/v1/vehicles/${unit.id}`, { data: { trip: CLEARED } });
   }
-
-  await type('');
-  await expect(movingRow).toContainText('3 km/h');
-  const cleared = await tripOf(page, unit.id);
-  expect(cleared.settings.movingKmh).toBe(3);
-  expect(cleared.own).not.toContain('movingKmh');
-
-  await expect(detection).toContainText('Ignition and speed');
-  await detection.click();
-  await page.getByRole('button', { name: 'Speed only', exact: true }).click();
-  await expect(detection).toContainText('Speed only');
-  expect((await tripOf(page, unit.id)).settings.detection).toBe('speed');
-  await page.reload();
-  await expect(detection).toContainText('Speed only');
-  await detection.click();
-  await page.getByRole('button', { name: 'Ignition and speed', exact: true }).click();
-  await expect(detection).toContainText('Ignition and speed');
-  expect((await tripOf(page, unit.id)).settings.detection).toBe('ignition');
 });

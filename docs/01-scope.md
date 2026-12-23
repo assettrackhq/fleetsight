@@ -15,7 +15,7 @@ kept in an S3-compatible bucket; nothing here counts vehicles or gates on them.
 
 | Screen        | What it is for                                                                    |
 | ------------- | --------------------------------------------------------------------------------- |
-| Sign-in       | Password, then a six-digit code when the account has two-step verification on.    |
+| Sign-in       | A passkey, or a password and then a six-digit code when two-step is on.           |
 | Monitoring    | The map and the unit list, one beside the other: who is moving, idling, off air.  |
 | Units         | A unit's own page — its track, its trips, its camera, its last day.               |
 | Events        | Cards, filtered by day, type, severity and review state.                          |
@@ -32,7 +32,7 @@ A unit is whatever reports to the gateway: a camera over JT/T 808, a Howen recor
 tracker with no video at all. They share one map, one set of parameter names and one report, and a
 screen that needs video simply has nothing to show for a tracker.
 
-Fifty-six Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
+Fifty-nine Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
 
 Three roles (owner, operator, viewer) are answered from one table of twenty-six actions. Video is the
 sensitive thing here, so a viewer watches and takes no copy, an operator works the fleet, and only

@@ -33,6 +33,7 @@ const { base32Decode, newTotpSecret } = await import('../infra/totp.js');
 const { deps } = await import('../ports/index.js');
 const { memoryState } = await import('../ports/memory.js');
 const { buildApp } = await import('../app.js');
+const { backgroundSettled } = await import('../infra/background.js');
 
 const PASSWORD = 'a password long enough';
 const passwordHash = await hashPassword(PASSWORD);
@@ -174,6 +175,10 @@ it('changes the address once, ends the other sessions and tells the old address'
   const other = (await signIn(who.email)).headers.get('set-cookie') ?? '';
   expect(await makeReset(who.id, who.email)).not.toBeNull();
   await ask(who, { email: who.next });
+  const requested = await db.select().from(audit).where(eq(audit.target, who.id));
+  expect(requested.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual([
+    { action: 'users.email.request', actorId: who.id, detail: { to: who.next } },
+  ]);
   const token = tokenTo(who.next);
 
   expect((await confirm(token, who.cookie)).status).toBe(200);
@@ -189,14 +194,19 @@ it('changes the address once, ends the other sessions and tells the old address'
   expect(await db.select().from(passwordReset).where(eq(passwordReset.userId, who.id))).toEqual([]);
 
   const rows = await db.select().from(audit).where(eq(audit.target, who.id));
-  expect(rows.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual([
-    {
-      action: 'users.email',
-      actorId: who.id,
-      detail: { from: who.email, to: who.next, sessionsEnded: 1 },
-    },
-  ]);
-  await vi.waitFor(() => expect(lettersTo(who.email)).toHaveLength(1));
+  expect(rows).toHaveLength(2);
+  expect(rows.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual(
+    expect.arrayContaining([
+      { action: 'users.email.request', actorId: who.id, detail: { to: who.next } },
+      {
+        action: 'users.email',
+        actorId: who.id,
+        detail: { from: who.email, to: who.next, sessionsEnded: 1 },
+      },
+    ]),
+  );
+  await backgroundSettled();
+  expect(lettersTo(who.email)).toHaveLength(1);
   expect(lettersTo(who.email)[0]?.text).not.toContain(who.next);
 });
 
@@ -235,29 +245,31 @@ it('never lets an older link in use defeat a newer one that was mailed', async (
   const who = await person();
   await ask(who, { email: `first-${who.next}` });
   let reached = () => {};
-  let answered = () => {};
+  let release = () => {};
   const inUse = new Promise<void>((done) => {
     reached = done;
   });
-  const newerAnswered = new Promise<void>((done) => {
-    answered = done;
+  const newerAsked = new Promise<void>((done) => {
+    release = done;
   });
-  // The newer ask may have to wait for the use of the older link, so it is given time, not awaited.
+  // The older use is held just before it settles, so the newer ask is certain to run first and
+  // the test does not depend on which of two concurrent requests the database lets through.
   meanwhile = {
     key: 'email-change:',
     run: () => {
       reached();
-      return Promise.race([newerAnswered, new Promise((done) => setTimeout(done, 1000))]);
+      return newerAsked;
     },
   };
   const using = confirm(tokenTo(`first-${who.next}`), who.cookie);
   // Sent from here and not from `run`, which is inside the transaction of the use.
   await inUse;
   const asked = await ask(who, { email: who.next });
-  answered();
+  release();
   const older = await using;
-  expect([older.status, asked.status]).toContain(200);
-  if (asked.status === 200) expect((await confirm(tokenTo(who.next))).status).toBe(200);
+  expect(asked.status).toBe(200);
+  expect(older.status).toBe(400);
+  expect((await confirm(tokenTo(who.next))).status).toBe(200);
 });
 
 it('does not take a spent link again once the person is back at the old address', async () => {

@@ -28,11 +28,15 @@ function alertIn(value: unknown, measurement: Measurement): unknown {
 function filterIn(value: unknown, measurement: Measurement, source: string): unknown {
   if (Array.isArray(value)) return value.map((one) => filterIn(one, measurement, source));
   if (!isObject(value)) return value;
-  if (Array.isArray(value.all)) {
-    return { ...value, all: value.all.map((one) => filterIn(one, measurement, source)) };
-  }
-  if (Array.isArray(value.any)) {
-    return { ...value, any: value.any.map((one) => filterIn(one, measurement, source)) };
+  if (Array.isArray(value.all) || Array.isArray(value.any)) {
+    const out = { ...value };
+    if (Array.isArray(out.all)) {
+      out.all = out.all.map((one) => filterIn(one, measurement, source));
+    }
+    if (Array.isArray(out.any)) {
+      out.any = out.any.map((one) => filterIn(one, measurement, source));
+    }
+    return out;
   }
   const shape = fieldShape(source, value.field);
   if (!shape || value.value === undefined) return value;

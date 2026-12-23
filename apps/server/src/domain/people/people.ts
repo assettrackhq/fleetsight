@@ -4,6 +4,7 @@ import './trash.js';
 import {
   type Appearance,
   appearance,
+  isZone,
   liveMutes,
   type Measurement,
   measurement,
@@ -19,7 +20,6 @@ import { columns, db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
 import { type ApiKey, type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { isZone } from '../../reports/day.js';
 import { putInTrash } from '../trash/index.js';
 import { fullName, splitName } from './names.js';
 
@@ -108,8 +108,7 @@ export async function setPasswordHash(id: string, passwordHash: string): Promise
 
 /**
  * How one person's console looks. The whole object is stored or nothing is: a half-written look
- * would leave the console guessing which fields it may trust. No audit row — the log answers who
- * changed the install, and a reader's own theme is not that.
+ * would leave the console guessing which fields it may trust. The route writes the audit row.
  */
 export async function setAppearance(
   id: string,
@@ -123,7 +122,7 @@ export async function setAppearance(
 
 /**
  * The units one person reads speeds, distances, volumes and temperatures in. Stored whole or not at
- * all, as a look is, and with no audit row for the same reason.
+ * all, as a look is; the route writes the audit row.
  */
 export async function setMeasurement(
   id: string,
@@ -137,7 +136,7 @@ export async function setMeasurement(
 
 /// Where somebody's own alarms reach them. Stored whole like a look, and for the same reason: a
 /// half-written set would have the sweep guessing which fields it may trust. A mute that has
-/// ended is dropped here, so the list a person reads back is the one in force.
+/// ended is dropped here, so the list a person reads back is the one in force. The route audits it.
 export async function setNotifying(
   id: string,
   body: unknown,

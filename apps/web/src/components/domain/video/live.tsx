@@ -109,7 +109,7 @@ export function UnitLive({
                 disabled={!on && (full || !unit.connected)}
                 onClick={() => (mayRecord && !on && !rec ? pick(c.n) : onCamera(c.n))}
                 className={cn(
-                  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-label @max-[24rem]:px-1.5 transition-colors disabled:opacity-50 pointer-coarse:h-11',
+                  'inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-md border px-2 text-label @max-[24rem]:px-1.5 transition-colors disabled:opacity-50 pointer-coarse:h-11',
                   recorded
                     ? 'border-border text-foreground'
                     : picked
@@ -159,7 +159,7 @@ export function UnitLive({
       ) : null}
       {channels.length > 0 ? (
         <div
-          className={cn('grid gap-1 bg-black p-1 pt-0', fill && 'min-h-0 flex-1')}
+          className={cn('grid gap-1 bg-media-backdrop p-1 pt-0', fill && 'min-h-0 flex-1')}
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
         >
           {channels.map((n) => (
@@ -182,7 +182,7 @@ export function UnitLive({
           ))}
         </div>
       ) : fill ? (
-        <div className="min-h-0 flex-1 bg-black" />
+        <div className="min-h-0 flex-1 bg-media-backdrop" />
       ) : null}
     </>
   );

@@ -85,11 +85,9 @@ const scheduleFilter = answer({
   inside: z.boolean(),
 });
 
-/**
- * The one condition whose start and end an alert acts on. A state starts once it has held for
- * `timing.forAtLeastS` (so "idling longer than 10 minutes" is idle with 600) and ends when it no
- * longer holds; an event is a moment, which only starts.
- */
+/// The one condition whose start and end an alert acts on. A state starts once it has held for
+/// `timing.forAtLeastS` (so "idling longer than 10 minutes" is idle with 600) and ends when it no
+/// longer holds; an event is a moment, which only starts.
 export const alertCondition = z
   .discriminatedUnion('kind', [
     speedCondition,
@@ -293,13 +291,14 @@ export const alertFirings = answer({ firings: z.array(alertFiring), ...paged }).
 });
 export type AlertFirings = z.infer<typeof alertFirings>;
 
+const refused = { 401: apiError, 403: apiError, 413: apiError };
 export const ALERT_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/alerts',
     summary: "The install's alerts, by name.",
     action: 'alerts.read',
-    answers: { 200: alerts, 401: apiError, 403: apiError },
+    answers: { 200: alerts, ...refused },
   },
   {
     method: 'post',
@@ -307,14 +306,14 @@ export const ALERT_ROUTES: Route[] = [
     summary: 'Make an alert. It acts on what arrives from now on, never on what came before.',
     action: 'alerts.write',
     body: alertBody,
-    answers: { 201: alert, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 201: alert, 400: apiError, ...refused },
   },
   {
     method: 'get',
     path: '/v1/alerts/{id}',
     summary: 'One alert.',
     action: 'alerts.read',
-    answers: { 200: alert, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: alert, 404: apiError, ...refused },
   },
   {
     method: 'put',
@@ -322,14 +321,14 @@ export const ALERT_ROUTES: Route[] = [
     summary: 'Replace an alert whole.',
     action: 'alerts.write',
     body: alertBody,
-    answers: { 200: alert, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: alert, 400: apiError, 404: apiError, ...refused },
   },
   {
     method: 'delete',
     path: '/v1/alerts/{id}',
     summary: 'The alert goes; its firings stay, and the actions they still owe are cancelled.',
     action: 'alerts.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 404: apiError, ...refused },
   },
   {
     method: 'get',
@@ -337,7 +336,7 @@ export const ALERT_ROUTES: Route[] = [
     summary: "One alert's firings, newest first, each action with its result.",
     action: 'alerts.read',
     query: pageQuery,
-    answers: { 200: alertFirings, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: alertFirings, 404: apiError, ...refused },
   },
   {
     method: 'get',
@@ -345,6 +344,6 @@ export const ALERT_ROUTES: Route[] = [
     summary: "Every alert's firings, newest first, each action with its result.",
     action: 'alerts.read',
     query: pageQuery,
-    answers: { 200: alertFirings, 401: apiError, 403: apiError },
+    answers: { 200: alertFirings, ...refused },
   },
 ];

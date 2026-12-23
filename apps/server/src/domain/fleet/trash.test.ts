@@ -7,7 +7,7 @@ const { event, sensor, trash, tripNote, unitGroup, unitGroupMember, vehicle } = 
 );
 const { pendingReplays } = await import('../../adapters/engine/index.js');
 const { deleteUnitGroup, removeUnit } = await import('./index.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 
 const by = { id: 'u-trash', name: 'Kim' };
 
@@ -50,7 +50,7 @@ it('puts a unit, its sensors and its trip notes in the trash and unlinks its eve
     (await db.select().from(event).where(eq(event.id, 'event-v-put')))[0]?.vehicleId,
   ).toBeNull();
 
-  const items = await trashOf();
+  const items = (await trashPage()).items;
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({
     kind: 'vehicle',
@@ -65,13 +65,13 @@ it('lets a new unit take the ident, and restores the old one with its rows and l
   await seedUnit('v-old', 'ident-shared');
   const old = await removeUnit('v-old', by);
   expect(old).toBeDefined();
-  const oldItem = (await trashOf()).find((item) => item.recordId === 'v-old')!;
+  const oldItem = (await trashPage()).items.find((item) => item.recordId === 'v-old')!;
 
   await db.insert(vehicle).values({ id: 'v-new', ident: 'ident-shared', name: 'New' });
   expect(await db.select().from(vehicle).where(eq(vehicle.id, 'v-new'))).toHaveLength(1);
 
   await removeUnit('v-new', by);
-  const newItem = (await trashOf()).find((item) => item.recordId === 'v-new')!;
+  const newItem = (await trashPage()).items.find((item) => item.recordId === 'v-new')!;
   const restored = await restoreFromTrash(oldItem.id);
   expect(restored && 'item' in restored).toBe(true);
 
@@ -85,7 +85,7 @@ it('lets a new unit take the ident, and restores the old one with its rows and l
   expect((await pendingReplays(['v-old'])).has('v-old')).toBe(true);
 
   expect(await restoreFromTrash(newItem.id)).toEqual({ conflict: 'vehicle_ident_unique' });
-  expect((await trashOf()).map((item) => item.id)).toEqual([newItem.id]);
+  expect((await trashPage()).items.map((item) => item.id)).toEqual([newItem.id]);
 });
 
 it('puts a unit group and its members in the trash and restores both', async () => {
@@ -100,7 +100,7 @@ it('puts a unit group and its members in the trash and restores both', async () 
     await db.select().from(unitGroupMember).where(eq(unitGroupMember.groupId, 'g-trash')),
   ).toEqual([]);
 
-  const item = (await trashOf()).find((one) => one.recordId === 'g-trash')!;
+  const item = (await trashPage()).items.find((one) => one.recordId === 'g-trash')!;
   expect(item).toMatchObject({ kind: 'unit_group', label: 'Crew', deletedBy: by.id });
   expect(await restoreFromTrash(item.id)).toMatchObject({ item: { recordId: 'g-trash' } });
   expect(await db.select().from(unitGroup).where(eq(unitGroup.id, 'g-trash'))).toHaveLength(1);

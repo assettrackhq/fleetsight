@@ -1,10 +1,11 @@
 // The library's page of media and the one row behind a file download.
+
+import { dayOf, daySpan } from '@routly/contract';
 import { and, count, desc, eq, gt, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { changed, columns, db } from '../../db/client.js';
 import { event, type Media, media, shareLink, vehicle } from '../../db/schema.js';
-import { dayOf, daySpan } from '../../reports/day.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 import { putInTrash } from '../trash/index.js';
 import { storyFiles, storyKey, storyKind, storyStarts } from './stories.js';

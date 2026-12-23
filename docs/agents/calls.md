@@ -95,7 +95,7 @@ A refusal is an ordinary tool result with `isError: true`, built by `fail(code, 
 ```
 
 - `code` is stable and meant for a program: `bad_request`, `not_found`, `not_allowed`,
-  `no_scope`, `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`.
+  `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`.
 - `hint` says what to do instead, never "try again" when trying again will not work.
 - A throw inside a handler is the server's fault: the cause goes to the log, and the caller gets
   `internal` with no message and no stack, which would name hosts, tables and paths, and the

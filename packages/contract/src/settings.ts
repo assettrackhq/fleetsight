@@ -131,7 +131,7 @@ export const SETTINGS_ROUTES: Route[] = [
     path: '/v1/settings',
     summary: 'What this install is set to, and where a camera dials in.',
     action: null,
-    answers: { 200: settings, 401: apiError },
+    answers: { 200: settings, 401: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -139,7 +139,7 @@ export const SETTINGS_ROUTES: Route[] = [
     summary: 'Write settings. The answer is what is stored, without the camera block.',
     action: 'settings.write',
     body: settingsPatch,
-    answers: { 200: storedSettings, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 200: storedSettings, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -148,7 +148,7 @@ export const SETTINGS_ROUTES: Route[] = [
     action: 'audit.read',
     readerZone: true,
     query: auditQuery,
-    answers: { 200: auditPage, 401: apiError, 403: apiError },
+    answers: { 200: auditPage, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'get',

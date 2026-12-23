@@ -1,6 +1,8 @@
 // A driver's infringements, read from every card file of theirs that touches a period. Files are
 // merged by day before the rules run, because a weekly limit spans the downloads that split it.
+
 import type { TachoCompliance, TachoInfringement } from '@routly/contract';
+import { dayOf, dayStart, shiftDay } from '@routly/contract';
 import { type ActivityDay, analyzeDrivingTimes } from 'dddparser';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
@@ -8,7 +10,6 @@ import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { tachoFile } from '../../db/schema.js';
 import { media } from '../../ports/index.js';
-import { dayOf, dayStart, shiftDay } from '../../reports/day.js';
 import { driverExists } from '../drivers/index.js';
 import { installZone } from '../settings/index.js';
 import { uncovered } from './export.js';

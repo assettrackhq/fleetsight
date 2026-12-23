@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { AuditEntry } from '@/api';
 import { exportAudit } from './auditExport';
-import { KNOWN_ACTIONS, type Names, targetHref, targetLabel } from './auditText';
+import { actionLabel, KNOWN_ACTIONS, type Names, targetHref, targetLabel } from './auditText';
 
 const get = vi.fn();
 const save = vi.fn();
@@ -65,4 +65,18 @@ it('keeps paging an export when the server caps the page below what was asked', 
   get.mockImplementation(async () => ({ entries: [entry, entry], total: 4, pageSize: 2 }));
   await exportAudit(new URLSearchParams(), names);
   expect(save.mock.calls[0]?.[0]).toHaveLength(5);
+});
+
+it('has words for a passkey added and removed', () => {
+  expect(actionLabel('users.passkey.add')).toBe('Passkey added');
+  expect(actionLabel('users.passkey.remove')).toBe('Passkey removed');
+});
+
+it('has words for sign-in, sign-out, preference changes and email change requests', () => {
+  expect(actionLabel('auth.sign-in')).toBe('Signed in');
+  expect(actionLabel('auth.sign-out')).toBe('Signed out');
+  expect(actionLabel('users.appearance')).toBe('Appearance changed');
+  expect(actionLabel('users.measurement')).toBe('Measurement changed');
+  expect(actionLabel('users.notifying')).toBe('Notifications changed');
+  expect(actionLabel('users.email.request')).toBe('Sign-in email change requested');
 });

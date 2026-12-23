@@ -42,7 +42,7 @@ function resume(video: HTMLVideoElement, fromStart: boolean) {
 /** The wait is the normal case, not a failure: say what is happening instead of a black square. */
 function Connecting() {
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center gap-1 text-white/70">
+    <div className="pointer-events-none absolute inset-0 grid place-items-center gap-1 text-media-ink/70">
       <div className="flex flex-col items-center gap-1.5">
         <Loader2 className="size-5 animate-spin" />
         <p className="text-caption">{m.parts_badge_connecting_now()}</p>
@@ -54,7 +54,7 @@ function Connecting() {
 function Said({ word }: { word: string }) {
   return (
     <div className="pointer-events-none absolute inset-0 grid place-items-center">
-      <span className="rounded-md bg-black/70 px-2.5 py-1 text-label font-medium text-white">
+      <span className="rounded-md bg-media-scrim/70 px-2.5 py-1 text-label font-medium text-media-ink">
         {word}
       </span>
     </div>
@@ -136,7 +136,7 @@ function Controls({
             <Camera className="size-4" />
           </Tool>
           {size ? (
-            <span className="tabular-nums pointer-events-none! rounded-full bg-black/55 px-2 py-0.5 text-micro font-medium text-white/80">
+            <span className="tabular-nums pointer-events-none! rounded-full bg-media-scrim/55 px-2 py-0.5 text-micro font-medium text-media-ink/80">
               {size}
             </span>
           ) : null}
@@ -225,7 +225,7 @@ export function Stream({
   };
 
   return (
-    <div ref={frame} className={cn('group/video relative size-full bg-black', className)}>
+    <div ref={frame} className={cn('group/video relative size-full bg-media-backdrop', className)}>
       <video
         ref={ref}
         muted={muted}

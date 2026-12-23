@@ -1,6 +1,7 @@
 // How much a report's window holds before anything runs.
+
+import type { dayOf } from '@routly/contract';
 import { DAY_MS } from '@routly/contract';
-import type { dayOf } from '../day.js';
 import type { Grouping, Source } from '../spec.js';
 import type { Shapes } from './catalog.js';
 

@@ -221,9 +221,14 @@ func (win window) check(w http.ResponseWriter) bool {
 func (w window) from(loc *time.Location) jt808.Time { return clock(w.From, loc) }
 func (w window) to(loc *time.Location) jt808.Time   { return clock(w.To, loc) }
 
-// locOf is the zone of the clock of the camera the request names.
+// locOf is the zone of the clock of the camera the request names. An N9M recorder's windows
+// already travel in UTC and its listener turns them into recorder time once.
 func (o Options) locOf(r *http.Request) *time.Location {
-	return o.Clocks.Loc(r.PathValue("ident"), o.Loc)
+	ident := r.PathValue("ident")
+	if o.Server != nil && o.Server.Sessions().Has("n9m", ident) {
+		return time.UTC
+	}
+	return o.Clocks.Loc(ident, o.Loc)
 }
 
 func clock(t time.Time, loc *time.Location) jt808.Time {

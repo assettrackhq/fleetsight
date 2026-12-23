@@ -149,3 +149,22 @@ it('refuses an empty list, a list over the limit, and a role without settings', 
   expect((await send(asOwner, { rows: many })).status).toBe(400);
   expect((await send(await signIn('operator'), { rows: [{ ident: 'cam-9' }] })).status).toBe(403);
 });
+
+it('reads IDs without a protocol in canonical form and still finds a unit stored as typed', async () => {
+  await db.insert(vehicle).values({ id: 'legacy', ident: '02081107399', name: 'Old name' });
+  const res = await send(asOwner, {
+    rows: [
+      { ident: '02081107352' },
+      { ident: '2081107352' },
+      { ident: '02081107399', name: 'Found' },
+    ],
+  });
+  expect(res.status).toBe(200);
+  const done = (await res.json()) as Imported;
+  expect(done.lines[0]).toMatchObject({ ident: '2081107352', outcome: 'add' });
+  expect(done.lines[1]).toMatchObject({ error: 'the same ident as row 1' });
+  expect(done.lines[2]).toMatchObject({ outcome: 'update', changes: ['name'], unitId: 'legacy' });
+  const units = await listUnits('UTC');
+  expect(units.find((u) => u.ident === '2081107352')).toMatchObject({ name: '2081107352' });
+  expect(units.find((u) => u.ident === '02081107399')).toMatchObject({ name: 'Found' });
+});

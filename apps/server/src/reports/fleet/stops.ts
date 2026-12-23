@@ -1,7 +1,7 @@
 // The fleet's stops: the engine's short stops and its parkings, each where the unit stood, by the
 // zone it stood in and the street address the install knows for the spot.
 
-import { dayIn } from '../day.js';
+import { dayIn } from '@routly/contract';
 import type { Raw, Scope } from '../engine/index.js';
 import { at, ms } from './epoch.js';
 import { type Spot, zoneNamer } from './zones.js';

@@ -1,6 +1,5 @@
-import { DAY_MS } from '@routly/contract';
+import { DAY_MS, dayOf, isZone } from '@routly/contract';
 import { inputsOf } from '../catalog.js';
-import { dayOf, isZone } from '../day.js';
 import {
   AGGS,
   aliasOf,

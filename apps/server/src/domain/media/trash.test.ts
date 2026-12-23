@@ -13,7 +13,9 @@ const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { media, recording, shareLink, trash, vehicle } = await import('../../db/schema.js');
 const { discardRecording, dropMedia } = await import('./index.js');
-const { dropFromTrash, purgeTrash, restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { dropFromTrash, purgeTrash, restoreFromTrash, trashPage } = await import(
+  '../trash/index.js'
+);
 
 const by = { id: 'u-media', name: 'Kim' };
 const START = new Date('2026-12-01T10:00:00.000Z');
@@ -69,7 +71,7 @@ it('puts a clip and its share link in the trash, keeps the file, restores them a
   expect(await db.select().from(shareLink).where(eq(shareLink.id, 'l1'))).toEqual([]);
   expect(existsSync(join(store, 'm1.mp4'))).toBe(true);
 
-  const items = await trashOf();
+  const items = (await trashPage()).items;
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({
     kind: 'media',
@@ -86,7 +88,7 @@ it('puts a clip and its share link in the trash, keeps the file, restores them a
   expect(existsSync(join(store, 'm1.mp4'))).toBe(true);
 
   await dropMedia('m1', by);
-  const dropped = (await trashOf())[0]!;
+  const dropped = (await trashPage()).items[0]!;
   expect(await dropFromTrash(dropped.id)).toBe(true);
   expect(existsSync(join(store, 'm1.mp4'))).toBe(false);
 });
@@ -106,7 +108,7 @@ it('puts the clips of a discarded recording in the trash and keeps the recording
     (await db.select().from(recording).where(eq(recording.id, 'rec-trash')))[0]?.discarded,
   ).toBe(true);
 
-  const items = await trashOf();
+  const items = (await trashPage()).items;
   expect(items.map((item) => item.recordId).sort()).toEqual(['c1', 'c2']);
   expect(items.every((item) => item.kind === 'media')).toBe(true);
   expect(existsSync(join(store, 'c1.mp4'))).toBe(true);
@@ -130,7 +132,7 @@ it('keeps a trash row whose file cannot be deleted and purges the rest', async (
   } finally {
     mediaPort.remove = remove;
   }
-  expect((await trashOf()).map((item) => item.recordId)).toEqual(['m-purge-fail']);
+  expect((await trashPage()).items.map((item) => item.recordId)).toEqual(['m-purge-fail']);
   expect(existsSync(join(store, 'm-purge-fail.mp4'))).toBe(true);
   expect(existsSync(join(store, 'm-purge-ok.mp4'))).toBe(false);
 });
@@ -138,7 +140,7 @@ it('keeps a trash row whose file cannot be deleted and purges the rest', async (
 it('still drops a trashed clip for a person when the store cannot delete its file', async () => {
   await putFile('m-manual');
   await dropMedia('m-manual', by);
-  const item = (await trashOf())[0]!;
+  const item = (await trashPage()).items[0]!;
   const mediaPort = ports.deps().media;
   const remove = mediaPort.remove;
   mediaPort.remove = async () => {
@@ -149,9 +151,9 @@ it('still drops a trashed clip for a person when the store cannot delete its fil
   } finally {
     mediaPort.remove = remove;
   }
-  const left = await trashOf();
+  const left = (await trashPage()).items;
   expect(left.map((one) => one.id)).toEqual([item.id]);
   expect(left[0]?.purgeAfter.getTime()).toBeLessThanOrEqual(Date.now());
   expect(await purgeTrash(new Date(Date.now() + 1000))).toBe(1);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });

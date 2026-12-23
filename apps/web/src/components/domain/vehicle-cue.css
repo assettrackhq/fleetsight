@@ -45,7 +45,7 @@
     inset 2px 0 var(--road-edge),
     inset -2px 0 var(--road-edge);
   opacity: 0.85;
-  mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(transparent, var(--media-ink) 22%, var(--media-ink) 78%, transparent);
 }
 /* Under a vehicle in a list the road is a short stretch, just long enough to show past its ends. */
 .cue-road.cue-short > i {

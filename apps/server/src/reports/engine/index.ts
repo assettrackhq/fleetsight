@@ -1,8 +1,9 @@
 // The report compiler, with no storage in it: a spec is checked against the catalog it was built
 // with, its rows come from whatever sources the install plugs in, and the maths runs here.
+
+import { dayOf, daySpan } from '@routly/contract';
 import { z } from 'zod';
 import { type Catalog, catalogSchema } from '../catalog.js';
-import { dayOf, daySpan } from '../day.js';
 import type { Answer, ReportSpec, Row, Source } from '../spec.js';
 import { shapesOf } from './catalog.js';
 import { compare, fieldsRead, idsIn, matches } from './pure.js';
@@ -106,9 +107,20 @@ export function createReports<C = undefined, S extends string = string>(
    * statement over today's maths, and a fleet's week is thousands of rows, not millions. The upgrade
    * path is per source: a source learns to answer grouped, and this pipeline stays as it is.
    */
-  async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
+  async function runSpecCounted(
+    spec: ReportSpec,
+    inZone: string,
+    memo?: Memo,
+    ctx?: C,
+  ): Promise<{ answer: Answer; total: number }> {
     const metrics = spec.metrics ?? [];
-    const columns = (spec.columns ?? []).map((key) => columnOf(spec.source, metrics, key));
+    const levels = levelsOf(spec.groupBy, spec.source);
+    const columns = (spec.columns ?? []).map((key) => {
+      const column = columnOf(spec.source, metrics, key);
+      if (column.shape === 'stamp' && levels.some((level) => level.time && level.field === key))
+        return { ...column, timeBucket: true as const };
+      return column;
+    });
     const ranAt = new Date().toISOString();
     const read = fieldsRead(spec);
     const credits = creditsOf(spec.source, read);
@@ -118,7 +130,7 @@ export function createReports<C = undefined, S extends string = string>(
     const ids = idsIn(spec.filter);
     const found = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
     if (!from || !to || found.length === 0)
-      return { columns, rows: [], totals: null, ranAt, credits };
+      return { answer: { columns, rows: [], totals: null, ranAt, credits }, total: 0 };
 
     const zone = spec.window.tz ?? inZone;
     const scope: Scope = {
@@ -149,15 +161,33 @@ export function createReports<C = undefined, S extends string = string>(
     }
     const limited = spec.limit !== undefined ? rows.slice(0, spec.limit) : rows;
     return {
-      columns,
-      rows: limited,
-      totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
-      ranAt,
-      credits,
+      answer: {
+        columns,
+        rows: limited,
+        totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
+        ranAt,
+        credits,
+      },
+      /// The count before the limit cut it: what matched, not what fits in the answer.
+      total: rows.length,
     };
   }
 
-  return { SOURCES, FIELDS, DIMENSIONS, fieldOf, columnOf, parseSpec, runSpec, newMemo };
+  async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
+    return (await runSpecCounted(spec, inZone, memo, ctx)).answer;
+  }
+
+  return {
+    SOURCES,
+    FIELDS,
+    DIMENSIONS,
+    fieldOf,
+    columnOf,
+    parseSpec,
+    runSpec,
+    runSpecCounted,
+    newMemo,
+  };
 }
 
 export type Reports<C = undefined> = ReturnType<typeof createReports<C, string>>;

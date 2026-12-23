@@ -1,7 +1,7 @@
 // Deleted records kept whole until they are restored or their days are up.
 // The list and restore follow the action of each record's kind; dropping needs users.write.
 import { z } from 'zod';
-import { answer, apiError, isoDate, okAnswer } from './primitives.js';
+import { answer, apiError, isoDate, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
 
 export const trashItem = answer({
@@ -16,8 +16,16 @@ export const trashItem = answer({
 }).meta({ id: 'TrashItem' });
 export type TrashItem = z.infer<typeof trashItem>;
 
-export const trashList = answer({ items: z.array(trashItem) }).meta({ id: 'TrashList' });
+export const trashList = answer({ items: z.array(trashItem), ...paged }).meta({
+  id: 'TrashList',
+});
 export type TrashList = z.infer<typeof trashList>;
+
+/// The list's query: a label match and the page. The server applies the role filter before it pages,
+/// so a page's `total` counts only what the caller may restore.
+export const trashQuery = pageQuery
+  .extend({ q: z.string().optional().describe('Text the label holds, case ignored.') })
+  .meta({ id: 'TrashQuery' });
 
 export const trashConflict = answer({
   error: z.string(),
@@ -29,9 +37,11 @@ export const TRASH_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/trash',
-    summary: 'What this organisation deleted that the caller may restore, newest first.',
+    summary:
+      'What this organisation deleted that the caller may restore, newest first, a page at a time.',
     action: null,
-    answers: { 200: trashList, 401: apiError },
+    query: trashQuery,
+    answers: { 200: trashList, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -44,6 +54,7 @@ export const TRASH_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       409: trashConflict,
+      413: apiError,
     },
   },
   {
@@ -51,6 +62,6 @@ export const TRASH_ROUTES: Route[] = [
     path: '/v1/trash/{id}',
     summary: 'Drop a deleted record for good, before its days are up.',
     action: 'users.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
 ];

@@ -2,7 +2,7 @@
 
 import { fromShape, type MeasuredShape, toShape } from '@routly/contract';
 import { useRef, useState } from 'react';
-import type { FieldCatalog, SpecCondition, SpecField } from '@/api';
+import type { FieldCatalog, SpecCondition, SpecField, SpecFilter } from '@/api';
 import { Plus, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/field';
@@ -142,10 +142,14 @@ function typingConditionValue(field: SpecField | undefined, op: string, typed: s
 }
 
 /** A Filter row's value: one condition read out as a phrase, more of them counted. */
-export function filterSummary(conditions: SpecCondition[], fields: SpecField[]): string {
+/** A filter is a single condition, or an `all`/`any` branch the flat editor leaves as it is. */
+export const isCondition = (filter: SpecFilter): filter is SpecCondition => 'field' in filter;
+
+export function filterSummary(conditions: SpecFilter[], fields: SpecField[]): string {
   const [only] = conditions;
   if (!only) return m.common_badge_none();
-  if (conditions.length > 1) return m.common_select_filters({ count: conditions.length });
+  if (conditions.length > 1 || !isCondition(only))
+    return m.common_select_filters({ count: conditions.length });
   const field = fields.find((f) => f.key === only.field);
   return m.common_select_condition({
     field: field?.label ?? only.field,

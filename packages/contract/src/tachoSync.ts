@@ -47,7 +47,7 @@ export const TACHO_SYNC_ROUTES: Route[] = [
     path: '/v1/tacho/sync',
     summary: 'Whether TachoSync is linked, to which company, and how far its import has come.',
     action: 'tacho.read',
-    answers: { 200: tachoSyncState, ...refused },
+    answers: { 200: tachoSyncState, ...refused, 413: apiError },
   },
   {
     /** The key is used for this one call and not kept. */
@@ -56,7 +56,7 @@ export const TACHO_SYNC_ROUTES: Route[] = [
     summary: 'The TachoSync companies an API key reaches, to pick the one to link.',
     action: 'settings.write',
     body: tachoSyncCompaniesBody,
-    answers: { 200: tachoSyncCompanies, 400: apiError, ...refused, 502: apiError },
+    answers: { 200: tachoSyncCompanies, 400: apiError, ...refused, 413: apiError, 502: apiError },
   },
   {
     /**
@@ -68,7 +68,14 @@ export const TACHO_SYNC_ROUTES: Route[] = [
     summary: 'Links a TachoSync company to this organisation.',
     action: 'settings.write',
     body: tachoSyncLinkBody,
-    answers: { 200: tachoSyncState, 400: apiError, ...refused, 409: apiError, 502: apiError },
+    answers: {
+      200: tachoSyncState,
+      400: apiError,
+      ...refused,
+      409: apiError,
+      413: apiError,
+      502: apiError,
+    },
   },
   {
     /** Files already imported stay; the record of which remote downloads were seen goes. */
@@ -76,13 +83,13 @@ export const TACHO_SYNC_ROUTES: Route[] = [
     path: '/v1/tacho/sync',
     summary: 'Unlinks TachoSync and forgets its key.',
     action: 'settings.write',
-    answers: { 200: okAnswer, ...refused },
+    answers: { 200: okAnswer, ...refused, 413: apiError },
   },
   {
     method: 'post',
     path: '/v1/tacho/sync/run',
     summary: 'Runs the import now instead of at the next sweep.',
     action: 'settings.write',
-    answers: { 200: tachoSyncState, ...refused, 404: apiError, 502: apiError },
+    answers: { 200: tachoSyncState, ...refused, 404: apiError, 413: apiError, 502: apiError },
   },
 ];

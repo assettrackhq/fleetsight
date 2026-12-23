@@ -4,7 +4,7 @@
 
 import { SECOND_MS } from '@routly/contract';
 import { useEffect, useState } from 'react';
-import { allMedia, type Media, type MediaPage, type Unit, useLoad } from '@/api';
+import { ApiError, allMedia, type Media, type MediaPage, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
 import { Frames } from '@/components/domain/Frames';
 import { Clip, SyncedClips } from '@/components/domain/Player';
@@ -17,6 +17,7 @@ import type { Period } from '@/domain/period';
 import { atExact } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { ScrollFade } from '../../events/ScrollFade';
+import { askFrame, type StillAsk } from './still';
 
 /** How long to wait before asking again while the camera is still sending an earlier picture. */
 const BUSY_RETRY_MS = 2 * SECOND_MS;
@@ -26,14 +27,13 @@ const BUSY_TRIES = 10;
 export const keptPath = (unitId: string, period: Period) =>
   `/media?unit=${unitId}&from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}&pageSize=${PAGE_SIZE.period}`;
 
-type Asked = { at: number; channel: number };
 type State = { kind: 'loading' | 'none' | 'error'; error?: string } | null;
 
 type GalleryProps = {
   unit: Unit;
   period: Period;
   /** The whole second and the channel a still was last asked for; null before anything was. */
-  asked: Asked | null;
+  asked: StillAsk | null;
   /** The story drawn large; null is the newest. */
   shown: string | null;
   /** A story picked, and its moment for the clock. */
@@ -110,7 +110,7 @@ function Large({ item, unit }: { item: Media; unit: Unit }) {
         src={`/v1/media/${item.id}/file`}
         alt={titleOf(item)}
         title={titleOf(item)}
-        className="aspect-video w-full rounded-lg border border-border bg-black object-contain"
+        className="aspect-video w-full rounded-lg border border-border bg-media-backdrop object-contain"
       />
     );
   if (many(item))
@@ -144,13 +144,13 @@ function Loading() {
 const titleOf = (item: Media) =>
   m.common_tip_event_at({ event: storyTitle(item), time: atExact(item.startedAt) });
 
-const isStill = (item: Media, asked: Asked) =>
+const isStill = (item: Media, asked: StillAsk) =>
   item.kind === 'photo' &&
   item.channel === asked.channel &&
   Date.parse(item.startedAt) === asked.at;
 
 /** Asks the camera for the still and reads the list again once the server has kept it. */
-function useStill(unitId: string, asked: Asked | null, reload: () => void): State {
+function useStill(unitId: string, asked: StillAsk | null, reload: () => void): State {
   const [state, setState] = useState<State>(null);
   const key = asked === null ? null : `${unitId}/${asked.channel}/${asked.at}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names everything asked
@@ -158,34 +158,32 @@ function useStill(unitId: string, asked: Asked | null, reload: () => void): Stat
     if (asked === null) return setState(null);
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const asking = new AbortController();
     setState({ kind: 'loading' });
-    const at = encodeURIComponent(new Date(asked.at).toISOString());
     const fail = (e: Error) => alive && setState({ kind: 'error', error: e.message });
     const ask = async (tries: number) => {
-      const res = await fetch(`/v1/vehicles/${unitId}/frame?channel=${asked.channel}&at=${at}`, {
-        credentials: 'same-origin',
-      });
+      try {
+        await askFrame(unitId, asked, asking.signal);
+      } catch (failed) {
+        if (!alive) return;
+        const status = failed instanceof ApiError ? failed.status : 0;
+        if (status === 429 && tries < BUSY_TRIES) {
+          timer = setTimeout(() => void ask(tries + 1).catch(fail), BUSY_RETRY_MS);
+          return;
+        }
+        setState(
+          status === 404 ? { kind: 'none' } : { kind: 'error', error: (failed as Error).message },
+        );
+        return;
+      }
       if (!alive) return;
-      if (res.status === 429 && tries < BUSY_TRIES) {
-        timer = setTimeout(() => void ask(tries + 1).catch(fail), BUSY_RETRY_MS);
-        return;
-      }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        if (alive)
-          setState(
-            res.status === 404
-              ? { kind: 'none' }
-              : { kind: 'error', error: body?.error ?? res.statusText },
-          );
-        return;
-      }
       setState(null);
       reload();
     };
     void ask(0).catch(fail);
     return () => {
       alive = false;
+      asking.abort();
       clearTimeout(timer);
     };
   }, [key]);

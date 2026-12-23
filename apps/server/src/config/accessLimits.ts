@@ -26,6 +26,10 @@ export const accessLimits = {
     /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every
     /// call into a write to the same row.
     keyTouch: num('FS_KEY_TOUCH_SECONDS', 60) * SECOND_MS,
+    /// API keys one person may hold live at once. Protects the server: each key is a row read in
+    /// the owner's list, and a script minting in a loop would grow the key table and its audit log
+    /// without limit. A revoked key does not count, so revoking one makes room for the next.
+    keysMost: num('FS_KEYS_MOST', 25),
     /// How long a code `routly login` prints waits for a person to approve it, and how often
     /// the terminal asks whether they have. Long enough to sign in to the console first.
     deviceLife: num('FS_DEVICE_MINUTES', 10) * MINUTE_MS,
@@ -34,5 +38,15 @@ export const accessLimits = {
     /// a script that floods the route fills the table and costs a sweep each time.
     deviceStarts: num('FS_DEVICE_STARTS', 10),
     deviceStartWindow: num('FS_DEVICE_START_WINDOW_MINUTES', 10) * MINUTE_MS,
+    /// How long a passkey's challenge waits for the browser's answer: time to find a security key,
+    /// and no longer than an open dialog is worth.
+    passkeyPending: num('FS_PASSKEY_PENDING_MINUTES', 5) * MINUTE_MS,
+    /// Passkey sign-ins one address may start in a window. Protects the server: anyone may ask, and
+    /// each start keeps a challenge. More than for a terminal, because an office shares one address.
+    passkeyStarts: num('FS_PASSKEY_STARTS', 60),
+    passkeyStartWindow: num('FS_PASSKEY_START_WINDOW_MINUTES', 10) * MINUTE_MS,
+    /// Passkeys one person may hold. Protects the server: the browser is sent all of them each time
+    /// one is added, and nobody has twenty devices to sign in from.
+    passkeysMost: num('FS_PASSKEYS_MOST', 20),
   },
 };

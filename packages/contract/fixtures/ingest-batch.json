@@ -21,7 +21,8 @@
         "jt808.0x01": 123456,
         "jt808.0x30": 24,
         "jt808.0xe1": "abcd"
-      }
+      },
+      "utc": true
     },
     {
       "ident": "013912345678",
@@ -49,7 +50,8 @@
       "channel": 1,
       "alarmNo": "0001",
       "source": "jsatl12/0x65",
-      "detail": { "alarmLevel": 2 }
+      "detail": { "alarmLevel": 2 },
+      "utc": true
     },
     {
       "key": "013912345678-alarm-bit-7",
@@ -79,7 +81,8 @@
       "contentType": "video/mp4",
       "fileName": "00_64_0001_1.mp4",
       "requestId": "pull-1",
-      "filmedAt": "2026-12-11T09:59:50Z"
+      "filmedAt": "2026-12-11T09:59:50Z",
+      "utc": true
     },
     {
       "key": "013912345678-0001-photo",

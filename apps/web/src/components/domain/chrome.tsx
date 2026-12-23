@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
 import { SECOND_MS } from '@/domain/time';
-import { mmss } from '@/format';
+import { fileStampExact, mmss } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -17,7 +17,7 @@ export const SHOWN_ON_HOVER =
 
 /** A control over the picture: legible on any frame, dark or bright. */
 export const TOOL =
-  'grid size-control pointer-coarse:size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-black/55 text-white ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40';
+  'grid size-control pointer-coarse:size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-media-scrim/55 text-media-ink ring-1 ring-media-ink/15 backdrop-blur-sm transition-colors hover:bg-media-scrim/75 focus-visible:outline-2 focus-visible:outline-media-ink disabled:cursor-not-allowed disabled:opacity-40';
 
 export function Tool({
   label,
@@ -57,9 +57,7 @@ export function snap(video: HTMLVideoElement | null | undefined, name: string) {
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   canvas.getContext('2d')?.drawImage(video, 0, 0);
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+  const stamp = fileStampExact(Date.now()).replace(/[ :]/g, '-');
   const link = document.createElement('a');
   link.download = `${name.replace(/[^\w-]+/g, '-')}-${stamp}.png`;
   link.href = canvas.toDataURL('image/png');
@@ -127,14 +125,14 @@ export function Scrubber({
         }}
         className="group/slider relative flex h-4 cursor-pointer touch-none items-center outline-none"
       >
-        <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/30 transition-[height] group-hover/bar:h-1.5">
+        <div className="relative h-1 w-full overflow-hidden rounded-full bg-media-ink/30 transition-[height] group-hover/bar:h-1.5">
           <div
             className="absolute inset-y-0 left-0 bg-accent"
             style={{ width: `${share * 100}%` }}
           />
         </div>
         <span
-          className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white shadow transition-transform group-hover/bar:scale-100 group-focus-visible/slider:scale-100"
+          className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-media-ink shadow transition-transform group-hover/bar:scale-100 group-focus-visible/slider:scale-100"
           style={{ left: `${share * 100}%` }}
         />
       </div>

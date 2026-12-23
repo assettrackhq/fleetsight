@@ -134,7 +134,10 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
             icon={Video}
             label={m.common_term_channels()}
             disabled={disabled}
-            value={m.common_text_channels({ count: channels.filter(Boolean).length })}
+            value={m.common_select_shown_of({
+              shown: channels.filter(Boolean).length,
+              all: channels.length,
+            })}
           >
             {() =>
               channels.map((on, i) => (
@@ -166,7 +169,7 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
           </MenuRow>
           <PickRow
             icon={Clock}
-            label={m.settings_field_keep_footage_for()}
+            label={m.settings_field_keep_video_for()}
             options={KEEP}
             value={keep}
             disabled={disabled}
@@ -217,7 +220,7 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
             danger={danger}
             onClick={() => {
               setTwoStep(false);
-              say(m.settings_receipt_two_step_off());
+              say(m.account_receipt_two_factor_off());
             }}
           />
           <ActionRow
@@ -248,7 +251,7 @@ function SettingsSection() {
         <ValueRow icon={Hash} label={m.settings_field_port()} value="7611" copy="7611" />
         <PickRow
           icon={Clock}
-          label={m.settings_field_keep_footage_for()}
+          label={m.settings_field_keep_video_for()}
           options={KEEP}
           value={keep}
           onChange={setKeep}
@@ -256,7 +259,7 @@ function SettingsSection() {
         <ActionRow
           icon={KeyRound}
           label={m.common_term_password()}
-          value={m.settings_button_change()}
+          value={m.account_button_change()}
           onClick={() => {}}
         />
       </RowSection>

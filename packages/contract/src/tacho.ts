@@ -128,7 +128,7 @@ export const TACHO_ROUTES: Route[] = [
     path: '/v1/tacho/files/{id}',
     summary: 'One tachograph file and what reading it left to say.',
     action: 'tacho.read',
-    answers: { 200: tachoFileDetail, ...refused, 404: apiError },
+    answers: { 200: tachoFileDetail, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -136,7 +136,14 @@ export const TACHO_ROUTES: Route[] = [
     summary: 'Says whose a file is: a vehicle for a VU file, a driver for a card file.',
     action: 'tacho.upload',
     body: tachoAssignBody,
-    answers: { 200: tachoFile, 400: apiError, ...refused, 404: apiError, 500: apiError },
+    answers: {
+      200: tachoFile,
+      400: apiError,
+      ...refused,
+      404: apiError,
+      413: apiError,
+      500: apiError,
+    },
   },
   {
     method: 'get',
@@ -145,7 +152,7 @@ export const TACHO_ROUTES: Route[] = [
     action: 'tacho.read',
     kind: 'file',
     serves: 'the original DDD file',
-    answers: { 200: bytes, ...refused, 404: apiError, 410: apiError, 500: apiError },
+    answers: { 200: bytes, ...refused, 404: apiError, 410: apiError, 413: apiError, 500: apiError },
   },
   {
     /**

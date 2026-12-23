@@ -1,7 +1,7 @@
 // A person's own API keys, under their account: list, mint, restrict, revoke. Each key acts as the person who
 // minted it, and nobody reaches another person's here: a key that is not the caller's answers 404.
 import { Hono } from 'hono';
-import { createApiKey, listApiKeys, revokeApiKey } from '../access/apikey.js';
+import { createApiKeyWithinLimit, listApiKeys, revokeApiKey } from '../access/apikey.js';
 import { countriesNeedCredit } from '../infra/geoip.js';
 import { nameOf, restrict, shown } from './keys.js';
 import { audited, signedIn, type Vars } from './kit.js';
@@ -25,7 +25,9 @@ ownKeys.post('/', signedIn, async (c) => {
   const asked = nameOf(await c.req.json().catch(() => null));
   if ('error' in asked) return c.json(asked, 400);
   const me = c.get('user')!;
-  const { row, token } = await createApiKey({ name: asked.name, owner: me });
+  const made = await createApiKeyWithinLimit({ name: asked.name, owner: me });
+  if ('error' in made) return c.json(made, 400);
+  const { row, token } = made;
   /// The prefix, never the token: the audit log is read on a screen, and a key on that screen is
   /// a password nobody meant to hand out.
   await audited(c, 'keys.mint', row.id, {

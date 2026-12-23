@@ -1,3 +1,4 @@
+import { dayIn, shiftDay } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 import { type ReportSpec, runSpec } from '../../domain/dashboards/index.js';
 import {
@@ -10,7 +11,6 @@ import {
 } from '../../domain/fleet/index.js';
 import { tripsOfDay, tripThread } from '../../domain/ingest/index.js';
 import { installZone, readSettings } from '../../domain/settings/index.js';
-import { dayIn, shiftDay } from '../../reports/day.js';
 import { noUnit } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';

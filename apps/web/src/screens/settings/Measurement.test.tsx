@@ -28,7 +28,9 @@ describe('MeasurementRows', () => {
         <Routes>
           <Route
             path="/settings/*"
-            element={<SettingsRoutes me={{ ...me, role: 'viewer' }} refresh={() => {}} />}
+            element={
+              <SettingsRoutes me={{ ...me, role: 'viewer' }} problem={null} refresh={() => {}} />
+            }
           />
         </Routes>
       </MemoryRouter>,

@@ -1,9 +1,9 @@
 // The morning digest: what the fleet is doing, which units need looking at, how many cards are in
 // which state and how much driving the window held. The tool only words it.
+import { dayIn, shiftDay } from '@routly/contract';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { event, vehicle } from '../../db/schema.js';
-import { dayIn, shiftDay } from '../../reports/day.js';
 import { type ReportSpec, runSpec } from '../dashboards/index.js';
 import { listUnits } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
