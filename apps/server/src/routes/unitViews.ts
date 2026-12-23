@@ -10,9 +10,17 @@ unitViewsRoute.get('/', signedIn, async (c) => c.json({ views: await readUnitVie
 
 unitViewsRoute.put('/', may('settings.write'), async (c) => {
   const result = await writeUnitViews(await bodyOf<object>(c));
-  if ('error' in result) return c.json({ error: result.error }, 400);
+  if (!Array.isArray(result)) {
+    if ('conflict' in result) return c.json({ error: result.conflict }, 409);
+    return c.json({ error: result.error }, 400);
+  }
   await audited(c, 'unit-views.write', '', {
-    views: result.map(({ cards, ...v }) => ({ ...v, cards: cards.length })),
+    views: result.map((v) => ({
+      id: v.id,
+      name: v.name,
+      ...(v.shownOn ? { shownOn: v.shownOn } : {}),
+      cards: v.cards.length,
+    })),
   });
   return c.json({ views: result });
 });

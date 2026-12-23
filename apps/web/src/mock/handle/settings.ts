@@ -1,5 +1,5 @@
 import { DEFAULT_LETTERS, PLAIN_BRAND } from '@routly/contract';
-import type { Settings, UnitView } from '@/api';
+import type { Settings, UnitView, UnitViewsIn } from '@/api';
 import { TYPES } from '../fixtures';
 import type { Body } from './index.js';
 
@@ -28,6 +28,64 @@ export let settings: Settings = {
 
 let unitViews: UnitView[] = [];
 
+const refusal = (error: string, status: number) =>
+  new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+const sameContent = (a: UnitView, b: UnitView) =>
+  a.name === b.name &&
+  JSON.stringify(a.shownOn ?? null) === JSON.stringify(b.shownOn ?? null) &&
+  JSON.stringify(a.cards) === JSON.stringify(b.cards);
+
+/** One save, merged by view id as the server merges it: the demo refuses a stale change the same way. */
+function saveUnitViews(body: UnitViewsIn): UnitView[] | Response {
+  const next = unitViews.map((v) => ({ ...v }));
+  const byId = new Map(next.map((v) => [v.id, v]));
+  for (const r of body.removed ?? []) {
+    const have = byId.get(r.id);
+    if (have && have.version !== r.version)
+      return refusal(
+        `the view "${have.name}" changed since you opened it: reload and try again`,
+        409,
+      );
+  }
+  for (const sent of body.views) {
+    const have = byId.get(sent.id);
+    const name = sent.name.trim();
+    if (!have) {
+      if (sent.version !== 0)
+        return refusal(
+          `the view "${name}" was deleted since you opened it: reload and try again`,
+          409,
+        );
+      const made = { ...sent, name, version: 1 };
+      next.push(made);
+      byId.set(made.id, made);
+      continue;
+    }
+    if (sent.version !== have.version && !sameContent(sent, have))
+      return refusal(
+        `the view "${have.name}" changed since you opened it: reload and try again`,
+        409,
+      );
+    if (sameContent(sent, have)) continue;
+    const bumped = { ...sent, name, version: have.version + 1 };
+    next.splice(next.indexOf(have), 1, bumped);
+    byId.set(bumped.id, bumped);
+  }
+  const removed = new Set((body.removed ?? []).map((r) => r.id));
+  const kept = next.filter((v) => !removed.has(v.id));
+  if (!body.order) return kept;
+  const listed = body.order.flatMap((id) => {
+    const one = kept.find((v) => v.id === id);
+    return one ? [one] : [];
+  });
+  const named = new Set(listed.map((v) => v.id));
+  return [...listed, ...kept.filter((v) => !named.has(v.id))];
+}
+
 export function setSettings(patch: Partial<Settings>): Settings {
   settings = { ...settings, ...patch, ...(patch.timezone ? { timezoneSet: true } : {}) };
   return settings;
@@ -43,7 +101,11 @@ export function handleSettings(
   _seg: string[],
 ): unknown {
   if (root === 'unit-views') {
-    if (method === 'PUT') unitViews = (body as { views: UnitView[] }).views;
+    if (method === 'PUT') {
+      const saved = saveUnitViews(body as unknown as UnitViewsIn);
+      if (saved instanceof Response) return saved;
+      unitViews = saved;
+    }
     return { views: unitViews };
   }
   if (root === 'brand') return { name: settings.installName, passkeyOrigin: null, ...PLAIN_BRAND };
