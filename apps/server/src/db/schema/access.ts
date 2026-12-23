@@ -121,6 +121,14 @@ export const apiKey = pgTable(
     /// Where the key may be used from; an empty list restricts nothing.
     ranges: jsonb('ranges').notNull().default([]).$type<string[]>(),
     countries: jsonb('countries').notNull().default([]).$type<string[]>(),
+    /// Every country the key has been used from, as ISO codes. Kept past the request log's
+    /// retention on purpose, and holds no address.
+    countriesSeen: jsonb('countries_seen').notNull().default([]).$type<string[]>(),
+    /// New countries its owner has not been told of yet, with the time of the first use from each.
+    noticesDue: jsonb('notices_due')
+      .notNull()
+      .default([])
+      .$type<{ country: string; at: string }[]>(),
   },
   (t) => [index('api_key_owner').on(t.ownerUserId), byOrg('api_key', t)],
 );

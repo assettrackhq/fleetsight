@@ -10,7 +10,11 @@ import {
   useLoad,
   useSend,
 } from '@/api';
-import { KeyRestrictionsDialog, restrictionsOf } from '@/components/domain/KeyRestrictions';
+import {
+  expired,
+  KeyRestrictionsDialog,
+  restrictionsOf,
+} from '@/components/domain/KeyRestrictions';
 import { KeyRound, Network, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Copyable } from '@/components/ui/copyable';
@@ -72,7 +76,7 @@ export function KeyRows({
       className: 'text-right',
       cell: (k) => (
         <div className="flex flex-wrap justify-end gap-1">
-          {onRestrict ? (
+          {onRestrict && !expired(k) ? (
             <Button variant="ghost" size="sm" onClick={() => onRestrict(k)}>
               {m.common_button_key_restrictions()}
             </Button>

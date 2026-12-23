@@ -16,6 +16,7 @@ const key = {
   name: 'Ops script',
   createdAt: '2026-12-01T10:00:00Z',
   lastUsedAt: null,
+  expiresAt: null as string | null,
   ranges: [] as string[],
   countries: [] as string[],
 };
@@ -51,6 +52,20 @@ it('lists a key by name, created and last used, with its two actions and nothing
   for (const text of ['Ops script', 'Created', 'Last used', 'Never', 'Restrictions', 'Revoke'])
     expect(html).toContain(text);
   for (const text of ['Expires', 'Role', 'Permissions']) expect(html).not.toContain(text);
+});
+
+it('offers no restrictions on an expired key, which can still be revoked', () => {
+  const html = (expiresAt: string) =>
+    renderToStaticMarkup(
+      <KeyRows
+        keys={[{ ...key, expiresAt } as ApiKey]}
+        onRestrict={() => {}}
+        onRevoke={() => {}}
+      />,
+    );
+  expect(html('2020-01-01T00:00:00Z')).not.toContain('Restrictions');
+  expect(html('2020-01-01T00:00:00Z')).toContain('Revoke');
+  expect(html('2999-01-01T00:00:00Z')).toContain('Restrictions');
 });
 
 it('offers to create a key and shows the MCP endpoint', () => {
