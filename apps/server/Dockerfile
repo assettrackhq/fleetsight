@@ -47,9 +47,18 @@ COPY packages/contract packages/contract
 COPY apps/server apps/server
 COPY --from=console /app/apps/web/dist ./apps/server/console
 COPY --from=countries --chmod=644 /country.mmdb /app/geoip/country.mmdb
+# The gateway writes the shared media volume as UID 10001 (gateway/Dockerfile), so the server
+# runs as the same id: an existing volume stays writable by both without a host-side chown.
+RUN groupadd --gid 10001 routly \
+ && useradd --uid 10001 --gid routly --create-home --shell /usr/sbin/nologin routly \
+ && mkdir -p /media/live /app/apps/server/var \
+ && chown -R routly:routly /media /app/apps/server/var \
+ && chmod 0755 /app/geoip && chmod 0644 /app/geoip/country.mmdb
 WORKDIR /app/apps/server
-ENV FS_CONSOLE_DIR=/app/apps/server/console FS_MEDIA_DIR=/media FS_LIVE_DIR=/media/live \
+ENV HOME=/home/routly \
+    FS_CONSOLE_DIR=/app/apps/server/console FS_MEDIA_DIR=/media FS_LIVE_DIR=/media/live \
     FS_GEOIP_DB=/app/geoip/country.mmdb
+USER routly
 EXPOSE 5181
 # node directly, not through pnpm, which does not pass SIGTERM on: the server has to hear it to
 # close the database before Docker kills the container.
