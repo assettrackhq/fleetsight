@@ -117,6 +117,27 @@ it('is what a report on events grouped by place says', async () => {
   expect(await reported(DAY, 'harsh_brake')).toEqual(await mapped(DAY, 'harsh_brake'));
 });
 
+it('names a place in a report by the units it is about, not by others there', async () => {
+  const day = '2026-06-01';
+  const occurredAt = new Date(`${day}T10:00:00Z`);
+  await db.insert(vehicle).values({ id: 'veh-2', ident: 'cam-2', name: 'Van B' });
+  /// Van B's three events at the known address outnumber Van A's one beside it.
+  await add(3, 'idle', JUNCTION, { occurredAt, vehicleId: 'veh-2' });
+  await add(1, 'idle', { lat: 57.7091, lon: 11.9748 }, { occurredAt });
+  const place = async (unitIds: string[]) => {
+    const spec = {
+      source: 'events',
+      filter: [{ field: 'unitId', op: 'in', value: ['veh-1', 'veh-2'] }],
+      columns: ['place'],
+    };
+    const report = await runReport({ spec, from: day, to: day, unitIds }, 'UTC');
+    if ('error' in report) throw new Error(report.error);
+    return report.rows[0]?.place;
+  };
+  expect(await place(['veh-1', 'veh-2'])).toMatch(/^Main Street 7, Town/);
+  expect(await place(['veh-1'])).toMatch(/^57\.\d{4}, 11\.\d{4}$/);
+});
+
 it('keeps the ten a report keeps when more places than that have one count', async () => {
   const day = '2026-05-01';
   /// Southwards, two to a minute, each after an event of another type in the reverse order.

@@ -155,17 +155,21 @@ const densityOf = (spec: ReportTemplate): string => {
   return sum ? aliasOf(sum) : COUNT;
 };
 
+/**
+ * The orders grouping by place made. A person may pick the very same one, so what tells them apart is
+ * the object; one read back from a saved report counts as picked.
+ */
+const ranking = new WeakSet<object>();
+
 /** A spec without what grouping by place gave it; a condition a person wrote themselves stays. */
 function unplaced(spec: ReportTemplate): ReportTemplate {
   if (groupingOf(spec) !== 'place') return spec;
   const at = spec.filter?.map(isPlaced).lastIndexOf(true) ?? -1;
   const filter = spec.filter?.filter((_, i) => i !== at);
-  const [first, ...others] = spec.sort ?? [];
-  const ranked = first?.by === densityOf(spec) && first.dir === 'desc' && others.length === 0;
   return {
     ...spec,
     filter: filter?.length ? filter : undefined,
-    sort: ranked ? undefined : spec.sort,
+    sort: spec.sort?.filter((one) => !ranking.has(one)),
     limit: spec.limit === DENSEST ? undefined : spec.limit,
   };
 }
@@ -222,10 +226,12 @@ export function withGrouping(
   if (grouping === 'place') {
     const by = densityOf(next);
     const columns = next.columns?.includes(by) ? next.columns : [...(next.columns ?? []), by];
+    const densest = { by, dir: 'desc' as const };
+    ranking.add(densest);
     return {
       ...withColumns(next, columns, fields),
       filter: [...(next.filter ?? []), PLACED],
-      sort: [{ by, dir: 'desc' }],
+      sort: [densest],
       limit: DENSEST,
     };
   }

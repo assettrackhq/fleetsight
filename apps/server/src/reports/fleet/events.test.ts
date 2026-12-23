@@ -57,6 +57,11 @@ describe('the address of a place', () => {
 
   it('is not looked up for a question that does not read it', async () => {
     expect(await run({ columns: ['type', 'at'] })).toHaveLength(1);
+    const aliased = {
+      metrics: [{ field: 'events', agg: 'sum', as: 'place' }],
+      sort: [{ by: 'place' }],
+    };
+    expect(await run({ ...aliased, columns: ['place'] })).toEqual([{ place: 1 }]);
     expect(looked).toEqual([]);
   });
 

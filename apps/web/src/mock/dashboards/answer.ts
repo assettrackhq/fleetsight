@@ -3,8 +3,9 @@
 import type { ReportResult, ReportSpec, Unit, Widget } from '@/api';
 import { isoWeek } from '@/format';
 import { catalog, columnsOf } from '../fields';
-import { DAY, events, TYPES, unitGroups, units, ymd } from '../fixtures';
+import { DAY, TYPES, unitGroups, units, ymd } from '../fixtures';
 import { hotspotsOf } from '../hotspots';
+import { matchEvents } from '../query';
 
 /** Stable from the key, so a widget keeps its numbers across runs instead of flickering. */
 function hashed(key: string): number {
@@ -53,15 +54,26 @@ function values(
       .map((group) => group.name);
   if (field === 'plate') return fleet.map((one) => one.plate);
   if (field === 'type') return TYPES.slice(0, 5);
-  if (field === 'place')
-    return hotspotsOf(
-      events.filter(({ event }) => fleet.some((one) => one.id === event.vehicleId)),
-    ).hotspots.map((one) => one.name);
   if (field === 'kind') return ['trip', 'idle'];
   if (field === 'status') return ['new', 'in_review', 'done'];
   if (field === 'source') return ['event', 'live', 'sd'];
   if (field === 'sd') return ['ok', 'failing', 'missing'];
   return ['All'];
+}
+
+/** The places a report is about, counted as the demo map counts them. */
+function placesIn({ window, filter = [] }: ReportSpec, fleet: Unit[]): Map<string, number> {
+  const types = filter.flatMap((one) =>
+    'field' in one && one.field === 'type' && (one.op === '=' || one.op === 'in')
+      ? [[one.value].flat()]
+      : [],
+  );
+  const rows = matchEvents(new URLSearchParams({ from: window.from, to: window.to })).filter(
+    ({ event }) =>
+      fleet.some((one) => one.id === event.vehicleId) &&
+      types.every((some) => some.includes(event.type)),
+  );
+  return new Map(hotspotsOf(rows).hotspots.map((one) => [one.name, one.events]));
 }
 
 /**
@@ -156,7 +168,10 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
   ];
 
   const first = groups[0];
-  const spread = first ? values(first.field, from, to, first.granularity, fleet) : ['All'];
+  const places = placesIn(spec, fleet);
+  const spreadOf = ({ field, granularity }: { field: string; granularity?: string }) =>
+    field === 'place' ? [...places.keys()] : values(field, from, to, granularity, fleet);
+  const spread = first ? spreadOf(first) : ['All'];
   const perUnit = groups.some((one) => ['unit', 'unitId', 'plate'].includes(one.field));
   const part = perUnit ? 1 : fleet.length / units.length;
   const wholes = new Set(
@@ -166,7 +181,7 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
   );
   const second = groups[1];
   const rows = (first ? spread : [null]).flatMap((head) => {
-    const all = second ? values(second.field, from, to, second.granularity, fleet) : [null];
+    const all = second ? spreadOf(second) : [null];
     /// A grid of unit by day wants every day; any other second level is a handful of bands.
     const inner = second?.field === 'day' ? all : all.slice(0, 4);
     return inner.map((tail) => {
@@ -177,8 +192,15 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
         const key = metric.as ?? metric.field;
         const unitCount =
           metric.agg === 'countDistinct' && ['unit', 'unitId', 'plate'].includes(metric.field);
+        const counts =
+          metric.agg === 'count' || (metric.field === 'events' && metric.agg === 'sum');
+        const counted =
+          first?.field === 'place' && !second && !metric.where && counts
+            ? places.get(String(head))
+            : undefined;
         row[key] =
-          spec.source === 'health' && metric.field === 'onlineHours' && tail !== null
+          counted ??
+          (spec.source === 'health' && metric.field === 'onlineHours' && tail !== null
             ? online(String(head), (all as unknown[]).indexOf(tail), all.length)
             : unitCount && !perUnit
               ? fleet.length
@@ -187,7 +209,7 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
                   metric.agg,
                   wholes.has(metric.field),
                   part,
-                );
+                ));
       }
       return row;
     });

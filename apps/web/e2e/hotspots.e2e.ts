@@ -19,8 +19,24 @@ test('a failed question shows its failure, not the answer before it', async ({ p
   await expect(pane.getByRole('listitem')).toHaveCount(0);
 
   await page.unroute(typed);
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(typed, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const landed = page.waitForResponse(typed);
   await retry.click();
   await expect(retry).toHaveCount(0);
+  // Asked again and not yet answered: the answer for every type does not come back.
+  await expect(pane.getByRole('listitem')).toHaveCount(0);
+  release();
+  const { hotspots } = (await (await landed).json()) as EventHotspots;
+  expect(hotspots.length).toBeGreaterThan(0);
+  await expect(pane.getByRole('listitem')).toHaveCount(hotspots.length);
+  await expect(pane.getByRole('listitem').first()).toContainText(hotspots[0]?.name ?? '');
 });
 
 test('a place picked on a layer since closed does not move the map again', async ({ page }) => {

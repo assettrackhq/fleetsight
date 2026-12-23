@@ -2,8 +2,8 @@
 // map draws, for one event type or all and a span of days. Both are kept in the address.
 
 import { EVENT_TYPES } from '@routly/contract';
-import { useState } from 'react';
-import { type EventHotspot, type EventHotspots, type Settings, useLoad } from '@/api';
+import { useRef, useState } from 'react';
+import { api, type EventHotspot, type EventHotspots, type Settings, useLoad } from '@/api';
 import { PeriodField } from '@/components/domain/PeriodField';
 import { MapPin } from '@/components/icons';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
@@ -38,6 +38,13 @@ export function spanOf(raw: string): { key: PresetKey | null; period: Period } {
 export const spanParam = (key: PresetKey | null, period: Period): string =>
   key ?? `${day(new Date(period.from))}..${day(new Date(period.to))}`;
 
+/** An answer with the question it is to, which `useLoad` does not say of the one it keeps. */
+type Answered = EventHotspots & { path: string };
+const answered = async (path: string): Promise<Answered> => ({
+  ...(await api.get<EventHotspots>(path)),
+  path,
+});
+
 export function useHotspots(set: (patch: UrlPatch, replace?: boolean) => void) {
   const [params] = useKeptSearchParams();
   const [shown, setShown] = useState<EventHotspot | null>(null);
@@ -48,9 +55,13 @@ export function useHotspots(set: (patch: UrlPatch, replace?: boolean) => void) {
   if (type) asked.set('type', type);
   if (span.period.from) asked.set('from', span.period.from);
   if (span.period.to) asked.set('to', span.period.to);
-  const { data, error, reload } = useLoad<EventHotspots>(
-    raw === null ? null : `/events/hotspots?${asked}`,
-  );
+  const path = raw === null ? null : `/events/hotspots?${asked}`;
+  const { data, error, reload } = useLoad<Answered>(path, undefined, undefined, answered);
+  // Until a new question is answered the map keeps the last answer. Once the question has failed,
+  // that answer stays away while it is asked again.
+  const failed = useRef<string | null>(null);
+  if (error) failed.current = path;
+  const answer = error || (failed.current === path && data?.path !== path) ? null : data;
   // A picked place belongs to the answer it was picked from. Kept past it, the map would move to a
   // place it does not draw the next time it is mounted.
   const ask = (patch: UrlPatch) => {
@@ -61,9 +72,8 @@ export function useHotspots(set: (patch: UrlPatch, replace?: boolean) => void) {
     on: raw !== null,
     type,
     span,
-    loaded: data !== null,
-    // After a failed read `data` still holds the answer to the question before it.
-    list: raw === null || error ? NONE : (data?.hotspots ?? NONE),
+    loaded: answer !== null,
+    list: answer?.hotspots ?? NONE,
     shown,
     show: (one: EventHotspot) => setShown({ ...one }),
     error,
@@ -86,7 +96,7 @@ export function HotspotPane({ hotspots }: { hotspots: ReturnType<typeof useHotsp
       scroll={false}
       // A phone's pane is as wide as its map: the part below it is where a picked place shows. With no
       // place to pick, the pane keeps the height its message needs.
-      className={list.length > 0 ? 'max-sm:max-h-2/5' : undefined}
+      className={error || (loaded && list.length === 0) ? undefined : 'max-sm:max-h-2/5'}
       onClose={() => hotspots.toggle(false)}
     >
       <div className="flex shrink-0 flex-col items-start gap-2 border-b border-border p-2">

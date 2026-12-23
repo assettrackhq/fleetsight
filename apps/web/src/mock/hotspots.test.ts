@@ -1,17 +1,35 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { answer } from './dashboards/answer';
-import { events } from './fixtures';
+import { DAY, events, ymd } from './fixtures';
 import { hotspotsOf } from './hotspots';
+import { matchEvents } from './query';
 
-it('names the places of a demo report as the demo map does', () => {
-  const spec = {
-    source: 'events',
-    window: { from: '2026-12-01', to: '2026-12-07' },
-    groupBy: [{ field: 'place' }],
-    metrics: [{ field: 'events', agg: 'sum' as const }],
-    columns: ['place', 'events'],
-  };
-  const places = answer(spec).rows.map((row) => row.place);
-  expect(places.length).toBeGreaterThan(1);
-  expect(places).toEqual(hotspotsOf(events).hotspots.map((one) => one.name));
+describe('a demo report by place', () => {
+  const report = (window: { from: string; to: string }, type?: string) =>
+    answer({
+      source: 'events',
+      window,
+      groupBy: [{ field: 'place' }],
+      metrics: [{ field: 'events', agg: 'sum' }],
+      columns: ['place', 'events'],
+      sort: [{ by: 'events', dir: 'desc' }],
+      ...(type ? { filter: [{ field: 'type', op: '=', value: type }] } : {}),
+    }).rows;
+  const map = (window: { from: string; to: string }, type?: string) =>
+    hotspotsOf(
+      matchEvents(new URLSearchParams({ ...window, ...(type ? { type } : {}) })),
+    ).hotspots.map(({ name, events }) => ({ place: name, events }));
+  const month = { from: ymd(30 * DAY), to: ymd(0) };
+
+  it('names, counts and ranks places as the demo map does', () => {
+    expect(report(month).length).toBeGreaterThan(1);
+    expect(report(month)).toEqual(map(month));
+  });
+
+  it('is narrowed by the type and the days asked about', () => {
+    const type = events[0]?.event.type;
+    expect(report(month, type)).toEqual(map(month, type));
+    expect(report(month, type)).not.toEqual(report(month));
+    expect(report({ from: '2020-01-01', to: '2020-01-31' })).toEqual([]);
+  });
 });

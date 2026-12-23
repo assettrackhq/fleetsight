@@ -104,6 +104,17 @@ describe('a grouping by place', () => {
     expect(withGrouping(own, 'type', events)).toMatchObject({ sort: own.sort, limit: 50 });
   });
 
+  it('keeps an order a person picked that a later change makes look like its own', () => {
+    const most = withAgg(withGrouping(listed, 'type', events), 'events', 'max');
+    const picked = [{ by: 'events', dir: 'desc' as const }];
+    const summed = withAgg(
+      { ...withGrouping(most, 'place', events), sort: picked },
+      'events',
+      'sum',
+    );
+    expect(withGrouping(summed, 'type', events).sort).toEqual(picked);
+  });
+
   it('ranks by the count of events when the events column is their maximum', () => {
     const most = withAgg(withGrouping(listed, 'type', events), 'events', 'max');
     const next = withGrouping(most, 'place', events);
