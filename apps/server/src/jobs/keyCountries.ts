@@ -2,6 +2,8 @@
 import { wallAt } from '@routly/contract';
 import { type CountryNotice, countryNotices, settleNotice } from '../access/keyCountries.js';
 import { limits } from '../config/limits.js';
+import { currentOrg } from '../db/org.js';
+import { atomically, lockKey } from '../domain/core/index.js';
 import { accountLetter, readSettings } from '../domain/settings/index.js';
 import { countriesNeedCredit } from '../infra/geoip.js';
 import { log } from '../infra/log.js';
@@ -42,23 +44,27 @@ function hopeless({ email, at }: CountryNotice, now: Date): string | null {
  * relay did not take waits for the next run.
  */
 export async function noticeOnce(now = new Date()): Promise<number> {
-  let sent = 0;
-  const tried = new Set<string>();
-  for (const notice of await countryNotices()) {
-    const reason = hopeless(notice, now);
-    if (reason) {
-      log.warn({ key: notice.keyId, country: notice.country, reason }, 'country notice dropped');
+  return atomically(async () => {
+    /// A second sweep waits here and then finds the notices the first settled already gone.
+    await lockKey(`job:country-notice:${currentOrg()}`);
+    let sent = 0;
+    const tried = new Set<string>();
+    for (const notice of await countryNotices()) {
+      const reason = hopeless(notice, now);
+      if (reason) {
+        log.warn({ key: notice.keyId, country: notice.country, reason }, 'country notice dropped');
+        await settleNotice(notice);
+        continue;
+      }
+      const to = notice.email;
+      if (!to || tried.has(to)) continue;
+      tried.add(to);
+      if (!(await sendMail({ to, ...(await letterOf(notice)) }))) continue;
       await settleNotice(notice);
-      continue;
+      sent += 1;
     }
-    const to = notice.email;
-    if (!to || tried.has(to)) continue;
-    tried.add(to);
-    if (!(await sendMail({ to, ...(await letterOf(notice)) }))) continue;
-    await settleNotice(notice);
-    sent += 1;
-  }
-  return sent;
+    return sent;
+  });
 }
 
 export const keyCountryJob: Job = {
