@@ -175,6 +175,23 @@ describe('what is never asked for', () => {
   });
 });
 
+describe('switching it on', () => {
+  it('fills the events already stored back to the cutoff, and sends no position from before it', async () => {
+    settings.weatherContact = '';
+    const { cutoff } = limits.weather;
+    const edge = await add(cutoff, { lat: 57.1, lon: 11.1 });
+    const older = await add(cutoff + SECOND_MS, { lat: 58.2, lon: 12.2 });
+    await run();
+    expect(calls).toEqual([]);
+
+    settings.weatherContact = CONTACT;
+    expect(await run()).toEqual({ kept: 1, asked: 1, left: 0 });
+    expect((await kept(edge)).weatherAt).not.toBeNull();
+    expect((await kept(older)).weatherAt).toBeNull();
+    expect(calls.map((call) => new URL(call.url).search)).toEqual(['?lat=57.10&lon=11.10']);
+  });
+});
+
 describe('the traffic', () => {
   it('is one request for a square, whoever has events in it, and names only the square', async () => {
     const here = currentOrg();

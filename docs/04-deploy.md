@@ -77,9 +77,13 @@ likely. It is off until `.env` has `FS_WEATHER_CONTACT`: an email address or an 
 the source, MET Norway, can reach you. Setting it accepts
 [their terms](https://api.met.no/doc/TermsOfService) for this install, so somebody who may do that
 should read them first. The box then needs outbound HTTPS to `api.met.no`, which gets the contact and
-the position of a new event to two decimals (about a kilometre), and nothing about the unit or the
-company. An event that arrives more than an hour late keeps no weather, and neither does one from
-before the setting. A value that is not a real contact stops the server at start.
+the position of an event to two decimals (about a kilometre), and nothing about the unit or the
+company. A value that is not a real contact stops the server at start.
+
+Only an event at most an hour old is looked up (`FS_WEATHER_CUTOFF_MINUTES`, which can only be
+lowered). That includes events already stored when you set the contact: once it is set, the positions
+of events from the hour before are sent too, and those events get their weather. Anything older, or
+arriving more than an hour late, keeps no weather and its position is not sent.
 
 ## Object storage
 

@@ -114,7 +114,8 @@ export const env = {
     (process.env.VITEST ? '' : 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues'),
 
   /// Who MET Norway can write to about this install's requests. Setting it accepts their terms and
-  /// turns on the weather of new events; empty, the default, asks for nothing.
+  /// turns on the weather of events, those of the last cutoff included; empty, the default, asks
+  /// for nothing.
   weatherContact: contact('FS_WEATHER_CONTACT'),
 
   /// A country database in MaxMind's format, on this machine: DB-IP Lite in the server image, or the

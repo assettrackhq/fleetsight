@@ -54,7 +54,11 @@ Read on 2026-12-23: [terms](https://api.met.no/doc/TermsOfService) (revision of 
   the cutoff after the event. The step's own time is stored and shown, so the difference is visible.
   A step without `next_1_hours` gives no weather.
 - **Cutoff.** `FS_WEATHER_CUTOFF_MINUTES`, 60 by default and at most 60. An older event is never
-  looked up. Events from before the feature stay empty.
+  looked up.
+- **Switching it on.** The cutoff is the only bound in time: a run does not ask whether an event was
+  stored before `FS_WEATHER_CONTACT` was set. The first runs after that therefore also fill the
+  events already stored whose `occurredAt` is inside the cutoff, at most an hour back, and send
+  their positions. Older events stay empty and their positions are never sent.
 - **Empty is not "no ice".** An event without weather has `weather: null`. The console says the
   weather is not known, and a report leaves the cells blank.
 - **Ice risk.** Stored with the values: true when the temperature is from `FS_ICE_MIN_C` (-3) to
@@ -130,19 +134,20 @@ The log has the host, the status and the length of the pause, never the contact 
 
 - **The address.** One fixed HTTPS host. Only the server calls it, so MET Norway sees the server's IP
   address and never a reader's.
-- **The position**, cut to two decimals. No unit, event, company or time.
+- **The position**, cut to two decimals. No unit, event, company or time. Once the contact is set,
+  this includes the positions of events stored before that, back to the cutoff.
 - **The User-Agent:** `Routly/<server version> <contact>`.
 - **The contact.** `FS_WEATHER_CONTACT` is trimmed and must be one email address or one `https://`
   address, printable ASCII with no spaces or line breaks, at most 200 characters, and not at a
   reserved example domain. Anything else stops the server at start with an error that names the
   variable and not its value. Nothing is built in, so an install never speaks in this project's name.
 - **The list of outgoing calls** in `docs/agents/trust.md` gets a row: MET Norway, the rounded
-  position of a new event, off while `FS_WEATHER_CONTACT` is empty (the default).
+  position of an event at most an hour old, off while `FS_WEATHER_CONTACT` is empty (the default).
 
 ## Storage: one migration
 
-Five nullable columns on `event`, no default and no backfill. The table already has its organisation
-policies, so there is no new one:
+Five nullable columns on `event`, no default, and the migration fills nothing. The table already has
+its organisation policies, so there is no new one:
 
 | Column             | Type             | Holds                            |
 | ------------------ | ---------------- | -------------------------------- |
@@ -200,7 +205,8 @@ a filter.
 1. An event received within the cutoff gets the values of the step holding its `occurredAt`, not of
    the time it arrived. Test with a stub server and an event that is 40 minutes late.
 2. An event older than the cutoff, or without a usable position, stays null and causes no request.
-   Test.
+   An event stored before the contact was set follows the same rule: inside the cutoff it is
+   filled, past it never. Test.
 3. An event that has weather is never looked up again, and reading events, reports, MCP or a package
    makes no outside request. Test that counts requests.
 4. The flag is true and false on each side of every threshold. Test.
@@ -225,7 +231,7 @@ a filter.
 
 ## Out of scope
 
-- Weather for events later than the cutoff, and for events stored before this ships.
+- Weather for events later than the cutoff, whenever they were stored.
 - Ice risk as an alert condition: alerts run at ingest, before the weather is known.
 - The unit pane, map layers and weather warnings (other items of issue 29).
 - Showing it in the mobile client. The answers it reads carry the credit for when it does.
