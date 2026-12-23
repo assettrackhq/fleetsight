@@ -2,6 +2,7 @@
 // the `limits` table, kept apart only for its length.
 
 import { num } from './env.js';
+import { HOUR_MS, MINUTE_MS } from './time.js';
 
 export const apiLimits = {
   api: {
@@ -19,5 +20,12 @@ export const apiLimits = {
     keyRanges: num('FS_API_KEY_RANGES', 50),
     /// Protects the server: a longer list is refused before it is read. As many as there are codes.
     keyCountries: num('FS_API_KEY_COUNTRIES', 250),
+    /// Product threshold: how often owners are mailed about a key used from a new country, one letter
+    /// a person each time. Twelve an hour leave room for alarms under `mail.perAddress`, which
+    /// counts a letter the relay refused too.
+    noticeEvery: num('FS_API_NOTICE_MINUTES', 5) * MINUTE_MS,
+    /// Product threshold: a notice the relay has not taken for this long is dropped. Three days
+    /// outlast a weekend's outage, and later than that the letter is no longer news.
+    noticeAge: num('FS_API_NOTICE_HOURS', 72) * HOUR_MS,
   },
 };

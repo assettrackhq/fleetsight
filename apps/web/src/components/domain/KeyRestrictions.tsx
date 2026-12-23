@@ -23,6 +23,10 @@ export function restrictionsOf(key: Pick<ApiKey, 'ranges' | 'countries'>): strin
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
+/** An expired key cannot be restricted: the server answers as if it were not there. */
+export const expired = (key: Pick<ApiKey, 'expiresAt'>): boolean =>
+  key.expiresAt !== null && Date.parse(key.expiresAt) <= Date.now();
+
 /** One range a line; a pasted list may use commas or spaces instead. */
 export const rangesIn = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
 

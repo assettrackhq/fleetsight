@@ -109,3 +109,7 @@ A live key can be limited to IP ranges and to countries: by its owner on Account
 whoever manages keys on Settings → Access. A request from anywhere else gets 403 before its body is
 read and leaves a row in that log. An address or a country that cannot be told is refused too. A key
 used by `routly mcp` over stdio has no address, so its restrictions do not apply there.
+
+When a key is used from a country it has not been used from before, its owner gets one mail naming the
+key, the country and the time. The key's first country is only remembered, an unknown country never
+counts, and an install with no mail relay sends nothing.

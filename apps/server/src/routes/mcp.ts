@@ -6,9 +6,11 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { keyState, needsRole } from '../access/apikey.js';
+import { noteCountry } from '../access/keyCountries.js';
 import { type RestrictionRefusal, restrictionRefusal } from '../access/restrictions.js';
 import { limits } from '../config/limits.js';
 import { callerAddress } from '../infra/audit.js';
+import { countryOf } from '../infra/geoip.js';
 import { clientName } from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
@@ -46,11 +48,16 @@ const NOT_FROM_HERE: Record<RestrictionRefusal, string> = {
 };
 
 /// Ahead of the body, so a caller outside a key's restrictions is refused before anything it sent is
-/// read. A dead key is let past to be refused for what it is.
+/// read. A dead key is let past to be refused for what it is, and only a live key's use is noted.
 mcp.use('/', async (c, next) => {
   const key = c.get('key');
-  const code = key && keyState(key) === 'live' ? restrictionRefusal(key, callerAddress(c)) : null;
-  if (!code) return await next();
+  if (!key || keyState(key) !== 'live') return await next();
+  const ip = callerAddress(c);
+  const code = restrictionRefusal(key, ip);
+  if (!code) {
+    await noteCountry(key, countryOf(ip));
+    return await next();
+  }
   await logRequest(c, performance.now(), [refusal(whole(c), code)]);
   return c.json({ error: NOT_FROM_HERE[code] }, 403);
 });
