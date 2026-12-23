@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 /// The link a tool answers is built from this and never from a request: an MCP call has no origin.
 process.env.FS_PUBLIC_HOST = 'https://fleet.example.com';
+process.env.FS_CONSOLE_URL = 'https://fleet.example.com';
 
 const { db } = await import('../db/client.js');
 const {
@@ -18,6 +19,7 @@ const {
   toolCall,
   vehicle,
 } = await import('../db/schema.js');
+const { env } = await import('../config/env.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
 
@@ -346,7 +348,11 @@ const SCREEN = {
 it('saves a dashboard, lists it and answers every widget on it', async () => {
   const made = await run('save_dashboard', { name: 'Week', definition: SCREEN });
   expect(made.answer.isError).toBeUndefined();
-  expect(made.data).toMatchObject({ name: 'Week', cards: 2 });
+  expect(made.data).toMatchObject({
+    name: 'Week',
+    cards: 2,
+    url: `https://fleet.example.com/dashboards/${String(made.data.id)}`,
+  });
   const id = String(made.data.id);
 
   const listed = await run('list_dashboards', {});
@@ -355,6 +361,22 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
     id,
     cards: 2,
   });
+  for (const row of listed.data.rows as Record<string, unknown>[]) {
+    expect(row).not.toHaveProperty('definition');
+  }
+
+  const whole = await run('list_dashboards', { dashboardId: id });
+  expect(whole.answer.isError).toBeUndefined();
+  expect(whole.data).toMatchObject({ id, name: 'Week', cards: 2 });
+  expect(typeof whole.data.updatedAt).toBe('string');
+  expect(whole.data.definition).toMatchObject({
+    parameters: SCREEN.parameters,
+    cards: expect.arrayContaining([
+      expect.objectContaining({ key: 'w1' }),
+      expect.objectContaining({ key: 'w2' }),
+    ]),
+  });
+  expect((await run('list_dashboards', { dashboardId: 'nope' })).err.code).toBe('not_found');
 
   const ran = await run('run_dashboard', { dashboardId: id });
   const widgets = ran.data.widgets as {
@@ -385,6 +407,44 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
     'bad_request',
   );
   expect((await run('run_dashboard', { dashboardId: 'nope' })).err.code).toBe('not_found');
+});
+
+it('round-trips a screen definition straight into update_dashboard', async () => {
+  const made = await run('save_dashboard', { name: 'Original', definition: SCREEN });
+  const id = String(made.data.id);
+  const read = await run('list_dashboards', { dashboardId: id });
+  const definition = read.data.definition as Record<string, unknown>;
+
+  const changed = await run('update_dashboard', { dashboardId: id, definition });
+  expect(changed.answer.isError).toBeUndefined();
+  expect(changed.data).toMatchObject({
+    id,
+    cards: 2,
+    url: `https://fleet.example.com/dashboards/${id}`,
+  });
+  await run('delete_dashboard', { dashboardId: id });
+});
+
+it('answers a screen path and hint when FS_CONSOLE_URL is unset', async () => {
+  const set = env as { consoleUrl: string };
+  const before = set.consoleUrl;
+  set.consoleUrl = '';
+  try {
+    const made = await run('save_dashboard', { name: 'No origin', definition: SCREEN });
+    const id = String(made.data.id);
+    expect(made.data).toMatchObject({
+      url: `/dashboards/${id}`,
+      hint: expect.stringContaining('FS_CONSOLE_URL'),
+    });
+    const changed = await run('update_dashboard', { dashboardId: id, name: 'Still no origin' });
+    expect(changed.data).toMatchObject({
+      url: `/dashboards/${id}`,
+      hint: expect.stringContaining('FS_CONSOLE_URL'),
+    });
+    await run('delete_dashboard', { dashboardId: id });
+  } finally {
+    set.consoleUrl = before;
+  }
 });
 
 it('refuses a screen whose widget asks something the compiler cannot answer', async () => {
@@ -495,7 +555,11 @@ it('renames a screen, replaces its cards, and drops it', async () => {
   const id = String(made.data.id);
 
   const renamed = await run('update_dashboard', { dashboardId: id, name: 'Renamed' });
-  expect(renamed.data).toMatchObject({ id, name: 'Renamed' });
+  expect(renamed.data).toMatchObject({
+    id,
+    name: 'Renamed',
+    url: `https://fleet.example.com/dashboards/${id}`,
+  });
 
   /// A definition replaces the widgets rather than merging into them: a screen somebody rebuilt
   /// with one widget has one widget, not three.

@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { removeDashboard, saveDashboard, updateDashboard } from '../../domain/dashboards/index.js';
 import { actorOf, audited } from '../caller.js';
 import { noSuchDashboard } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
-import { idempotencyKey, once } from './shared.js';
+import { idempotencyKey, linkOn, once } from './shared.js';
 
 export const DASHBOARD_WRITES: Record<string, ToolShape> = {
   save_dashboard: {
@@ -12,11 +13,15 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
     /// Two saves make two screens, so this one takes a key.
     annotations: { ...WRITE, destructiveHint: false, idempotentHint: false },
     input: {
-      name: z.string().describe('What to call it on the Reports screen.'),
+      name: z
+        .string()
+        .describe(
+          'What to call it on the Reports screen. Check `list_dashboards` first: a saved screen is visible to the whole install, and a second one under a new name duplicates it.',
+        ),
       definition: z
         .record(z.string(), z.unknown())
         .describe(
-          'The screen: `parameters` (from, to, unitIds, groupBy day|week|month), and either `cards` (key, x, y, w, h on a 12-column grid, config {data, show, fields, only, title, widget, text}) or, shorter, `widgets`, each with a `layout` (x, y, w, h), a `view` (number, table, bar, line, pie or text) and the `query` spec it answers — the same spec `run_report` takes. Each widget is kept as a report card; a `text` view as a note.',
+          'The screen: `parameters` (from, to, unitIds, groupBy day|week|month), and either `cards` (key, x, y, w, h on a 12-column grid, config {data, show, fields, only, title, widget, text}) or, shorter, `widgets`, each with a `layout` (x, y, w, h), a `view` (number, table, bar, line, pie or text) and the `query` spec it answers — the same spec `run_report` takes. Each widget is kept as a report card; a `text` view as a note. Keep live numbers in report cards and not in notes, and look for an existing screen first: a saved screen is visible to the whole install.',
         ),
       idempotencyKey,
     },
@@ -38,6 +43,7 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
           id: row.id,
           name: row.name,
           cards: row.definition.cards.length,
+          ...linkOn(env.consoleUrl, `/dashboards/${encodeURIComponent(row.id)}`, 'FS_CONSOLE_URL'),
         });
       }),
   },
@@ -46,13 +52,20 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
     title: 'Change a dashboard',
     annotations: { ...WRITE, destructiveHint: false, idempotentHint: true },
     input: {
-      dashboardId: z.string().describe('The dashboard, from `list_dashboards`.'),
-      name: z.string().optional().describe('A new name for it.'),
+      dashboardId: z
+        .string()
+        .describe(
+          'The dashboard, from `list_dashboards`. Call `list_dashboards` with `dashboardId` first to read its definition before changing it.',
+        ),
+      name: z
+        .string()
+        .optional()
+        .describe('A new name for it. A saved screen is visible to the whole install.'),
       definition: z
         .record(z.string(), z.unknown())
         .optional()
         .describe(
-          'The whole screen again, in the shape `save_dashboard` takes. Replaces the cards.',
+          'The whole screen again, in the shape `save_dashboard` takes, such as the `definition` that `list_dashboards` answers for one screen. Replaces the cards. Keep live numbers in report cards and not in notes; a saved screen is visible to the whole install.',
         ),
     },
     run: async (input, caller) => {
@@ -82,6 +95,7 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
           id: row.id,
           name: row.name,
           cards: row.definition.cards.length,
+          ...linkOn(env.consoleUrl, `/dashboards/${encodeURIComponent(row.id)}`, 'FS_CONSOLE_URL'),
         },
       );
     },
