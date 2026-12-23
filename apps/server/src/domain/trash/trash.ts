@@ -1,7 +1,7 @@
 // A deleted record kept whole until it is restored or its days are up: any registered kind of
 // record is snapshotted with the rows that hang on it, then deleted, and can come back with the
 // same ids.
-import { desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
 import type { Action } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -9,6 +9,7 @@ import { db, rowsOf } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { trash } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { failed, log } from '../../infra/log.js';
 
 export type TrashRows = Record<string, Record<string, unknown>[]>;
 
@@ -219,7 +220,13 @@ export async function dropFromTrash(trashId: string): Promise<boolean> {
   const [found] = await db.select().from(trash).where(eq(trash.id, trashId));
   if (!found) return false;
   const spec = kinds.get(found.kind);
-  await spec?.purged?.(found.rows);
+  try {
+    await spec?.purged?.(found.rows);
+  } catch (err) {
+    failed('dropping a trashed record', err, { id: trashId, kind: found.kind });
+    await db.update(trash).set({ purgeAfter: new Date() }).where(eq(trash.id, trashId));
+    return true;
+  }
   const dropped = await db.delete(trash).where(eq(trash.id, trashId)).returning({ id: trash.id });
   return dropped.length > 0;
 }
@@ -227,25 +234,52 @@ export async function dropFromTrash(trashId: string): Promise<boolean> {
 export async function purgeTrash(now = new Date()): Promise<number> {
   return await acrossOrgs(async () => {
     let total = 0;
+    let failedFor = 0;
+    let refused = 0;
+    const failedIds: string[] = [];
     for (;;) {
       const due = await db
         .select()
         .from(trash)
-        .where(lt(trash.purgeAfter, now))
+        .where(
+          and(
+            lt(trash.purgeAfter, now),
+            failedIds.length > 0 ? notInArray(trash.id, failedIds) : undefined,
+          ),
+        )
         .limit(limits.retention.batch);
       if (due.length === 0) break;
+      const dropped: string[] = [];
+      let stopped = false;
       for (const row of due) {
         const spec = kinds.get(row.kind);
-        await spec?.purged?.(row.rows);
+        const started = Date.now();
+        try {
+          await spec?.purged?.(row.rows);
+          dropped.push(row.id);
+        } catch (err) {
+          failedFor += Date.now() - started;
+          refused += 1;
+          failedIds.push(row.id);
+          failed('purging trash', err, { id: row.id, kind: row.kind, recordId: row.recordId });
+          if (
+            refused >= limits.retention.batch ||
+            failedFor > limits.retention.failedDeleteBudget
+          ) {
+            log.warn(
+              { skipped: failedIds.length },
+              'retention stopped: the store keeps refusing deletes',
+            );
+            stopped = true;
+            break;
+          }
+        }
       }
-      await db.delete(trash).where(
-        inArray(
-          trash.id,
-          due.map((row) => row.id),
-        ),
-      );
-      total += due.length;
-      if (due.length < limits.retention.batch) break;
+      if (dropped.length > 0) {
+        await db.delete(trash).where(inArray(trash.id, dropped));
+        total += dropped.length;
+      }
+      if (stopped || due.length < limits.retention.batch) break;
     }
     return total;
   });

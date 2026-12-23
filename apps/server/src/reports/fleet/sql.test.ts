@@ -38,7 +38,7 @@ describe('interval loaders', () => {
   };
 
   it('reads by overlap and counts only the share inside the window', async () => {
-    const rows = await fleetLoaders(query, async (spots) => spots.map(() => null)).trips!(
+    const rows = await fleetLoaders(query, async (spots) => spots.map(() => null), 9).trips!(
       { units: [], ids: ['a'], start, end, zone },
       undefined,
     );
@@ -56,6 +56,7 @@ describe('interval loaders', () => {
     const rows = await fleetLoaders(
       async (sql) => (sql.includes('from "interval"') ? stops : []),
       async (spots) => spots.map(() => null),
+      9,
     ).stops!({ units: [], ids: ['a'], start, end, zone }, undefined);
     expect(rows.map((one) => one.durationMin)).toEqual([HOUR, HOUR]);
     expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02']);
@@ -72,6 +73,7 @@ describe('interval loaders', () => {
         return sql.includes('from "interval"') ? visits : [];
       },
       async (spots) => spots.map(() => null),
+      9,
     ).zoneVisits!({ units: [], ids: ['a'], start, end, zone }, undefined);
     expect(rows.map((one) => one.dwellMin)).toEqual([HOUR, HOUR]);
     /// A visit that left the zone at the window's first instant belongs to the window before.

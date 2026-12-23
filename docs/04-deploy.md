@@ -65,10 +65,73 @@ few megabytes at most), sit on the same disk as the clips and are never deleted 
 because the law wants them kept. The TachoSync import needs outbound HTTPS to `api.tacho.teltonika.lt`
 (`FS_TACHOSYNC_URL`) and the `FS_SECRET_KEY` the installer generates, under which it seals the key.
 
-So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first: nothing
-here counts vehicles. One process serves them all, because the cameras push and nobody polls.
-Everything but the gateway, the database and Caddy runs in that one Node process: no object
-storage, no Redis, no queue.
+So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first unless
+clips and tachograph files go to an S3-compatible bucket: nothing here counts vehicles. One process
+serves them all, because the cameras push and nobody polls. Everything but the gateway, the
+database and Caddy runs in that one Node process: no Redis, no queue.
+
+## Object storage
+
+Clips and tachograph files can live in an S3-compatible bucket instead of on the box's disk. The
+gateway and the server take the same five settings from `.env`: `FS_S3_BUCKET`, `FS_S3_ENDPOINT`,
+`FS_S3_REGION` (default `eu-central-1`), `FS_S3_KEY` and `FS_S3_SECRET`. An endpoint without a
+scheme gets `https://`. Leaving the bucket empty keeps everything on the shared disk. A bucket
+without endpoint, key or secret stops the server at start and names the variable that is missing.
+The disk keeps `live` (HLS playlists and segments under `FS_LIVE_DIR`), `n9m-probe`, `spool`,
+`clocks.json` and `usage.json` either way.
+
+The bucket can stay private: cameras send to the gateway, which writes to the bucket directly, and
+the console, downloads, share links and agent tools read every file through the server. The key
+needs permission to list the bucket, get, put and delete objects, and abort multipart uploads.
+Without list, a missing object answers 403 and the server reports a storage failure instead of a
+missing file.
+
+Every `aws` command below needs the same key, secret and region as the install, passed as
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION`, and the install's endpoint
+as `--endpoint-url "$FS_S3_ENDPOINT"` (the endpoint from `.env`, with its scheme).
+
+To switch an existing install from its disk to a bucket, copy once while everything is still
+running, stop the gateway and server, empty `./media`, copy again and sync with `--delete`, set the
+settings, start the services, check that an old clip and a new clip play, and only then clear the
+old files from the disk. `--delete` removes everything in the bucket that is not in the folder, so
+the bucket must hold nothing else. Stopping the gateway disconnects the cameras; they reconnect
+when it starts again.
+
+```sh
+export AWS_ACCESS_KEY_ID="$FS_S3_KEY"
+export AWS_SECRET_ACCESS_KEY="$FS_S3_SECRET"
+export AWS_DEFAULT_REGION="$FS_S3_REGION"
+
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'spool/*' \
+  --exclude 'clocks.json' --exclude 'usage.json' \
+  --endpoint-url "$FS_S3_ENDPOINT"
+
+docker compose stop gateway server
+rm -rf ./media && mkdir ./media
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ --delete \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'spool/*' \
+  --exclude 'clocks.json' --exclude 'usage.json' \
+  --endpoint-url "$FS_S3_ENDPOINT"
+
+# set FS_S3_BUCKET, FS_S3_ENDPOINT, FS_S3_REGION, FS_S3_KEY and FS_S3_SECRET in .env, then:
+docker compose up -d gateway server
+```
+
+Once an old clip and a clip recorded after the restart both play, remove the old clip and tachograph
+files from the media volume and `./media`, keeping `live`, `n9m-probe`, `spool`, `clocks.json` and
+`usage.json`:
+
+```sh
+docker compose exec server find /media -mindepth 1 -maxdepth 1 \
+  ! -name live ! -name n9m-probe ! -name spool ! -name clocks.json ! -name usage.json \
+  -exec rm -rf {} +
+find ./media -mindepth 1 -maxdepth 1 \
+  ! -name live ! -name n9m-probe ! -name spool ! -name clocks.json ! -name usage.json \
+  -exec rm -rf {} +
+```
 
 ## Install
 
@@ -200,12 +263,20 @@ finish for up to `FS_SHUTDOWN_GRACE_SECONDS`, and closes the database before it 
 
 ```sh
 docker compose exec -T postgres pg_dump -U routly -Fc routly > routly.dump
-docker compose cp server:/media ./media
+docker compose cp server:/media/. ./media
 ```
 
 The first command dumps the database while the server keeps running; `pg_restore -l
-routly.dump` lists what is in it. The second pulls the clips off the box. That is the whole
-procedure.
+routly.dump` lists what is in it. The second pulls the clips and tachograph files off the box onto
+its disk; when `FS_S3_BUCKET` is set they live in the bucket instead, while `live`, `n9m-probe`,
+`spool`, `clocks.json` and `usage.json` stay on the disk. Copy the bucket with the same CLI key,
+secret, region and endpoint as the switch:
+
+```sh
+aws s3 sync s3://<bucket>/ ./media-backup --endpoint-url "$FS_S3_ENDPOINT"
+```
+
+Back up the five S3 settings alongside `.env`. That is the whole procedure.
 
 Row-level security is forced on every table that carries an `org_id`, so `pg_dump` has to run as
 a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, the superuser

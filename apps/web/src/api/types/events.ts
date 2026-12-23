@@ -7,6 +7,8 @@ export type {
   Event,
   EventCard as EventRow,
   EventDetails,
+  EventHotspot,
+  EventHotspots,
   EventPage,
   RelatedEvent,
   TripRef,

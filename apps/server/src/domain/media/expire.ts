@@ -9,14 +9,17 @@ import { media as storage } from '../../ports/index.js';
 /**
  * Expires up to a batch of clips and returns how many went. A file the store cannot delete is
  * logged and left `ready` for the next pass; it is skipped for the rest of this one, so it neither
- * stops the sweep nor takes a place in the batch from the clips behind it. A batch's worth of
- * refusals ends the pass: a store that is down is not walked through to the end of the backlog.
+ * stops the sweep nor takes a place in the batch from the clips behind it. A pass ends after a
+ * batch's worth of refusals or once failed deletes have cost more than their time budget: a store
+ * that is down, fast or slow, is not walked through the whole backlog.
  */
 const unheld = (now: Date) => or(isNull(media.heldUntil), lt(media.heldUntil, now));
 
 export async function expireClips(now: Date): Promise<number> {
   const skipped: string[] = [];
   let expired = 0;
+  let failedFor = 0;
+  let refused = 0;
 
   while (expired < limits.retention.batch) {
     const due = await db
@@ -37,6 +40,7 @@ export async function expireClips(now: Date): Promise<number> {
     if (due.length === 0) break;
 
     for (const row of due) {
+      const started = Date.now();
       try {
         /// The row is locked and read again before the file goes: a hold that landed since the
         /// select keeps it, and one arriving now waits and then finds it gone.
@@ -56,9 +60,11 @@ export async function expireClips(now: Date): Promise<number> {
         if (went) expired += 1;
         else skipped.push(row.id);
       } catch (err) {
+        failedFor += Date.now() - started;
+        refused += 1;
         skipped.push(row.id);
         failed('expiring a clip', err, { id: row.id, key: row.storageKey });
-        if (skipped.length >= limits.retention.batch) {
+        if (refused >= limits.retention.batch || failedFor > limits.retention.failedDeleteBudget) {
           log.warn(
             { skipped: skipped.length },
             'retention stopped: the store keeps refusing deletes',

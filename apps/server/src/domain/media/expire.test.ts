@@ -80,24 +80,62 @@ it('does not let files that keep failing use up the batch', async () => {
   expect(await status(1)).toBe('gone');
 });
 
-it('stops after a batch of refusals when the store is down', async () => {
-  const batch = limits.retention.batch;
+it('stops a pass once failed deletes have cost more than the time limit', async () => {
   await db.delete(media);
   stuck.clear();
-  for (let n = 1; n <= batch + 100; n += 1) {
+  removed.length = 0;
+  for (let n = 1; n <= 5; n += 1) {
     await clip(n);
     stuck.add(`k${n}.mp4`);
   }
-  let calls = 0;
+  await clip(6);
+  const retention = limits.retention as { failedDeleteBudget: number };
+  const saved = retention.failedDeleteBudget;
+  retention.failedDeleteBudget = 30;
   const { media: store } = ports.deps();
   const remove = store.remove;
+  let calls = 0;
+  store.remove = async (key) => {
+    calls += 1;
+    await new Promise((done) => setTimeout(done, 20));
+    return remove(key);
+  };
+  try {
+    expect(await expireClips(NOW)).toBe(0);
+  } finally {
+    store.remove = remove;
+    retention.failedDeleteBudget = saved;
+  }
+  expect(calls).toBeGreaterThanOrEqual(1);
+  expect(calls).toBeLessThan(6);
+  expect(await status(6)).toBe('ready');
+});
+
+it('stops a pass after a batch of instant refusals even when the time budget is untouched', async () => {
+  await db.delete(media);
+  stuck.clear();
+  removed.length = 0;
+  const retention = limits.retention as { batch: number };
+  const saved = retention.batch;
+  retention.batch = 3;
+  for (let n = 1; n <= 5; n += 1) {
+    await clip(n);
+    stuck.add(`k${n}.mp4`);
+  }
+  const { media: store } = ports.deps();
+  const remove = store.remove;
+  let calls = 0;
   store.remove = async (key) => {
     calls += 1;
     return remove(key);
   };
-
-  expect(await expireClips(NOW)).toBe(0);
-  expect(calls).toBe(batch);
+  try {
+    expect(await expireClips(NOW)).toBe(0);
+  } finally {
+    store.remove = remove;
+    retention.batch = saved;
+  }
+  expect(calls).toBe(3);
 });
 
 it('keeps a clip a hold reached after the sweep picked it', async () => {

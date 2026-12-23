@@ -96,6 +96,53 @@ it('purges a snapshot whose days are up and calls purged', async () => {
   expect(await trashOf()).toEqual([]);
 });
 
+it('ends a purge after a batch of instant refusals or its time budget, keeping the rows', async () => {
+  const retention = limits.retention as { batch: number; failedDeleteBudget: number };
+  const savedBatch = retention.batch;
+  const savedBudget = retention.failedDeleteBudget;
+  retention.batch = 3;
+  retention.failedDeleteBudget = 120_000;
+  purged.mockRejectedValue(new Error('storage down'));
+  try {
+    for (let i = 0; i < 5; i += 1) {
+      await aLayout(`l-refuse-${i}`, `Refuse ${i}`);
+      const item = await putInTrash('layout', `l-refuse-${i}`, by);
+      await db
+        .update(trash)
+        .set({ purgeAfter: new Date(Date.now() - 1000) })
+        .where(eq(trash.id, item!.id));
+    }
+    expect(await purgeTrash()).toBe(0);
+    expect(purged).toHaveBeenCalledTimes(3);
+    expect(await trashOf()).toHaveLength(5);
+
+    await db.delete(trash);
+    purged.mockReset();
+    purged.mockImplementation(
+      () => new Promise((_, reject) => setTimeout(() => reject(new Error('storage down')), 20)),
+    );
+    retention.batch = 50;
+    retention.failedDeleteBudget = 30;
+    for (let i = 0; i < 4; i += 1) {
+      await aLayout(`l-slow-${i}`, `Slow ${i}`);
+      const item = await putInTrash('layout', `l-slow-${i}`, by);
+      await db
+        .update(trash)
+        .set({ purgeAfter: new Date(Date.now() - 1000) })
+        .where(eq(trash.id, item!.id));
+    }
+    const result = await purgeTrash();
+    expect(result).toBe(0);
+    expect(purged.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(purged.mock.calls.length).toBeLessThan(4);
+    expect(await trashOf()).toHaveLength(4);
+  } finally {
+    purged.mockReset();
+    retention.batch = savedBatch;
+    retention.failedDeleteBudget = savedBudget;
+  }
+});
+
 it('returns null for a missing record and throws for an unregistered kind', async () => {
   expect(await putInTrash('layout', 'nope', by)).toBeNull();
   await expect(putInTrash('nothing', 'nope', by)).rejects.toThrow('unknown trash kind nothing');

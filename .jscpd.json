@@ -1,0 +1,17 @@
+{
+  "format": ["typescript", "tsx", "javascript", "jsx", "go"],
+  "minLines": 12,
+  "minTokens": 100,
+  "ignore": [
+    "**/{node_modules,dist,build,vendor,generated,paraglide,drizzle,migrations,fixtures,testdata,__snapshots__,snapshots,coverage,.git}/**",
+    "**/*.{snap,lock}",
+    "**/*.fixture.{ts,tsx,js,go}",
+    "mobile/src/api/schema.ts",
+    "**/{mock,__golden__,__fixtures__,design-drafts,e2e,tests,__tests__}/**",
+    "**/*.{test,spec,e2e,stories}.{ts,tsx,js,jsx}",
+    "**/*_test.go",
+    "**/*.pb.go",
+    "**/*.{generated,gen}.{ts,tsx,js,go}",
+    "**/{package-lock.json,pnpm-lock.yaml,yarn.lock}"
+  ]
+}
