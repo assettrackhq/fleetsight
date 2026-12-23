@@ -32,9 +32,10 @@ function moment(value: string | undefined, endOfDay: boolean, zone: string): Dat
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
-/// No `from` is no lower bound: the list pages through every card stored up to `to`.
-export function cardWindow(q: Param, zone: string) {
-  const to = moment(q('to'), true, zone) ?? new Date();
+/// No `from` is no lower bound: the list pages through every card stored up to `to`, or up to
+/// `now` when no `to` was asked for.
+export function cardWindow(q: Param, zone: string, now = new Date()) {
+  const to = moment(q('to'), true, zone) ?? now;
   const from = moment(q('from'), false, zone);
   const gap = from && dayOf(q('from')) && previousDayReturn(from.getTime(), zone);
   const tail = dayOf(q('to')) && previousDayReturn(to.getTime() + 1, zone);
@@ -50,7 +51,7 @@ export function cardWindow(q: Param, zone: string) {
 
 /// The screen's filters, shared by the list and the counts: everything but `review` and
 /// `assignee`, which the two answer differently.
-export async function cardFilters(q: Param, zone: string) {
+export async function cardFilters(q: Param, zone: string, now = new Date()) {
   const type = q('type');
   const unit = q('unit');
   const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));
@@ -60,7 +61,7 @@ export async function cardFilters(q: Param, zone: string) {
 
   return and(
     eq(event.onBoard, true),
-    cardWindow(q, zone),
+    cardWindow(q, zone, now),
     type ? eq(event.type, type) : undefined,
     Number.isFinite(severity) ? gte(event.severity, severity) : undefined,
     unit ? eq(event.vehicleId, unit) : undefined,
@@ -200,10 +201,12 @@ function countOf(value: string | undefined, fallback: number, most = Number.POSI
   return Number.isFinite(n) ? Math.min(most, Math.max(1, Math.floor(n))) : fallback;
 }
 
-/// A filtered page of cards and the count the pager needs.
+/// A filtered page of cards and the count the pager needs. `now` is the moment an event list
+/// without a `to` is cut at, which a caller replaying a past time can name.
 export async function searchEvents(
   input: EventSearch,
   zone: string,
+  now = new Date(),
 ): Promise<{
   events: EventCard[];
   total: number;
@@ -216,7 +219,7 @@ export async function searchEvents(
   const pageSize = countOf(input.pageSize, limits.pages.events.size, limits.pages.events.most);
 
   const where = and(
-    await cardFilters((key) => input[key], zone),
+    await cardFilters((key) => input[key], zone, now),
     isCardStatus(review) ? eq(event.reviewStatus, review) : undefined,
     assignee === 'none'
       ? isNull(event.assigneeId)

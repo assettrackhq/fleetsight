@@ -12,15 +12,16 @@ const STATE = `interval:${VISIT_TYPE}`;
 /**
  * The visits open now, a unit and a zone each: who is inside, by the same rule as the history, so
  * a count never disagrees with the visit list. It trails the last fix by the calculator's dwell
- * (a minute in, a minute out) and, after a zone is saved, by the sweep that replays it.
+ * (a minute in, a minute out) and, after a zone is saved, by the sweep that replays it. `now` is
+ * the moment the state expiry is checked at, which a caller replaying a past time can name.
  */
-export async function openVisits(): Promise<{ unitId: string; zoneId: string }[]> {
+export async function openVisits(now = new Date()): Promise<{ unitId: string; zoneId: string }[]> {
   return rowsOf<{ unitId: string; zoneId: string }>(sql`
     select c.device_key as "unitId", z.key as "zoneId"
       from calc_state c cross join jsonb_each(c.state) z
       join vehicle u on u.id = c.device_key
       where c.name = ${STATE} and z.value ->> 'openedAt' is not null
-        and (c.expires_at is null or c.expires_at > now())`);
+        and (c.expires_at is null or c.expires_at > ${now})`);
 }
 
 export type VisitWindow = { from?: Date; to?: Date; q?: string; offset: number; limit: number };
@@ -59,7 +60,7 @@ export async function zoneVisits(
       union all
       select device_key, (state -> ${zoneId} ->> 'openedAt')::timestamptz, null from calc_state
         where name = ${STATE} and state -> ${zoneId} ->> 'openedAt' is not null
-          and (expires_at is null or expires_at > now())
+          and (expires_at is null or expires_at > ${now})
     ), matched as materialized (
       select v.unit_id, u.name as unit_name, z.name as zone_name, v.began, v.ended
         from visit v join vehicle u on u.id = v.unit_id join zone z on z.id = ${zoneId}

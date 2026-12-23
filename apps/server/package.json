@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "backup": "tsx src/cli/main.ts backup",
     "routly": "tsx src/cli/main.ts",
+    "load": "tsx scripts/load.ts",
     "gen:mock": "tsx scripts/gen-mock-templates.ts",
     "gen:roads": "tsx scripts/gen-demo-roads.ts",
     "gen:clips": "sh scripts/gen-demo-clips.sh"

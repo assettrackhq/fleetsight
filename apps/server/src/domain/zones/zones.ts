@@ -285,12 +285,15 @@ export async function recomputeRestoredZone(id: string): Promise<void> {
 }
 
 /** The zones each unit is inside now, by name, from its open visits; see `openVisits`. */
-export async function zonesNow(units: { id: string }[]): Promise<Map<string, Unit['zones']>> {
+export async function zonesNow(
+  units: { id: string }[],
+  now = new Date(),
+): Promise<Map<string, Unit['zones']>> {
   const out = new Map<string, Unit['zones']>();
   const rows = units.length > 0 ? await zoneRows() : [];
   if (rows.length === 0) return out;
   const wanted = new Set(units.map((unit) => unit.id));
-  const open = await openVisits();
+  const open = await openVisits(now);
   const byId = new Map(rows.map((row) => [row.id, row]));
   for (const { unitId, zoneId } of open) {
     const row = byId.get(zoneId);

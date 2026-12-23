@@ -250,6 +250,7 @@ pnpm --filter @routly/server dev     # :5181; the database is created and migrat
 pnpm --filter @routly/web dev        # :5182, proxies /v1 to the server
 cd apps/server && npx tsx src/cli/main.ts seed --password <pw>   # flags do not pass through `pnpm seed`
 cd apps/server && npx tsx src/cli/main.ts demo                   # a fleet and a fortnight behind it
+pnpm --filter @routly/server load                       # the repeatable load on Postgres; docs/performance.md
 pnpm --filter @routly/server db:generate                # after editing db/schema.ts
 pnpm --filter @routly/contract openapi                  # after editing any contract file
 pnpm --filter @routly/web storybook                     # :6006, the kit, the icons, every text
