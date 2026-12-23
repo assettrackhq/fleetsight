@@ -256,7 +256,7 @@ const readings = (read: Awaited<ReturnType<typeof fleetReadings>>) =>
 
 describe('the board', () => {
   it('answers each unit the same figures', async () => {
-    const all = await asked(() => listUnits());
+    const all = await asked(() => listUnits('UTC'));
     expect(board(all.value)).toMatchInlineSnapshot(`
       [
         {
@@ -381,12 +381,12 @@ describe('the board', () => {
   });
 
   it('answers a named few the way the whole list does', async () => {
-    const whole = board(await listUnits());
-    const few = await listUnits(['u-c', 'u-a', 'u-g', 'nobody']);
+    const whole = board(await listUnits('UTC'));
+    const few = await listUnits('UTC', ['u-c', 'u-a', 'u-g', 'nobody']);
     expect(board(few)).toEqual(
       whole.filter((u) => ['a-mover', 'c-parked', 'g-overlap'].includes(u.name)),
     );
-    expect(await listUnits([])).toEqual([]);
+    expect(await listUnits('UTC', [])).toEqual([]);
   });
 });
 
@@ -764,8 +764,8 @@ describe('sensor readings', () => {
 
 describe('statements per call', () => {
   it('asks the board the same questions for one unit as for the fleet', async () => {
-    const whole = await asked(() => listUnits());
-    const one = await asked(() => listUnits(['u-a']));
+    const whole = await asked(() => listUnits('UTC'));
+    const one = await asked(() => listUnits('UTC', ['u-a']));
     expect(whole.statements).toBe(one.statements);
     /// The tenth is the zones' mark, which decides whether the kept zones still hold.
     expect(whole.statements).toBeLessThanOrEqual(10);

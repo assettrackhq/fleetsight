@@ -29,10 +29,11 @@ import { webStream } from '../infra/webStream.js';
 import { contentDisposition, zipFits, zipResponse } from '../infra/zip.js';
 import { media as storage } from '../ports/index.js';
 import { audited, bodyOf, may, signedIn, type Vars, viewed, withUnits } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const clips = new Hono<Vars>();
 
-clips.get('/', signedIn, async (c) => c.json(await searchMedia(withUnits(c))));
+clips.get('/', signedIn, async (c) => c.json(await searchMedia(withUnits(c), await readerZone(c))));
 
 clips.get('/held', signedIn, async (c) => c.json(await heldTotals()));
 

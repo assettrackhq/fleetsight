@@ -35,7 +35,9 @@ export type Settings = {
   /// What the fleet is called on screen, which is not what the install is called. Until an owner
   /// says otherwise the two are the same, so a fresh install shows a name rather than a blank.
   fleetName: string;
+  /// `UTC` while no zone was ever picked, which `timezoneSet` tells from a UTC somebody chose.
   timezone: string;
+  timezoneSet: boolean;
   retentionDays: number;
   sharing: Sharing;
   letters: Letters;
@@ -44,8 +46,9 @@ export type Settings = {
   unitsLocked: boolean;
 };
 
-/// The brand is read for /v1/brand and letters but is not written from here.
-export type SettingsChange = Omit<Partial<Settings>, 'brand'>;
+/// The brand is read for /v1/brand and letters but is not written from here, and `timezoneSet`
+/// follows from writing a zone.
+export type SettingsChange = Omit<Partial<Settings>, 'brand' | 'timezoneSet'>;
 
 /// One JSON row, so a value an older version wrote may be missing a key or hold the wrong shape,
 /// read on a path that must not throw. A role this build does not grant is dropped here
@@ -71,7 +74,7 @@ export async function mayShare(role: Role): Promise<boolean> {
   return (await readSettings()).sharing.whoMayShare.includes(role);
 }
 
-/** The zone this install's days are drawn in: what today is, and where a named day begins and ends. */
+/** The organization's zone: jobs, schedules, letters, tachograph days, MCP and public links use it. */
 export const installZone = async (): Promise<string> => (await readSettings()).timezone;
 
 export async function readSettings(): Promise<Settings> {
@@ -84,6 +87,7 @@ function settingsFrom(rows: { key: string; value: unknown }[]): Settings {
     installName: String(stored.get('installName') ?? DEFAULTS.installName),
     fleetName: String(stored.get('fleetName') ?? stored.get('installName') ?? DEFAULTS.installName),
     timezone: String(stored.get('timezone') ?? DEFAULTS.timezone),
+    timezoneSet: stored.has('timezone'),
     retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
     letters: lettersFrom(stored.get('letters')),
@@ -168,10 +172,12 @@ export async function changeSettings(
       await write('installName', DEFAULTS.installName);
     }
     const saved = await readSettings();
-    const changed = (Object.keys(saved) as (keyof Settings)[]).filter(
+    const moved = (Object.keys(saved) as (keyof Settings)[]).filter(
       (key) => JSON.stringify(before[key]) !== JSON.stringify(saved[key]),
     );
-    return { saved, changed };
+    /// Picking UTC for the first time moves only `timezoneSet`, and is a change of the zone.
+    const changed = new Set(moved.map((key) => (key === 'timezoneSet' ? 'timezone' : key)));
+    return { saved, changed: [...changed] };
   });
 }
 

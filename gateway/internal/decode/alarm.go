@@ -32,7 +32,7 @@ func (d *Decoder) edgeEvents(word, prev uint32, f Frame, out []contract.Event) [
 	rising := word &^ prev
 	for _, a := range alarmBitTypes {
 		if rising&(1<<a.bit) != 0 {
-			out = append(out, f.event(edgeKey(f, a.kind), a.kind, sourceAlarmBit, baseSeverity[a.kind]))
+			out = append(out, f.event(edgeKey(f, a.kind), a.kind, sourceAlarmBit))
 		}
 	}
 	return out

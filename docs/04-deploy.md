@@ -195,10 +195,25 @@ parameters the stored data was written against (the length of a scrypt key — c
 password already in the database stops verifying).
 
 One value is set in `compose.yaml` instead: `FS_TRUSTED_PROXIES: 1`, because Caddy is the one proxy
-in front of the server. The rate limit and the audit log take the caller's address from the entry
-that many proxies from the right of `X-Forwarded-For`; the entries left of it are whatever the
-client wrote. A server run without compose and reached directly leaves it at 0, and the socket's
-peer is the caller; one behind a load balancer and Caddy sets 2.
+in front of the server. The rate limit, the audit log and the IP restrictions of an API key take the
+caller's address from the entry that many proxies from the right of `X-Forwarded-For`; the entries
+left of it are whatever the client wrote. A server run without compose and reached directly leaves
+it at 0, and the socket's peer is the caller; one behind a load balancer and Caddy sets 2.
+
+## The country database
+
+Log → API requests names the country of each address. The server reads it from the `.mmdb` file
+`FS_GEOIP_DB` points at when it starts, and sends no address anywhere. The server image carries
+[DB-IP Lite Country](https://db-ip.com/db/download/ip-to-country-lite) (CC BY 4.0), pinned by month
+and checksum in `apps/server/Dockerfile`, and the console shows the link its licence asks for.
+
+To use another file in MaxMind's format, mount it into the server container and set `FS_GEOIP_DB` to
+its path there; the link is hidden unless the file is DB-IP's, and its licence is yours to meet. A
+server run without the image has no file until the variable is set. With no file, or one that cannot
+be read, every country is unknown. A row keeps the country it was written with.
+
+An API key limited to countries is refused while the country is unknown, so such a key stops working
+if the file is lost, and a country list cannot be saved without one.
 
 ## Health and logs
 

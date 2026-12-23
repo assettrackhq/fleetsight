@@ -8,7 +8,7 @@ import { connectionJob } from './connection.js';
 import { firingsJob } from './firings.js';
 import { intakeJob } from './intake.js';
 import { intervalJob } from './intervals.js';
-import { alertJob } from './notify.js';
+import { keyCountryJob } from './keyCountries.js';
 import { sweepJob } from './retention.js';
 import { dispatchJob } from './sdqueue.js';
 import { tachoDueJob } from './tachoDue.js';
@@ -22,11 +22,11 @@ export function schedule(jobs: Jobs): void {
     intervalJob,
     dispatchJob,
     commandJob,
-    alertJob,
     connectionJob,
     firingsJob,
     tachoDueJob,
     tachoSyncJob,
+    keyCountryJob,
     ...(env.demoLive ? [liveJob()] : []),
   ]) {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal)) });

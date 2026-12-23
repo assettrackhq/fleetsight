@@ -32,7 +32,7 @@ export const { parseDefinition, runDefinition } = createDashboards(reports, {
   widgetRows: limits.dashboards.widgetRows,
   longestName: limits.text.longestName,
   newId,
-  today: async () => dayIn(Date.now(), await installZone()),
+  today: (zone) => dayIn(Date.now(), zone),
   unitsOf: scopeIds,
   templateOf: templateById,
   onError: (error, card) => failed('a dashboard card could not be answered', error, { card }),
@@ -183,24 +183,26 @@ export async function removeDashboard(
 export async function runDashboard(
   id: string,
   viewer: string | null,
+  zone: string,
   over: Parameters = {},
   widgetId?: string,
 ): Promise<{ name: string; widgets: RanWidget[] } | { error: string }> {
   const found = await readableDashboard(id, viewer);
-  return found ? runFound(found, over, widgetId) : { error: 'no such dashboard' };
+  return found ? runFound(found, zone, over, widgetId) : { error: 'no such dashboard' };
 }
 
 /// A public link's own run: the link is the authorisation, so no viewer is asked. The screen the
-/// link was made for may be private to the person who made it.
+/// link was made for may be private to the person who made it. Its days are the organization's, so
+/// everybody who opens one link reads the same totals.
 export async function runLinkedDashboard(
   id: string,
   over: Parameters = {},
 ): Promise<{ name: string; widgets: RanWidget[] } | { error: string }> {
   const found = await getDashboard(id);
-  return found ? runFound(found, over) : { error: 'no such dashboard' };
+  return found ? runFound(found, await installZone(), over) : { error: 'no such dashboard' };
 }
 
-async function runFound(found: Dashboard, over: Parameters, widgetId?: string) {
-  const ran = await runDefinition(found.definition, over, widgetId);
+async function runFound(found: Dashboard, zone: string, over: Parameters, widgetId?: string) {
+  const ran = await runDefinition(found.definition, zone, over, widgetId);
   return 'error' in ran ? ran : { name: found.name, widgets: ran.widgets };
 }

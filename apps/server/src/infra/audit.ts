@@ -1,6 +1,7 @@
 // One row for each thing somebody may have to answer for later: a clip shared, a link
 // opened by a stranger, a file pulled off a card. Written beside the action, never instead of it.
 
+import { isIP } from 'node:net';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { AuditActorKind } from '@routly/contract';
 import { and, eq, gte, isNull } from 'drizzle-orm';
@@ -67,6 +68,9 @@ export async function writeView(deed: Deed): Promise<void> {
   if (!seen.length) await writeAudit(deed);
 }
 
+/// An IPv4 address that reached a dual-stack socket, as the IPv4 address it is.
+const unmapped = (ip: string) => ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+
 /// The caller's address as far as it can be trusted, for the rate limit and the audit row. The
 /// first X-Forwarded-For entry is whatever the client wrote, and a proxy appends rather than
 /// replaces, so only the entry the N-th trusted proxy appended counts; with none, the socket's peer.
@@ -74,7 +78,7 @@ export function callerIp(c: Context): string {
   const hops = limits.edge.trustedProxies;
   if (hops > 0) {
     const chain = (c.req.header('x-forwarded-for') ?? '').split(',').map((e) => e.trim());
-    return chain.length >= hops ? (chain[chain.length - hops] ?? '') : '';
+    return chain.length >= hops ? unmapped(chain[chain.length - hops] ?? '') : '';
   }
   let peer = '';
   try {
@@ -82,5 +86,11 @@ export function callerIp(c: Context): string {
   } catch {
     /// app.request() in a test has no Node socket behind it, and so no address.
   }
-  return peer.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
+  return unmapped(peer);
+}
+
+/// The same, or empty when what the proxy wrote is not an address.
+export function callerAddress(c: Context): string {
+  const ip = callerIp(c);
+  return isIP(ip) ? ip : '';
 }

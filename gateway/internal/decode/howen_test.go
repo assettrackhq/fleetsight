@@ -166,3 +166,12 @@ func TestHowenAlarmDropsNonFiniteDetail(t *testing.T) {
 		t.Fatalf("event does not encode: %v", err)
 	}
 }
+
+// Video blind and the driver camera's own code for a covered lens are one event type.
+func TestHowenCoveredLensIsOneType(t *testing.T) {
+	for _, e := range []howen.Event{{Code: howen.EventVideoBlind}, {Code: howen.EventDriving, Sub: 67}} {
+		if kind, ok := howenType(e); !ok || kind != "lens_blocked" {
+			t.Errorf("%s is %q, want lens_blocked", e, kind)
+		}
+	}
+}

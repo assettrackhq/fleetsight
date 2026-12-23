@@ -3,6 +3,7 @@
 
 import { TRIP_RANGES } from '@routly/contract';
 import { accessLimits } from './accessLimits.js';
+import { apiLimits } from './apiLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
 import { keepLimits } from './keepLimits.js';
@@ -22,6 +23,7 @@ import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 export const limits = {
   ...notifyLimits,
   ...accessLimits,
+  ...apiLimits,
   ...sensorLimits,
   ...shapeLimits,
   ...tachoLimits,
@@ -174,6 +176,10 @@ export const limits = {
     /// The pull queue and the share links: what a person made, so a page holds a screen of it.
     listing: { size: num('FS_PAGE_LISTING', 100), most: num('FS_PAGE_LISTING_MOST', 200) },
     audit: { size: num('FS_PAGE_AUDIT', 50), most: num('FS_PAGE_AUDIT_MOST', 200) },
+    apiRequests: {
+      size: num('FS_PAGE_API_REQUESTS', 50),
+      most: num('FS_PAGE_API_REQUESTS_MOST', 200),
+    },
     deviceLog: { size: num('FS_PAGE_DEVICE_LOG', 50), most: num('FS_PAGE_DEVICE_LOG_MOST', 200) },
     /// A window a model can walk without being handed a fleet's worth of rows in one answer.
     mcp: { size: num('FS_PAGE_MCP', 50), most: num('FS_PAGE_MCP_MOST', 500) },

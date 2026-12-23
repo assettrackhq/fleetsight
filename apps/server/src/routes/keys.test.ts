@@ -139,7 +139,10 @@ it('stops resolving a key once it is revoked, and revoking twice is not an error
   expect((await answer(first)).revokedAt).not.toBeNull();
 
   /// It no longer resolves, but MCP can still tell the caller why: revoked, not missing.
-  expect(await readApiKey(made.secret)).toEqual({ unresolved: 'revoked' });
+  expect(await readApiKey(made.secret)).toMatchObject({
+    unresolved: 'revoked',
+    dead: { id: expect.any(String) },
+  });
 
   const again = await as(owner, `/v1/keys/${made.id}`, { method: 'DELETE' });
   expect(again.status).toBe(200);

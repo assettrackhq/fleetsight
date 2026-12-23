@@ -37,7 +37,7 @@ func (busProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 		behaviour, fatigue, ok := streamax.Exception(l)
 		switch {
 		case ok && fatigue > 0:
-			e := f.event(edgeKey(f, busFatigue), busFatigue, sourceException, baseSeverity[busFatigue])
+			e := f.event(edgeKey(f, busFatigue), busFatigue, sourceException)
 			e.Detail = map[string]any{"behaviour": behaviour, "fatigueLevel": fatigue}
 			res.Events = append(res.Events, e)
 		case d.Unknown != nil:

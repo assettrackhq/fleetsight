@@ -51,6 +51,20 @@ export function isZone(zone: string): boolean {
   }
 }
 
+/**
+ * The zone a client's software named, spelled as this runtime spells it, or null when it is none. One
+ * spelling for each zone keeps `formats` as small as the zone database, whatever a header holds.
+ */
+export function zoneNamed(raw: string | undefined): string | null {
+  /// Intl also takes a bare offset (`+09:00`), which is not a zone.
+  if (!raw || !/^[a-z]/i.test(raw)) return null;
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: raw }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export type Local = { day: string; hour: number; weekday: number; offset: number };

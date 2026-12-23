@@ -6,7 +6,6 @@ import { changed, columns, db } from '../../db/client.js';
 import { event, type Media, media, shareLink, vehicle } from '../../db/schema.js';
 import { dayOf, daySpan } from '../../reports/day.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
-import { installZone } from '../settings/index.js';
 import { putInTrash } from '../trash/index.js';
 import { storyFiles, storyKey, storyKind, storyStarts } from './stories.js';
 import './trash.js';
@@ -17,12 +16,12 @@ const SOURCES = ['event', 'live', 'sd'] as const;
 export type MediaSearch = Record<string, string | undefined>;
 
 /// The console's window comes from two date inputs, so a bare day names the whole of that day in
-/// the install's zone; a full timestamp is taken as the instant it names.
-async function bound(raw: string | undefined, end: boolean): Promise<Date | null> {
+/// `zone`; a full timestamp is taken as the instant it names.
+function bound(raw: string | undefined, end: boolean, zone: string): Date | null {
   if (!raw) return null;
   const day = dayOf(raw);
   if (day) {
-    const span = daySpan(day.day, await installZone());
+    const span = daySpan(day.day, zone);
     return new Date(end ? span.end - 1 : span.start);
   }
   const at = new Date(raw);
@@ -87,13 +86,13 @@ export async function mediaOfEvent(eventId: string, vehicleName: string | null) 
 }
 
 /// `of` narrows to the story holding one file; it is an argument of its own so no query string can set it.
-export async function searchMedia(input: MediaSearch, of?: string) {
+export async function searchMedia(input: MediaSearch, zone: string, of?: string) {
   const unit = input.unit;
   const units = await scopeIds(unitsOf(input.units), unitsOf(input.groups));
   const source = SOURCES.find((one) => one === input.source);
   const kind = KINDS.find((one) => one === input.kind);
-  const from = await bound(input.from, false);
-  const to = await bound(input.to, true);
+  const from = bound(input.from, false, zone);
+  const to = bound(input.to, true, zone);
 
   const page = Math.max(1, Math.trunc(Number(input.page)) || 1);
   const asked = Math.trunc(Number(input.pageSize)) || limits.pages.media.size;
@@ -165,7 +164,8 @@ export async function searchMedia(input: MediaSearch, of?: string) {
 
 /** The library item a file belongs to: its story, the way the list shows it. */
 export async function mediaItemOf(id: string) {
-  return (await searchMedia({ pageSize: '1' }, id)).media[0] ?? null;
+  /// No day is asked for, so the zone decides nothing.
+  return (await searchMedia({ pageSize: '1' }, 'UTC', id)).media[0] ?? null;
 }
 
 export interface HoldInput {

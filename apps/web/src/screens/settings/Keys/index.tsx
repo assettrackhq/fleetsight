@@ -1,10 +1,11 @@
-// Every user's API keys, for review and revocation. Keys are made under each person's Account, so
+// Every user's API keys, for review, restriction and revocation. Keys are made under each person's Account, so
 // nothing here mints one. A row opens the key beside the list.
 
 import { useState } from 'react';
 import { can } from '@/access';
 import { type ApiKey, api, type Keys as KeyList, useLoad, useSend } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
+import { KeyRestrictionsDialog } from '@/components/domain/KeyRestrictions';
 import { KeyRound } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
 import { EmptyState } from '@/components/ui/feedback';
@@ -24,6 +25,7 @@ export function KeysSettings() {
   const { params, set } = useUrlFilters();
   const [open, setOpen] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
+  const [restricting, setRestricting] = useState<ApiKey | null>(null);
   const mayWrite = can(me, 'keys.write');
   const q = params.get('q')?.toLowerCase();
   const shown = data?.keys.filter(
@@ -57,6 +59,7 @@ export function KeysSettings() {
               state={stateOf(picked)}
               mayWrite={mayWrite}
               onClose={() => setOpen(null)}
+              onRestrict={() => setRestricting(picked)}
               onRevoke={() => setRevoking(picked)}
             />
           ) : null
@@ -83,6 +86,16 @@ export function KeysSettings() {
           />
         </div>
       </SplitView>
+
+      {restricting ? (
+        <KeyRestrictionsDialog
+          apiKey={restricting}
+          path="/keys"
+          credit={data?.countryAttribution ?? false}
+          onClose={() => setRestricting(null)}
+          onSaved={reload}
+        />
+      ) : null}
 
       <Confirm
         open={revoking !== null}

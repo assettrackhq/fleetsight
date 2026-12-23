@@ -4,7 +4,6 @@ import { Segmented } from '@/components/ui/tabs';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
-export type Kind = 'single' | 'digest';
 export type Scheme = 'light' | 'dark';
 
 /** The part of the letter that changed, and a counter so the same part can flash twice running. */
@@ -35,26 +34,20 @@ function light(doc: Document, part: string) {
  * than reloaded, so typing does not blink it or send it back to the top.
  */
 export function LetterPreview({
-  kind,
-  onKind,
   scheme,
   onScheme,
   html,
   subject,
   from,
   replyTo,
-  off,
   flash,
 }: {
-  kind: Kind;
-  onKind: (next: Kind) => void;
   scheme: Scheme;
   onScheme: (next: Scheme) => void;
   html: string;
   subject: string;
   from: string;
   replyTo: string;
-  off: boolean;
   flash: Flash | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -90,15 +83,7 @@ export function LetterPreview({
 
   return (
     <div className="grid gap-3 rounded-xl bg-muted/60 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          value={kind}
-          onChange={onKind}
-          options={[
-            { value: 'single', label: m.settings_tab_letter_single() },
-            { value: 'digest', label: m.settings_tab_letter_digest() },
-          ]}
-        />
+      <div className="flex justify-end">
         <Segmented
           iconsOnly
           value={scheme}
@@ -117,11 +102,6 @@ export function LetterPreview({
           ]}
         />
       </div>
-      {off ? (
-        <p className="rounded-md bg-warning/15 px-3 py-2 text-label text-foreground">
-          {m.settings_text_letter_off()}
-        </p>
-      ) : null}
       <div className="overflow-hidden rounded-lg border border-border bg-card">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-border border-b px-3 py-2.5 text-label">
           <dt className="text-muted-foreground">{m.settings_text_mail_from()}</dt>

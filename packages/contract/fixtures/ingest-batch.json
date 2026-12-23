@@ -40,7 +40,6 @@
       "key": "013912345678-65-0001",
       "ident": "013912345678",
       "type": "fatigue",
-      "severity": 2,
       "occurredAt": "2026-12-11T10:00:02Z",
       "receivedAt": "2026-12-11T10:00:03Z",
       "confidence": null,
@@ -50,13 +49,12 @@
       "channel": 1,
       "alarmNo": "0001",
       "source": "jsatl12/0x65",
-      "detail": { "level": 2 }
+      "detail": { "alarmLevel": 2 }
     },
     {
       "key": "013912345678-alarm-bit-7",
       "ident": "013912345678",
       "type": "overspeed",
-      "severity": 1,
       "occurredAt": "2026-12-11T10:00:04Z",
       "receivedAt": "2026-12-11T10:00:04.25Z",
       "confidence": null,

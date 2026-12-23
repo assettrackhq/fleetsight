@@ -4,6 +4,8 @@ export type {
   ActingFor,
   Action,
   ApiKey,
+  ApiRequest,
+  ApiRequestPage,
   AuditEntry,
   AuditPage,
   DeviceRequest,

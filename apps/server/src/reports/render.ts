@@ -8,7 +8,8 @@ import {
   toSpeed,
   UNIT_TEXT,
 } from '@routly/contract';
-import type { Answer, Column, Row } from './spec.js';
+import { localAt } from './day.js';
+import { type Answer, type Column, type Row, stamp } from './spec.js';
 
 export type Format = 'json' | 'csv' | 'md';
 
@@ -26,14 +27,15 @@ export function render(
   answer: Answer,
   format: Format,
   measurement: Measurement = PLAIN_MEASUREMENT,
+  zone = 'UTC',
 ): string {
   switch (format) {
     case 'json':
       return JSON.stringify(answer, null, 2);
     case 'csv':
-      return toCsv(inUnits(answer, measurement));
+      return toCsv(inZone(inUnits(answer, measurement), zone));
     case 'md':
-      return toMarkdown(inUnits(answer, measurement));
+      return toMarkdown(inZone(inUnits(answer, measurement), zone));
   }
 }
 
@@ -70,6 +72,37 @@ function inUnits(answer: Answer, measurement: Measurement): Answer {
     columns,
     rows: answer.rows.map(row),
     totals: answer.totals === null ? null : row(answer.totals),
+  };
+}
+
+const STAMP = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/;
+
+/// A CSV or Markdown file carries its moments on the clock of `zone`, the one the report's days were
+/// cut in, and names it in the heading of every time column. A cell that is a bucket already (a day,
+/// an hour, a week) was filed in that zone and stays as it is; JSON keeps its moments in UTC.
+function inZone(answer: Answer, zone: string): Answer {
+  const times = new Set(
+    answer.columns
+      .filter((column) => column.shape === 'stamp' || column.key === 'day')
+      .map((column) => column.key),
+  );
+  if (times.size === 0) return answer;
+  const local = (value: string | number): string | number => {
+    const [, day, clock] = STAMP.exec(String(value)) ?? [];
+    if (!day) return value;
+    const at = Date.parse(`${day}T${clock}:00.000Z`);
+    return stamp(new Date(at + localAt(at, zone).offset));
+  };
+  return {
+    ...answer,
+    columns: answer.columns.map((column) =>
+      times.has(column.key) ? { ...column, label: `${column.label} (${zone})` } : column,
+    ),
+    rows: answer.rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [key, times.has(key) ? local(value) : value]),
+      ),
+    ),
   };
 }
 

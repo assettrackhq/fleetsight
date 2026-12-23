@@ -27,6 +27,8 @@ const owner: Me = {
   appearance: null,
   measurement: me.measurement,
   notifying: null,
+  readerTimezone: me.readerTimezone,
+  organizationTimezone: me.organizationTimezone,
   limits: me.limits,
 };
 const viewer: Me = { ...owner, id: 'p2', role: 'viewer' };
@@ -58,6 +60,7 @@ describe('subLinks', () => {
   it('lists the log pages, gating the audit to those who may read it', () => {
     expect(subLinks(LOG, '/log', owner).map((tab) => tab.label)).toEqual([
       'Audit',
+      'API requests',
       'Alerts',
       'Video requests',
     ]);

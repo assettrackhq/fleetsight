@@ -1,0 +1,31 @@
+// What one request to /v1/mcp may carry and how much the request log keeps of refusals. Part of
+// the `limits` table, kept apart only for its length.
+
+import { num } from './env.js';
+import { HOUR_MS, MINUTE_MS } from './time.js';
+
+export const apiLimits = {
+  api: {
+    /// Protects the server: a longer body is refused. The MCP transport's own ceiling, which it
+    /// does not apply to a body handed to it parsed.
+    body: num('FS_API_BODY', 4 * 1024 * 1024),
+    /// Protects the server: a longer batch is refused, so one request the rate limit counts once
+    /// cannot write any number of log rows. The transport refuses past 100 on its own.
+    batch: num('FS_API_BATCH', 50),
+    /// Protects the database from a dead or throttled key: rows past it in a minute are not written,
+    /// and the requests are refused all the same. One a second is enough to see what it is doing.
+    refusedRows: num('FS_API_REFUSED_ROWS', 60),
+    /// Protects the server: every range of a key is compared on each of its requests, and a longer
+    /// list is refused. Room for an office, its VPN and a cloud region.
+    keyRanges: num('FS_API_KEY_RANGES', 50),
+    /// Protects the server: a longer list is refused before it is read. As many as there are codes.
+    keyCountries: num('FS_API_KEY_COUNTRIES', 250),
+    /// Product threshold: how often owners are mailed about a key used from a new country, one letter
+    /// a person each time. Twelve an hour leave room for alarms under `mail.perAddress`, which
+    /// counts a letter the relay refused too.
+    noticeEvery: num('FS_API_NOTICE_MINUTES', 5) * MINUTE_MS,
+    /// Product threshold: a notice the relay has not taken for this long is dropped. Three days
+    /// outlast a weekend's outage, and later than that the letter is no longer news.
+    noticeAge: num('FS_API_NOTICE_HOURS', 72) * HOUR_MS,
+  },
+};

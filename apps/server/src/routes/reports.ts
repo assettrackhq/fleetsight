@@ -13,6 +13,7 @@ import {
 } from '../domain/dashboards/index.js';
 import { FORMATS, type Format, MIME, render } from '../reports/render.js';
 import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const reports = new Hono<Vars>();
 
@@ -37,13 +38,14 @@ reports.post('/run', may('report.run'), async (c) => {
   const format = FORMATS.find((one) => one === asked) as Format | undefined;
   if (!format) return c.json({ error: `format: ${FORMATS.join(', ')}` }, 400);
 
-  const result = await runReport(body);
+  const zone = await readerZone(c);
+  const result = await runReport(body, zone);
   if ('error' in result) return c.json({ error: result.error }, 400);
   /// The console reads the rows and lays them out itself; the other two are files, handed over
   /// as an attachment, which is what makes a browser save them.
   if (format === 'json') return c.json(result);
   const measurement = measurementOf(c.get('user')?.measurement);
-  return c.body(render(result, format, measurement), 200, {
+  return c.body(render(result, format, measurement, zone), 200, {
     'content-type': MIME[format],
     'content-disposition': `attachment; filename="report.${format}"`,
   });

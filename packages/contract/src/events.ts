@@ -167,6 +167,7 @@ export const EVENT_ROUTES: Route[] = [
     path: '/v1/events',
     summary: 'A filtered page of cards, newest first.',
     action: null,
+    readerZone: true,
     query: eventQuery,
     answers: { 200: eventPage, 401: apiError },
   },
@@ -176,6 +177,7 @@ export const EVENT_ROUTES: Route[] = [
     summary:
       "The numbers over the board's columns, under the list's filters; every column is counted.",
     action: null,
+    readerZone: true,
     query: cardFilters,
     answers: { 200: boardCounts, 401: apiError },
   },

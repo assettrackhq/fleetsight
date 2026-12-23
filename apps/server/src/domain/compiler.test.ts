@@ -76,7 +76,7 @@ await db.insert(telemetry).values([
 
 const DAY = { from: '2026-03-01', to: '2026-03-01' };
 const run = async (template: 'trips' | 'utilization' | 'camera_health', groupBy: 'day' | 'unit') =>
-  await runReport({ template, ...DAY, unitIds: [], groupBy, columns: [] });
+  await runReport({ template, ...DAY, unitIds: [], groupBy, columns: [] }, 'UTC');
 
 it('answers the utilization template with the numbers it has always answered with', async () => {
   const result = await run('utilization', 'unit');
@@ -107,7 +107,7 @@ it('answers each starter template with the rows the canned question it replaced 
     const legacy = await run(template, 'unit');
     if ('error' in legacy) throw new Error(legacy.error);
     /// The starters are seeded under the canned names, so the id is the template's own.
-    const starter = await runReport({ reportId: template, ...DAY });
+    const starter = await runReport({ reportId: template, ...DAY }, 'UTC');
     if ('error' in starter) throw new Error(starter.error);
     expect(starter.rows, template).toEqual(legacy.rows);
     expect(starter.totals, template).toEqual(legacy.totals);
@@ -142,7 +142,7 @@ it('answers a question no template asks: the fleet’s commonest alarm', async (
   });
   if ('error' in parsed) throw new Error(parsed.error);
 
-  const result = await runSpec(parsed.spec);
+  const result = await runSpec(parsed.spec, 'UTC');
   expect(result.rows).toEqual([{ type: 'harsh_brake', n: 2 }]);
   expect(result.columns).toEqual([
     { key: 'type', label: 'Type', shape: 'text' },
@@ -173,7 +173,11 @@ it('measures one source filtered two ways in one row', async () => {
     columns: ['unit', 'driving', 'idling'],
   });
   if ('error' in parsed) throw new Error(parsed.error);
-  expect((await runSpec(parsed.spec)).rows[0]).toEqual({ unit: 'Van A', driving: 60, idling: 10 });
+  expect((await runSpec(parsed.spec, 'UTC')).rows[0]).toEqual({
+    unit: 'Van A',
+    driving: 60,
+    idling: 10,
+  });
 });
 
 it('fills a dense report grouped by the unit field from the same buckets as by unitId', async () => {
@@ -186,7 +190,7 @@ it('fills a dense report grouped by the unit field from the same buckets as by u
       metrics: [{ field: 'durationMin', agg: 'sum', as: 'driving' }],
     });
     if ('error' in parsed) throw new Error(parsed.error);
-    return (await runSpec(parsed.spec)).rows;
+    return (await runSpec(parsed.spec, 'UTC')).rows;
   };
   const byId = await answer([{ field: 'unitId' }]);
   expect(byId.some((row) => Number(row.driving) > 0)).toBe(true);
@@ -271,7 +275,7 @@ it('writes the same answer out as a spreadsheet', async () => {
   const result = await run('camera_health', 'unit');
   if ('error' in result) throw new Error(result.error);
   const csv = render(result, 'csv').split('\r\n');
-  expect(csv[0]).toBe('Unit,Online,Quiet,Clips,Events,Camera,Reason,Data,Last seen');
+  expect(csv[0]).toBe('Unit,Online,Quiet,Clips,Events,Camera,Reason,Data,Last seen (UTC)');
   expect(csv[1]).toBe('Van A,4%,23,1,2,attention,storage,1000,');
 });
 
@@ -280,7 +284,7 @@ it('shows the camera status every unit answers with, not one of its own', async 
   const { listUnits } = await import('./fleet/index.js');
   const result = await run('camera_health', 'unit');
   if ('error' in result) throw new Error(result.error);
-  const units = await listUnits();
+  const units = await listUnits('UTC');
   expect(units.map((one) => cameraHealthOf(one).status)).toEqual(['attention', 'no_data']);
   for (const one of units) {
     expect(result.rows.find((row) => row.unit === one.name)).toMatchObject({
@@ -307,7 +311,7 @@ it('answers a spec that measures the whole window in one row', async () => {
   if ('error' in parsed) throw new Error(parsed.error);
   /// Metrics and no grouping is one group — the window itself. Answering it with the raw rows
   /// instead hands back a table whose every measure column is empty.
-  expect((await runSpec(parsed.spec)).rows).toEqual([{ distanceKm: 12.4, drivingMin: 60 }]);
+  expect((await runSpec(parsed.spec, 'UTC')).rows).toEqual([{ distanceKm: 12.4, drivingMin: 60 }]);
 
   const quiet = parseSpec({
     source: 'trips',
@@ -316,7 +320,7 @@ it('answers a spec that measures the whole window in one row', async () => {
   });
   if ('error' in quiet) throw new Error(quiet.error);
   /// A window nothing happened in is a row of zeros, which is not the same as no answer at all.
-  expect((await runSpec(quiet.spec)).rows).toEqual([{ distanceKm: 0 }]);
+  expect((await runSpec(quiet.spec, 'UTC')).rows).toEqual([{ distanceKm: 0 }]);
 });
 
 it('fills in only the rows it has names for', async () => {
@@ -331,7 +335,7 @@ it('fills in only the rows it has names for', async () => {
     columns: ['type', 'n'],
   });
   if ('error' in byType) throw new Error(byType.error);
-  expect((await runSpec(byType.spec)).rows).toEqual([
+  expect((await runSpec(byType.spec, 'UTC')).rows).toEqual([
     { type: 'harsh_brake', n: 2 },
     { type: 'overspeed', n: 1 },
   ]);
@@ -346,7 +350,7 @@ it('fills in only the rows it has names for', async () => {
     columns: ['day', 'distanceKm'],
   });
   if ('error' in byDay) throw new Error(byDay.error);
-  expect((await runSpec(byDay.spec)).rows).toEqual([
+  expect((await runSpec(byDay.spec, 'UTC')).rows).toEqual([
     { day: '2026-03-01', distanceKm: 12.4 },
     { day: '2026-03-02', distanceKm: 0 },
   ]);
@@ -365,7 +369,7 @@ it('keeps a dense report to the units its filter allows', async () => {
   if ('error' in parsed) throw new Error(parsed.error);
   /// A report about the cameras with a failing card must not list the ones whose card is fine,
   /// however dense it asked to be.
-  expect((await runSpec(parsed.spec)).rows.map((row) => row.unit)).toEqual(['Van A']);
+  expect((await runSpec(parsed.spec, 'UTC')).rows.map((row) => row.unit)).toEqual(['Van A']);
 });
 
 it('adds up the columns a spec asked to total', async () => {
@@ -380,7 +384,7 @@ it('adds up the columns a spec asked to total', async () => {
   });
   if ('error' in parsed) throw new Error(parsed.error);
   expect(parsed.spec.totals).toEqual({ on: 'unit', label: 'All units', of: ['distanceKm'] });
-  expect((await runSpec(parsed.spec)).totals).toMatchObject({
+  expect((await runSpec(parsed.spec, 'UTC')).totals).toMatchObject({
     unit: 'All units',
     distanceKm: 12.4,
   });
@@ -502,5 +506,5 @@ it('refuses a spec whose parts do not fit each other', async () => {
     columns: ['unit', 'kinds'],
   });
   if ('error' in counted) throw new Error(counted.error);
-  expect((await runSpec(counted.spec)).rows[0]).toEqual({ unit: 'Van A', kinds: 2 });
+  expect((await runSpec(counted.spec, 'UTC')).rows[0]).toEqual({ unit: 'Van A', kinds: 2 });
 });

@@ -330,6 +330,55 @@
       "when": 1797945474277,
       "tag": "0046_measurement",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797972847422,
+      "tag": "0047_api_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797978278706,
+      "tag": "0048_mail_option",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797980034928,
+      "tag": "0049_covered_lens",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797982178572,
+      "tag": "0050_request_country",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797983614925,
+      "tag": "0051_key_restrictions",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797985222079,
+      "tag": "0052_key_country_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797998393899,
+      "tag": "0053_sign_in_version",
+      "breakpoints": true
     }
   ]
 }

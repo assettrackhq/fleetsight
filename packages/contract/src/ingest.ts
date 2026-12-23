@@ -44,7 +44,11 @@ export const ingestEvent = z
     key: z.string().describe('The idempotency key: the same alarm redelivered carries it again.'),
     ident: z.string(),
     type: z.string(),
-    severity: z.number().int(),
+    severity: z
+      .number()
+      .int()
+      .optional()
+      .describe('Sent by gateways before the alert set the level, and ignored.'),
     occurredAt: wireTime,
     receivedAt: wireTime,
     confidence: z.number().nullable(),

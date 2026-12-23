@@ -81,7 +81,7 @@ export const mediaTitle = (item: MediaItem): string =>
 type Level = 'low' | 'medium' | 'high' | 'critical';
 
 /**
- * The four levels the console names, over the gateway's severity: `floor` is the lowest severity
+ * The four levels the console names, over an event's severity: `floor` is the lowest severity
  * that reads as the level, the same numbers as the contract's `LEVEL_FLOOR`, and also what the
  * install's `severity` filter and a person's `atLeast` threshold take.
  */

@@ -29,7 +29,7 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
         .record(z.string(), z.unknown())
         .optional()
         .describe(
-          'The alert letters: the texts `singleSubject`, `singleHeading`, `singleBody`, `singleButton`, `digestSubject`, `digestHeading`, `digestBody`, `line`, `more`, `digestButton`; `single` and `digest` (`enabled`, `button`); `sender` (`name`, `replyTo`, `signature`); and `names`, a type renamed in letters. `{name}` is filled in; `get_settings` answers the current set.',
+          'What letters share: `singleButton`, the button of an alert letter; `sender` (`name`, `replyTo`, `signature`); and `names`, a type renamed in letters. The subject and body of an alert letter are in its email action. `get_settings` answers the current set.',
         ),
     },
     run: async (input, caller) => {

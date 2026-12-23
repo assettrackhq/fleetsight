@@ -64,7 +64,7 @@ it('never answers a state entered in the future, which a receiver clock running 
   await db
     .insert(telemetry)
     .values({ ident: 'cam-ahead', at: ahead, acc: true, speedKmh: 40, valid: true });
-  const [unit] = await listUnits(['v-ahead']);
+  const [unit] = await listUnits('UTC', ['v-ahead']);
   expect(unit).toMatchObject({ status: 'idle', stateMs: 0 });
 });
 

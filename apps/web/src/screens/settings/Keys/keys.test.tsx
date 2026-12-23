@@ -52,11 +52,13 @@ describe('KeyPanel', () => {
           state="Active"
           mayWrite
           onClose={() => {}}
+          onRestrict={() => {}}
           onRevoke={() => {}}
         />
       </MemoryRouter>,
     );
     expect(html).toContain('Created by Olga');
     expect(html).toContain('Permissions');
+    expect(html).toContain('2 IP ranges, 1 country');
   });
 });

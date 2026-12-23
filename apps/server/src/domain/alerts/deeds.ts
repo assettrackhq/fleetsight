@@ -19,31 +19,17 @@ import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import {
-  type AlertFiringRow,
-  alertAction,
-  event,
-  eventComment,
-  pushSubscription,
-  user,
-  vehicle,
-} from '../../db/schema.js';
-import { writeAudit } from '../../infra/audit.js';
-import { newId } from '../../infra/id.js';
+import { type AlertFiringRow, alertAction, pushSubscription, user } from '../../db/schema.js';
 import { mailConfigured, sendMail } from '../../infra/mail.js';
 import { push } from '../../infra/push.js';
 import { publish } from '../../infra/stream.js';
 import { groupsOf } from '../fleet/index.js';
 import { brandOf, envelope, readSettings } from '../settings/index.js';
+import { task } from './card.js';
 import { image, video } from './media.js';
-import { each, Hopeless, type Keep, type Result, Skipped } from './tries.js';
-import { num, valuesOf } from './values.js';
+import { each, type Keep, type Result, Skipped } from './tries.js';
+import { valuesOf } from './values.js';
 import { webhook } from './webhook.js';
-
-/// The person a firing recorded, or null once they are removed: the action was recorded when it
-/// fired, and an id that no longer resolves would refuse the card on every try.
-const assigneeOf = (id: string) =>
-  sql<string | null>`(select ${user.id} from ${user} where ${user.id} = ${id})`;
 
 /// The letters this organisation's alerts sent in the hour before `now`, by the addresses each
 /// letter action reached.
@@ -77,93 +63,6 @@ export async function sceneOf(firing: AlertFiringRow, card: string | null): Prom
     ? ((await groupsOf([firing.vehicleId])).get(firing.vehicleId) ?? [])
     : [];
   return { firing, card, severity: LEVEL_FLOOR[firing.level], groups };
-}
-
-/**
- * The card: for an event trigger the event itself goes on the board, otherwise a card of type
- * `alert` keyed by the firing. A card already on the board keeps the higher of its level and this
- * one, and its assignee unless this action names one.
- */
-async function task(
-  action: Extract<AlertAction, { kind: 'task' }>,
-  scene: Scene,
-  now: Date,
-): Promise<Result> {
-  const { firing, severity } = scene;
-  const t = firing.trigger;
-  const eventId = await db.transaction(async () => {
-    let id: string | undefined;
-    if (typeof t.eventId === 'string') {
-      [{ id } = { id: undefined }] = await db
-        .update(event)
-        .set({
-          onBoard: true,
-          /// The letter cursor reads `ingestedAt`, so a record put on the board now lands now.
-          ingestedAt: sql`case when ${event.onBoard} then ${event.ingestedAt} else ${now} end`,
-          severity: sql`greatest(case when ${event.onBoard} then ${event.severity} else 0 end, ${severity})`,
-          /// The camera's own number, kept when the level first replaces it.
-          detail: sql`case when ${event.onBoard} then ${event.detail} else ${event.detail} || jsonb_build_object('cameraSeverity', ${event.severity}) end`,
-          ...(action.assignee ? { assigneeId: assigneeOf(action.assignee) } : {}),
-        })
-        .where(eq(event.id, t.eventId))
-        .returning({ id: event.id });
-      if (!id) throw new Hopeless('the event is no longer stored');
-    } else {
-      const unit = firing.vehicleId
-        ? (
-            await db
-              .select({ ident: vehicle.ident })
-              .from(vehicle)
-              .where(eq(vehicle.id, firing.vehicleId))
-          )[0]
-        : undefined;
-      await db
-        .insert(event)
-        .values({
-          id: newId(),
-          key: firing.key,
-          ident: unit?.ident ?? '',
-          vehicleId: firing.vehicleId,
-          type: 'alert',
-          severity,
-          occurredAt: firing.at,
-          receivedAt: firing.at,
-          lat: num(t.lat),
-          lon: num(t.lon),
-          speedKmh: num(t.speed) ?? num(t.maxSpeed),
-          source: 'alert',
-          detail: { alertId: firing.alertId, alert: firing.alertName, edge: firing.edge },
-          onBoard: true,
-          ingestedAt: now,
-          assigneeId: action.assignee ? assigneeOf(action.assignee) : null,
-        })
-        .onConflictDoNothing();
-      [{ id } = { id: undefined }] = await db
-        .select({ id: event.id })
-        .from(event)
-        .where(eq(event.key, firing.key));
-    }
-    if (!id) throw new Error('the card was not stored');
-    const note = fillAlert(action.note, await valuesOf(firing, id)).trim();
-    if (note)
-      await db.insert(eventComment).values({
-        id: newId(),
-        eventId: id,
-        authorId: '',
-        authorName: firing.alertName,
-        body: note,
-      });
-    await writeAudit({
-      actorName: firing.alertName,
-      actorKind: 'alert',
-      action: 'card.write',
-      target: id,
-      detail: { firing: firing.id, assigneeId: action.assignee, severity },
-    });
-    return id;
-  });
-  publish({ kind: 'events' });
-  return { eventId };
 }
 
 type To = Extract<AlertAction, { kind: 'push' }>['to'];

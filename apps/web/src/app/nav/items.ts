@@ -63,6 +63,12 @@ export const LOG: NavItem = {
       may: 'audit.read',
     },
     {
+      to: '/log/api-requests',
+      label: m.shell_nav_api_requests(),
+      note: m.shell_nav_api_requests_note(),
+      may: 'audit.read',
+    },
+    {
       to: '/log/alerts',
       label: m.shell_nav_alerts(),
       note: m.shell_nav_alerts_log_note(),

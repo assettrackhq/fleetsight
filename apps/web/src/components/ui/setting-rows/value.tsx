@@ -242,18 +242,21 @@ export function TextEdit({
   );
 }
 
-/** A value to read, not change: no chevron. With `copy` a click puts it on the clipboard. */
+/**
+ * A value to read, not change: no chevron. With `copy` a click puts it on the clipboard. `action` is a
+ * button at the end of the row, for a value that is changed somewhere else.
+ */
 export function ValueRow({
   icon,
   label,
   value,
   copy,
+  action,
 }: {
   icon: Icon;
   label: string;
   value: ReactNode;
-  copy?: string;
-}) {
+} & ({ copy?: undefined; action?: ReactNode } | { copy: string; action?: undefined })) {
   const [copied, copyNow, copyError] = useCopy();
   const row = useRowClass(copy !== undefined);
   if (copy === undefined)
@@ -261,6 +264,7 @@ export function ValueRow({
       <div className={row}>
         <Head icon={icon} label={label} />
         <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
+        {action}
       </div>
     );
   return (

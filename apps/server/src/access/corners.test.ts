@@ -108,7 +108,7 @@ it('keeps an invitation when the person who sent it is removed', async () => {
 
 it('spends a reset link once when it is used twice at the same moment', async () => {
   const me = await person('forgetful', 'viewer');
-  const token = await makeReset(me.id);
+  const token = (await makeReset(me.id, me.email))!;
   const answers = await Promise.all([useReset(token, PASSWORD), useReset(token, `${PASSWORD}!`)]);
   expect(answers.filter((one) => one.ok)).toHaveLength(1);
   expect((await useReset(token, PASSWORD)).ok).toBe(false);
@@ -116,7 +116,7 @@ it('spends a reset link once when it is used twice at the same moment', async ()
 
 it('refuses a reset link that has run out', async () => {
   const me = await person('slow', 'viewer');
-  const token = await makeReset(me.id);
+  const token = (await makeReset(me.id, me.email))!;
   const { passwordReset } = await import('../db/schema.js');
   await db
     .update(passwordReset)

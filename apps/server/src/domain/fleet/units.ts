@@ -34,7 +34,6 @@ import {
 } from '../../db/schema.js';
 import { dayIn, daySpan } from '../../reports/day.js';
 import { addressesAt } from '../core/index.js';
-import { installZone } from '../settings/index.js';
 import { zonesNow } from '../zones/index.js';
 import { channelsOf } from './channels.js';
 import { vehicleAnswer } from './vehicles.js';
@@ -145,8 +144,9 @@ export async function listStatuses(): Promise<{ unit: Vehicle; status: UnitStatu
 }
 
 /// Every unit with the figures the board and the agent both ask for, or, given ids, just those
-/// units: one unit's page then reads only its own rows, not the whole fleet's tables.
-export async function listUnits(ids?: string[]): Promise<Unit[]> {
+/// units: one unit's page then reads only its own rows, not the whole fleet's tables. `zone` is
+/// where today begins, for the distance today.
+export async function listUnits(zone: string, ids?: string[]): Promise<Unit[]> {
   /// An empty inArray is not the same question as 'every unit': no ids asked for means no units.
   if (ids?.length === 0) return [];
   const now = Date.now();
@@ -165,7 +165,6 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
   const usageScope = ids === undefined ? undefined : inArray(dataUsage.ident, idents);
   const stateScope = ids === undefined ? undefined : inArray(calcState.deviceKey, ids);
 
-  const zone = await installZone();
   const todayStart = new Date(daySpan(dayIn(now, zone), zone).start);
   /// A trip counts toward today by the share of its time that fell today, so a night drive is
   /// split at midnight rather than landing whole on the day it began; the trip still open adds

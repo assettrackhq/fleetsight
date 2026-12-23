@@ -10,7 +10,7 @@ vi.mock('@/api', async (original) => ({
 
 vi.mock('@/app/notifying', async (original) => {
   const actual = await original<typeof import('@/app/notifying')>();
-  const want = { ...PLAIN_NOTIFYING, desktop: true, mail: 'digest' as const };
+  const want = { ...PLAIN_NOTIFYING, desktop: true };
   actual.adoptNotifying(want);
   return {
     ...actual,
@@ -32,9 +32,11 @@ vi.mock('@/domain/unitGroups', () => ({
 
 import { NotificationRows } from './Notifications';
 
-it('shows the notification rows with no Reset row', () => {
+it('shows the notification rows with no email choice and no Reset row', () => {
   const html = renderToStaticMarkup(<NotificationRows />);
   expect(html).not.toContain('Reset');
-  expect(html).toContain('By email');
-  expect(html).toContain('Digest');
+  expect(html).toContain('In this browser');
+  expect(html).toContain('Quiet hours');
+  expect(html).not.toContain('By email');
+  expect(html).not.toContain('Digest');
 });
