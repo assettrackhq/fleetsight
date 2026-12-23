@@ -59,7 +59,11 @@ ownEmail.post('/', signedIn, async (c) => {
         if (await personByEmail(email)) {
           return c.json({ error: 'somebody already signs in with that address' }, 409);
         }
-        if (!(await mailLink(me, email))) {
+        const token = await makeEmailChange(me, email);
+        if (!token) {
+          return c.json({ error: 'your account changed while you asked: try again' }, 409);
+        }
+        if (!(await mailLink(me, email, token))) {
           return c.json({ error: 'the letter could not be sent: try again later' }, 502);
         }
         return c.json({ ok: true });
@@ -89,8 +93,8 @@ ownEmail.post('/confirm', async (c) => {
 });
 
 /// The origin is FS_CONSOLE_URL and never the request's Host, as for a reset letter.
-async function mailLink(me: User, to: string): Promise<boolean> {
-  const link = `${new URL(env.consoleUrl).origin}/confirm-email/${await makeEmailChange(me, to)}`;
+async function mailLink(me: User, to: string, token: string): Promise<boolean> {
+  const link = `${new URL(env.consoleUrl).origin}/confirm-email/${token}`;
   const fleet = (await readSettings()).fleetName;
   const letter = await accountLetter({
     subject: `Confirm your new email for ${fleet}`,

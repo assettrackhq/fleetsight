@@ -10,7 +10,7 @@ import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { passwordReset, user } from '../db/schema.js';
 import { atomically } from '../domain/core/index.js';
-import { setPasswordHash } from '../domain/people/index.js';
+import { lockPerson, setPasswordHash } from '../domain/people/index.js';
 import { USED } from './link.js';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -24,12 +24,7 @@ export async function makeReset(userId: string, email: string): Promise<string |
   const token = randomBytes(32).toString('base64url');
   const row = { tokenHash: hash(token), expiresAt: new Date(Date.now() + limits.access.reset) };
   return atomically(async () => {
-    const held = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(and(eq(user.id, userId), eq(user.email, email)))
-      .for('update');
-    if (held.length === 0) return null;
+    if ((await lockPerson(userId))?.email !== email) return null;
     await db
       .insert(passwordReset)
       .values({ userId, ...row })
@@ -72,6 +67,7 @@ async function spend(
   /// requests with one token cannot both set a password. The token, the password and the
   /// sessions change together, so a failure halfway leaves the link working and nothing changed.
   const spent = await atomically(async () => {
+    await lockPerson(row.userId);
     const taken = await db
       .delete(passwordReset)
       .where(and(eq(passwordReset.userId, row.userId), eq(passwordReset.tokenHash, row.tokenHash)))

@@ -2,7 +2,7 @@
 // old address is told once it has.
 
 import { createHmac } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Letter } from '../infra/mail.js';
 
@@ -18,7 +18,7 @@ vi.mock('../infra/mail.js', () => ({
 }));
 
 const { db } = await import('../db/client.js');
-const { acrossOrgs, withOrg } = await import('../db/org.js');
+const { acrossOrgs, asOwner, withOrg } = await import('../db/org.js');
 const { audit, organization, passwordReset, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { useEmailChange } = await import('../access/emailChange.js');
@@ -33,7 +33,24 @@ const { buildApp } = await import('../app.js');
 const PASSWORD = 'a password long enough';
 const passwordHash = await hashPassword(PASSWORD);
 let skipped = 0;
-const app = buildApp({ ...deps(), state: memoryState(() => Date.now() + skipped) });
+const memory = memoryState(() => Date.now() + skipped);
+/// Runs once, after the first read of a key that starts so and before its reader gets the value.
+let meanwhile: { key: string; run: () => Promise<unknown> } | null = null;
+const app = buildApp({
+  ...deps(),
+  state: {
+    ...memory,
+    async get<T>(key: string) {
+      const value = await memory.get<T>(key);
+      if (meanwhile && key.startsWith(meanwhile.key)) {
+        const { run } = meanwhile;
+        meanwhile = null;
+        await run();
+      }
+      return value;
+    },
+  },
+});
 
 const post = (path: string, body: unknown, cookie = '') =>
   app.request(path, {
@@ -94,6 +111,7 @@ beforeEach(() => {
   mail.delivers = true;
   mail.sent.length = 0;
   skipped = 0;
+  meanwhile = null;
 });
 
 it('mails a link to the new address and changes nothing until it is used', async () => {
@@ -183,6 +201,98 @@ it('keeps only the newest link working, and none that was never made', async () 
   expect((await confirm('')).status).toBe(400);
   expect((await confirm('x'.repeat(60))).status).toBe(400);
   expect((await confirm(second)).status).toBe(200);
+});
+
+it('never lets an older link in use defeat a newer one that was mailed', async () => {
+  const who = await person();
+  await ask(who, { email: `first-${who.next}` });
+  let reached = () => {};
+  let answered = () => {};
+  const inUse = new Promise<void>((done) => {
+    reached = done;
+  });
+  const newerAnswered = new Promise<void>((done) => {
+    answered = done;
+  });
+  // The newer ask may have to wait for the use of the older link, so it is given time, not awaited.
+  meanwhile = {
+    key: 'email-change:',
+    run: () => {
+      reached();
+      return Promise.race([newerAnswered, new Promise((done) => setTimeout(done, 1000))]);
+    },
+  };
+  const using = confirm(tokenTo(`first-${who.next}`), who.cookie);
+  // Sent from here and not from `run`, which is inside the transaction of the use.
+  await inUse;
+  const asked = await ask(who, { email: who.next });
+  answered();
+  const older = await using;
+  expect([older.status, asked.status]).toContain(200);
+  if (asked.status === 200) expect((await confirm(tokenTo(who.next))).status).toBe(200);
+});
+
+it('does not take a spent link again once the person is back at the old address', async () => {
+  const who = await person();
+  await ask(who, { email: who.next });
+  const token = tokenTo(who.next);
+  expect((await confirm(token)).status).toBe(200);
+  await db.update(user).set({ email: who.email }).where(eq(user.id, who.id));
+  expect((await confirm(token)).status).toBe(400);
+  expect(await emailOf(who.id)).toBe(who.email);
+});
+
+it('mails no link on a proof given before two-step was turned on', async () => {
+  const who = await person();
+  // The first count of tries is read after the session's row and before the password is checked.
+  meanwhile = {
+    key: `tries:proof:${who.id}`,
+    run: async () => {
+      await db.update(user).set({ totpSecret: newTotpSecret() }).where(eq(user.id, who.id));
+    },
+  };
+  expect((await ask(who, { email: who.next })).status).toBe(409);
+  expect(meanwhile).toBeNull();
+  expect(lettersTo(who.next)).toEqual([]);
+});
+
+it('drops a link asked for before two-step was turned on', async () => {
+  const who = await person();
+  await ask(who, { email: who.next });
+  await db.update(user).set({ totpSecret: newTotpSecret() }).where(eq(user.id, who.id));
+  expect((await confirm(tokenTo(who.next))).status).toBe(400);
+  expect(await emailOf(who.id)).toBe(who.email);
+});
+
+/// The embedded database has one connection and cannot deadlock, so the order itself is held: a row
+/// this transaction has locked or rewritten carries its id.
+it('locks the person before their reset row, wherever a reset row is written', async () => {
+  await asOwner(() =>
+    db.execute(sql`create function person_first() returns trigger language plpgsql as $$
+      begin
+        if not exists (
+          select from "user" where id = coalesce(new.user_id, old.user_id)
+            and pg_current_xact_id()::text in (xmin::text, xmax::text)
+        ) then raise exception 'the reset row is written before the person is locked'; end if;
+        return coalesce(new, old);
+      end $$`),
+  );
+  await asOwner(() =>
+    db.execute(sql`create trigger person_first before insert or update or delete
+      on password_reset for each row execute function person_first()`),
+  );
+  try {
+    const who = await person();
+    const reset = await makeReset(who.id, who.email);
+    const spent = await post('/v1/auth/reset', { token: reset, password: PASSWORD });
+    expect(spent.status).toBe(200);
+    expect(await makeReset(who.id, who.email)).not.toBeNull();
+    const cookie = (await signIn(who.email)).headers.get('set-cookie') ?? '';
+    expect((await ask({ cookie }, { email: who.next })).status).toBe(200);
+    expect((await confirm(tokenTo(who.next))).status).toBe(200);
+  } finally {
+    await asOwner(() => db.execute(sql`drop function person_first() cascade`));
+  }
 });
 
 it('forgets the link once its time is up', async () => {

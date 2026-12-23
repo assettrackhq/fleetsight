@@ -38,6 +38,12 @@ export const personOrg = async (id: string): Promise<string | undefined> =>
 const personById = async (id: string): Promise<User | undefined> =>
   (await db.select(columns(user)).from(user).where(eq(user.id, id)))[0];
 
+/// The person as they are now, held until the surrounding transaction ends. What changes a sign-in
+/// address or spends or replaces a reset link takes this first and the reset row after it: the
+/// other order deadlocks with these.
+export const lockPerson = async (id: string): Promise<User | undefined> =>
+  (await db.select(columns(user)).from(user).where(eq(user.id, id)).for('update'))[0];
+
 /// Locks every owner row, in one fixed order, and counts them. Two owners demoting each other at
 /// once both read two owners if they only count: the second waits here until the first commits, and
 /// then sees the one that is left. Call it first in the transaction that changes an owner.
