@@ -34,12 +34,14 @@ export interface Database {
   db: Db;
   raw: Raw;
   close: () => Promise<void>;
-  /// Every migration not yet applied; opening runs it before anything else.
+  /// Every migration not yet applied; opening runs it unless the database starts from a dump
+  /// that already carries them.
   migrate: () => Promise<void>;
   /// Where the data is, as an operator would name it: the host and database, never the password.
   where: string;
-  /// A copy of the data folder; only PGlite has one, a server is copied with pg_dump.
-  dump?: () => Promise<Blob>;
+  /// A copy of the data folder; only PGlite has one, a server is copied with pg_dump. `none` leaves
+  /// the tar uncompressed, cheaper for a copy read on this machine rather than stored.
+  dump?: (compression?: 'gzip' | 'none') => Promise<Blob>;
 }
 
 export interface Where {
@@ -47,8 +49,9 @@ export interface Where {
   url: string;
   /// PGlite's folder, or `memory://`.
   dir: string;
-  /// A PGlite dump to start from instead of an empty folder; the test suite migrates one database
-  /// and opens each file's from it, which is several times cheaper than migrating each.
+  /// A PGlite dump to start from instead of an empty folder. It already carries the migrations, so
+  /// opening it skips the migrator: the test suite migrates one database and opens each file's from
+  /// it, which is several times cheaper than migrating each.
   from?: Blob;
   /// Told when the pool loses an idle connection, which would otherwise end the process.
   onError: (err: unknown) => void;
@@ -56,7 +59,8 @@ export interface Where {
   pool?: { max: number; systemMax: number; idleMs: number; waitMs: number };
 }
 
-/** Opens and migrates. Nothing opens a database on import: the caller installs what this returns. */
+/** Opens and migrates, unless it starts from a dump that already carries them. Nothing opens a
+ * database on import: the caller installs what this returns. */
 export async function openDatabase({
   url,
   dir,
@@ -90,7 +94,8 @@ export async function openDatabase({
   const scoped = scopedPglite(client);
   const db = overPglite(scoped, { schema }) as unknown as Db;
   const migrate = () => asOwner(() => migratePglite(db as never, { migrationsFolder }));
-  await migrate();
+  if (from) await client.waitReady;
+  else await migrate();
   return {
     db,
     raw: (text, params) =>
@@ -100,7 +105,7 @@ export async function openDatabase({
     close: () => client.close(),
     migrate,
     where: dir,
-    dump: () => client.dumpDataDir('gzip') as Promise<Blob>,
+    dump: (compression = 'gzip') => client.dumpDataDir(compression) as Promise<Blob>,
   };
 }
 

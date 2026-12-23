@@ -6,7 +6,7 @@
 // points at the developer's own server database, and a test suite that inherited it would migrate
 // and wipe that database. To run the suite against a real Postgres, set FS_TEST_DATABASE_URL to a
 // disposable database; the run says so on stderr so nobody does it by accident.
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, openAsBlob } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from './src/db/client.js';
@@ -39,7 +39,7 @@ install({
   database: await openDatabase({
     url: testUrl,
     dir: 'memory://',
-    from: new Blob([readFileSync(process.env.FS_TEST_DUMP ?? '')]),
+    from: await openAsBlob(process.env.FS_TEST_DUMP ?? ''),
     onError: () => {},
   }),
   state: memoryState(),
