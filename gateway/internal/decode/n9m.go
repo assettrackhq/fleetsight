@@ -12,6 +12,7 @@ import (
 
 	"github.com/assettrackhq/n9m"
 
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
@@ -477,10 +478,28 @@ func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n
 	return pos
 }
 
+// n9mAlarmTime reads CURRENTTIME, epoch seconds: as UTC when that lies within the slack of
+// the receipt, or as the recorder's local wall clock written as epoch seconds when that does.
+// When neither fits and UTC lies ahead of receipt by more than the slack, UTC is impossible:
+// use the recorder's clock if that is not ahead, else receipt. Otherwise UTC is kept.
 func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
-	// CURRENTTIME is device-local wall clock: the capture's P.T 09:16:50 sits beside CURRENTTIME 09:16:45 read as UTC.
+	now := d.Now()
 	utc := a.Time.UTC()
-	return time.Date(utc.Year(), utc.Month(), utc.Day(), utc.Hour(), utc.Minute(), utc.Second(), utc.Nanosecond(), d.LocOf(ident)).UTC()
+	if clock.WithinSlack(utc, now) {
+		return utc
+	}
+	loc := d.LocOf(ident)
+	local := time.Date(utc.Year(), utc.Month(), utc.Day(), utc.Hour(), utc.Minute(), utc.Second(), utc.Nanosecond(), loc).UTC()
+	if clock.WithinSlack(local, now) {
+		return local
+	}
+	if utc.Sub(now) > clock.Slack {
+		if !local.After(now) {
+			return local
+		}
+		return now
+	}
+	return utc
 }
 
 // N9MAlarm reads the start of an alarm into a contract event; the end returns false. The key

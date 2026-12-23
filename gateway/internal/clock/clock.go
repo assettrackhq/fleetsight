@@ -1,8 +1,7 @@
 // Knows the zone each camera's clock runs in, so every time it sends becomes UTC and every time
 // sent to it is in its own clock. A JT/T 808 time carries no zone and the standard fixes it at
-// GMT+8, but a camera runs on whatever its installer set. Only a zone the camera states itself
-// is used (BSJ's 0x0131), never one worked out from traffic: a camera that states nothing is
-// read in the caller's default.
+// GMT+8, but a camera runs on whatever its installer set. A zone a camera declares is kept;
+// until a recorder declares one, live readings may teach it an offset.
 package clock
 
 import (
@@ -18,17 +17,84 @@ import (
 const (
 	// Every zone in use is a whole number of quarter hours from UTC.
 	step = 15 * time.Minute
+	// A live report reaches the gateway within seconds. A reading further than this from a
+	// quarter hour is a clock that has drifted or a report that waited, and says nothing.
+	Slack = 2 * time.Minute
 	// UTC-12 to UTC+14 are the zones that exist.
 	minOffset = -12 * time.Hour
 	maxOffset = 14 * time.Hour
+	// Readings in a row that must agree before a learned offset is taken or changed.
+	agree = 3
+	// A live clock advances its wall clock and receipt together; allow several seconds of
+	// mobile bunching (latency varying 0 to 5 s), with Slack bounding the rest.
+	liveJitter = 5 * time.Second
+	// Receipt that must pass since the last counted reading before another can count. A
+	// burst draining a buffer advances P.T much faster, and learning then takes a minute.
+	liveSpan = 30 * time.Second
 )
 
-// Book holds the zone each camera declared. A nil Book knows nothing, and every camera is in
-// the default.
+// Book holds one clock state per camera: the zone it declared and the offset proven from live
+// readings. A nil Book knows nothing, and every camera is in the default. Only a declared zone
+// is saved to disk: a guess is not a fact a restart should keep.
 type Book struct {
-	path string
-	mu   sync.Mutex
-	cams map[string]time.Duration
+	path     string
+	mu       sync.Mutex
+	recs     map[string]*recorder
+	fallback *time.Location
+}
+
+// liveGate keeps the last counted reading as the anchor. A same-candidate reading counts only
+// once at least liveSpan of receipt has passed since the anchor and its wall clock advanced by
+// the same amount within liveJitter; before that it neither counts nor moves the anchor. After
+// liveSpan a positive advance outside the jitter starts the count again from this message, while
+// a repeated P.T with no advance never counts. A backlog drained at exactly the pace it was
+// recorded advances P.T and receipt together and cannot be told from a clock change.
+type liveGate struct {
+	wall, recv time.Time
+}
+
+type gateVerdict int
+
+const (
+	gateIgnore gateVerdict = iota
+	gateCount
+	gateRestart
+)
+
+func (g *liveGate) check(wall, received time.Time) gateVerdict {
+	recvAdv := received.Sub(g.recv)
+	if recvAdv < liveSpan {
+		return gateIgnore
+	}
+	wallAdv := wall.Sub(g.wall)
+	if wallAdv <= 0 {
+		return gateIgnore
+	}
+	g.wall, g.recv = wall, received
+	if diff := wallAdv - recvAdv; diff >= -liveJitter && diff <= liveJitter {
+		return gateCount
+	}
+	return gateRestart
+}
+
+type recorder struct {
+	declared    time.Duration
+	hasDeclared bool
+	proven      time.Duration
+	hasProven   bool
+	candidate   time.Duration
+	seen        int
+	gate        liveGate
+}
+
+func (r *recorder) known() (time.Duration, bool) {
+	if r.hasProven {
+		return r.proven, true
+	}
+	if r.hasDeclared {
+		return r.declared, true
+	}
+	return 0, false
 }
 
 // entry is one camera in the file, seconds east of UTC. Only a zone the camera declared is
@@ -40,7 +106,7 @@ type entry struct {
 // Open reads the zones kept at path, so a restart does not send every camera back to the
 // default until it declares again. An empty path keeps nothing on disk.
 func Open(path string) (*Book, error) {
-	b := &Book{path: path, cams: map[string]time.Duration{}}
+	b := &Book{path: path, recs: map[string]*recorder{}}
 	if path == "" {
 		return b, nil
 	}
@@ -57,14 +123,22 @@ func Open(path string) (*Book, error) {
 	}
 	for ident, raw := range saved {
 		var e entry
-		if json.Unmarshal(raw, &e) != nil || e.Declared == nil {
-			continue
-		}
-		if d := time.Duration(*e.Declared) * time.Second; valid(d) {
-			b.cams[ident] = d
+		if json.Unmarshal(raw, &e) == nil && e.Declared != nil {
+			if d := time.Duration(*e.Declared) * time.Second; valid(d) {
+				b.recs[ident] = &recorder{declared: d, hasDeclared: true}
+			}
 		}
 	}
 	return b, nil
+}
+
+// SetFallback is the zone used when nothing is known about a recorder yet. Nil means UTC.
+func (b *Book) SetFallback(loc *time.Location) {
+	if b != nil {
+		b.mu.Lock()
+		b.fallback = loc
+		b.mu.Unlock()
+	}
 }
 
 // Loc is the zone ident's clock runs in, or def until the camera has declared one.
@@ -75,15 +149,157 @@ func (b *Book) Loc(ident string, def *time.Location) *time.Location {
 	return def
 }
 
-// Offset is what Loc answers for: false until the camera has declared a zone.
+// Offset is the proven offset if there is one, otherwise the declared zone. False until either.
 func (b *Book) Offset(ident string) (time.Duration, bool) {
 	if b == nil {
 		return 0, false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	offset, ok := b.cams[ident]
-	return offset, ok
+	if r := b.recs[ident]; r != nil {
+		return r.known()
+	}
+	return 0, false
+}
+
+// WithinSlack reports whether at is close enough to around to be a live message.
+func WithinSlack(at, around time.Time) bool {
+	d := at.Sub(around)
+	return d >= -Slack && d <= Slack
+}
+
+// Declared is the zone the camera stated, and false when it has stated none.
+func (b *Book) Declared(ident string) (time.Duration, bool) {
+	if b == nil {
+		return 0, false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if r := b.recs[ident]; r != nil && r.hasDeclared {
+		return r.declared, true
+	}
+	return 0, false
+}
+
+// Reading is the quarter-hour offset one live report suggests, or false when the report waited
+// or the clock was never set.
+func Reading(wall, received time.Time) (time.Duration, bool) {
+	if wall.IsZero() || received.IsZero() {
+		return 0, false
+	}
+	raw := wall.Sub(received)
+	offset := raw.Round(step)
+	if d := raw - offset; d > Slack || d < -Slack || offset < minOffset || offset > maxOffset {
+		return 0, false
+	}
+	return offset, true
+}
+
+// Resolve turns one P.T wall clock (local wall time read as if UTC) into UTC and records any
+// live reading that changes the recorder's proven offset. With a known offset the time is
+// always wall minus known, even for a report late by whole quarter hours. Only when that lies
+// ahead of receipt by more than Slack is the known offset impossible: the message's own reading
+// (when near a quarter hour) is used, else receipt. Up to Slack ahead is clamped to receipt.
+// Three agreeing live readings in a row, each at least 30 s after the last counted one through
+// the burst gate, change the proven offset; with a declaration only readings ahead of it, or
+// fitting it again, count. After the clock goes back under a declaration, messages may be stored
+// too early until three live readings over at least a minute fit the declaration again; that is
+// better than moving late messages.
+func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
+	if b == nil || wall.IsZero() {
+		return received.UTC()
+	}
+	reading, readingOK := Reading(wall, received)
+	b.mu.Lock()
+	r := b.recs[ident]
+	if r == nil {
+		r = &recorder{}
+		b.recs[ident] = r
+	}
+	var logLearn, logAhead, logBack bool
+	var was, ahead time.Duration
+	usable := false
+	if readingOK && (!r.hasDeclared || reading >= r.declared) {
+		usable = true
+		settled := r.hasDeclared && !r.hasProven && reading == r.declared ||
+			r.hasProven && r.proven == reading
+		if settled {
+			r.seen = 0
+		} else if r.seen > 0 && r.candidate == reading {
+			switch r.gate.check(wall, received) {
+			case gateCount:
+				r.seen++
+			case gateRestart:
+				r.seen = 1
+			}
+		} else {
+			r.candidate, r.seen = reading, 1
+			r.gate = liveGate{wall: wall, recv: received}
+		}
+		if !settled && r.seen >= agree {
+			r.seen = 0
+			if r.hasDeclared {
+				lead := reading - r.declared
+				prev := time.Duration(0)
+				if r.hasProven {
+					prev = r.proven - r.declared
+				}
+				if lead != prev {
+					r.proven, r.hasProven = reading, lead != 0
+					logAhead, ahead = lead > 0, lead
+					logBack = lead == 0
+				}
+			} else if !r.hasProven || r.proven != reading {
+				was, logLearn = r.proven, true
+				r.proven, r.hasProven = reading, true
+			}
+		}
+	}
+	known, hasKnown := r.known()
+	var result time.Time
+	if hasKnown {
+		at := wall.Add(-known).UTC()
+		switch {
+		case at.After(received.Add(Slack)):
+			if readingOK {
+				result = wall.Add(-reading).UTC()
+			} else {
+				result = received.UTC()
+			}
+		case at.After(received):
+			result = received.UTC()
+		default:
+			result = at
+		}
+	} else if readingOK && usable {
+		result = wall.Add(-reading).UTC()
+	} else {
+		loc := b.fallback
+		if loc == nil {
+			loc = time.UTC
+		}
+		result = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(),
+			wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
+	}
+	if result.After(received) {
+		result = received.UTC()
+	}
+	b.mu.Unlock()
+
+	if logAhead {
+		slog.Info("recorder clock ahead of declaration", slog.String("ident", ident), slog.Duration("ahead", ahead))
+	}
+	if logBack {
+		slog.Info("recorder clock follows declaration", slog.String("ident", ident))
+	}
+	if logLearn {
+		attrs := []any{slog.String("ident", ident), slog.String("offset", zone(reading).String())}
+		if was != 0 {
+			attrs = append(attrs, slog.String("was", zone(was).String()))
+		}
+		slog.Info("camera clock learned", attrs...)
+	}
+	return result
 }
 
 // Declare records the zone the camera says its clock runs in.
@@ -92,16 +308,19 @@ func (b *Book) Declare(ident string, offset time.Duration) {
 		return
 	}
 	b.mu.Lock()
-	was, had := b.cams[ident]
-	if had && was == offset {
+	r := b.recs[ident]
+	if r == nil {
+		r = &recorder{}
+		b.recs[ident] = r
+	}
+	if r.hasDeclared && r.declared == offset {
 		b.mu.Unlock()
 		return
 	}
-	b.cams[ident] = offset
-	// Saved under the lock: it happens once per change, and two saves cannot then land out of order.
+	had, was := r.hasDeclared, r.declared
+	*r = recorder{declared: offset, hasDeclared: true}
 	err := b.save()
 	b.mu.Unlock()
-
 	if err != nil {
 		slog.Warn("camera clocks not saved", slog.String("path", b.path), slog.Any("err", err))
 	}
@@ -117,10 +336,12 @@ func (b *Book) save() error {
 	if b.path == "" {
 		return nil
 	}
-	out := make(map[string]entry, len(b.cams))
-	for ident, d := range b.cams {
-		s := int(d / time.Second)
-		out[ident] = entry{Declared: &s}
+	out := make(map[string]entry, len(b.recs))
+	for ident, r := range b.recs {
+		if r.hasDeclared {
+			s := int(r.declared / time.Second)
+			out[ident] = entry{Declared: &s}
+		}
 	}
 	data, err := json.Marshal(out)
 	if err != nil {

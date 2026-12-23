@@ -18,6 +18,7 @@ import (
 	"github.com/assettrackhq/n9m"
 
 	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 	"github.com/assettrackhq/routly/gateway/internal/rawlog"
@@ -59,9 +60,13 @@ func newCardRig(t *testing.T, loc *time.Location) *liveRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	books, err := clock.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := New(Options{
 		MediaAddr: liveMediaAddr,
-		Decoder:   &decode.Decoder{Loc: loc, Now: time.Now}, Sink: out, Raw: raw, Allow: allow,
+		Decoder:   &decode.Decoder{Loc: loc, Clocks: books, Now: time.Now}, Sink: out, Raw: raw, Allow: allow,
 		PreAuthTimeout: 5 * time.Second, SessionIdle: time.Minute, ActivityReport: time.Minute,
 		Sessions: sessions, Live: streams, CommandWait: 8 * time.Second,
 	})
@@ -1051,5 +1056,32 @@ func TestN9MLiveStopLeavesCardPlaybackRunning(t *testing.T) {
 		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
 	if err := <-stopDone; err != nil {
 		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func TestN9MCardWindowAt09UTCAsksRecorderForNoon(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 180)
+
+	from := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	to := from.Add(30 * time.Minute)
+	type result struct {
+		clips []CardClip
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		clips, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to)
+		done <- result{clips, err}
+	}()
+	req := readJSON(t, frames)
+	p := paramOf(t, req)
+	if p["STARTTIME"] != "20261221120000" || p["ENDTIME"] != "20261221123000" {
+		t.Fatalf("09:00 UTC asked as %v..%v, want 12:00..12:30 recorder time", p["STARTTIME"], p["ENDTIME"])
+	}
+	sendJSON(t, control, fileListAnswer("s1", p["SERIAL"]))
+	if got := <-done; got.err != nil {
+		t.Fatalf("ListCard: %v", got.err)
 	}
 }

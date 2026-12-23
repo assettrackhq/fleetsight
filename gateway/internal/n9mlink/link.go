@@ -12,6 +12,7 @@ import (
 
 	"github.com/assettrackhq/n9m"
 
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
@@ -60,10 +61,13 @@ type link struct {
 	fps   map[int]channelFPS
 	// clockMu guards the recorder's clock offset in minutes east of UTC, from
 	// TIMEP.OFS. Card commands and playback carry recorder-clock times; positions and
-	// alarms stay on the decoder's clocks.
+	// alarms use the same clock book the decoder reads.
 	clockMu         sync.RWMutex
 	recorderOffset  int
 	recorderClockOK bool
+	// clocks is the gateway's clock book, where the declared TIMEP.OFS is kept over a
+	// restart and a live P.T may teach an offset until the recorder declares one.
+	clocks *clock.Book
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -160,7 +164,8 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 		return nil, errRefused
 	}
 
-	ln := &link{ident: ident, session: m.Session, conn: c, done: make(chan struct{})}
+	ln := &link{ident: ident, session: m.Session, conn: c, done: make(chan struct{}),
+		clocks: s.opts.Decoder.Clocks}
 	if err := ln.writeJSON(n9m.AckConnect(m.Session)); err != nil {
 		return nil, err
 	}
@@ -196,11 +201,12 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 	s.door.Active(ln, ln.ident)
 	if typ == n9m.FrameTypeBinary {
-		p, err := n9m.DecodeBinaryPosition(payload, s.opts.Decoder.LocOf(ln.ident))
+		p, err := n9m.DecodeBinaryPosition(payload, time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
 			return nil
 		}
+		p.Time = s.n9mPositionTime(ln, wallUTC(p.Time))
 		pos, f := s.opts.Decoder.N9MBinaryPosition(ln.ident, p)
 		s.position(ln, pos, f)
 		return nil
@@ -245,6 +251,9 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		}
 		if offsetOK {
 			ln.setRecorderOffset(offset)
+			// The recorder states the zone its clock runs in; the same book JT/T 808 declares
+			// its zone into carries it to position and alarm decoding.
+			s.opts.Decoder.Clocks.Declare(ln.ident, time.Duration(offset)*time.Minute)
 		}
 		ln.setFPS(parsed.main, parsed.sub)
 		s.applyFPS(ln.ident, parsed.main, parsed.sub)
@@ -265,13 +274,15 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		}
 		return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
 	case n9m.KindIOStatus:
-		st, err := m.IOStatus(s.opts.Decoder.LocOf(ln.ident))
+		st, err := m.IOStatus(time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
 		}
 		if st.Position != nil {
-			pos, f := s.opts.Decoder.N9MPosition(ln.ident, st.Position, st.Ignition, st.Inputs)
+			p := *st.Position
+			p.Time = s.n9mPositionTime(ln, wallUTC(p.Time))
+			pos, f := s.opts.Decoder.N9MPosition(ln.ident, &p, st.Ignition, st.Inputs)
 			s.position(ln, pos, f)
 		} else {
 			if st.Ignition != nil {
@@ -298,10 +309,13 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		}
 		ln.mergeParams(s.opts.Decoder.N9MModem(modem))
 	case n9m.KindAlarm:
-		a, err := m.Alarm(s.opts.Decoder.LocOf(ln.ident))
+		a, err := m.Alarm(time.UTC)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
+		}
+		if a.Position != nil {
+			a.Position.Time = s.n9mPositionTime(ln, wallUTC(a.Position.Time))
 		}
 		last := ln.last
 		last.Ident = ln.ident

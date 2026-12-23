@@ -21,6 +21,10 @@ await db.insert(vehicle).values({
   name: 'Expected recorder',
   expectedProtocol: 'n9m',
 });
+await db.insert(vehicle).values([
+  { id: 'veh-n9m-unset', ident: 'cam-n9m-unset', name: 'Unset recorder', protocol: 'n9m' },
+  { id: 'veh-jt-unset', ident: 'cam-jt-unset', name: 'Unset camera', expectedProtocol: 'jt808' },
+]);
 await db.insert(calcState).values([
   { deviceKey: 'veh-n9m', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
   { deviceKey: 'veh-n9m-expected', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
@@ -126,6 +130,103 @@ it('leaves an n9m card in UTC even with a learned offset stored', async () => {
     expect(await onCamera(id, new Date('2026-12-04T22:26:12.000Z'))).toBe(
       '2026-12-04T22:26:12.000Z',
     );
+    expect(await onCamera(id, new Date('2026-12-21T09:00:00.000Z'))).toBe(
+      '2026-12-21T09:00:00.000Z',
+    );
     expect((await fromCamera(id))('2026-12-05T00:26:12.000Z')).toBe('2026-12-05T00:26:12.000Z');
   }
+});
+
+it('leaves every n9m timestamp as the gateway sent it, whatever offset is stored', async () => {
+  const stored = await db.select().from(calcState);
+  const before = stored.find((row) => row.deviceKey === 'veh-n9m')?.state;
+  const at = (s: number) =>
+    `2026-12-23T09:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.000Z`;
+  const n9m = (
+    timestamp: string,
+    receivedAt: string,
+    patch: Partial<IngestPosition> = {},
+  ): IngestPosition => ({
+    ident: 'cam-n9m',
+    timestamp,
+    receivedAt,
+    'position.latitude': 52.2,
+    'position.longitude': 21,
+    'position.speed': 0,
+    'position.direction': 0,
+    'position.altitude': 0,
+    kind: 'live',
+    params: { 'position.valid': true },
+    ...patch,
+  });
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: at(560),
+    positions: [
+      n9m(at(522), at(523)),
+      n9m(at(533), at(533), { params: { 'position.valid': false } }),
+      n9m(at(599), at(599)),
+      n9m(at(613), at(613)),
+    ],
+    events: [
+      {
+        key: 'e-n9m',
+        ident: 'cam-n9m',
+        type: 'device_fault',
+        occurredAt: at(533),
+        receivedAt: at(533),
+        confidence: null,
+        lat: null,
+        lon: null,
+        speedKmh: null,
+        source: 'n9m/105',
+      },
+    ],
+    media: [
+      {
+        key: 'live-n9m',
+        ident: 'cam-n9m',
+        kind: 'live_record',
+        startedAt: at(540),
+        filmedAt: at(533),
+        durationMs: 1000,
+        sizeBytes: 1,
+        status: 'ready',
+        storageKey: 'k.mp4',
+        contentType: 'video/mp4',
+        fileName: 'k.mp4',
+      },
+    ],
+  });
+  expect(out.positions?.map((p) => p.timestamp)).toEqual([at(522), at(533), at(599), at(613)]);
+  expect(out.events?.[0]?.occurredAt).toBe(at(533));
+  expect(out.media?.[0]?.startedAt).toBe(at(540));
+  expect(out.media?.[0]?.filmedAt).toBe(at(533));
+  const after = (await db.select().from(calcState)).find(
+    (row) => row.deviceKey === 'veh-n9m',
+  )?.state;
+  expect(after).toEqual(before);
+});
+
+it('still learns and shifts another protocol in the same batch', async () => {
+  const timestamp = '2026-12-23T12:09:13.000Z';
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: timestamp,
+    positions: [
+      {
+        ident: 'cam-jt-unset',
+        timestamp,
+        receivedAt: '2026-12-23T09:09:13.000Z',
+        'position.latitude': 52.2,
+        'position.longitude': 21,
+        'position.speed': 0,
+        'position.direction': 0,
+        'position.altitude': 0,
+        kind: 'live',
+        params: { 'position.valid': true },
+      },
+    ],
+  });
+  expect(out.positions?.[0]?.timestamp).toBe('2026-12-23T09:09:13.000Z');
 });

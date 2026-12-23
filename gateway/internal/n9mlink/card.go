@@ -124,6 +124,11 @@ func (ln *link) setRecorderOffset(minutes int) {
 }
 
 func (ln *link) recorderClock() (int, bool) {
+	if ln.clocks != nil {
+		if off, ok := ln.clocks.Declared(ln.ident); ok {
+			return int(off / time.Minute), true
+		}
+	}
 	ln.clockMu.RLock()
 	defer ln.clockMu.RUnlock()
 	return ln.recorderOffset, ln.recorderClockOK
