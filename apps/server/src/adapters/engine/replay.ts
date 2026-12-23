@@ -13,6 +13,7 @@ import { mapLimit } from '../../infra/mapLimit.js';
 import {
   feederIn,
   feedVehicle,
+  HOLE,
   lastFixBefore,
   MONITOR_TYPE,
   type Pending,
@@ -209,8 +210,8 @@ async function step(
  * fault: the recompute is given up, said in the unit's log and the server's, and its row goes so the
  * sweeper and the live feed take the unit again. The chunk that failed starts at the row's `next`:
  * the intervals that began there or later go, every state the engine holds goes, and the trips the
- * chunks before it wrote stay. All of it and the row go in one transaction. The fixes stay
- * stored, so a later ask recomputes them.
+ * chunks before it wrote stay. All of it and the row go in one transaction, which leaves the moment
+ * of the cut behind (`HOLE`). The fixes stay stored, so the next ask recomputes from there.
  */
 async function failedTurn(vehicleId: string, ask: string | undefined, err: unknown, now: Date) {
   failed('recompute of a unit', err, { vehicleId });
@@ -231,6 +232,11 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
     await tx
       .delete(calcState)
       .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    const hole = { deviceKey: vehicleId, name: HOLE, state: { from: cut ?? pending.from } };
+    await tx
+      .insert(calcState)
+      .values(hole)
+      .onConflictDoUpdate({ target: [calcState.deviceKey, calcState.name], set: hole });
     await tx
       .insert(deviceLog)
       .values({ id: newId(), vehicleId, at: now, event: 'recompute.failed', detail });

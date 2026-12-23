@@ -5,7 +5,7 @@ import { IntervalEngine } from 'fleet-telematics-engine';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');
-const { alert, interval, vehicle } = await import('../db/schema.js');
+const { alert, calcState, interval, vehicle } = await import('../db/schema.js');
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { saveAlert } = await import('./alerts/index.js');
 const { createZone } = await import('./zones/index.js');
@@ -20,11 +20,13 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const units = limits.units;
-const { replayChunk, replayLookBack, replayChunksPerSweep } = units;
+const { replayChunk, replayLookBack, replayChunksPerSweep, replayMostFailures } = units;
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => {
-  Object.assign(units, { replayChunk, replayLookBack, replayChunksPerSweep });
+  Object.assign(units, {
+    ...{ replayChunk, replayLookBack, replayChunksPerSweep, replayMostFailures },
+  });
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -244,6 +246,60 @@ it('takes in a late drive that lands between where a recompute reads and where i
   expect(live.filter((one) => one.what === 'trip:')).toHaveLength(1);
   expect(await whole(id, now)).toEqual(live);
 }, 30_000);
+
+/// Half an hour of driving and half of standing by turns, for a day. Nothing is open across a stand,
+/// so the recompute of the last position alone would start long after the hole.
+it.each(['its first chunk', 'a later chunk', 'the search for its start'])(
+  'fills the hole of a recompute given up at %s with the next late position',
+  async (where) => {
+    const id = `given-up at ${where}`;
+    await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
+    const fixes: Fix[] = [];
+    let lat = -20;
+    for (let i = 0; i < 1440; i++) {
+      const driving = i % 60 < 30;
+      if (driving) lat += 0.005;
+      fixes.push({ at: START + i * MIN, lat, speed: driving ? 33 : 0 });
+    }
+    const newest = fixes.at(-1) as Fix;
+    const clock = newest.at + 5_000;
+    await send(id, fixes, clock);
+    await finish(id, clock);
+    const tripsOf = async () =>
+      (await intervalsOf(id)).filter((one) => one.what === 'trip:').length;
+    expect(await tripsOf()).toBe(24);
+
+    Object.assign(units, { replayChunk: 100, replayMostFailures: 1 });
+    const planning = where === 'the search for its start';
+    const from = START + (where === 'a later chunk' ? 12 : 0) * HOUR;
+    const { chunk, before } = storedFixes;
+    const broken = [
+      vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+        if (args[0] === id && args[3] > 1 && args[1].getTime() >= from) throw new Error('gone');
+        return chunk(...args);
+      }),
+      vi.spyOn(storedFixes, 'before').mockImplementation(async (...args) => {
+        if (args[0] === id && planning) throw new Error('gone');
+        return before(...args);
+      }),
+    ];
+    await send(id, [{ ...(fixes[500] as Fix), at: START + 500 * MIN + 30_000 }], clock);
+    await finish(id, clock);
+    for (const spy of broken) spy.mockRestore();
+    if (!planning) expect(await tripsOf()).toBeLessThan(24);
+
+    await send(id, [{ ...newest, at: newest.at - 30_000 }], clock + 5_000);
+    await finish(id, clock + 5_000);
+    const now = newest.at + HOUR;
+    await runSweeps(new Date(now));
+    const live = await intervalsOf(id);
+    expect(await tripsOf()).toBe(24);
+    expect(await whole(id, now)).toEqual(live);
+    const left = await db.select().from(calcState).where(eq(calcState.deviceKey, id));
+    expect(left.map((row) => row.name).filter((name) => name.startsWith('replay'))).toEqual([]);
+  },
+  30_000,
+);
 
 /// Ten metres outside a zone the engine holds a unit in it only if it was in before, so no fix tells.
 it('lets the rest of the server run while it looks for a start no fix settles', async () => {
