@@ -15,7 +15,7 @@ kept in an S3-compatible bucket; nothing here counts vehicles or gates on them.
 
 | Screen        | What it is for                                                                    |
 | ------------- | --------------------------------------------------------------------------------- |
-| Sign-in       | Password, then a six-digit code when the account has two-step verification on.    |
+| Sign-in       | A passkey, or a password and then a six-digit code when two-step is on.           |
 | Monitoring    | The map and the unit list, one beside the other: who is moving, idling, off air.  |
 | Units         | A unit's own page — its track, its trips, its camera, its last day.               |
 | Events        | Cards, filtered by day, type, severity and review state.                          |

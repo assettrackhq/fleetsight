@@ -3,8 +3,6 @@ import { emailChange } from '@routly/contract';
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { type EmailChanged, makeEmailChange, useEmailChange } from '../access/emailChange.js';
-import { spendAuthenticatorCode } from '../access/twofactor.js';
-import { checkPassword } from '../auth/password.js';
 import { COOKIE } from '../auth/session.js';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
@@ -27,17 +25,13 @@ import {
   textOf,
   type Vars,
 } from './kit.js';
+import { provedInFull } from './proof.js';
 
 export const ownEmail = new Hono<Vars>();
 
 /// Making a link ends the one before it, whether or not its letter leaves.
 const LETTER_UNSENT =
   'the letter could not be sent, and a link sent earlier no longer works: try again later';
-
-/// The password first: a wrong one must not use up the code typed beside it.
-const provedInFull = async (me: User, password: string, code: string): Promise<boolean> =>
-  (await checkPassword(password, me.passwordHash)) &&
-  (me.totpSecret === null || (await spendAuthenticatorCode(me, code)));
 
 ownEmail.post('/', signedIn, async (c) => {
   const me = c.get('user')!;

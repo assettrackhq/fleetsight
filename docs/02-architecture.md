@@ -188,8 +188,8 @@ nothing of another organisation's, and one run for nobody reads nothing at all. 
 table is guarded too: `fs_app` reads the rows `app.org_ids()` names.
 
 How a person signs in has a version, `user.sign_in_version`, which only moves forward: a trigger raises
-it with the address, the password or the authenticator, and when a removed person is restored. A
-sign-in, a link to confirm a new email and a change of password or two-step act on what was proved
+it with the address, the password or the authenticator, and when a removed person is restored, and
+adding or removing a passkey raises it in code. A sign-in, a link to confirm a new email and a change of password or two-step act on what was proved
 earlier, so each goes through `whileUnchanged` (`domain/people/people.ts`): it locks the person and
 refuses when the version has moved. Comparing the values instead would accept a proof again once
 they are back.

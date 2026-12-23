@@ -26,7 +26,7 @@ app.route('/settings', settings);
 const brand = async () => (await app.request('/brand')).json() as Promise<Record<string, unknown>>;
 
 it('answers the plain brand and the install name to anyone', async () => {
-  expect(await brand()).toEqual({ name: 'Routly Core', ...PLAIN_BRAND });
+  expect(await brand()).toEqual({ name: 'Routly Core', passkeyOrigin: null, ...PLAIN_BRAND });
 });
 
 it('no longer writes a brand through settings', async () => {
@@ -36,7 +36,7 @@ it('no longer writes a brand through settings', async () => {
     body: JSON.stringify({ brand: { monogram: 'NW' }, brandSetUp: true }),
   });
   expect(res.status).toBe(200);
-  expect(await brand()).toEqual({ name: 'Routly Core', ...PLAIN_BRAND });
+  expect(await brand()).toEqual({ name: 'Routly Core', passkeyOrigin: null, ...PLAIN_BRAND });
   expect((await readSettings()).brand).toEqual(PLAIN_BRAND);
   /// Nothing was written, so nothing is logged.
   expect((await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 }, 'UTC')).total).toBe(

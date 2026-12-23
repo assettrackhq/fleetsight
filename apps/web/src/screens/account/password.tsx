@@ -84,6 +84,7 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
         />
         {/* Says why the button waits, once there is a pair to compare. */}
         {confirm && problem ? <p className="text-label text-muted-foreground">{problem}</p> : null}
+        <p className="text-label text-muted-foreground">{m.account_text_password_change()}</p>
         <Problem error={error} />
       </form>
     </Modal>

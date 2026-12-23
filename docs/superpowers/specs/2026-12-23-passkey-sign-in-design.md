@@ -38,11 +38,11 @@ A Passkeys section sits between Two-factor and API keys.
 A "Sign in with a passkey" button sits under the password form's button. The browser offers the
 passkeys it holds for this console, so no address is typed.
 
-| The passkey's answer                      | Two-factor off | Two-factor on                                  |
-| ----------------------------------------- | -------------- | ---------------------------------------------- |
-| Valid, user verified                      | signed in      | signed in, no code asked                       |
-| Valid, user not verified                  | signed in      | a code or a backup code is asked, then signed in |
-| Unknown, removed, expired or wrong in any way | 401        | 401                                            |
+| The passkey's answer                          | Two-factor off | Two-factor on                                    |
+| --------------------------------------------- | -------------- | ------------------------------------------------ |
+| Valid, user verified                          | signed in      | signed in, no code asked                         |
+| Valid, user not verified                      | signed in      | a code or a backup code is asked, then signed in |
+| Unknown, removed, expired or wrong in any way | 401            | 401                                              |
 
 An unverified passkey signs in alone when two-factor is off because a password does the same there:
 each is one factor. All refusals in the last row have one text, so the answer does not say which
@@ -141,17 +141,17 @@ One new table and no change to existing ones. No backfill.
 
 `passkey`
 
-| Column          | Type                 | Note                                               |
-| --------------- | -------------------- | -------------------------------------------------- |
-| `org_id`        | text, not null       | as on every such table                             |
-| `id`            | text, primary key    | `newId()`, what the console names it by            |
-| `user_id`       | text, not null       | references `user`, `ON DELETE CASCADE`; indexed    |
-| `credential_id` | text, not null       | base64url, unique across organisations             |
-| `public_key`    | text, not null       | base64url of the COSE key; not a secret            |
-| `counter`       | bigint, not null     | the last signature counter                         |
-| `name`          | text, not null       | what the person typed                              |
-| `created_at`    | timestamptz, not null | defaults to now                                   |
-| `last_used_at`  | timestamptz          | null until the first sign-in                       |
+| Column          | Type                  | Note                                            |
+| --------------- | --------------------- | ----------------------------------------------- |
+| `org_id`        | text, not null        | as on every such table                          |
+| `id`            | text, primary key     | `newId()`, what the console names it by         |
+| `user_id`       | text, not null        | references `user`, `ON DELETE CASCADE`; indexed |
+| `credential_id` | text, not null        | base64url, unique across organisations          |
+| `public_key`    | text, not null        | base64url of the COSE key; not a secret         |
+| `counter`       | bigint, not null      | the last signature counter                      |
+| `name`          | text, not null        | what the person typed                           |
+| `created_at`    | timestamptz, not null | defaults to now                                 |
+| `last_used_at`  | timestamptz           | null until the first sign-in                    |
 
 It also gets what `AGENTS.md` asks of a table with an `org_id`: `ENABLE` and `FORCE ROW LEVEL SECURITY`
 and the policies `org` and `system`. Sign-in looks a credential up across organisations, as it does an
@@ -162,14 +162,14 @@ is expected to be 0055.
 
 ## Contract
 
-| Route                                  | Session | Body                        | Answers                                    |
-| -------------------------------------- | ------- | --------------------------- | ------------------------------------------ |
-| `GET /v1/auth/passkeys`                | yes     |                             | 200 the list, 401                          |
-| `POST /v1/auth/passkeys/start`         | yes     | password, code              | 200 creation options, 401, 409, 429, 503   |
-| `POST /v1/auth/passkeys`               | yes     | name, the browser's answer  | 201 the passkey, 400, 401, 409, 503        |
-| `POST /v1/auth/passkeys/{id}/remove`   | yes     | password or code            | 200, 401, 404, 409, 429                    |
-| `POST /v1/auth/sign-in/passkey/start`  | no      |                             | 200 request options, 429, 503              |
-| `POST /v1/auth/sign-in/passkey`        | no      | the browser's answer, code  | 200 `SignInAnswer`, 401, 429, 503          |
+| Route                                 | Session | Body                       | Answers                                  |
+| ------------------------------------- | ------- | -------------------------- | ---------------------------------------- |
+| `GET /v1/auth/passkeys`               | yes     |                            | 200 the list, 401                        |
+| `POST /v1/auth/passkeys/start`        | yes     | password, code             | 200 creation options, 401, 409, 429, 503 |
+| `POST /v1/auth/passkeys`              | yes     | name, the browser's answer | 201 the passkey, 400, 401, 409, 503      |
+| `POST /v1/auth/passkeys/{id}/remove`  | yes     | password or code           | 200, 401, 404, 409, 429                  |
+| `POST /v1/auth/sign-in/passkey/start` | no      |                            | 200 request options, 429, 503            |
+| `POST /v1/auth/sign-in/passkey`       | no      | the browser's answer, code | 200 `SignInAnswer`, 401, 429, 503        |
 
 The last one answers as password sign-in does: the person with a cookie, or `{ twoFactor: true }`. No
 MCP tool is added, and API keys do not reach these routes. 503 always means that `passkeyOrigin` is
@@ -177,12 +177,12 @@ MCP tool is added, and API keys do not reach these routes. 503 always means that
 
 New limits, each with its own variable:
 
-| Variable                          | Default | What it protects                                        |
-| --------------------------------- | ------- | ------------------------------------------------------- |
-| `FS_PASSKEY_PENDING_MINUTES`      | 5       | how long a challenge waits                              |
+| Variable                          | Default | What it protects                                                         |
+| --------------------------------- | ------- | ------------------------------------------------------------------------ |
+| `FS_PASSKEY_PENDING_MINUTES`      | 5       | how long a challenge waits                                               |
 | `FS_PASSKEY_STARTS`               | 60      | sign-ins one address may start in a window; an office shares one address |
-| `FS_PASSKEY_START_WINDOW_MINUTES` | 10      | the length of that window                               |
-| `FS_PASSKEYS_MOST`                | 20      | passkeys one person may hold; the next is refused with 409 |
+| `FS_PASSKEY_START_WINDOW_MINUTES` | 10      | the length of that window                                                |
+| `FS_PASSKEYS_MOST`                | 20      | passkeys one person may hold; the next is refused with 409               |
 
 ## Dependencies
 

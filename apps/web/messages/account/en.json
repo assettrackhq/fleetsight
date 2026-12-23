@@ -1,6 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "account_panel_two_factor": "Two-factor authentication",
+  "account_panel_passkeys": "Passkeys",
   "account_panel_api_keys": "API keys",
   "account_field_first_name": "First name",
   "account_field_last_name": "Last name",
@@ -32,5 +33,18 @@
   "account_dialog_set_up_two_factor_title": "Set up two-factor authentication",
   "account_dialog_turn_off_two_factor_title": "Turn off two-factor authentication?",
   "account_receipt_two_factor_on": "Two-factor authentication is on.",
-  "account_receipt_two_factor_off": "Two-factor authentication is off."
+  "account_receipt_two_factor_off": "Two-factor authentication is off.",
+  "account_button_add_passkey": "Add passkey",
+  "account_button_continue": "Continue",
+  "account_text_passkey_name_example": "Work laptop",
+  "account_receipt_passkey_added": "{name} added.",
+  "account_receipt_passkey_removed": "{name} removed.",
+  "account_empty_no_passkeys": "No passkeys",
+  "account_dialog_remove_passkey_title": "Remove {name}?",
+  "account_dialog_remove_passkey_text": "It stops signing you in at once, and your other sessions end.",
+  "account_text_passkeys_on_device": "A removed passkey may still be listed on your device. Delete it there too, in its password manager.",
+  "account_text_password_change": "Your other sessions end. Passkeys keep working.",
+  "account_error_passkey_held": "This device already holds a passkey of yours.",
+  "account_error_passkey_unsupported": "This device cannot store a passkey. Try another one.",
+  "account_error_passkey_failed": "The browser could not use a passkey. Try again."
 }

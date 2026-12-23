@@ -85,6 +85,16 @@ lowered). That includes events already stored when you set the contact: once it 
 of events from the hour before are sent too, and those events get their weather. Anything older, or
 arriving more than an hour late, keeps no weather and its position is not sent.
 
+## Passkeys
+
+People can sign in with a passkey when `FS_CONSOLE_URL` is an `https` address with a domain name; the
+compose file sets it from `FS_DOMAIN`. At an IP address or over plain `http` the console offers none
+(`http://localhost` is the exception, for development).
+
+A passkey belongs to one host name. If the install moves to another, the passkeys people have stop
+working: they sign in with their passwords and add new ones. The old ones stay in Account until they
+are removed. A password reset, by mail or with `routly password`, removes every passkey of that person.
+
 ## Object storage
 
 Clips and tachograph files can live in an S3-compatible bucket instead of on the box's disk. The
