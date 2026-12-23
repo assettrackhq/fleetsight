@@ -6,7 +6,6 @@ import { limits } from '../../config/limits.js';
 import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
-import { type SensorDefs, sensorsOf } from '../../domain/sensors/index.js';
 import { type RunSettings, readRunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
@@ -153,7 +152,6 @@ async function step(
   turn: { ask?: string },
   now: Date,
   run: RunSettings,
-  sensors: SensorDefs,
 ): Promise<boolean> {
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
@@ -211,9 +209,8 @@ async function step(
   // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
   const { engineInputs } = await import('../../domain/ingest/index.js');
   const { fireTransitions } = await import('../../domain/alerts/index.js');
-  const messages =
-    (await engineInputs([entry], pending.ask ?? pending.from, undefined, sensors))[0]?.messages ??
-    [];
+  /// Re-read every turn: a sensor edited while the recompute runs is what the later chunks read.
+  const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
   const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
   const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
@@ -306,7 +303,6 @@ export async function runReplays(now = new Date(), run?: RunSettings): Promise<n
   /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
   /// the retention sweep keeps everything then, and so does the recompute.
   const floor = new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
-  const sensors = await sensorsOf(asked.map((row) => row.deviceKey));
   let done = 0;
   let budget = limits.units.replayChunksPerSweep;
   let round = asked.map((row) => row.deviceKey);
@@ -316,8 +312,7 @@ export async function runReplays(now = new Date(), run?: RunSettings): Promise<n
       budget -= 1;
       const turn: { ask?: string } = {};
       try {
-        if (await serially(() => step(vehicleId, floor, turn, now, settings, sensors)))
-          more.push(vehicleId);
+        if (await serially(() => step(vehicleId, floor, turn, now, settings))) more.push(vehicleId);
         else done += 1;
       } catch (err) {
         await serially(() => failedTurn(vehicleId, turn.ask, err, now)).catch((again: unknown) =>
