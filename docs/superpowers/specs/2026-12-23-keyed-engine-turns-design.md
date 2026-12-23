@@ -1,0 +1,107 @@
+# Keyed engine turns
+
+Issue: #376. Checked against `main` at 4cf7879.
+
+## Why
+
+`serially` in `adapters/engine/feed.ts` is one promise chain for the whole process. Every turn of
+the engine — a batch's write and feed, a recompute chunk, the interval sweep, the connection sweep,
+and the alert, zone, group and sensor edits that drop or ask for engine state — waits in that one
+chain, across units and organisations. A long recompute chunk of one unit, or a sweep, holds every
+camera's ingest behind it.
+
+## Behaviour
+
+Work on one unit keeps its order. Work on unrelated units does not wait for it. Work that really
+changes state shared by every unit (a sweep over the whole organisation, a connection sweep, an
+alert or zone edit that drops alert calculators for every unit) keeps a process-wide lane.
+
+## What has to stay exclusive, and why
+
+Every engine turn reads state, decides, and writes it back, so two turns on the same state would
+each resume from what the other is about to replace:
+
+- **A unit's own engine state** — `calcState` rows under `deviceKey = vehicleId` (the engine's
+  `interval:%` calculators, the connectivity monitor's `interval:connectivity-monitor`, the unit's
+  `replay` row), its `interval` rows, its `telemetry` feed and its unit-keyed span memory
+  (`adapters/engine/spans.ts`). This is the state that must stay exclusive per unit.
+- **An alert's engine state** — `calcState` rows under `name = interval:alert-<id>` and the alert's
+  `interval` rows, dropped by `dropEngine` on every unit at once when the alert is edited, deleted
+  or forgotten, and read and written by every unit's turn while evaluating that alert. Because the
+  edit does not know which units cover the alert and drops them all, it must not run beside any
+  unit's turn.
+- **Process-wide sweep state** — `sweepByGap` and the connectivity monitor sweep every tracked unit
+  in one engine call, and `runSweeps` writes the organisation's `sweep:<org>` row; the connection
+  sweep closes quiet connections for every unit and fires their camera moments in one transaction.
+  Both keep process-wide exclusivity.
+- **Organisation-shared read-through caches** — `engineContext.lastRead` (one slot per organisation
+  between `profiles` and `geofences` of one engine call), `alertRows` and `zoneRows` (kept per
+  organisation under an `xmin`-based mark). They need no lane of their own: a slot overwritten by
+  another unit's turn carries a different unit list, which `geofences` treats as a miss and re-reads
+  the alerts, and the row caches reload whenever their mark changes. Concurrent readers of a cache
+  can only make it reload once more, never return state that does not match its mark.
+
+## Keys
+
+Two kinds of key, both in-process:
+
+- `unit:<vehicleId>` — the unit whose state the turn reads and writes. A turn that spans several
+  units (a gateway batch, or the settlement of what a batch owes) takes all of its unit keys at
+  once.
+- `*` — the process-wide lane. A `*` turn waits for every running unit turn to finish and holds
+  later unit turns until it ends, so it is exclusive against every unit. Waiters keep FIFO order;
+  once a `*` turn is waiting, later unit turns queue behind it instead of starving it.
+
+Implemented in `adapters/engine/lanes.ts` as one scheduler: a set of held keys, a flag for the
+process-wide turn, a count of `*` waiters and a FIFO list of waiting turns. `serially(lane, work)`
+adds a waiting turn and runs the first turns whose keys are free. A turn's keys are granted all at
+once and released in `finally`, so no turn holds one key while waiting for another and there is no
+deadlock. The scheduler keeps no per-key state: a key exists in `held` only while a turn is running
+and in the waiting list only while a turn waits, so nothing grows with the number of units seen. A
+turn that throws rejects its caller, releases its keys and leaves the lanes ready for the next turn.
+The change is in-process only; a second server process needs database locks and is out of scope.
+
+## Every caller of `serially` and its key
+
+| Caller | What the turn does | Key |
+| --- | --- | --- |
+| `domain/ingest/ingest.ts` `ingestBatch` | writes the batch's rows, pays what it owes, feeds the engine | `unit:<id>` for every unit in the batch and every unit owning an upload's pull request |
+| `domain/ingest/ingest.ts` `settleOwed` | pays what a queued batch stored as owed, replays its units | `unit:<id>` for the units in `owed.replays`, `owed.learned` and `owed.moments`, and the request owners of `owed.pulls`/`owed.verdicts` |
+| `adapters/engine/replay.ts` `runReplays` — `step` | one recompute chunk of one unit | `unit:<vehicleId>` |
+| `adapters/engine/replay.ts` `runReplays` — `failedTurn` | records a failed chunk of one unit | `unit:<vehicleId>` |
+| `jobs/intervals.ts` `runSweeps` | silence sweep of every unit, connectivity monitor, transitions, last-sweep row | `*` |
+| `jobs/connection.ts` `connectionJob` | closes quiet connections of every unit and fires their moments | `*` |
+| `domain/alerts/store.ts` `saveAlert` (update) | updates the alert and drops its engine state and owed firings | `*` |
+| `domain/alerts/store.ts` `deleteAlert` | trashes the alert, cancels owed firings, drops its engine state | `*` |
+| `domain/alerts/forget.ts` `forgetScope` | strips a unit or group from alerts, drops a switched-off alert's engine state | `*` |
+| `domain/alerts/forget.ts` `forgetZone` | strips a zone or zone group from alerts; runs inside the caller's turn and transaction | caller's `*` turn (`deleteZone`, `deleteZoneGroup`) |
+| `domain/zones/zones.ts` `replay` | asks a recompute of each unit a changed zone now covers or no longer covers | `unit:<id>` per unit, one turn each |
+| `domain/zones/zones.ts` `deleteZone` | trashes the zone and forgets it from alerts in one transaction | `*` |
+| `domain/zones/groups.ts` `deleteZoneGroup` | trashes the zone group and forgets it from alerts in one transaction | `*` |
+| `domain/sensors/channels.ts` `afterSensors` | drops the readings a sensor edit invalidated and asks the unit's recompute when ignition changed | `unit:<vehicleId>` |
+| `domain/sensors/trash.ts` `replayUnit` | asks a restored sensor's unit to recompute | `unit:<vehicleId>` |
+| `domain/fleet/trash.ts` `restored` | asks a restored unit to recompute | `unit:<id>` |
+| `domain/fleet/vehicles.ts` update | asks a unit whose trip detection changed to recompute | `unit:<id>` |
+| `cli/commands.ts` `resetTrips` | asks one unit to recompute from the epoch | `unit:<unit.id>` |
+
+`requestReplay` and `feed` have no lane of their own: they are only called from inside one of the
+turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s settle/replay, `feed`,
+`settleOwed`, `zones.replay`, and the sensor/vehicle/CLI callers), which already holds the unit's
+key. A caller adding a new one wraps it in `serially(unitKey(id), …)`.
+
+## Rejected alternatives
+
+- **One promise-chain per key in a `Map`** — simple, but keeps one resolved promise per unit ever
+  seen unless entries are deleted on settle, and deleting needs care against a queued turn; the
+  key-set scheduler keeps nothing per key and grants multi-key turns atomically.
+- **An organisation key for every turn** — would still make one unit's turn delay every other unit
+  in its organisation, which is the complaint, and no mutable state in a turn is shared by an
+  organisation outside the mark-checked caches above.
+- **Splitting the sweep and connection sweep per unit** — would let units run during a sweep, but
+  the engine's sweeper and connectivity monitor sweep the whole organisation in one call; splitting
+  them is a larger change than this issue and left out.
+
+## Left out
+
+A second server process (and database locks); batching the SQL inside a turn; refactoring the
+settings and sensor reads inside `domain/ingest` (#377).
