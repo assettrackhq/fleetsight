@@ -358,6 +358,27 @@
       "when": 1797982178572,
       "tag": "0050_request_country",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797983614925,
+      "tag": "0051_key_restrictions",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797985222079,
+      "tag": "0052_key_country_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797998393899,
+      "tag": "0053_sign_in_version",
+      "breakpoints": true
     }
   ]
 }

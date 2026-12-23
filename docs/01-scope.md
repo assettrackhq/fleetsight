@@ -63,14 +63,14 @@ owner: every table carries an `org_id`, and in this edition it always names the 
 **The partner contour.** Clients, users, usage, audit-as-a-product: four screens that exist so a
 distributor can resell. A distributor is not installing this repository.
 
-**Mail, except four letters.** `FS_SMTP_URL` and `FS_MAIL_FROM` buy an invitation that arrives by
-itself, a link to set a forgotten password (with `FS_CONSOLE_URL` too), the letter an alert's email
-action writes to the people and addresses it names, and the tachograph reminder. `infra/mail.ts`
+**Mail, except a few letters.** `FS_SMTP_URL` and `FS_MAIL_FROM` buy an invitation that arrives by
+itself, a link to set a forgotten password or to confirm a new sign-in email (both with
+`FS_CONSOLE_URL` too), the letter an alert's email action writes to the people and addresses it names, and the tachograph reminder. `infra/mail.ts`
 hands a letter to a relay and never throws. Everything else the spec
 meant to send a letter about is a state in the console instead: a request's status in History, a
 report's last-run time, the connectivity line on a unit. A person
 chooses which alarms reach them, not how they are mailed, and there are no mailed reports; empty
-variables switch the four letters off and
+variables switch the letters off and
 leave the install exactly as it was. `docs/02-architecture.md` describes how.
 
 **Driver scoring.** Who is costing money answers a question an owner with a handful of drivers

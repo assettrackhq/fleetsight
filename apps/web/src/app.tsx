@@ -40,6 +40,7 @@ const Report = lazy(() => chunk.report().then((m) => ({ default: m.Report })));
 const Share = lazy(() => chunk.share().then((m) => ({ default: m.Share })));
 const Shared = lazy(() => chunk.shared().then((m) => ({ default: m.Shared })));
 const ChoosePassword = lazy(() => chunk.password().then((m) => ({ default: m.ChoosePassword })));
+const ConfirmEmail = lazy(() => chunk.confirmEmail().then((m) => ({ default: m.ConfirmEmail })));
 const SignIn = lazy(() => chunk.signIn().then((m) => ({ default: m.SignIn })));
 const Objects = lazy(() => chunk.objects().then((m) => ({ default: m.ObjectsRoutes })));
 const Log = lazy(() => chunk.log().then((m) => ({ default: m.LogRoutes })));
@@ -60,6 +61,7 @@ export function App() {
           {/* A mailed link: the token is the proof, and there is no session to ask for yet. */}
           <Route path="/join/:token" element={<ChoosePassword kind="join" />} />
           <Route path="/reset/:token" element={<ChoosePassword kind="reset" />} />
+          <Route path="/confirm-email/:token" element={<ConfirmEmail />} />
           {/* A sheet to print carries no sidebar and no tabs, so it sits outside the frame too. */}
           <Route path="/dashboards/:id/print" element={<PrintScreen />} />
           {/* Where `routly login` points: a door of its own that asks for a session itself. */}

@@ -252,5 +252,34 @@
   "common_tip_remove": "Remove {label}",
   "common_tip_undo_shortcut": "Undo (⌘Z)",
   "common_title_new_widget": "New widget",
-  "common_term_account": "Account"
+  "common_term_account": "Account",
+  "common_button_key_restrictions": "Restrictions",
+  "common_dialog_key_restrictions": "Restrict {name}",
+  "common_field_key_countries": "Countries",
+  "common_field_key_ranges": "IP addresses and ranges",
+  "common_receipt_key_restrictions": "Restrictions of {name} saved.",
+  "common_text_country_credit": "IP Geolocation by DB-IP",
+  "common_text_key_countries": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} country",
+        "countPlural=*": "{count} countries"
+      }
+    }
+  ],
+  "common_text_key_ranges": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} IP range",
+        "countPlural=*": "{count} IP ranges"
+      }
+    }
+  ],
+  "common_tip_key_countries": "An address whose country is unknown is refused once a country is picked.",
+  "common_tip_key_ranges": "One per line. Empty allows any address.",
+  "common_tip_key_restrictions": "Restrictions apply to requests over HTTP, not to routly mcp run on the server. Behind a proxy they are only as good as FS_TRUSTED_PROXIES: a wrong number lets a caller forge its address."
 }

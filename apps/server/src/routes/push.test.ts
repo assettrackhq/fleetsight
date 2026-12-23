@@ -27,6 +27,7 @@ const me: User = {
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,
+  signInVersion: 1,
   appearance: null,
   measurement: null,
   notifying: { ...PLAIN_NOTIFYING, atLeast: 5 },

@@ -1,18 +1,17 @@
 import type { ReactNode } from 'react';
 import type { ApiKey } from '@/api';
 import { stateColumn } from '@/components/domain/columns';
+import { expired } from '@/components/domain/KeyRestrictions';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { type Column, DataTable } from '@/components/ui/table';
 import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
-const expired = (at: string | null) => at !== null && Date.parse(at) <= Date.now();
-
 export const stateOf = (key: ApiKey) =>
   key.revokedAt
     ? m.common_badge_revoked()
-    : expired(key.expiresAt)
+    : expired(key)
       ? m.common_badge_expired()
       : m.common_badge_active();
 
@@ -43,9 +42,7 @@ export const keyColumns: Column<ApiKey>[] = [
   { key: 'used', header: m.settings_term_last_used(), hide: 'sm', cell: (k) => when(k.lastUsedAt) },
   stateColumn((key) => (
     <span title={key.revokedAt ? at(key.revokedAt) : key.expiresAt ? at(key.expiresAt) : undefined}>
-      <Badge tone={key.revokedAt || expired(key.expiresAt) ? 'danger' : 'success'}>
-        {stateOf(key)}
-      </Badge>
+      <Badge tone={key.revokedAt || expired(key) ? 'danger' : 'success'}>{stateOf(key)}</Badge>
     </span>
   )),
 ];

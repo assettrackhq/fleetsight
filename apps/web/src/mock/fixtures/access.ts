@@ -24,6 +24,8 @@ export const keys: ApiKey[] = [
     expiresAt: null,
     lastUsedAt: back(9 * HOUR),
     revokedAt: null,
+    ranges: ['203.0.113.0/24', '2001:db8::/32'],
+    countries: ['NL'],
   },
   {
     id: 'k2',
@@ -38,6 +40,8 @@ export const keys: ApiKey[] = [
     expiresAt: null,
     lastUsedAt: back(40 * MIN),
     revokedAt: null,
+    ranges: [],
+    countries: [],
   },
   {
     id: 'k3',
@@ -52,6 +56,8 @@ export const keys: ApiKey[] = [
     expiresAt: back(110 * DAY),
     lastUsedAt: back(120 * DAY),
     revokedAt: back(100 * DAY),
+    ranges: [],
+    countries: [],
   },
 ];
 

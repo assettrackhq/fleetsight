@@ -276,6 +276,7 @@
   "settings_text_audit_tacho_untrack": "Tachograph tracking stopped",
   "settings_text_audit_tacho_upload": "Tachograph file uploaded",
   "settings_text_audit_keys_mint": "Key created",
+  "settings_text_audit_keys_restrict": "Key restrictions changed",
   "settings_text_audit_keys_revoke": "Key revoked",
   "settings_text_audit_media_event": "Clip attached to an event",
   "settings_text_audit_media_hold": "Clip held",
@@ -311,6 +312,7 @@
   "settings_text_audit_unit_groups_delete": "Group deleted",
   "settings_text_audit_unit_groups_update": "Group changed",
   "settings_text_audit_unit_views_write": "Unit views changed",
+  "settings_text_audit_users_email": "Sign-in email changed",
   "settings_text_audit_users_invite": "Person invited",
   "settings_text_audit_users_invite_relink": "Invitation re-sent",
   "settings_text_audit_users_join": "Invitation accepted",
@@ -692,8 +694,7 @@
   "settings_table_api_result": "Result",
   "settings_term_api_key": "Key",
   "settings_term_api_result": "Result",
-  "settings_text_api_country_credit": "IP Geolocation by DB-IP",
   "settings_text_api_country_unknown": "Unknown country",
   "settings_text_api_ms": "{ms} ms",
-  "settings_tip_api_capped": "One key writes at most {count} refusals a minute for being revoked, expired or too fast; the rest are not listed."
+  "settings_tip_api_capped": "One key writes at most {count} refusals a minute for being revoked, expired, too fast or outside its restrictions; the rest are not listed."
 }

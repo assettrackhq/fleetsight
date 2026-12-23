@@ -1,8 +1,17 @@
-// A key beside the list: who created it, what it may do and when it was last used, revoking it
-// under the ⋯.
+// A key beside the list: who created it, where it may be used from, what it may do and when it was
+// last used, restricting and revoking it under the ⋯.
 
 import type { ApiKey } from '@/api';
-import { Ban, History, KeyRound, ListChecks, Tag, UserRound } from '@/components/icons';
+import { restrictionsOf } from '@/components/domain/KeyRestrictions';
+import {
+  Ban,
+  History,
+  KeyRound,
+  ListChecks,
+  ShieldCheck,
+  Tag,
+  UserRound,
+} from '@/components/icons';
 import { MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
 import { RowGroup, ValueRow } from '@/components/ui/setting-rows';
@@ -15,14 +24,17 @@ export function KeyPanel({
   state,
   mayWrite,
   onClose,
+  onRestrict,
   onRevoke,
 }: {
   apiKey: ApiKey;
   state: string;
   mayWrite: boolean;
   onClose: () => void;
+  onRestrict: () => void;
   onRevoke: () => void;
 }) {
+  const live = state === m.common_badge_active();
   return (
     <Panel
       title={apiKey.name}
@@ -32,6 +44,15 @@ export function KeyPanel({
         mayWrite && !apiKey.revokedAt ? (
           <MoreMenu
             items={[
+              ...(live
+                ? [
+                    {
+                      label: m.common_button_key_restrictions(),
+                      icon: <ShieldCheck />,
+                      onSelect: onRestrict,
+                    },
+                  ]
+                : []),
               { label: m.common_button_revoke(), icon: <Ban />, onSelect: onRevoke, danger: true },
             ]}
           />
@@ -54,6 +75,11 @@ export function KeyPanel({
           icon={History}
           label={m.settings_term_last_used()}
           value={ago(apiKey.lastUsedAt)}
+        />
+        <ValueRow
+          icon={ShieldCheck}
+          label={m.common_button_key_restrictions()}
+          value={restrictionsOf(apiKey) ?? m.common_badge_none()}
         />
       </RowGroup>
       <RowGroup title={m.settings_term_permissions()}>

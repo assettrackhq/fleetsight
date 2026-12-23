@@ -531,6 +531,7 @@
   },
   "/v1/auth/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200
@@ -545,6 +546,7 @@
       "limits": {
         "cardWatchMinutes": 10,
         "liveTilesMost": 16,
+        "mailsLinks": false,
         "mediaPageMost": 100,
         "pullLongestMinutes": 5,
         "recordingLongestMinutes": 30,
@@ -3114,6 +3116,7 @@
   },
   "/v1/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200

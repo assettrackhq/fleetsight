@@ -3,7 +3,13 @@ import { expect, it } from 'vitest';
 import type { Me } from '@/api';
 import { nextProfile, ProfileSection } from './profile';
 
-const me = { id: 'u1', email: 'ada@example.com', firstName: 'Ada', lastName: 'Lovelace' } as Me;
+const me = {
+  id: 'u1',
+  email: 'ada@example.com',
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+  limits: { mailsLinks: true },
+} as Me;
 const names = { firstName: 'Ada', lastName: 'Lovelace' };
 
 it('shows the names as plain fields in the row, the email as text and no Save button', () => {

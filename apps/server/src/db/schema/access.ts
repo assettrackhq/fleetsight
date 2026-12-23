@@ -1,5 +1,5 @@
 import { type Appearance, DEVICE_STATES, type Measurement, type Notifying } from '@routly/contract';
-import { index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { type Action, ROLES } from '../../access/rbac.js';
 import { byOrg, organization, orgId, type Row, stamp } from './shared.js';
 
@@ -20,6 +20,11 @@ export const user = pgTable(
     totpSecret: text('totp_secret'),
     /// The SHA-256 of each backup code still unused; null until 2FA is turned on.
     totpBackupHashes: jsonb('totp_backup_hashes').$type<string[]>(),
+    /// Counts the changes to how this person signs in. The trigger `sign_in_version` raises it with
+    /// the address, the password or the authenticator, and when a removed person is restored, so
+    /// what was decided on one version is never good again after any of them, even once the values
+    /// themselves are back.
+    signInVersion: integer('sign_in_version').notNull().default(1),
     /// How this person asked their console to look; null until they saved one. The server never
     /// reads inside it — only the console gives these values meaning.
     appearance: jsonb('appearance').$type<Appearance>(),
@@ -118,6 +123,17 @@ export const apiKey = pgTable(
     expiresAt: stamp('expires_at'),
     lastUsedAt: stamp('last_used_at'),
     revokedAt: stamp('revoked_at'),
+    /// Where the key may be used from; an empty list restricts nothing.
+    ranges: jsonb('ranges').notNull().default([]).$type<string[]>(),
+    countries: jsonb('countries').notNull().default([]).$type<string[]>(),
+    /// Every country the key has been used from, as ISO codes. Kept past the request log's
+    /// retention on purpose, and holds no address.
+    countriesSeen: jsonb('countries_seen').notNull().default([]).$type<string[]>(),
+    /// New countries its owner has not been told of yet, with the time of the first use from each.
+    noticesDue: jsonb('notices_due')
+      .notNull()
+      .default([])
+      .$type<{ country: string; at: string }[]>(),
   },
   (t) => [index('api_key_owner').on(t.ownerUserId), byOrg('api_key', t)],
 );
