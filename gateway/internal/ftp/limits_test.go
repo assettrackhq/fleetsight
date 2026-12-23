@@ -11,9 +11,9 @@ import (
 )
 
 func TestDotDotIsNotAFileName(t *testing.T) {
-	_, rec, addr := serve(t, Options{})
+	_, rec, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
-	c.must(230, c.say("USER cam"))
+	login(c, "cam")
 	data := c.passive()
 	defer data.Close()
 	c.must(553, c.say("STOR .."))
@@ -23,7 +23,7 @@ func TestDotDotIsNotAFileName(t *testing.T) {
 }
 
 func TestALineWithNoEndClosesTheSession(t *testing.T) {
-	_, _, addr := serve(t, Options{})
+	_, _, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
 	if _, err := c.conn.Write(bytes.Repeat([]byte("A"), lineMax+10)); err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestALineWithNoEndClosesTheSession(t *testing.T) {
 }
 
 func TestFeatOffersOnlyWhatIsServed(t *testing.T) {
-	_, _, addr := serve(t, Options{})
+	_, _, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
 	if _, err := c.conn.Write([]byte("FEAT\r\n")); err != nil {
 		t.Fatal(err)
@@ -111,9 +111,9 @@ func TestABrokenConnectionAtTheLimitIsNotACleanEnd(t *testing.T) {
 }
 
 func TestANulInAFileNameIsRefused(t *testing.T) {
-	_, rec, addr := serve(t, Options{})
+	_, rec, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
-	c.must(230, c.say("USER cam"))
+	login(c, "cam")
 	data := c.passive()
 	defer data.Close()
 	c.must(553, c.say("STOR a\x00b.mp4"))
@@ -125,9 +125,9 @@ func TestANulInAFileNameIsRefused(t *testing.T) {
 }
 
 func TestPublicHostMayBeAName(t *testing.T) {
-	_, _, addr := serve(t, Options{PublicIP: "localhost"})
+	_, _, addr := serve(t, Options{Pass: testPass, PublicIP: "localhost"})
 	c := dial(t, addr)
-	c.must(230, c.say("USER cam"))
+	login(c, "cam")
 	line := c.must(227, c.say("PASV"))
 	if !strings.Contains(line, "(127,0,0,1,") {
 		t.Fatalf("PASV = %q", line)
@@ -145,15 +145,15 @@ func TestASessionThatNeverLogsInIsHungUpOn(t *testing.T) {
 }
 
 func TestALoggedInSessionOutlivesThePreLoginDeadline(t *testing.T) {
-	_, _, addr := serve(t, Options{PreAuthTimeout: 200 * time.Millisecond})
+	_, _, addr := serve(t, Options{Pass: testPass, PreAuthTimeout: 200 * time.Millisecond})
 	c := dial(t, addr)
-	c.must(230, c.say("USER cam"))
+	login(c, "cam")
 	time.Sleep(400 * time.Millisecond)
 	c.must(200, c.say("NOOP"))
 }
 
 func TestOneAddressPastItsCapIsRefused(t *testing.T) {
-	_, _, addr := serve(t, Options{MaxConnsPerIP: 1})
+	_, _, addr := serve(t, Options{Pass: testPass, MaxConnsPerIP: 1})
 	dial(t, addr)
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
@@ -174,9 +174,9 @@ func TestChangingDirectoryNeedsALogin(t *testing.T) {
 }
 
 func TestRelativeDirectoryChangesStopGrowing(t *testing.T) {
-	_, _, addr := serve(t, Options{})
+	_, _, addr := serve(t, Options{Pass: testPass})
 	c := dial(t, addr)
-	c.must(230, c.say("USER cam"))
+	login(c, "cam")
 	c.must(250, c.say("CWD "+strings.Repeat("a", lineMax/2)))
 	c.must(553, c.say("CWD "+strings.Repeat("b", lineMax/2)))
 }

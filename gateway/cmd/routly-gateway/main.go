@@ -213,9 +213,6 @@ func main() {
 				stop()
 			}
 		}()
-		if cfg.FTPPass == "" {
-			slog.Warn("FS_FTP_PASS is unset: any camera that finds the port can upload")
-		}
 	} else {
 		slog.Warn("FS_FTP_PUBLIC_HOST is unset: card pulls have nowhere to land unless the platform names an FTP server")
 	}
