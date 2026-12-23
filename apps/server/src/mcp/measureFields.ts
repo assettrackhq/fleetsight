@@ -61,8 +61,16 @@ function filterPaths(value: unknown, base: string[], source: string): QuantityPa
     return value.flatMap((one, i) => filterPaths(one, [...base, String(i)], source));
   }
   if (!isObject(value)) return [];
-  if (Array.isArray(value.all)) return filterPaths(value.all, [...base, 'all'], source);
-  if (Array.isArray(value.any)) return filterPaths(value.any, [...base, 'any'], source);
+  if (Array.isArray(value.all) || Array.isArray(value.any)) {
+    const out: QuantityPath[] = [];
+    if (Array.isArray(value.all)) {
+      out.push(...filterPaths(value.all, [...base, 'all'], source));
+    }
+    if (Array.isArray(value.any)) {
+      out.push(...filterPaths(value.any, [...base, 'any'], source));
+    }
+    return out;
+  }
   const shape = fieldShape(source, value.field);
   if (!shape || value.value === undefined) return [];
   return [{ path: [...base, 'value'], quantity: MEASURED_SHAPES[shape] }];

@@ -535,6 +535,10 @@ func TestN9MLateMessagesKeepOwnTimeWithKnownOffset(t *testing.T) {
 				sendJSON(t, c, syntheticIOPositionFrame(wall, i%2))
 				got := waitPositions(t, plat, before+i+1)
 				want := base.Add(-delay)
+				// The setup position at base-1h holds this whole second with another payload.
+				if mode != "declared" && delay == time.Hour {
+					want = want.Add(time.Millisecond)
+				}
 				if !got[before+i].OccurredAt.Equal(want) {
 					t.Fatalf("late %v stored at %s, want %s", delay, got[before+i].OccurredAt, want)
 				}
