@@ -186,6 +186,14 @@ export async function writeFirings(
   /// Each start's end in this batch, so a later late start already pulling the same episode is
   /// not pulled again; an open episode has none.
   const spot = (f: Firing) => `${f.alertId}\u0000${f.t.vehicleId}\u0000${f.place?.zoneId ?? ''}`;
+  /// Each spot's ends in this batch, oldest first, so a start in it before a later told one sees
+  /// an end between them that is not written yet.
+  const batchEnds = new Map<string, Date[]>();
+  for (const g of mine) {
+    if (g.edge !== 'end') continue;
+    const key = spot(g);
+    batchEnds.set(key, [...(batchEnds.get(key) ?? []), g.t.timestamp]);
+  }
   const nextEnd = new Map<string, Date>();
   const episodeEnds = new Map<Firing, Date>();
   for (const g of [...mine].reverse()) {
@@ -213,6 +221,7 @@ export async function writeFirings(
       fresh.has(f),
       judged,
       episodeEnds.get(f),
+      batchEnds.get(spot(f)),
     );
     if (!outcome) continue;
     const { status, start, pull } = outcome;

@@ -20,13 +20,14 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import type { Judged } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { MINUTE_MS, SECOND_MS } from '../../config/time.js';
+import { MINUTE_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, alertAction, alertFiring } from '../../db/schema.js';
 import type { Firing } from './fire.js';
 import { judgedLive } from './rejudge.js';
+import { beganAt, repeatedEdge, sameZone } from './repeat.js';
 
-export const num = (v: unknown) => (typeof v === 'number' ? v : null);
+export { beganAt, num } from './repeat.js';
 
 /// Whether the firing read has a clip or a still among its actions.
 const pulledMedia = () =>
@@ -50,17 +51,6 @@ const before = (row: AlertRow, f: Firing, edge: AlertEdge) =>
     eq(alertFiring.edge, edge),
     lte(alertFiring.at, f.t.timestamp),
   );
-
-/// Firings of the same zone as `f`, when it names one: an inside zone trigger is one episode per
-/// zone, so its start pairs, cools and counts towards the cap with that zone's alone.
-const sameZone = (f: Firing) =>
-  f.place?.zoneId ? sql`${alertFiring.trigger} ->> 'zoneId' = ${f.place.zoneId}` : undefined;
-
-/// When an end's episode began: its duration back from its end.
-export const beganAt = (f: Firing) => {
-  const duration = num(f.t.data.duration);
-  return duration === null ? null : new Date(f.t.timestamp.getTime() - duration * SECOND_MS);
-};
 
 /**
  * The start firing of an end's episode, if one was written. A camera end's is the newest start of
@@ -157,6 +147,7 @@ export async function statusOf(
   fresh: boolean,
   judged?: Judged,
   episodeEnd?: Date,
+  batchEnds: readonly Date[] = [],
 ) {
   const at = f.t.timestamp;
   const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
@@ -175,6 +166,8 @@ export async function statusOf(
   }
   /// A recompute over fixes the live feed judged: what it finds again there is written, not acted.
   if (judged && (await judgedLive(row, f, start, judged))) return done('late');
+  /// An edge already told under an earlier episode beginning is recorded, not acted on again.
+  if (await repeatedEdge(row, f, start, batchEnds)) return done('late');
   const old = now.getTime() - heard.getTime() > limits.firings.latest;
   const pull = old && fresh && (f.edge !== 'start' || !(await pulledAhead(row, f, episodeEnd)));
   if (old && !pull) return done('late');
