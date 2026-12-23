@@ -109,7 +109,13 @@ export function createReports<C = undefined, S extends string = string>(
    */
   async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
     const metrics = spec.metrics ?? [];
-    const columns = (spec.columns ?? []).map((key) => columnOf(spec.source, metrics, key));
+    const levels = levelsOf(spec.groupBy, spec.source);
+    const columns = (spec.columns ?? []).map((key) => {
+      const column = columnOf(spec.source, metrics, key);
+      if (column.shape === 'stamp' && levels.some((level) => level.time && level.field === key))
+        return { ...column, timeBucket: true as const };
+      return column;
+    });
     const ranAt = new Date().toISOString();
     const read = fieldsRead(spec);
     const credits = creditsOf(spec.source, read);

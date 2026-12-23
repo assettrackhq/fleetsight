@@ -61,7 +61,13 @@ export type Shape = 'text' | 'int' | 'num1' | 'min' | 'stamp';
 /// be kilometres an hour or bytes. A column carries the unit in place of the shape it refines.
 export type Unit = 'km' | 'kmh' | 'celsius' | 'hours' | 'sec' | 'bytes';
 
-export type Column = { key: string; label: string; align?: 'right'; shape?: Shape | Unit };
+export type Column = {
+  key: string;
+  label: string;
+  align?: 'right';
+  shape?: Shape | Unit;
+  timeBucket?: true;
+};
 export type Row = Record<string, string | number>;
 
 /// A report, answered: the columns it has, the rows under them and the line at the bottom. Named

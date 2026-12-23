@@ -183,6 +183,9 @@ describe('the zone itself', () => {
     read('Mars/Base');
     expect(heading(day)).toBe('Day (Mars/Base)');
     expect(heading(day, true)).toBe('Day (Mars/Base)');
+    const bucket = { ...began, timeBucket: true as const };
+    expect(heading(bucket)).toBe('Began (Mars/Base)');
+    expect(heading(bucket, true)).toBe('Began (Mars/Base)');
     expect(heading(began, true)).toBe(`Began (${BROWSER_ZONE})`);
   });
 

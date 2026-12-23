@@ -41,7 +41,7 @@ const FILE_UNITS: Partial<Record<NonNullable<Column['shape']>, string>> = {
  */
 export function heading(column: Column, forFile = false): string {
   const { key, shape, label } = column;
-  if (key === 'day' && (forFile || readerZoneName() !== timeZone()))
+  if ((key === 'day' || column.timeBucket) && (forFile || readerZoneName() !== timeZone()))
     return `${label} (${readerZoneName()})`;
   if (forFile) {
     if (shape === 'stamp') return `${label} (${timeZone()})`;
