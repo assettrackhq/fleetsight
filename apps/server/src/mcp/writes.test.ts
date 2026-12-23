@@ -367,7 +367,7 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
 
   const whole = await run('list_dashboards', { dashboardId: id });
   expect(whole.answer.isError).toBeUndefined();
-  expect(whole.data).toMatchObject({ id, name: 'Week', cards: 2 });
+  expect(whole.data).toMatchObject({ id, name: 'Week', cards: 2, version: 1 });
   expect(typeof whole.data.updatedAt).toBe('string');
   expect(whole.data.definition).toMatchObject({
     parameters: SCREEN.parameters,
@@ -415,11 +415,16 @@ it('round-trips a screen definition straight into update_dashboard', async () =>
   const read = await run('list_dashboards', { dashboardId: id });
   const definition = read.data.definition as Record<string, unknown>;
 
-  const changed = await run('update_dashboard', { dashboardId: id, definition });
+  const changed = await run('update_dashboard', {
+    dashboardId: id,
+    version: read.data.version as number,
+    definition,
+  });
   expect(changed.answer.isError).toBeUndefined();
   expect(changed.data).toMatchObject({
     id,
     cards: 2,
+    version: 2,
     url: `https://fleet.example.com/dashboards/${id}`,
   });
   await run('delete_dashboard', { dashboardId: id });
@@ -436,7 +441,11 @@ it('answers a screen path and hint when FS_CONSOLE_URL is unset', async () => {
       url: `/dashboards/${id}`,
       hint: expect.stringContaining('FS_CONSOLE_URL'),
     });
-    const changed = await run('update_dashboard', { dashboardId: id, name: 'Still no origin' });
+    const changed = await run('update_dashboard', {
+      dashboardId: id,
+      version: 1,
+      name: 'Still no origin',
+    });
     expect(changed.data).toMatchObject({
       url: `/dashboards/${id}`,
       hint: expect.stringContaining('FS_CONSOLE_URL'),
@@ -552,28 +561,42 @@ it('drops a saved question, once, and refuses an id that is already gone', async
 
 it('renames a screen, replaces its cards, and drops it', async () => {
   const made = await run('save_dashboard', { name: 'Changing', definition: SCREEN });
+  expect(made.data.version).toBe(1);
   const id = String(made.data.id);
 
-  const renamed = await run('update_dashboard', { dashboardId: id, name: 'Renamed' });
+  const renamed = await run('update_dashboard', { dashboardId: id, version: 1, name: 'Renamed' });
   expect(renamed.data).toMatchObject({
     id,
     name: 'Renamed',
+    version: 2,
     url: `https://fleet.example.com/dashboards/${id}`,
   });
+
+  /// Two saves from the same version: the second is refused and says which version to read again.
+  const stale = await run('update_dashboard', { dashboardId: id, version: 1, name: 'Lost' });
+  expect(stale.err.code).toBe('conflict');
+  expect(stale.err.hint).toContain('list_dashboards');
+  const listed = await run('list_dashboards', {});
+  expect(
+    (listed.data.rows as { id: string; name: string; version: number }[]).find(
+      (one) => one.id === id,
+    ),
+  ).toMatchObject({ name: 'Renamed', version: 2 });
 
   /// A definition replaces the widgets rather than merging into them: a screen somebody rebuilt
   /// with one widget has one widget, not three.
   const trimmed = await run('update_dashboard', {
     dashboardId: id,
+    version: 2,
     definition: { ...SCREEN, widgets: [SCREEN.widgets[1]] },
   });
-  expect(trimmed.data.cards).toBe(1);
+  expect(trimmed.data).toMatchObject({ cards: 1, version: 3 });
 
-  const nothing = await run('update_dashboard', { dashboardId: id });
+  const nothing = await run('update_dashboard', { dashboardId: id, version: 3 });
   expect(nothing.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
-  expect((await run('update_dashboard', { dashboardId: 'nope', name: 'x' })).err.code).toBe(
-    'not_found',
-  );
+  expect(
+    (await run('update_dashboard', { dashboardId: 'nope', version: 1, name: 'x' })).err.code,
+  ).toBe('not_found');
 
   const dropped = await run('delete_dashboard', { dashboardId: id });
   expect(dropped.answer.isError).toBeUndefined();

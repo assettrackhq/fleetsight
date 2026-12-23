@@ -9,6 +9,7 @@ import { type Dashboard, type Dashboards, type Me, type Units, useLoad, useSend 
 import { Tiles } from '@/components/icons';
 import { Page } from '@/components/layout/Page';
 import { useGo } from '@/components/nav';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
@@ -86,12 +87,17 @@ function BoardPage({
   /// Print and share are asked over dates, whatever the bar keeps by name.
   const dates = { from: day(new Date(when.period.from)), to: day(new Date(when.period.to)) };
 
-  const { data: screen, error: missing } = useLoad<Dashboard>(fresh ? null : `/dashboards/${id}`);
+  const {
+    data: screen,
+    error: missing,
+    reload: reloadScreen,
+  } = useLoad<Dashboard>(fresh ? null : `/dashboards/${id}`);
   const { data: units, error: unitsFailed } = useLoad<Units>('/vehicles');
 
   const [name, setName] = useState<string>(m.dashboards_button_new());
   const [visibility, setVisibility] = useState<Visibility>('install');
   const [cards, setCards] = useState<Card[]>([]);
+  const [version, setVersion] = useState<number>(() => screen?.version ?? 1);
   const [editing, setEditing] = useState(fresh);
   const [picked, setPicked] = useState<string | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -102,14 +108,21 @@ function BoardPage({
   /// A first visit with nothing saved asks what to start from before it opens an empty grid.
   const [starting, setStarting] = useState(true);
 
-  const { send, busy, error } = useSend();
+  const { send, busy, error, clear } = useSend();
   const maySave = can(me, 'report.save');
 
   useEffect(() => {
     if (!screen) return;
-    setName(screen.name);
-    setVisibility(screen.visibility);
-    setCards(cleanCards(screen.definition.cards));
+    const next = {
+      name: screen.name,
+      visibility: screen.visibility,
+      cards: cleanCards(screen.definition.cards),
+    };
+    setName(next.name);
+    setVisibility(next.visibility);
+    setCards(next.cards);
+    setVersion(screen.version);
+    before.current = next;
   }, [screen]);
 
   /// Opened from a bare link, the address takes the saved parameters; any it names win.
@@ -144,19 +157,31 @@ function BoardPage({
   };
   const definition = { parameters, cards };
 
-  const { keep, duplicate, drop } = useBoardActions({
+  const { keep, duplicate, drop, conflict, clearConflict } = useBoardActions({
     id,
     fresh,
     search,
     name,
     visibility,
     definition,
+    version,
     send,
     navigate,
     leave,
     onListed,
+    onSaved: (saved) => {
+      setVersion(saved.version);
+      reloadScreen();
+    },
     onDropped: () => setDropping(false),
   });
+
+  /// Reads the screen as the server now keeps it, dropping the draft this edit was based on.
+  const reloadBoard = () => {
+    clear();
+    clearConflict();
+    reloadScreen();
+  };
 
   if (fresh && !maySave) return <Navigate to="/dashboards" replace />;
 
@@ -217,7 +242,16 @@ function BoardPage({
         />
       }
     >
-      <Problem error={error ?? failed ?? unitsFailed ?? groupsFailed} />
+      <Problem
+        error={error ?? failed ?? unitsFailed ?? groupsFailed}
+        action={
+          conflict ? (
+            <Button variant="outline" size="sm" onClick={reloadBoard}>
+              {m.dashboards_button_reload()}
+            </Button>
+          ) : undefined
+        }
+      />
 
       <BoardContent
         loading={!fresh && !screen}

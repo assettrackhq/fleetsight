@@ -48,7 +48,7 @@ let deletedViews: DeletedUnitView[] = [
   },
 ];
 
-const refusal = (error: string, status: number) =>
+export const refusal = (error: string, status: number) =>
   new Response(JSON.stringify({ error }), {
     status,
     headers: { 'content-type': 'application/json' },

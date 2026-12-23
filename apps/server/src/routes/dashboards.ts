@@ -1,11 +1,13 @@
 // The dashboard routes. A dashboard is a saved question in a wider shape, so it is
 // guarded by the same two report actions rather than by a pair of its own, and a private
 // one is simply not there for anybody but the person who made it.
+import { dashboardPatch } from '@routly/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { withOrg } from '../db/org.js';
 import {
   type Dashboard,
+  DashboardConflictError,
   GROUPS,
   getTemplate,
   hiddenFrom,
@@ -46,6 +48,7 @@ const shown = (row: Dashboard) => ({
   name: row.name,
   visibility: row.visibility,
   definition: row.definition,
+  version: row.version,
   createdBy: row.createdBy,
   createdByName: row.createdByName,
   updatedAt: row.updatedAt.toISOString(),
@@ -208,12 +211,20 @@ dashboards.post('/', may('report.save'), async (c) => {
 });
 
 dashboards.patch('/:id', may('report.save'), async (c) => {
-  const body = await bodyOf<Parameters<typeof updateDashboard>[2]>(c);
-  const row = await updateDashboard(c.req.param('id'), viewerOf(c), body);
-  if ('error' in row)
-    return c.json({ error: row.error }, row.error === 'no such dashboard' ? 404 : 400);
-  await audited(c, 'report.save', row.id, { dashboard: 'changed', fields: Object.keys(body) });
-  return c.json(shown(row));
+  const parsed = dashboardPatch.safeParse(await bodyOf<object>(c));
+  if (!parsed.success)
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
+  const { version, ...patch } = parsed.data;
+  try {
+    const row = await updateDashboard(c.req.param('id'), viewerOf(c), patch, version);
+    if ('error' in row)
+      return c.json({ error: row.error }, row.error === 'no such dashboard' ? 404 : 400);
+    await audited(c, 'report.save', row.id, { dashboard: 'changed', fields: Object.keys(patch) });
+    return c.json(shown(row));
+  } catch (refused) {
+    if (refused instanceof DashboardConflictError) return c.json({ error: refused.message }, 409);
+    throw refused;
+  }
 });
 
 dashboards.delete('/:id', may('report.save'), async (c) => {

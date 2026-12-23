@@ -1,7 +1,7 @@
 // A dashboard as this install keeps it: the saved screens in the database, who made them and who sees
 // them. What a definition is and how one is answered lives in reports/dashboard.ts.
 import { dayIn } from '@routly/contract';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
@@ -129,17 +129,28 @@ export async function saveDashboard(
   return read(row);
 }
 
+/** The screen moved on since the version the caller read, so the save is refused, not merged. */
+export class DashboardConflictError extends Error {
+  constructor(readonly current: number) {
+    super(`the dashboard changed since it was read: it is now version ${current}`);
+    this.name = 'DashboardConflictError';
+  }
+}
+
 /**
  * A dashboard is edited widget by widget all day, so an update takes whichever of the three parts
- * arrived and leaves the rest as it is.
+ * arrived and leaves the rest as it is. `expectedVersion` is the version the caller read: a save
+ * over a newer one is refused rather than overwriting work nobody saw.
  */
 export async function updateDashboard(
   id: string,
   viewer: string | null,
   patch: { name?: unknown; definition?: unknown; visibility?: unknown },
+  expectedVersion: number,
 ): Promise<Dashboard | { error: string }> {
   const found = await readableDashboard(id, viewer);
   if (!found) return { error: 'no such dashboard' };
+  if (found.version !== expectedVersion) throw new DashboardConflictError(found.version);
 
   const values: Partial<Row> = { updatedAt: new Date() };
   if (patch.name !== undefined) {
@@ -162,10 +173,18 @@ export async function updateDashboard(
     values.definition = parsed;
   }
   const updated = (
-    await db.update(dashboard).set(values).where(eq(dashboard.id, id)).returning(columns(dashboard))
+    await db
+      .update(dashboard)
+      .set({ ...values, version: sql`${dashboard.version} + 1` })
+      .where(and(eq(dashboard.id, id), eq(dashboard.version, expectedVersion)))
+      .returning(columns(dashboard))
   )[0];
-  /// Deleted between the check above and the write.
-  return updated ? read(updated) : { error: 'no such dashboard' };
+  if (updated) return read(updated);
+
+  /// Deleted or saved over between the check above and the write.
+  const now = await readableDashboard(id, viewer);
+  if (now) throw new DashboardConflictError(now.version);
+  return { error: 'no such dashboard' };
 }
 
 /// The dashboard and its shares go to the trash for `FS_TRASH_DAYS` days.
