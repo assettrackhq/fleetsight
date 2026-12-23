@@ -10,21 +10,21 @@ import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const KINDS: Record<string, () => string> = {
-  vehicle: () => m.settings_trash_kind_vehicle(),
-  unit_group: () => m.settings_trash_kind_unit_group(),
-  media: () => m.settings_trash_kind_media(),
-  zone: () => m.settings_trash_kind_zone(),
-  zone_group: () => m.settings_trash_kind_zone_group(),
-  alert: () => m.settings_trash_kind_alert(),
-  dashboard: () => m.settings_trash_kind_dashboard(),
-  saved_report: () => m.settings_trash_kind_saved_report(),
-  layout: () => m.settings_trash_kind_layout(),
-  sensor: () => m.settings_trash_kind_sensor(),
-  sensor_template: () => m.settings_trash_kind_sensor_template(),
-  sensor_template_entry: () => m.settings_trash_kind_sensor_template_entry(),
-  driver_assignment: () => m.settings_trash_kind_driver_assignment(),
-  person: () => m.settings_trash_kind_person(),
-  invite: () => m.settings_trash_kind_invite(),
+  vehicle: () => m.settings_term_trash_vehicle(),
+  unit_group: () => m.settings_term_trash_unit_group(),
+  media: () => m.settings_term_trash_media(),
+  zone: () => m.settings_term_trash_zone(),
+  zone_group: () => m.settings_term_trash_zone_group(),
+  alert: () => m.settings_term_trash_alert(),
+  dashboard: () => m.settings_term_trash_dashboard(),
+  saved_report: () => m.settings_term_trash_saved_report(),
+  layout: () => m.settings_term_trash_layout(),
+  sensor: () => m.settings_term_trash_sensor(),
+  sensor_template: () => m.settings_term_trash_sensor_template(),
+  sensor_template_entry: () => m.settings_term_trash_sensor_template_entry(),
+  driver_assignment: () => m.settings_term_trash_driver_assignment(),
+  person: () => m.settings_term_trash_person(),
+  invite: () => m.settings_term_trash_invite(),
 };
 
 export const kindLabel = (kind: string) => KINDS[kind]?.() ?? kind;
