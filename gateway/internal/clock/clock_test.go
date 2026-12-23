@@ -395,8 +395,8 @@ func TestRandomRecorderTimelines(t *testing.T) {
 		}
 		// Periodic uploads: a right declaration must never be moved by a batch whose reports
 		// arrive together. A backlog drained at the pace it was recorded, or an upload with one
-		// delayed report and no later report in the same upload to show the backlog, still
-		// advances P.T and receipt together and cannot be told from a live clock change.
+		// delayed report or a short burst spanning no more than backlogLead with a quarter-hour-ish
+		// delay, advances P.T and receipt together and cannot be told from a live clock change.
 		up, err := Open("")
 		if err != nil {
 			t.Fatal(err)
@@ -410,17 +410,50 @@ func TestRandomRecorderTimelines(t *testing.T) {
 			driftChoices = append(driftChoices, time.Duration(m)*time.Minute, -time.Duration(m)*time.Minute)
 		}
 		drift := driftChoices[rng.Intn(len(driftChoices))]
-		n := int(interval / (30 * time.Second))
+		steps := []time.Duration{time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second,
+			5 * time.Second, 6 * time.Second, 10 * time.Second, 30 * time.Second}
+		step := steps[rng.Intn(len(steps))]
+		n := max(int(interval/step), 1)
 		start := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-		for u := range 4 {
+		for u := range 3 {
 			uploadAt := start.Add(time.Duration(u) * interval)
 			for i := range n {
-				event := uploadAt.Add(-newestAge - time.Duration(n-1-i)*30*time.Second)
+				event := uploadAt.Add(-newestAge - time.Duration(n-1-i)*step)
 				up.Resolve("cam", event.Add(zone+drift), uploadAt)
 				if off, ok := up.Offset("cam"); !ok || off != zone {
-					t.Fatalf("seed %d: periodic upload moved right declaration %v to %v %v (drift %v, newest age %v, interval %v)",
-						seed, zone, off, ok, drift, newestAge, interval)
+					t.Fatalf("seed %d: periodic upload moved right declaration %v to %v %v (step %v, drift %v, newest age %v, interval %v)",
+						seed, zone, off, ok, step, drift, newestAge, interval)
 				}
+			}
+		}
+		// Seeded live traffic in pairs every 20 s and with an old stored report before each live
+		// one every 10 s: a right declaration stays and a clock behind or ahead is followed.
+		patZone := zones[rng.Intn(len(zones))]
+		patChoices := []time.Duration{patZone, patZone - time.Hour, patZone + time.Hour}
+		patActual := patChoices[rng.Intn(len(patChoices))]
+		for _, pattern := range []string{"pairs", "old-live"} {
+			pb, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pb.Declare("cam", patZone)
+			if pattern == "pairs" {
+				for p := range 8 {
+					receipt := start.Add(time.Duration(p+1) * 20 * time.Second)
+					for _, event := range []time.Time{receipt.Add(-10 * time.Second), receipt} {
+						pb.Resolve("cam", event.Add(patActual), receipt)
+					}
+				}
+			} else {
+				for i := range 10 {
+					receipt := start.Add(time.Duration(i) * 10 * time.Second)
+					pb.Resolve("cam", receipt.Add(-7*time.Minute).Add(patActual), receipt)
+					pb.Resolve("cam", receipt.Add(patActual), receipt)
+				}
+			}
+			if off, ok := pb.Offset("cam"); !ok || off != patActual {
+				t.Fatalf("seed %d: %s traffic left offset %v %v, want %v (declared %v)",
+					seed, pattern, off, ok, patActual, patZone)
 			}
 		}
 	}
@@ -771,28 +804,34 @@ func TestSavedDeclarationAndProvenAreBothLoaded(t *testing.T) {
 func TestPeriodicUploadsDoNotMoveDeclaredZone(t *testing.T) {
 	const declared = 3 * time.Hour
 	const interval = 15 * time.Minute
-	const every = 30 * time.Second
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		name      string
-		drift     time.Duration
+	type tc struct {
+		every     time.Duration
 		newestAge time.Duration
-	}{
-		{"clock-right-newest-3m-old", 0, 3 * time.Minute},
-		{"clock-3m-slow-newest-live", -3 * time.Minute, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+		drift     time.Duration
+	}
+	var cases []tc
+	for _, every := range []time.Duration{time.Second, 2 * time.Second, 5 * time.Second,
+		6 * time.Second, 10 * time.Second, 30 * time.Second} {
+		for _, age := range []time.Duration{0, 3 * time.Minute, 8 * time.Minute} {
+			cases = append(cases, tc{every: every, newestAge: age})
+		}
+	}
+	cases = append(cases, tc{every: 30 * time.Second, newestAge: 0, drift: -3 * time.Minute})
+	for _, c := range cases {
+		name := fmt.Sprintf("every-%v/newest-%v/drift-%v", c.every, c.newestAge, c.drift)
+		t.Run(name, func(t *testing.T) {
 			b, err := Open("")
 			if err != nil {
 				t.Fatal(err)
 			}
 			b.Declare("r", declared)
-			n := int(interval / every)
+			n := int(interval / c.every)
 			for u := range 4 {
 				uploadAt := base.Add(time.Duration(u) * interval)
 				for i := range n {
-					event := uploadAt.Add(-tc.newestAge - time.Duration(n-1-i)*every)
-					wall := event.Add(declared + tc.drift)
+					event := uploadAt.Add(-c.newestAge - time.Duration(n-1-i)*c.every)
+					wall := event.Add(declared + c.drift)
 					got := b.Resolve("r", wall, uploadAt)
 					want := wall.Add(-declared)
 					if !got.Equal(want) {
@@ -807,6 +846,91 @@ func TestPeriodicUploadsDoNotMoveDeclaredZone(t *testing.T) {
 	}
 }
 
+func TestShortSpanUploadsStayPut(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		count    int
+		every    time.Duration
+		newest   time.Duration
+		interval time.Duration
+	}{
+		{"two-10s-apart-5m", 2, 10 * time.Second, 3 * time.Minute, 5 * time.Minute},
+		{"two-10s-apart-15m", 2, 10 * time.Second, 3 * time.Minute, 15 * time.Minute},
+		{"ten-1s-apart-5m", 10, time.Second, 3 * time.Minute, 5 * time.Minute},
+		{"ten-1s-apart-15m", 10, time.Second, 3 * time.Minute, 15 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Declare("r", 3*time.Hour)
+			base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+			for u := range 4 {
+				uploadAt := base.Add(time.Duration(u) * tc.interval)
+				for i := range tc.count {
+					event := uploadAt.Add(-tc.newest - time.Duration(tc.count-1-i)*tc.every)
+					b.Resolve("r", event.Add(3*time.Hour), uploadAt)
+					if off, ok := b.Offset("r"); !ok || off != 3*time.Hour {
+						t.Fatalf("short upload moved the zone to %v %v", off, ok)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestLiveClockBehindWithBurstyTrafficIsFollowed(t *testing.T) {
+	const declared = 3 * time.Hour
+	const actual = 2 * time.Hour
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	t.Run("plain-30s", func(t *testing.T) {
+		b, err := Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Declare("r", declared)
+		for i := range 4 {
+			at := base.Add(time.Duration(i) * 30 * time.Second)
+			b.Resolve("r", at.Add(actual), at)
+		}
+		if off, ok := b.Offset("r"); !ok || off != actual {
+			t.Fatalf("offset %v %v, want %v", off, ok, actual)
+		}
+	})
+	t.Run("pairs-every-20s", func(t *testing.T) {
+		b, err := Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Declare("r", declared)
+		for p := range 8 {
+			receipt := base.Add(time.Duration(p+1) * 20 * time.Second)
+			for _, event := range []time.Time{receipt.Add(-10 * time.Second), receipt} {
+				b.Resolve("r", event.Add(actual), receipt)
+			}
+		}
+		if off, ok := b.Offset("r"); !ok || off != actual {
+			t.Fatalf("offset %v %v, want %v", off, ok, actual)
+		}
+	})
+	t.Run("old-before-each-live", func(t *testing.T) {
+		b, err := Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Declare("r", declared)
+		for i := range 10 {
+			receipt := base.Add(time.Duration(i) * 10 * time.Second)
+			oldEvent := receipt.Add(-7 * time.Minute)
+			b.Resolve("r", oldEvent.Add(actual), receipt)
+			b.Resolve("r", receipt.Add(actual), receipt)
+		}
+		if off, ok := b.Offset("r"); !ok || off != actual {
+			t.Fatalf("offset %v %v, want %v", off, ok, actual)
+		}
+	})
+}
 func TestLiveClockBehindAndAheadOfDeclarationIsFollowed(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

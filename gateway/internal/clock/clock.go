@@ -31,6 +31,9 @@ const (
 	// Receipt that must pass since the last counted reading before another can count. A
 	// burst draining a buffer advances P.T much faster, and learning then takes a minute.
 	liveSpan = 30 * time.Second
+	// How far ahead of the count's anchor a report may run before it is a backlog. Small steps
+	// of a burst add up to this; live pairs and bunching stay inside it.
+	backlogLead = 30 * time.Second
 )
 
 // Book holds one clock state per camera: the zone it declared and the offset proven from live
@@ -47,11 +50,11 @@ type Book struct {
 // once at least liveSpan of receipt has passed since the anchor and its wall clock advanced by
 // the same amount within liveJitter; before that it neither counts nor moves the anchor. After
 // liveSpan a positive advance outside the jitter starts the count again from this message, while
-// a repeated P.T with no advance never counts. Resolve also compares each report with the one
-// directly before it: a wall clock advancing faster than receipt by more than liveJitter is a
-// backlog and starts the count again. A backlog drained at exactly the pace it was recorded, and
-// an upload with a single delayed report and no report after it to show the backlog, advance
-// P.T and receipt together and cannot be told from a clock change.
+// a repeated P.T with no advance never counts. Resolve also compares each report with the
+// count's anchor: a wall clock running more than backlogLead ahead of receipt restarts the count
+// as a backlog, and an unusable report not older than the anchor clears it. A backlog drained at
+// its recorded pace, an upload whose only usable report is delayed, or a short quarter-hour-delayed
+// burst advance P.T and receipt together and cannot be told from a live clock change.
 type liveGate struct {
 	wall, recv time.Time
 }
@@ -91,8 +94,6 @@ type recorder struct {
 	repeatWall  time.Time
 	repeatAt    time.Time
 	hasRepeat   bool
-	prevWall    time.Time
-	prevRecv    time.Time
 }
 
 func (r *recorder) known() (time.Duration, bool) {
@@ -241,8 +242,7 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	var logLearn, logAhead, logBehind, logBack bool
 	var was, ahead, behind time.Duration
 	changed := false
-	backlog := !r.prevWall.IsZero() && wall.Sub(r.prevWall)-received.Sub(r.prevRecv) > liveJitter
-	r.prevWall, r.prevRecv = wall, received
+	backlog := r.seen > 0 && wall.Sub(r.gate.wall)-received.Sub(r.gate.recv) > backlogLead
 	if readingOK {
 		settled := r.hasDeclared && !r.hasProven && reading == r.declared ||
 			r.hasProven && r.proven == reading
@@ -284,7 +284,7 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 				}
 			}
 		}
-	} else if backlog {
+	} else if backlog || r.seen > 0 && !wall.Before(r.gate.wall) {
 		r.seen = 0
 	}
 	known, hasKnown := r.known()
