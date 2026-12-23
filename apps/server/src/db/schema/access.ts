@@ -118,6 +118,9 @@ export const apiKey = pgTable(
     expiresAt: stamp('expires_at'),
     lastUsedAt: stamp('last_used_at'),
     revokedAt: stamp('revoked_at'),
+    /// Where the key may be used from; an empty list restricts nothing.
+    ranges: jsonb('ranges').notNull().default([]).$type<string[]>(),
+    countries: jsonb('countries').notNull().default([]).$type<string[]>(),
   },
   (t) => [index('api_key_owner').on(t.ownerUserId), byOrg('api_key', t)],
 );

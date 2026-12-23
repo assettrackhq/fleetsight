@@ -1,7 +1,6 @@
 // Turns a request at /v1/mcp into rows of the request log. A key is dead when it is revoked, has no
 // owner or has expired: whatever refused such a request, the row says which of the two.
 
-import { isIP } from 'node:net';
 import type { ApiResult } from '@routly/contract';
 import type { Context } from 'hono';
 import { keyState } from '../access/apikey.js';
@@ -9,7 +8,7 @@ import { limits } from '../config/limits.js';
 import { MINUTE_MS } from '../config/time.js';
 import { currentOrg, withOrg } from '../db/org.js';
 import { type RequestRow, writeRequests } from '../domain/settings/index.js';
-import { callerIp } from '../infra/audit.js';
+import { callerAddress } from '../infra/audit.js';
 import { countryOf } from '../infra/geoip.js';
 import { failed } from '../infra/log.js';
 import { SERVED } from '../mcp/handlers.js';
@@ -29,7 +28,13 @@ const TEXT_MOST = 120;
 const clientText = (raw: string): string =>
   redact(raw.replace(/[^\x20-\x7e]/g, '')).slice(0, TEXT_MOST);
 
-const CAPPED = new Set(['revoked', 'expired', 'rate_limited']);
+const CAPPED = new Set([
+  'revoked',
+  'expired',
+  'rate_limited',
+  'address_not_allowed',
+  'country_not_allowed',
+]);
 
 /// Whose request this is, or null for a request that names no known key.
 function whose(c: Context<Vars>) {
@@ -61,8 +66,7 @@ export async function logRequest(
     const who = whose(c);
     if (!who) return;
     const { dead, org, ...key } = who;
-    const sent = callerIp(c);
-    const ip = isIP(sent) ? sent : '';
+    const ip = callerAddress(c);
     const shared = {
       ...key,
       ms: Math.round(performance.now() - started),

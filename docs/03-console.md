@@ -104,3 +104,8 @@ Log → API requests lists what each API key asked of `/v1/mcp`: every tool call
 refused request, with its result, duration, address, country and user agent, never its arguments.
 Owners read it, and it is kept as long as the install's retention. The country is read from a file
 on the server and is "Unknown country" without one; [04-deploy.md](04-deploy.md) says which file.
+
+A live key can be limited to IP ranges and to countries: by its owner on Account → API keys, or by
+whoever manages keys on Settings → Access. A request from anywhere else gets 403 before its body is
+read and leaves a row in that log. An address or a country that cannot be told is refused too. A key
+used by `routly mcp` over stdio has no address, so its restrictions do not apply there.

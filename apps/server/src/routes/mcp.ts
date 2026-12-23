@@ -5,8 +5,10 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { needsRole } from '../access/apikey.js';
+import { keyState, needsRole } from '../access/apikey.js';
+import { type RestrictionRefusal, restrictionRefusal } from '../access/restrictions.js';
 import { limits } from '../config/limits.js';
+import { callerAddress } from '../infra/audit.js';
 import { clientName } from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
@@ -37,6 +39,21 @@ function endpointOf(c: Context): string {
 }
 
 export const mcp = new Hono<Vars>();
+
+const NOT_FROM_HERE: Record<RestrictionRefusal, string> = {
+  address_not_allowed: 'this API key does not work from this address',
+  country_not_allowed: 'this API key does not work from this country',
+};
+
+/// Ahead of the body, so a caller outside a key's restrictions is refused before anything it sent is
+/// read. A dead key is let past to be refused for what it is.
+mcp.use('/', async (c, next) => {
+  const key = c.get('key');
+  const code = key && keyState(key) === 'live' ? restrictionRefusal(key, callerAddress(c)) : null;
+  if (!code) return await next();
+  await logRequest(c, performance.now(), [refusal(whole(c), code)]);
+  return c.json({ error: NOT_FROM_HERE[code] }, 403);
+});
 
 /**
  * The card: what the console needs to set a client up. A person gets it; an agent does not, because

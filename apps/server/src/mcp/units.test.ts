@@ -93,6 +93,8 @@ const keyFor = (ownerUserId: string | null, id: string): ApiKey => ({
   createdAt: new Date(0),
   lastUsedAt: null,
   revokedAt: null,
+  ranges: [],
+  countries: [],
   actions: keyCeiling('owner'),
   expiresAt: null,
 });

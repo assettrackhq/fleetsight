@@ -57,11 +57,15 @@ export function handlePeople(
   if (root === 'keys') {
     if (one) {
       const key = keys.find((k) => k.id === one);
+      if (key && method === 'PATCH') return Object.assign(key, body);
       if (key) key.revokedAt ??= new Date().toISOString();
       return key ?? {};
     }
     const owner = query.get('owner');
-    return { keys: owner ? keys.filter((k) => k.ownerId === owner) : keys };
+    return {
+      keys: owner ? keys.filter((k) => k.ownerId === owner) : keys,
+      countryAttribution: true,
+    };
   }
 
   if (root === 'api-requests') {
