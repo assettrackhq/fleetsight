@@ -9,8 +9,13 @@ export interface LoadOptions {
   perBatch: number;
   everyS: number;
   samples: number;
+  /// The reference moment the load calls now; the history and replay are laid out behind it.
+  at: number;
   json: boolean;
 }
+
+/// A fixed reference date, so the same command seeds the same days whenever it is run.
+export const BASELINE_AT = '2026-12-23T16:00:00Z';
 
 const DEFAULTS: LoadOptions = {
   units: 12,
@@ -20,7 +25,16 @@ const DEFAULTS: LoadOptions = {
   perBatch: 100,
   everyS: 10,
   samples: 12,
+  at: Date.parse(BASELINE_AT),
   json: false,
+};
+
+const timestamp = (raw: string): number => {
+  const value = Date.parse(raw);
+  if (!Number.isFinite(value)) {
+    throw new Error(`--at must be an ISO 8601 date or timestamp, got ${raw}`);
+  }
+  return value;
 };
 
 const positive = (name: string, raw: string): number => {
@@ -67,6 +81,9 @@ export function parseOptions(argv: string[]): LoadOptions {
         break;
       case 'samples':
         options.samples = positive(name, raw);
+        break;
+      case 'at':
+        options.at = timestamp(raw);
         break;
       default:
         throw new Error(`unknown flag: --${name}`);

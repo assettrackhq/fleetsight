@@ -32,7 +32,7 @@ export async function runLoad(
   /// A run is alone on its database; the interval sweeps the seed asks for run explicitly.
   install({ ...opened, jobs: { ...opened.jobs, run: async () => {} } });
   try {
-    const plan = planOf(options, Date.now());
+    const plan = planOf(options, options.at);
     report(
       `database: ${database() === 'postgres' ? 'postgres' : 'pglite in memory'}; ` +
         `${plan.units} units, ${plan.days} days ${plan.firstDay}..${plan.lastDay}, ` +

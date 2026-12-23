@@ -21,10 +21,10 @@ docker run -d --name routly-load-pg \
   -e POSTGRES_DB=routly \
   -e FS_DB_APP_PASSWORD=routlyapp \
   -v "$PWD/deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-owner.sh:ro" \
-  postgres:16
+  postgres:16.16
 
 FS_DATABASE_URL="postgres://routly_app:routlyapp@127.0.0.1:55475/routly" \
-  pnpm --filter @routly/server load
+  pnpm --filter @routly/server load -- --at 2026-12-23T16:00:00Z
 
 docker rm -f routly-load-pg
 ```
@@ -32,25 +32,29 @@ docker rm -f routly-load-pg
 Migrations run on import, so the database must be empty and owned by `routly_app`; the init script
 above creates that login the way `deploy/compose.yaml` does. Without `FS_DATABASE_URL` the same
 command runs on PGlite in memory, which is handy for a quick check but not comparable with the
-Postgres baseline.
+Postgres baseline. The seed keeps its clips in a scratch directory under the temp dir and clears
+`FS_S3_BUCKET`, so media stays on disk even when the shell has a bucket configured.
 
 `apps/server/scripts/load.ts` takes flags after `--`:
 
-| Flag        | Default  | What it sets                                            |
-| ----------- | -------- | ------------------------------------------------------- |
-| `--units`   | 12       | vehicles in the seeded fleet                            |
-| `--days`    | 30       | whole days of seeded history behind the replay          |
-| `--seed`    | 20261206 | seed of the demo fleet and each day's driving           |
-| `--batches` | 120      | ingest batches replayed after the seed                  |
-| `--per`     | 100      | positions per ingest batch                              |
-| `--every`   | 10       | seconds between two positions of one unit in the replay |
-| `--samples` | 12       | timed samples per read, after one warm-up               |
-| `--json`    | off      | print the result as one JSON object instead of text     |
+| Flag        | Default                | What it sets                                                                                                 |
+| ----------- | ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `--units`   | 12                     | vehicles in the seeded fleet                                                                                 |
+| `--days`    | 30                     | whole days of seeded history behind the replay                                                               |
+| `--seed`    | 20261206               | seed of the demo fleet and each day's driving                                                                |
+| `--batches` | 120                    | ingest batches replayed after the seed                                                                       |
+| `--per`     | 100                    | positions per ingest batch                                                                                   |
+| `--every`   | 10                     | seconds between two positions of one unit in the replay                                                      |
+| `--samples` | 12                     | timed samples per read, after one warm-up                                                                    |
+| `--at`      | `2026-12-23T16:00:00Z` | ISO 8601 date or timestamp the load treats as now, so the history and replay land on the same days every run |
+| `--json`    | off                    | print the result as one JSON object instead of text                                                          |
 
 The history is seeded through `ingestBatch`, the same path a gateway batch takes, and the interval
 sweeps run once over the seeded days before any read is timed. The ingest replay queues each batch
 through `queueBatch` and drains it with `drainQueue`, timed round the pair, so its latency is what
-one gateway batch costs from arrival to applied.
+one gateway batch costs from arrival to applied. `drainQueue` holds a failed batch for a later try
+instead of throwing, so the load stops with a non-zero exit when a batch is not applied or the
+queue is not empty at the end, and prints no throughput for incomplete work.
 
 ## What it times
 
@@ -75,7 +79,7 @@ Taken on 2026-12-23 against `main` at `4cf7879`, Node 26.15.1, on the developmen
 
 - CPU: Intel Core i5-8600, 6 cores
 - RAM: 19 GiB, shared with other workers while the run was taken
-- Postgres: `postgres:16` (16.16), default `shared_buffers` (128 MB), default configuration
+- Postgres: `postgres:16.16`, default `shared_buffers` (128 MB), default configuration
 - Dataset: 12 units, 5 zones, 30 days of history (2026-11-23..2026-12-22), 48,734 positions,
   1,054 events, 1,288 intervals including 77 zone visits, 444 media files
 
@@ -83,25 +87,25 @@ Command (default flags, no `--` arguments):
 
 ```sh
 FS_DATABASE_URL="postgres://routly_app:routlyapp@127.0.0.1:55475/routly" \
-  pnpm --filter @routly/server load
+  pnpm --filter @routly/server load -- --at 2026-12-23T16:00:00Z
 ```
 
 Result:
 
 ```text
 load on postgres (12 units, 30 days)
-seed: 12 units, 5 zones, 48734 positions, 1054 events, 1288 intervals (77 zone visits), 444 media in 186.4s (days 123.0s, sweeps 62.5s)
-ingest: 120 batches x 100 = 12000 positions in 100.7s — 119 positions/s, 1.2 batches/s, applied 120, left 0
-  batch latency: mean 838.6 ms, p50 838.1 ms, p95 979.9 ms, p99 1026.4 ms, max 1209.4 ms
-read unit-list: 12 samples; mean 37.2 ms, p50 35.9 ms, p95 46.4 ms, p99 46.4 ms, max 46.4 ms (12 units)
-read zone-visits: 12 samples over 5 zones; mean 18.2 ms, p50 16.2 ms, p95 29.4 ms, p99 29.4 ms, max 29.4 ms (77 visits)
-read event-list: 12 samples; mean 12.9 ms, p50 13.2 ms, p95 17.7 ms, p99 17.7 ms, max 17.7 ms (438 events, page 50)
-read report (trips 2026-11-23..2026-12-22): 12 samples; mean 54.7 ms, p50 46.3 ms, p95 85.6 ms, p99 85.6 ms, max 85.6 ms (250 rows x 8 columns)
-memory: peak RSS 390.4 MiB, RSS after reads 209.6 MiB, heap used 69.7 MiB
-wall: 292.8s
+seed: 12 units, 5 zones, 48734 positions, 1054 events, 1288 intervals (77 zone visits), 444 media in 141.2s (days 92.0s, sweeps 48.7s)
+ingest: 120 batches x 100 = 12000 positions in 100.3s — 120 positions/s, 1.2 batches/s, applied 120, left 0
+  batch latency: mean 835.5 ms, p50 824.3 ms, p95 962.4 ms, p99 1011.1 ms, max 1138.2 ms
+read unit-list: 12 samples; mean 44.8 ms, p50 42.7 ms, p95 62.0 ms, p99 62.0 ms, max 62.0 ms (12 units)
+read zone-visits: 12 samples over 5 zones; mean 15.4 ms, p50 13.8 ms, p95 25.1 ms, p99 25.1 ms, max 25.1 ms (77 visits)
+read event-list: 12 samples; mean 13.7 ms, p50 11.2 ms, p95 25.5 ms, p99 25.5 ms, max 25.5 ms (438 events, page 50)
+read report (trips 2026-11-23..2026-12-22): 12 samples; mean 125.7 ms, p50 104.6 ms, p95 213.6 ms, p99 213.6 ms, max 213.6 ms (250 rows x 8 columns)
+memory: peak RSS 407.9 MiB, RSS after reads 231.9 MiB, heap used 77.9 MiB
+wall: 247.8s
 ```
 
-The same command on `postgres:17` (17.12), same dataset and machine, taken while other workers
+The same load on `postgres:17` (17.12), same dataset and machine, taken earlier while other workers
 kept the VM heavily loaded:
 
 ```text
@@ -117,8 +121,9 @@ memory: peak RSS 335.9 MiB, RSS after reads 221.1 MiB, heap used 75.1 MiB
 wall: 388.7s
 ```
 
-The dataset counts are identical because the seed is fixed; the latency gap between the two runs is
-the shared machine, not the Postgres version. Compare runs taken back to back on one host.
+The dataset counts are identical because the seed is fixed. The latency gap between the two runs
+cannot be attributed to the Postgres version because host load differed; compare runs taken back to
+back on one host.
 
 ## Notes when comparing
 

@@ -14,6 +14,9 @@ const options = parseOptions(process.argv.slice(2));
 /// files in the repository.
 const media = mkdtempSync(join(tmpdir(), 'routly-load-'));
 process.env.FS_MEDIA_DIR = media;
+/// The disk store is the only media port the load may use: an ambient bucket would upload the
+/// seeded clips to S3 and reach the network. `mediaFromEnv()` reads this at import below.
+process.env.FS_S3_BUCKET = '';
 /// No geocoder or VIN decoder calls: the load must not depend on the network.
 process.env.FS_GEOCODER_URL = '';
 process.env.FS_VIN_DECODER_URL = '';

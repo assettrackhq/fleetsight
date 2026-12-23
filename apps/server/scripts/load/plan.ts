@@ -8,6 +8,7 @@ export interface Plan {
   units: number;
   days: number;
   rounds: number;
+  at: number;
   ingestStart: number;
   firstDay: string;
   lastDay: string;
@@ -26,6 +27,7 @@ export function planOf(options: LoadOptions, now: number): Plan {
     units: options.units,
     days: options.days,
     rounds,
+    at: now,
     ingestStart,
     firstDay: dateOf(firstMidnight),
     lastDay: dateOf(lastMidnight),

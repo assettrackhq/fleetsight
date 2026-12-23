@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '../../src/db/client.js';
 import type { Unit } from '../../src/demo/fleet.js';
 import { drainQueue, queueBatch } from '../../src/domain/ingest/index.js';
+import { assertIngestComplete, batchFailure, type QueuedRow } from './check.js';
 import type { LoadOptions } from './options.js';
 import type { Plan } from './plan.js';
 import { type Summary, summarize } from './stats.js';
@@ -26,6 +27,18 @@ async function queueLeft(): Promise<number> {
   const result = await db.execute(sql`select count(*)::int as n from "batch_queue"`);
   const rows = result.rows as Array<{ n?: number | string }>;
   return Number(rows[0]?.n ?? 0);
+}
+
+async function queueRows(): Promise<QueuedRow[]> {
+  const result = await db.execute(
+    sql`select "seq", "tries", "failed_at" as "failedAt", "error" from "batch_queue" order by "seq" limit 20`,
+  );
+  return (result.rows as QueuedRow[]).map((row) => ({
+    seq: Number(row.seq),
+    tries: Number(row.tries),
+    failedAt: row.failedAt ?? null,
+    error: row.error ?? null,
+  }));
 }
 
 function report(unit: Unit, j: number, at: number, everyS: number): IngestPosition {
@@ -56,7 +69,7 @@ export async function runIngest(
   fleet: Unit[],
 ): Promise<IngestResult> {
   const total = options.batches * options.perBatch;
-  const sentAt = new Date().toISOString();
+  const sentAt = new Date(plan.at).toISOString();
   const latencies: number[] = [];
   let applied = 0;
   const began = Date.now();
@@ -71,11 +84,14 @@ export async function runIngest(
     const batch: IngestBatch = { gateway: 'load', sentAt, positions };
     const at = performance.now();
     await queueBatch(batch);
-    applied += await drainQueue();
+    const step = await drainQueue();
+    if (step !== 1) throw batchFailure(b + 1, options.batches, await queueRows());
+    applied += step;
     latencies.push(performance.now() - at);
   }
   const elapsedMs = Date.now() - began;
   const left = await queueLeft();
+  assertIngestComplete(options.batches, applied, left);
   return {
     batches: options.batches,
     perBatch: options.perBatch,
