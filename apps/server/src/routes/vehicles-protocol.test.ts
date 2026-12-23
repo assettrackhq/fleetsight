@@ -118,6 +118,16 @@ describe('a unit added by its protocol', () => {
     expect(((await res.json()) as Made).expectedProtocol).toBeNull();
   });
 
+  it('stores a padded JT/T 808 ID without its protocol and refuses the bare form as a duplicate', async () => {
+    const first = await send('POST', '/vehicles', { name: 'C3', ident: '02081107352' });
+    expect(first.status).toBe(201);
+    const made = (await first.json()) as Made;
+    expect(made.ident).toBe('2081107352');
+    expect(made.expectedProtocol).toBeNull();
+    const second = await send('POST', '/vehicles', { name: 'C4', ident: '2081107352' });
+    expect(second.status).toBe(409);
+  });
+
   it('tells the installer the Teltonika and Streamax N9M ports', async () => {
     const body = (await (await app.request('/settings')).json()) as {
       camera: { teltonika: number; n9m: number };

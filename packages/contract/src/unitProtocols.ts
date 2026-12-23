@@ -86,6 +86,18 @@ export function deviceIdOf(
   return { ident };
 }
 
+/**
+ * The ID a unit is stored under when its protocol is not known. A form only one protocol uses is
+ * read as that protocol reads it; anything else is kept trimmed, and 15 digits stay whole because
+ * an IMEI may start with a zero.
+ */
+export function deviceIdOfUnknownProtocol(raw: string): { ident: string } | { error: string } {
+  const typed = raw.trim();
+  if (RULE.jt808.test(typed) && typed.length !== 15) return deviceIdOf('jt808', typed);
+  if (RULE.n9m.test(typed.toUpperCase()) && /[A-Za-z]/.test(typed)) return deviceIdOf('n9m', typed);
+  return { ident: typed };
+}
+
 /// Whether a unit's messages can carry alarms: a protocol not yet known might, Howen sends none.
 export const hasAlarms = (protocol: DeviceProtocol | null): boolean =>
   protocol === null || (isDeviceProtocol(protocol) && DEVICE_KINDS[protocol].alarms);

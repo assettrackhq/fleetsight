@@ -3,6 +3,7 @@
 import {
   DEVICE_KINDS,
   deviceIdOf,
+  deviceIdOfUnknownProtocol,
   isDeviceProtocol,
   type UnitImported,
   type UnitImportLine,
@@ -57,12 +58,14 @@ export async function importUnits(
   const seen = new Map<string, number>();
 
   const plans = rows.map((row, i): Plan => {
-    // Read for the row's protocol, as a unit added by hand is: a padded JT/T 808 ID matches the
-    // gateway's. A protocol on a row for a unit that exists already is ignored.
+    // Read for the row's protocol or its unambiguous form when it has none, as a unit added by
+    // hand is: a padded JT/T 808 ID matches the gateway's. A row finds a unit stored under the
+    // text as typed before the canonical form, and a row for an existing unit keeps its protocol.
     const protocol = isDeviceProtocol(row.protocol) ? row.protocol : null;
-    const read = protocol ? deviceIdOf(protocol, cell(row.ident)) : { ident: cell(row.ident) };
-    const ident = 'error' in read ? cell(row.ident) : read.ident;
-    const unit = units.get(ident);
+    const typed = cell(row.ident);
+    const read = protocol ? deviceIdOf(protocol, typed) : deviceIdOfUnknownProtocol(typed);
+    const ident = 'error' in read ? typed : read.ident;
+    const unit = units.get(typed) ?? units.get(ident);
     const line: UnitImportLine = {
       ident,
       outcome: 'error',
