@@ -23,6 +23,30 @@ between layers), `pnpm -r type-check`, `pnpm -r test` (vitest in the server and 
 `pnpm --filter @routly/web build`. [AGENTS.md](../AGENTS.md) has the same list for a coding
 agent, with where each kind of change goes.
 
+## Screenshots of the console
+
+`apps/web/e2e/screens.e2e.ts` compares the main screens, and popups and edit modes named there, at 1280px and 375px, light and dark, with
+the pictures in `apps/web/e2e/baselines/`. It runs on the demo build with the browser's clock
+stopped and an empty basemap. The pictures are the CI runner's: fonts and drawing differ from one
+machine to the next, so the run is skipped outside CI unless `E2E_SCREENS=1` is set, and a picture
+taken locally is never committed.
+
+When a screen is meant to look different, or is new:
+
+1. Push. The `e2e` job fails and uploads the `e2e-traces` artifact.
+2. Download it, look at each `-expected`, `-actual` and `-diff` picture, and copy the actual ones
+   over the baselines:
+
+   ```sh
+   shots=$(mktemp -d)
+   gh run download <run-id> -n e2e-traces -D "$shots"
+   for f in "$shots"/screens*/*-actual.png; do
+     cp "$f" "apps/web/e2e/baselines/$(basename "$f" -actual.png).png"
+   done
+   ```
+
+3. Commit the pictures and push.
+
 ## Layout
 
 ```

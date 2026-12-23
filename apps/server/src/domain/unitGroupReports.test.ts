@@ -39,7 +39,7 @@ const WINDOW = { from: '2026-03-02', to: '2026-03-02' };
 const answer = async (spec: unknown) => {
   const parsed = parseSpec(spec);
   if ('error' in parsed) throw new Error(parsed.error);
-  return await runSpec(parsed.spec);
+  return await runSpec(parsed.spec, 'UTC');
 };
 
 it('counts a unit under every group it is in, and once in the totals', async () => {
@@ -106,10 +106,10 @@ it('answers a canned report over a group with its members, and over an empty gro
     groupBy: 'unit',
     columns: [],
   });
-  const atDepot = await runReport(asked([depot.id]));
+  const atDepot = await runReport(asked([depot.id]), 'UTC');
   if ('error' in atDepot) throw new Error(atDepot.error);
   expect(atDepot.rows.map((row) => row.unit).sort()).toEqual(['Truck B', 'Van A']);
-  const none = await runReport(asked([empty.id]));
+  const none = await runReport(asked([empty.id]), 'UTC');
   if ('error' in none) throw new Error(none.error);
   expect(none.rows).toEqual([]);
 });

@@ -33,6 +33,28 @@ export function list(name: string, fallback: string[]): string[] {
     .filter(Boolean);
 }
 
+function endpointWithScheme(value: string): string {
+  const endpoint = value.trim();
+  if (!endpoint) return '';
+  return endpoint.includes('://') ? endpoint : `https://${endpoint}`;
+}
+
+const RESERVED = /(^|[.@/])(localhost|(example|test|invalid|local)|example\.(com|net|org))$/i;
+
+/// How a service that asks for one can reach the owner: an email address or an https:// page. A
+/// value that is neither stops the start, and is not repeated, since a log may be read by others.
+export function contact(name: string): string {
+  const value = process.env[name]?.trim() ?? '';
+  if (!value) return '';
+  const plain = value.length <= 200 && /^[\x21-\x7e]+$/.test(value);
+  const email = /^[^\s@()<>,;:"\\/[\]]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(value)?.[1];
+  const page = /^https:\/\//i.test(value) && URL.canParse(value) ? new URL(value) : null;
+  const host = email ?? (page?.username || page?.password ? undefined : page?.hostname);
+  if (!plain || !host?.includes('.') || RESERVED.test(host))
+    throw new Error(`${name} must be one real email address or one https:// address`);
+  return value;
+}
+
 export const env = {
   port: num('FS_PORT', 5181),
   /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
@@ -40,6 +62,13 @@ export const env = {
   databaseUrl: process.env.FS_DATABASE_URL ?? '',
   databaseDir: process.env.FS_DATABASE_DIR ?? (process.env.VITEST ? 'memory://' : 'var/pg'),
   mediaDir: process.env.FS_MEDIA_DIR ?? 'media',
+  /// Object storage for clips and tachograph files, shared with the gateway: an empty bucket keeps
+  /// them under `mediaDir` on this disk. Same names and defaults as the gateway.
+  s3Bucket: process.env.FS_S3_BUCKET ?? '',
+  s3Endpoint: endpointWithScheme(process.env.FS_S3_ENDPOINT ?? ''),
+  s3Region: process.env.FS_S3_REGION || 'eu-central-1',
+  s3Key: process.env.FS_S3_KEY ?? '',
+  s3Secret: process.env.FS_S3_SECRET ?? '',
   /// Where the gateway writes live playlists and segments: <ident>/<channel>/index.m3u8.
   /// The two containers share this directory; nothing else reads it.
   liveDir: process.env.FS_LIVE_DIR ?? 'var/live',
@@ -83,6 +112,15 @@ export const env = {
   vinDecoderUrl:
     process.env.FS_VIN_DECODER_URL ??
     (process.env.VITEST ? '' : 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues'),
+
+  /// Who MET Norway can write to about this install's requests. Setting it accepts their terms and
+  /// turns on the weather of events, those of the last cutoff included; empty, the default, asks
+  /// for nothing.
+  weatherContact: contact('FS_WEATHER_CONTACT'),
+
+  /// A country database in MaxMind's format, on this machine: DB-IP Lite in the server image, or the
+  /// operator's own. Empty leaves the country of every API request unknown.
+  geoipDb: process.env.FS_GEOIP_DB ?? '',
 
   /// Seals third-party keys stored in the database (TachoSync's, so far). Any string of 32
   /// characters or more; empty means no such key can be stored. Changing it loses the stored keys.

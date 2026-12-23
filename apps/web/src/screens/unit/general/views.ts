@@ -1,7 +1,7 @@
-// The fleet's General views: named card layouts, the same for every unit, kept on the server and
-// changed in Settings or on a unit's General. With none stored the built-in one is served.
+// The General views: named card layouts, each for every unit, one group or one unit, kept on the
+// server and changed in Objects or on a unit's General. The standard one is every unit's first.
 
-import { api, type UnitCard, type UnitView, type UnitViews, useLoad } from '@/api';
+import { api, type UnitCard, type UnitGroup, type UnitView, type UnitViews, useLoad } from '@/api';
 import { m } from '@/paraglide/messages.js';
 import { builtIn, cleanCards } from './cards';
 import type { Config } from './data/model';
@@ -13,10 +13,39 @@ export type View = Omit<UnitView, 'cards'> & { cards: Card[] };
 export const BUILT_IN = 'standard';
 export const BUILT_IN_NAME = m.unit_text_standard_view();
 
-/** What the server keeps, each view's cards read through `cleanCards`; the built-in one if none. */
+/**
+ * What the server keeps, each view's cards read through `cleanCards`, behind the standard view: the
+ * stored one for every unit whatever it says, or the built-in one if none is stored.
+ */
 export function readViews(stored: UnitView[]): View[] {
-  if (stored.length === 0) return [{ id: BUILT_IN, name: BUILT_IN_NAME, cards: builtIn() }];
-  return stored.map((v) => ({ ...v, cards: cleanCards(v.cards) }));
+  const views = stored.map((v) => ({ ...v, cards: cleanCards(v.cards) }));
+  const { name, cards } = views.find((v) => v.id === BUILT_IN) ?? {
+    name: BUILT_IN_NAME,
+    cards: builtIn(),
+  };
+  return [{ id: BUILT_IN, name, cards }, ...views.filter((v) => v.id !== BUILT_IN)];
+}
+
+/** The views a unit's page shows: its own, its groups' and every unit's, in their stored order. */
+export const viewsOf = (views: View[], unitId: string, groups: UnitGroup[]): View[] =>
+  views.filter(({ shownOn }) => {
+    if (!shownOn) return true;
+    if ('unitId' in shownOn) return shownOn.unitId === unitId;
+    return groups.some((g) => g.id === shownOn.groupId && g.unitIds.includes(unitId));
+  });
+
+/**
+ * Every view, with one moved past its neighbour among the tabs `shown`: the views between the two
+ * are other units', and stepping over those alone would move nothing on the page. The standard view
+ * stays first.
+ */
+export function moved(views: View[], shown: View[], id: string, by: -1 | 1): View[] {
+  const one = views.find((v) => v.id === id);
+  const past = shown[shown.findIndex((v) => v.id === id) + by];
+  if (!one || !past || id === BUILT_IN || past.id === BUILT_IN) return views;
+  const next = views.filter((v) => v !== one);
+  next.splice(next.findIndex((v) => v.id === past.id) + (by === 1 ? 1 : 0), 0, one);
+  return next;
 }
 
 export const newViewId = () => Math.random().toString(36).slice(2, 10);

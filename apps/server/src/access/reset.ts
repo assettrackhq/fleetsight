@@ -10,20 +10,27 @@ import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { passwordReset, user } from '../db/schema.js';
 import { atomically } from '../domain/core/index.js';
-import { setPasswordHash } from '../domain/people/index.js';
+import { lockPerson, setPasswordHash } from '../domain/people/index.js';
 import { USED } from './link.js';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** Mints the token and stores its hash in place of any earlier one, so an older letter stops working. */
-export async function makeReset(userId: string): Promise<string> {
+/**
+ * Mints the token and stores its hash in place of any earlier one, so an older letter stops working.
+ * Null when the person no longer signs in with `email`, the address the letter would go to. The lock
+ * makes an email change and this wait for each other: the change deletes a reset stored before it.
+ */
+export async function makeReset(userId: string, email: string): Promise<string | null> {
   const token = randomBytes(32).toString('base64url');
   const row = { tokenHash: hash(token), expiresAt: new Date(Date.now() + limits.access.reset) };
-  await db
-    .insert(passwordReset)
-    .values({ userId, ...row })
-    .onConflictDoUpdate({ target: passwordReset.userId, set: row });
-  return token;
+  return atomically(async () => {
+    if ((await lockPerson(userId))?.email !== email) return null;
+    await db
+      .insert(passwordReset)
+      .values({ userId, ...row })
+      .onConflictDoUpdate({ target: passwordReset.userId, set: row });
+    return token;
+  });
 }
 
 /**
@@ -60,6 +67,7 @@ async function spend(
   /// requests with one token cannot both set a password. The token, the password and the
   /// sessions change together, so a failure halfway leaves the link working and nothing changed.
   const spent = await atomically(async () => {
+    await lockPerson(row.userId);
     const taken = await db
       .delete(passwordReset)
       .where(and(eq(passwordReset.userId, row.userId), eq(passwordReset.tokenHash, row.tokenHash)))

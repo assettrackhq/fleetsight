@@ -3,14 +3,17 @@
 
 import { TRIP_RANGES } from '@routly/contract';
 import { accessLimits } from './accessLimits.js';
+import { apiLimits } from './apiLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
+import { hotspotLimits } from './hotspotLimits.js';
 import { keepLimits } from './keepLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
 import { shapeLimits } from './shapeLimits.js';
 import { tachoLimits } from './tachoLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
+import { weatherLimits } from './weatherLimits.js';
 
 /**
  * What belongs here and what does not. A number is a limit when an install could reasonably want
@@ -22,11 +25,14 @@ import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 export const limits = {
   ...notifyLimits,
   ...accessLimits,
+  ...apiLimits,
   ...sensorLimits,
   ...shapeLimits,
   ...tachoLimits,
   ...gatewayLimits,
+  ...hotspotLimits,
   ...keepLimits,
+  ...weatherLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
@@ -179,6 +185,10 @@ export const limits = {
     /// The pull queue and the share links: what a person made, so a page holds a screen of it.
     listing: { size: num('FS_PAGE_LISTING', 100), most: num('FS_PAGE_LISTING_MOST', 200) },
     audit: { size: num('FS_PAGE_AUDIT', 50), most: num('FS_PAGE_AUDIT_MOST', 200) },
+    apiRequests: {
+      size: num('FS_PAGE_API_REQUESTS', 50),
+      most: num('FS_PAGE_API_REQUESTS_MOST', 200),
+    },
     deviceLog: { size: num('FS_PAGE_DEVICE_LOG', 50), most: num('FS_PAGE_DEVICE_LOG_MOST', 200) },
     /// A window a model can walk without being handed a fleet's worth of rows in one answer.
     mcp: { size: num('FS_PAGE_MCP', 50), most: num('FS_PAGE_MCP_MOST', 500) },
@@ -219,6 +229,16 @@ export const limits = {
   passes: {
     widestM: num('FS_PASSES_RADIUS_M', 2000),
     longestWindow: num('FS_PASSES_WINDOW_HOURS', 24) * HOUR_MS,
+  },
+
+  /// Media in object storage. A clip's body may take as long as the link needs; the wait for
+  /// response headers is bounded per attempt, and a PUT gets extra time for its body at an assumed
+  /// slowest link of 128 KB/s. Twenty seconds is short because a person waits on this, and the
+  /// expiry sweep holds a row lock and a database connection while it deletes.
+  media: {
+    s3HeaderTimeout: num('FS_S3_HEADER_TIMEOUT_SECONDS', 20) * SECOND_MS,
+    /// Files whose size an export or package asks for at once; bounds the burst, keeps the order.
+    sizeAtOnce: Math.max(1, Math.trunc(num('FS_MEDIA_SIZE_AT_ONCE', 16))),
   },
 
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is
@@ -307,8 +327,9 @@ export const limits = {
     widgets: num('FS_DASHBOARD_WIDGETS', 24),
     /// What a widget's own query may carry back before it is a download and not a screen.
     widgetRows: num('FS_WIDGET_ROWS', 500),
-    /// A unit's General tabs: past this they no longer fit one row of tabs.
-    unitViews: num('FS_UNIT_VIEWS', 8),
+    /// Views of a unit's General, over all units and groups. Protects the server: they are one
+    /// row, read whole by every unit's page. Room for a few per group and for the odd unit's own.
+    unitViews: num('FS_UNIT_VIEWS', 100),
   },
 
   /// What is kept of text that came from outside.

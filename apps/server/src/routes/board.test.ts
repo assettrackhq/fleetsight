@@ -26,11 +26,10 @@ const owner: User = {
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,
+  signInVersion: 1,
   appearance: null,
   measurement: null,
   notifying: null,
-  alertedUpTo: null,
-  criticalUpTo: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 };
@@ -102,11 +101,11 @@ it('stores every event off the board while no alert exists, and tells nobody', a
   const odd = alarm('anything_at_all', 0);
   const heard = await send([brake, odd]);
 
-  expect(await stored(brake.key)).toMatchObject({ onBoard: false, severity: 9, assigneeId: null });
+  expect(await stored(brake.key)).toMatchObject({ onBoard: false, severity: 0, assigneeId: null });
   expect(await stored(odd.key)).toMatchObject({ onBoard: false, severity: 0 });
   expect(heard).not.toContain('alarm');
   expect(await db.select().from(alertFiring)).toEqual([]);
-  expect((await searchEvents({})).total).toBe(0);
+  expect((await searchEvents({}, 'UTC')).total).toBe(0);
 
   const today = new Date().toISOString().slice(0, 10);
   const parsed = parseSpec({
@@ -116,7 +115,7 @@ it('stores every event off the board while no alert exists, and tells nobody', a
     metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
   });
   if ('error' in parsed) throw new Error(parsed.error);
-  expect((await runSpec(parsed.spec)).rows).toEqual(
+  expect((await runSpec(parsed.spec, 'UTC')).rows).toEqual(
     expect.arrayContaining([
       { type: 'harsh_brake', events: 1 },
       { type: 'anything_at_all', events: 1 },
@@ -149,6 +148,6 @@ it('puts on the board what an alert with a task names, at its level, and nothing
     assigneeId: 'u-operator',
   });
   expect(await stored(idle.key)).toMatchObject({ onBoard: false });
-  const board = await searchEvents({});
+  const board = await searchEvents({}, 'UTC');
   expect(board.events.map((card) => card.event.id)).toEqual([(await stored(brake.key))?.id]);
 });

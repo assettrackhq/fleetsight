@@ -1,11 +1,34 @@
-// The toolbar's three acts on the focused unit at the clock's second: a still, the card played
-// from there, and footage picked around it on the unit's lane.
+// The toolbar: which units play, and the three acts on the focused one at the clock's second.
 
 import { can } from '@/access';
 import type { Me, Unit } from '@/api';
+import { UnitsField } from '@/components/domain/UnitsField';
 import { Camera, Download, MonitorPlay } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { useUnitGroups } from '@/domain/unitGroups';
 import { m } from '@/paraglide/messages.js';
+
+/** The address holds unit ids only, so groups filter the list and are not picked as such. */
+export function ReplayUnits({
+  units,
+  unitIds,
+  onChange,
+}: {
+  units: Unit[];
+  unitIds: string[];
+  onChange: (unitIds: string[]) => void;
+}) {
+  const { groups } = useUnitGroups();
+  return (
+    <UnitsField
+      units={units}
+      groups={groups ?? []}
+      pickGroups={false}
+      value={{ unitIds, groupIds: [] }}
+      onChange={(next) => onChange(next.unitIds)}
+    />
+  );
+}
 
 export function UnitActs({
   me,

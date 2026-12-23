@@ -1,5 +1,5 @@
 import { keyCeiling } from '@routly/contract';
-import type { ApiKey, AuditEntry } from '@/api';
+import type { ApiKey, ApiRequest, AuditEntry } from '@/api';
 
 import { drivers } from './drivers.js';
 import { events } from './events.js';
@@ -24,6 +24,8 @@ export const keys: ApiKey[] = [
     expiresAt: null,
     lastUsedAt: back(9 * HOUR),
     revokedAt: null,
+    ranges: ['203.0.113.0/24', '2001:db8::/32'],
+    countries: ['NL'],
   },
   {
     id: 'k2',
@@ -38,6 +40,8 @@ export const keys: ApiKey[] = [
     expiresAt: null,
     lastUsedAt: back(40 * MIN),
     revokedAt: null,
+    ranges: [],
+    countries: [],
   },
   {
     id: 'k3',
@@ -52,6 +56,8 @@ export const keys: ApiKey[] = [
     expiresAt: back(110 * DAY),
     lastUsedAt: back(120 * DAY),
     revokedAt: back(100 * DAY),
+    ranges: [],
+    countries: [],
   },
 ];
 
@@ -70,6 +76,18 @@ const AUDIT_ROWS: [string, (i: number) => string | null][] = [
   ['media.view', (i) => pick(media, i).id],
   ['card.open', (i) => pick(events, i).event.id],
   ['drivers.update', (i) => pick(drivers, i).id],
+];
+
+const API_CALLS: [string, ApiRequest['result'], string | null][] = [
+  ['list_events', 'ok', null],
+  ['list_units', 'ok', null],
+  ['get_event', 'ok', null],
+  ['get_unit', 'refused', 'not_found'],
+  ['list_events', 'refused', 'invalid_arguments'],
+  ['resource.unit', 'ok', null],
+  ['read_sensors', 'error', 'internal'],
+  ['POST /v1/mcp', 'refused', 'rate_limited'],
+  ['list_units', 'ok', null],
 ];
 
 /** What an agent's key reads: the tool it called and what it asked about. */
@@ -104,6 +122,27 @@ const trail: AuditEntry[] = Array.from({ length: 140 }, (_, i) => {
     action,
     target: target(i),
     detail: i % 4 === 0 ? 'from 81.224.44.12' : null,
+  };
+});
+
+/** What the demo fleet's keys asked for: mostly reads that worked, now and then a refusal. */
+export const apiRequests: ApiRequest[] = Array.from({ length: 60 }, (_, i) => {
+  const key = pick(keys, i % 7 === 3 ? 1 : 0);
+  const [name, result, code] = pick(API_CALLS, i);
+  return {
+    id: `q${i + 1}`,
+    at: back(i * 41 * MIN),
+    keyId: key.id,
+    keyName: key.name,
+    ownerId: key.ownerId,
+    ownerName: key.ownerName ?? '',
+    name,
+    result,
+    code,
+    ms: 12 + ((i * 37) % 180),
+    ip: i % 7 === 3 ? '198.51.100.23' : '203.0.113.7',
+    country: i % 7 === 3 ? null : 'NL',
+    userAgent: i % 7 === 3 ? 'python-httpx/0.28' : 'routly-cli/0.2.2 (codex)',
   };
 });
 

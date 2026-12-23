@@ -24,14 +24,30 @@ upload until it reaches WiFi or a wired network, so no mobile data is spent.
 ## Storage
 
 Files are stored under `<ident>/<date>/<name>`, so a retention rule deletes whole days. With
-`FS_S3_BUCKET` set the same key becomes an object in S3-compatible storage and the gateway's disk
-holds nothing that matters.
+`FS_S3_BUCKET` set the same key becomes an object in S3-compatible storage. The server takes the
+same `FS_S3_BUCKET`, `FS_S3_ENDPOINT`, `FS_S3_REGION` (default `eu-central-1`), `FS_S3_KEY` and
+`FS_S3_SECRET` settings and uses the same path-style URL, so both name the same object; a bucket
+without the endpoint, key or secret stops the server at start and names the missing variable.
+
+The disk keeps `live` (HLS playlists and segments under `FS_LIVE_DIR`), `n9m-probe`, `spool`,
+`clocks.json` and `usage.json` whatever the bucket holds. The bucket can stay private: cameras send
+to the gateway, which writes to the bucket directly, and the console, downloads, share links and
+agent tools always read files through the server.
+
+The access key needs permission to list the bucket, get, put and delete objects, and abort multipart
+uploads. Listing is not optional: without it, a missing object answers `403 Access Denied` instead
+of `404 NoSuchKey`, which the server reports as a storage failure rather than a missing file.
 
 The S3 client is built in (SigV4, tested against botocore's signatures). Files smaller than one part
 go as a single `PUT`; card windows go multipart in 8 MB parts, which is also the memory ceiling per
 upload. A failed part is retried three times on 500, 503 and 429, never on 403, and a failed upload
 is aborted so its parts are not billed. A `complete` that answers `200` with an `<Error>` body
 counts as a failure.
+
+To move an existing install from its local disk to a bucket, follow the switch procedure in
+[object storage](../../docs/04-deploy.md#object-storage): it copies the media folder, stops the
+services for the final `--delete` sync, then checks an old and a new clip before clearing the old
+files from disk.
 
 ## Recording a live session
 

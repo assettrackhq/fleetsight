@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
 
 permissions:
@@ -17,11 +18,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A draft holds work that cannot merge yet, a spec above all: every job waits until it is ready.
   # The runner has four cores. The server's PGlite files are split over four shards and the
   # console's tests run on their own, beside everything that is not a test in this job. Every job
   # reads first what the change touches (.github/actions/scope) and passes without work when none
   # of it is its own, so no job waits on another before it starts.
   check:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,7 +49,28 @@ jobs:
       - if: steps.scope.outputs.node == 'true'
         run: pnpm --filter @routly/contract --filter @routly/sdk test
 
+  duplicates:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit's first parent is the exact base of this pull request.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/node
+      - name: Compare copies with the pull request base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! pnpm duplicates "$BASE"; then
+            echo "::warning::Review the duplicate scan above for new copies or a scanner error."
+          fi
+
   web:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -64,6 +88,7 @@ jobs:
 
   # The shard count is part of the ruleset's required check names, "server (1)" to "server (4)".
   server:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -87,6 +112,7 @@ jobs:
   # in the merge queue, where it already exists: a title edited after the last push still lands
   # nowhere unchecked. pull-request.yml reads the title on every edit, earlier and as a hint.
   commits:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -127,6 +153,7 @@ jobs:
   # One stand serves every test at once; only the headless shell is installed, cached by version.
   # The stand serves the console's production build, so no other job builds it.
   e2e:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -158,6 +185,7 @@ jobs:
           retention-days: 7
 
   gateway:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

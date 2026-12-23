@@ -100,13 +100,14 @@ Neither the server, the console nor the CLI reports usage anywhere. No call coun
 no errors, no install id leave the box on their own. What the server does send out is what an
 owner configures or can switch off, each with its `FS_*` variable:
 
-| Goes to                   | When                                        | Off with                        |
-| ------------------------- | ------------------------------------------- | ------------------------------- |
-| the gateway               | a footage pull, live view, a camera command | `FS_GATEWAY_URL` empty          |
-| Nominatim (OpenStreetMap) | turning a position into a street address    | `FS_GEOCODER_URL=`              |
-| NHTSA vPIC                | reading a VIN into make, model and year     | `FS_VIN_DECODER_URL=`           |
-| the mail relay            | invitations and alert letters               | `FS_SMTP_URL` empty (default)   |
-| a browser's push service  | a notification someone subscribed to        | not subscribing                 |
-| Sentry or GlitchTip       | a server failure, to the owner's own DSN    | `FS_SENTRY_DSN` empty (default) |
+| Goes to                   | When                                                                                            | Off with                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ |
+| the gateway               | a footage pull, live view, a camera command                                                     | `FS_GATEWAY_URL` empty               |
+| Nominatim (OpenStreetMap) | turning a position into a street address                                                        | `FS_GEOCODER_URL=`                   |
+| MET Norway                | the weather of an event up to an hour old: its position to two decimals and the owner's contact | `FS_WEATHER_CONTACT` empty (default) |
+| NHTSA vPIC                | reading a VIN into make, model and year                                                         | `FS_VIN_DECODER_URL=`                |
+| the mail relay            | invitations and alert letters                                                                   | `FS_SMTP_URL` empty (default)        |
+| a browser's push service  | a notification someone subscribed to                                                            | not subscribing                      |
+| Sentry or GlitchTip       | a server failure, to the owner's own DSN                                                        | `FS_SENTRY_DSN` empty (default)      |
 
 The CLI talks to `ROUTLY_URL` and nothing else.

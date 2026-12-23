@@ -85,7 +85,7 @@ it('lists the files of one pull as one story, every camera a part', async () => 
   await pull('p1', ['a', 'b', 'c']);
   await file('lone', 600);
 
-  const page = await searchMedia({ pageSize: '10' });
+  const page = await searchMedia({ pageSize: '10' }, 'UTC');
   expect(page.total).toBe(2);
   const story = page.media.find((m) => m.story.kind === 'pull');
   expect(story?.story.id).toBe('p1');
@@ -103,7 +103,7 @@ it('keeps a pull played back through the recorder a pull, not a live recording',
   await file('a', 0, { channel: 1, recordingId: 'pull-veh1-1-2' });
   await pull('p1', ['a']);
 
-  const [item] = (await searchMedia({})).media;
+  const [item] = (await searchMedia({}, 'UTC')).media;
   expect(item?.story).toMatchObject({ kind: 'pull', id: 'p1' });
 });
 
@@ -112,7 +112,7 @@ it('lists the clips of one event as one story named by its type', async () => {
   await file('x', 0, { source: 'event', eventId: 'e1', channel: 1 });
   await file('y', 0, { source: 'event', eventId: 'e1', channel: 2 });
 
-  const [item] = (await searchMedia({})).media;
+  const [item] = (await searchMedia({}, 'UTC')).media;
   expect(item?.story).toMatchObject({ kind: 'event', id: 'e1' });
   expect(item?.eventType).toBe('harsh_brake');
   expect(item?.parts).toHaveLength(2);
@@ -130,7 +130,7 @@ it('keeps a recording saved as an event one recording story', async () => {
   await file('r-a', 0, { source: 'live', recordingId: 'r1', eventId: 'e2', channel: 1 });
   await file('r-b', 0, { source: 'live', recordingId: 'r1', eventId: 'e2', channel: 2 });
 
-  const page = await searchMedia({});
+  const page = await searchMedia({}, 'UTC');
   expect(page.total).toBe(1);
   expect(page.media[0]?.story).toMatchObject({ kind: 'recording', id: 'r1' });
 });
@@ -236,11 +236,14 @@ it('indexes a pull for download: camera, times, quality and where, gone files le
     ['Van-Alpha_20261203_093000-093010Z_ch2-Channel-2.mp4', 2, 'hd', 57.7],
   ]);
   expect(found?.lines[0]?.end).toBe('2026-12-03T09:30:10.000Z');
+  expect(found?.lines[0]?.address).toMatch(/^near /);
+  expect(found?.lines[0]?.addressCredit).toContain('GeoNames');
   const csv = indexCsv(found?.lines ?? []);
   expect(csv.split('\n')[0]).toBe(
-    'file,camera,channel,start,end,duration_s,size_bytes,quality,lat,lon,address',
+    'file,camera,channel,start,end,duration_s,size_bytes,quality,lat,lon,address,address_credit',
   );
   expect(csv).toContain('Van-Alpha_20261203_093000-093010Z_ch2-Channel-2.mp4,');
+  expect(csv).toContain('Place names by GeoNames (https://www.geonames.org), CC BY 4.0');
 });
 
 it('keeps one thread per story, the event thread once the story is an event', async () => {
@@ -270,12 +273,12 @@ it('says who started a story and when', async () => {
 
 it('narrows the library to a list of units, alone or beside `unit`', async () => {
   await file('u1', 0);
-  expect((await searchMedia({ units: 'veh1' })).total).toBeGreaterThan(0);
-  expect((await searchMedia({ units: 'nope, veh1' })).total).toBe(
-    (await searchMedia({ unit: 'veh1' })).total,
+  expect((await searchMedia({ units: 'veh1' }, 'UTC')).total).toBeGreaterThan(0);
+  expect((await searchMedia({ units: 'nope, veh1' }, 'UTC')).total).toBe(
+    (await searchMedia({ unit: 'veh1' }, 'UTC')).total,
   );
-  expect((await searchMedia({ units: 'nope' })).total).toBe(0);
-  expect((await searchMedia({ unit: 'veh1', units: 'nope' })).total).toBe(0);
+  expect((await searchMedia({ units: 'nope' }, 'UTC')).total).toBe(0);
+  expect((await searchMedia({ unit: 'veh1', units: 'nope' }, 'UTC')).total).toBe(0);
 });
 
 it('makes a card pull played back through the recorder a footage card, not a live one', async () => {

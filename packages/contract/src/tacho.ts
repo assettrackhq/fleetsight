@@ -114,7 +114,14 @@ export const TACHO_ROUTES: Route[] = [
     action: 'tacho.upload',
     query: tachoUploadQuery,
     body: bytes,
-    answers: { 200: tachoFile, 201: tachoFile, 400: apiError, ...refused, 413: apiError },
+    answers: {
+      200: tachoFile,
+      201: tachoFile,
+      400: apiError,
+      ...refused,
+      413: apiError,
+      500: apiError,
+    },
   },
   {
     method: 'get',
@@ -129,7 +136,7 @@ export const TACHO_ROUTES: Route[] = [
     summary: 'Says whose a file is: a vehicle for a VU file, a driver for a card file.',
     action: 'tacho.upload',
     body: tachoAssignBody,
-    answers: { 200: tachoFile, 400: apiError, ...refused, 404: apiError },
+    answers: { 200: tachoFile, 400: apiError, ...refused, 404: apiError, 500: apiError },
   },
   {
     method: 'get',
@@ -138,7 +145,7 @@ export const TACHO_ROUTES: Route[] = [
     action: 'tacho.read',
     kind: 'file',
     serves: 'the original DDD file',
-    answers: { 200: bytes, ...refused, 404: apiError, 410: apiError },
+    answers: { 200: bytes, ...refused, 404: apiError, 410: apiError, 500: apiError },
   },
   {
     /**
@@ -153,6 +160,6 @@ export const TACHO_ROUTES: Route[] = [
     query: tachoExportQuery,
     kind: 'file',
     serves: 'application/zip',
-    answers: { 200: bytes, 400: apiError, ...refused, 413: apiError },
+    answers: { 200: bytes, 400: apiError, ...refused, 413: apiError, 500: apiError },
   },
 ];

@@ -22,11 +22,11 @@ loaded.data = {
   ...settings,
   letters: {
     ...DEFAULT_LETTERS,
-    singleSubject: 'Custom subject',
+    singleButton: 'Custom button',
   },
 };
 
-it('shows the letter fields with no Reset button', () => {
+it('shows only what an alert letter uses, with no Reset button', () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <EmailSettings />
@@ -34,5 +34,7 @@ it('shows the letter fields with no Reset button', () => {
   );
   expect(html).not.toContain('Reset');
   expect(html).toContain('Names in letters');
-  expect(html).toContain('Custom subject');
+  expect(html).toContain('Custom button');
+  for (const gone of ['Digest', 'Send this letter', 'Show the button', 'Heading', '{unit}'])
+    expect(html).not.toContain(gone);
 });

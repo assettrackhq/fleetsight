@@ -8,7 +8,6 @@ import (
 	"github.com/assettrackhq/teltonika"
 
 	"github.com/assettrackhq/routly/gateway/internal/contract"
-	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 // harsh is what IO 253 says happened: 1 acceleration, 2 braking, 3 cornering.
@@ -72,7 +71,6 @@ func newEvent(ident string, r *teltonika.Record, at, received time.Time, fix boo
 		Key:        ident + ":" + typ + ":" + strconv.FormatUint(r.Timestamp, 10),
 		Ident:      ident,
 		Type:       typ,
-		Severity:   decode.Severity(typ),
 		OccurredAt: at,
 		ReceivedAt: received,
 		SpeedKmh:   &speed,

@@ -72,8 +72,8 @@ export type DashboardsOptions = {
   /// The longest card title.
   longestName: number;
   newId: () => string;
-  /// Today in the install's zone, YYYY-MM-DD: what a named span is counted back from.
-  today: () => Promise<string>;
+  /// Today in a zone, YYYY-MM-DD: what a named span is counted back from.
+  today: (zone: string) => string;
   /// The units a scope means, its groups read as their members today: undefined is every unit, and
   /// an empty list is none (a scope of an empty group).
   unitsOf: (unitIds: string[], groupIds: string[]) => Promise<string[] | undefined>;
@@ -253,7 +253,8 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
     if (new Set(read.cards.map((one) => one.key)).size !== read.cards.length)
       return { error: 'cards: two cards share a key' };
 
-    const today = await options.today();
+    /// Checked, not run: a named span is as long whichever day it is counted back from.
+    const today = options.today('UTC');
     for (const [index, one] of read.cards.entries()) {
       if ((one.config.title?.length ?? 0) > options.longestName)
         return { error: `cards.${index}.config.title: ${options.longestName} characters at most` };
@@ -294,6 +295,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
    */
   async function runDefinition(
     screenDefinition: Definition,
+    zone: string,
     over: Parameters = {},
     widgetId?: string,
     ctx?: C,
@@ -307,7 +309,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
       return { error: `no card ${widgetId} on this dashboard that a run answers` };
 
     const kept = screenDefinition.parameters ?? {};
-    const screen = { ...kept, ...spanOf(kept, over, await options.today()) };
+    const screen = { ...kept, ...spanOf(kept, over, options.today(zone)) };
     const time = over.groupBy ?? kept.groupBy;
     /// The caller's units replace the screen's whole, groups and all, and an empty list sent is a
     /// caller asking for every unit.
@@ -326,7 +328,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
         const parsed = reports.parseSpec(askedOf(query, screen, {}, units));
         if ('error' in parsed) return { ...head, error: parsed.error };
         try {
-          const answer = await reports.runSpec(parsed.spec, memo, ctx);
+          const answer = await reports.runSpec(parsed.spec, zone, memo, ctx);
           const rows = answer.rows.slice(0, options.widgetRows);
           const cut = rows.length < answer.rows.length ? { rowsTotal: answer.rows.length } : {};
           return { ...head, answer: { ...answer, rows }, ...cut };

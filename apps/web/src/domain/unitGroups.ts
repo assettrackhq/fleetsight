@@ -37,7 +37,7 @@ export function useUnitGroups(enabled = true) {
 export function scopeIds(
   unitIds: string[],
   groupIds: string[] | undefined,
-  groups: UnitGroup[],
+  groups: Pick<UnitGroup, 'id' | 'unitIds'>[],
 ): string[] | null {
   const known = groups.filter((one) => groupIds?.includes(one.id));
   if (unitIds.length === 0 && known.length === 0) return null;

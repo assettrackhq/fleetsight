@@ -40,8 +40,9 @@ describe('the ingest batch', () => {
       expect(fixture[part], part).toBeInstanceOf(Array);
   });
 
+  /// `severity` is only what an older gateway still sends: this one has no field to decode it into.
   it('has every key of the schema set somewhere in the fixture', () => {
-    expect(unset(ingestBatch, [fixture], 'batch')).toEqual([]);
+    expect(unset(ingestBatch, [fixture], 'batch')).toEqual(['batch.events.severity']);
   });
 
   it('refuses a key the gateway has no field for, in a part and in a row', () => {

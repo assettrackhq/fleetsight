@@ -43,26 +43,41 @@ export function Options({
           className="mb-1"
         />
       ) : null}
-      <div>
-        {shown.map((o, i) => (
-          <Fragment key={o.value}>
-            {o.group && o.group !== shown[i - 1]?.group ? (
-              <h3 className="px-2.5 pt-2 pb-1 text-label text-muted-foreground">{o.group}</h3>
-            ) : null}
-            <button
-              type="button"
-              aria-pressed={on(o.value)}
-              onClick={() => onPick(o.value)}
-              className={MENU_ROW}
-            >
-              {o.icon}
-              <span className="flex-1 truncate">{o.label}</span>
-              {on(o.value) ? <Check className="size-3.5 shrink-0 text-accent" /> : null}
-            </button>
-          </Fragment>
-        ))}
-      </div>
+      <OptionRows options={shown} on={on} onPick={onPick} />
     </>
+  );
+}
+
+/** The rows of a menu of options, for a popup that does its own searching. */
+export function OptionRows({
+  options,
+  on,
+  onPick,
+}: {
+  options: Option[];
+  on: (value: string) => boolean;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <div>
+      {options.map((o, i) => (
+        <Fragment key={o.value}>
+          {o.group && o.group !== options[i - 1]?.group ? (
+            <h3 className="px-2.5 pt-2 pb-1 text-label text-muted-foreground">{o.group}</h3>
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={on(o.value)}
+            onClick={() => onPick(o.value)}
+            className={MENU_ROW}
+          >
+            {o.icon}
+            <span className="flex-1 truncate">{o.label}</span>
+            {on(o.value) ? <Check className="size-3.5 shrink-0 text-accent" /> : null}
+          </button>
+        </Fragment>
+      ))}
+    </div>
   );
 }
 

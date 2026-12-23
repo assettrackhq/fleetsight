@@ -22,7 +22,7 @@ internal/hangup          why a device's socket ended
 internal/howenlink       Howen H-protocol listener
 internal/meter           bytes per device per UTC day
 internal/teltonika       Teltonika listener, Codec 12 commands, record mapping
-internal/decode          wire to contract: positions, 苏标, 1078 alarms, alarm bits, severity,
+internal/decode          wire to contract: positions, 苏标, 1078 alarms, alarm bits,
                          dialects and vendor profiles
 internal/ingest          sessions, message handlers, online state, attachment requests
 internal/attach          attachment listener and upload sessions

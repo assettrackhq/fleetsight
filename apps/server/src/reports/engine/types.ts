@@ -7,8 +7,16 @@ export type Raw = Record<string, unknown>;
 /// says about it. Every source's attribute fields are read from here, not from the source's rows.
 export type Unit = { id: string; name: string; attrs: Raw };
 /// `start` and `end` are the window's first and last instant in `zone`, and every day a loader
-/// stamps on a row is a day in `zone`.
-export type Scope = { units: Unit[]; ids: string[]; start: number; end: number; zone: string };
+/// stamps on a row is a day in `zone`. `onDemand` is which of the source's on-demand fields the
+/// question reads.
+export type Scope = {
+  units: Unit[];
+  ids: string[];
+  start: number;
+  end: number;
+  zone: string;
+  onDemand?: string[];
+};
 
 /// One source's rows for the units and the window in scope. Which fields they carry is the
 /// catalog's to say; a row names its unit by `unitId` and the engine fills in the unit's attributes.
@@ -21,6 +29,9 @@ export type ReportsOptions<C, S extends string> = {
   catalog: Catalog<S>;
   /// One loader per source the catalog names: the only part of a source that knows the storage.
   loaders: Record<S, Loader<C>>;
+  /// Fields a source fills in only for a question that reads them, because filling them in costs
+  /// something outside the database: an address is asked of a geocoder.
+  onDemand?: Partial<Record<S, string[]>>;
   units: UnitDirectory<C>;
   /// How many levels a grouping may have.
   groupLevels: number;
@@ -31,9 +42,6 @@ export type ReportsOptions<C, S extends string> = {
   /// How many days one window may span. Loaders and dense reports walk every day of it, so a
   /// window from year 1 to year 9999 is refused whatever the grain.
   mostDays: number;
-  /// The zone a window without its own is read in, asked on every run so a changed setting holds
-  /// from the next report on. UTC when absent.
-  zone?: () => string | Promise<string>;
 };
 
 /// Every widget on a screen may read the same source, so one render loads it once. The promise is

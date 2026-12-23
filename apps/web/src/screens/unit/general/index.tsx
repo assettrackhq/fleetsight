@@ -1,4 +1,4 @@
-// A unit's General tab: the fleet's views as tabs over this unit, edited here as in Settings.
+// A unit's General tab: the views for this unit as tabs, made and edited here as in Objects.
 
 import type { Me, Unit } from '@/api';
 import { Skeletons } from '@/components/ui/feedback';

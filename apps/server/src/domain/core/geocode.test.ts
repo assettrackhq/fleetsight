@@ -1,9 +1,21 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 /// The module reaches the one database handle through its imports, so the file is a throwaway: a test
 /// that migrates the developer's own database fails on whatever that database already has.
 
-const { formatAddress } = await import('./geocode.js');
+const { addressAt, addressesAt, formatAddress } = await import('./geocode.js');
+const { env } = await import('../../config/env.js');
+const { db } = await import('../../db/client.js');
+const { place } = await import('../../db/schema.js');
+
+const geocoder = (url: string) => {
+  (env as { geocoderUrl: string }).geocoderUrl = url;
+};
+
+afterEach(() => {
+  geocoder('');
+  vi.unstubAllGlobals();
+});
 
 it('reads street, number and town, falling back when a part is missing', () => {
   expect(
@@ -14,4 +26,37 @@ it('reads street, number and town, falling back when a part is missing', () => {
     'Hisingen, Göteborg',
   );
   expect(formatAddress({})).toBe('');
+});
+
+it('names the town without a geocoder, asks nobody, and names nothing where there is no position', async () => {
+  const asked = vi.fn();
+  vi.stubGlobal('fetch', asked);
+  expect(
+    await addressesAt([
+      { lat: 57.898, lon: 11.981 },
+      { lat: 0, lon: 0 },
+      { lat: Number.NaN, lon: 11.981 },
+    ]),
+  ).toEqual(['near Kungälv, 3 km N', null, null]);
+  expect(asked).not.toHaveBeenCalled();
+});
+
+it('names the town until the geocoder answers with a street, and where it knows none', async () => {
+  geocoder('http://geocoder.test');
+  await db.insert(place).values({ key: '57.8980,11.9800', address: '' });
+  expect(await addressAt(57.898, 11.98)).toBe('near Kungälv, 3 km N');
+
+  const asked = vi.fn(async () => new Response('', { status: 503 }));
+  vi.stubGlobal('fetch', asked);
+  expect(await addressAt(57.898, 11.981)).toBe('near Kungälv, 3 km N');
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+  expect(await db.select({ key: place.key }).from(place)).toEqual([{ key: '57.8980,11.9800' }]);
+
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ address: { road: 'Uddevallavägen', town: 'Kungälv' } }),
+  );
+  await vi.waitFor(
+    async () => expect(await addressAt(57.898, 11.981)).toBe('Uddevallavägen, Kungälv'),
+    { timeout: 5_000, interval: 100 },
+  );
 });

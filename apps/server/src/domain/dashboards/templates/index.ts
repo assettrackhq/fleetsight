@@ -4,7 +4,6 @@
 import { fileURLToPath } from 'node:url';
 import { type Widget as ContractWidget, cardOfWidget } from '@routly/contract';
 import { dayIn, shiftDay } from '../../../reports/day.js';
-import { installZone } from '../../settings/index.js';
 import { CAMERAS } from './cameras.js';
 import { DRIVING } from './driving.js';
 import { FLEET } from './fleet.js';
@@ -30,15 +29,11 @@ export const getTemplate = (id: string): Template | undefined =>
 
 /**
  * A template as a definition somebody can keep: its widgets as report cards, with today's window
- * stamped into every query and into the parameter bar. The dates live here rather than in the
+ * in `zone` stamped into every query and into the parameter bar. The dates live here rather than in the
  * catalogue, so a copy taken in March is not a screen about last year.
  */
-export async function templateDefinition(
-  one: Template,
-  now = new Date(),
-  zone?: string,
-): Promise<unknown> {
-  const to = dayIn(now.getTime(), zone ?? (await installZone()));
+export function templateDefinition(one: Template, zone: string, now = new Date()): unknown {
+  const to = dayIn(now.getTime(), zone);
   const from = shiftDay(to, -(one.days - 1));
   const window = { from, to };
   return {

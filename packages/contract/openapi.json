@@ -161,7 +161,17 @@
     "/v1/auth/sign-in": {
       "post": {
         "summary": "Open a session. On success the answer carries a cookie, not a token.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -227,7 +237,17 @@
     "/v1/auth/me": {
       "get": {
         "summary": "Who the cookie belongs to.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -287,6 +307,16 @@
               }
             }
           },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -310,10 +340,156 @@
         }
       }
     },
+    "/v1/auth/email": {
+      "post": {
+        "summary": "Mail a link to the address you want to sign in with. Nothing changes until it is used. 503 when the install sends no mail.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/email/confirm": {
+      "post": {
+        "summary": "Change the sign-in address with the token from that link. Every other session of that person ends.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailConfirmBody"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/profile": {
       "put": {
         "summary": "Keep your own first and last name.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -594,6 +770,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -624,6 +810,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1250,6 +1446,81 @@
       }
     },
     "/v1/auth/keys/{id}": {
+      "patch": {
+        "summary": "Limit one of the caller's own live keys to IP ranges and countries; anyone else's answers 404. Refused in a session opened for someone else.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRestrictions"
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "Revoke one of the caller's own keys; anyone else's answers 404.",
         "parameters": [
@@ -1346,6 +1617,82 @@
       }
     },
     "/v1/keys/{id}": {
+      "patch": {
+        "summary": "Limit anyone's live key to IP ranges and countries. Refused in a session opened for someone else.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRestrictions"
+              }
+            }
+          }
+        },
+        "x-routly-action": "keys.write"
+      },
       "delete": {
         "summary": "Revoke anyone's key. The row stays, so the audit log keeps its actor.",
         "parameters": [
@@ -1401,6 +1748,111 @@
           }
         },
         "x-routly-action": "keys.write"
+      }
+    },
+    "/v1/api-requests": {
+      "get": {
+        "summary": "What API keys asked for, newest first.",
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only this key's requests, by its id.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["ok", "refused", "error"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "A day or an instant; a day is read in the reader's zone.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "As `from`, the day or instant included.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRequestPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "audit.read"
       }
     },
     "/v1/device": {
@@ -1840,6 +2292,15 @@
         "summary": "The audit log, newest first.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -1989,6 +2450,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -1997,6 +2468,22 @@
         "parameters": [],
         "responses": {
           "200": {
+            "description": "JSON-RPC 2.0"
+          },
+          "400": {
+            "description": "JSON-RPC 2.0"
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "JSON-RPC 2.0"
           }
         }
@@ -2007,6 +2494,16 @@
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0"
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -4121,6 +4618,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4256,6 +4763,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4319,6 +4836,16 @@
             }
           },
           "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4408,6 +4935,16 @@
             }
           },
           "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4997,6 +5534,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5852,7 +6399,17 @@
     "/v1/vehicles": {
       "get": {
         "summary": "Every unit, vehicle and camera together as the console shows them.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -5952,6 +6509,15 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
             "schema": {
               "type": "string"
             }
@@ -6418,6 +6984,15 @@
             }
           },
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -6735,6 +7310,15 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
             "schema": {
               "type": "string"
             }
@@ -8356,6 +8940,15 @@
         "summary": "A filtered page of cards, newest first.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "type",
             "in": "query",
             "required": false,
@@ -8493,6 +9086,15 @@
         "summary": "The numbers over the board's columns, under the list's filters; every column is counted.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "type",
             "in": "query",
             "required": false,
@@ -8572,6 +9174,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BoardCounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/hotspots": {
+      "get": {
+        "summary": "The hexagons most events fell in, on the board or not, densest first.",
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "An event type, exactly as a card carries it.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "YYYY-MM-DD, an ISO moment, or epoch milliseconds.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The same, inclusive of the whole day when it is a day.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventHotspots"
                 }
               }
             }
@@ -8893,6 +9560,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "media.download"
@@ -8902,6 +9579,15 @@
       "get": {
         "summary": "The library: a filtered page of files, newest first.",
         "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "unit",
             "in": "query",
@@ -9240,6 +9926,16 @@
           },
           "416": {
             "description": "the stored clip, photo or audio"
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9594,6 +10290,16 @@
             }
           },
           "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9998,6 +10704,16 @@
           },
           "416": {
             "description": "the shared clip"
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -10179,6 +10895,16 @@
             }
           },
           "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10597,6 +11323,15 @@
         "summary": "Run a template over a window and units, as rows or the same answer as a file.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "format",
             "in": "query",
             "required": false,
@@ -10935,6 +11670,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11121,7 +11865,17 @@
     "/v1/dashboards/run": {
       "post": {
         "summary": "Run a draft screen, or one card of it, with the parameters as they stand.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -11375,6 +12129,15 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
             "schema": {
               "type": "string"
             }
@@ -13636,6 +14399,20 @@
                 "type": "null"
               }
             ]
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses and CIDR ranges the key works from; empty is anywhere."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere."
           }
         },
         "required": [
@@ -13650,7 +14427,125 @@
           "actions",
           "expiresAt",
           "lastUsedAt",
-          "revokedAt"
+          "revokedAt",
+          "ranges",
+          "countries"
+        ],
+        "additionalProperties": false
+      },
+      "ApiRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "keyName": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": ["string", "null"]
+          },
+          "ownerName": {
+            "type": "string",
+            "description": "The owner's name as it was; empty when the key had none."
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool, `resource.unit`, `resource.event` or `resource`, or the method and route of a request refused as a whole."
+          },
+          "result": {
+            "type": "string",
+            "enum": ["ok", "refused", "error"]
+          },
+          "code": {
+            "description": "Why it was not `ok`; null exactly when it was.",
+            "type": ["string", "null"]
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long the request took; the messages of one batch share it."
+          },
+          "ip": {
+            "type": "string",
+            "description": "Empty when no readable address came with the request."
+          },
+          "country": {
+            "description": "ISO 3166 alpha-2, from a database on the server; null when unknown.",
+            "type": ["string", "null"]
+          },
+          "userAgent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "keyId",
+          "keyName",
+          "ownerId",
+          "ownerName",
+          "name",
+          "result",
+          "code",
+          "ms",
+          "ip",
+          "country",
+          "userAgent"
+        ],
+        "additionalProperties": false
+      },
+      "ApiRequestPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiRequest"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "refusedPerMinute": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Rows kept per key per minute for a dead key and for rate limit refusals; past it none are."
+          },
+          "countryAttribution": {
+            "type": "boolean",
+            "description": "Whether the countries come from DB-IP, whose licence asks for a visible link."
+          }
+        },
+        "required": [
+          "entries",
+          "total",
+          "page",
+          "pageSize",
+          "refusedPerMinute",
+          "countryAttribution"
         ],
         "additionalProperties": false
       },
@@ -14364,6 +15259,25 @@
         "required": ["dashboards"],
         "additionalProperties": false
       },
+      "DataCredit": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The address of whose data it is."
+          },
+          "licence": {
+            "type": "string",
+            "description": "The address of the licence the data is under."
+          }
+        },
+        "required": ["text", "source", "licence"],
+        "additionalProperties": false,
+        "description": "Shown, with both links, wherever the data it came with is shown."
+      },
       "DataSeries": {
         "type": "object",
         "properties": {
@@ -15036,6 +15950,35 @@
         "required": ["driver", "current"],
         "additionalProperties": false
       },
+      "EmailChange": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "password": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["email", "password"],
+        "additionalProperties": false
+      },
+      "EmailConfirmBody": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
       "Event": {
         "type": "object",
         "properties": {
@@ -15119,6 +16062,17 @@
             "description": "What came of it, in a person's own words.",
             "type": ["string", "null"]
           },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventWeather"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At its place and time. Null when it is not known, which does not mean no ice."
+          },
           "address": {
             "description": "Null when there are no coordinates to resolve.",
             "type": ["string", "null"]
@@ -15148,6 +16102,7 @@
           "reviewAt",
           "assigneeId",
           "outcome",
+          "weather",
           "address",
           "comments"
         ],
@@ -15245,6 +16200,80 @@
         ],
         "additionalProperties": false
       },
+      "EventHotspot": {
+        "type": "object",
+        "properties": {
+          "cell": {
+            "type": "string",
+            "description": "The H3 index of the hexagon."
+          },
+          "events": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "description": "What a report grouped by place calls it: the street address, then the centre."
+          },
+          "address": {
+            "description": "At its busiest spot; null until the install knows it.",
+            "type": ["string", "null"]
+          },
+          "centre": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lon": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lon"],
+            "additionalProperties": false
+          },
+          "corners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lat": {
+                  "type": "number"
+                },
+                "lon": {
+                  "type": "number"
+                }
+              },
+              "required": ["lat", "lon"],
+              "additionalProperties": false
+            },
+            "description": "Its outline, in order; the first is not repeated at the end."
+          }
+        },
+        "required": ["cell", "events", "name", "address", "centre", "corners"],
+        "additionalProperties": false
+      },
+      "EventHotspots": {
+        "type": "object",
+        "properties": {
+          "hotspots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventHotspot"
+            },
+            "description": "Densest first, as many as the install shows."
+          },
+          "events": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Every event with a position that was asked about, in a listed hexagon or not. Like a report, it leaves out the events of a unit that was deleted."
+          }
+        },
+        "required": ["hotspots", "events"],
+        "additionalProperties": false
+      },
       "EventPage": {
         "type": "object",
         "properties": {
@@ -15304,6 +16333,34 @@
             "type": ["string", "null"]
           }
         },
+        "additionalProperties": false
+      },
+      "EventWeather": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "The start of the hour the values are for."
+          },
+          "temperature": {
+            "type": "number",
+            "description": "°C, 2 m above the ground."
+          },
+          "precipitation": {
+            "type": "number",
+            "description": "mm in the hour from `at`."
+          },
+          "iceRisk": {
+            "type": "boolean",
+            "description": "Near 0 °C with precipitation: worked out from a forecast, not measured on the road."
+          },
+          "credit": {
+            "$ref": "#/components/schemas/DataCredit"
+          }
+        },
+        "required": ["at", "temperature", "precipitation", "iceRisk", "credit"],
         "additionalProperties": false
       },
       "FieldCatalog": {
@@ -15501,6 +16558,7 @@
             "type": "string"
           },
           "severity": {
+            "description": "Sent by gateways before the alert set the level, and ignored.",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -15552,7 +16610,6 @@
           "key",
           "ident",
           "type",
-          "severity",
           "occurredAt",
           "receivedAt",
           "confidence",
@@ -15904,6 +16961,10 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "mailsLinks": {
+            "type": "boolean",
+            "description": "Whether a link can be mailed: a relay and the address of the console are both set."
           }
         },
         "required": [
@@ -15914,7 +16975,8 @@
           "cardWatchMinutes",
           "liveTilesMost",
           "unitSpanDays",
-          "mediaPageMost"
+          "mediaPageMost",
+          "mailsLinks"
         ],
         "additionalProperties": false
       },
@@ -16042,6 +17104,20 @@
               }
             ]
           },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses and CIDR ranges the key works from; empty is anywhere."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere."
+          },
           "secret": {
             "type": "string"
           }
@@ -16059,8 +17135,31 @@
           "expiresAt",
           "lastUsedAt",
           "revokedAt",
+          "ranges",
+          "countries",
           "secret"
         ],
+        "additionalProperties": false
+      },
+      "KeyRestrictions": {
+        "type": "object",
+        "properties": {
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CIDR ranges or bare addresses, IPv4 and IPv6."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes, in either case."
+          }
+        },
+        "required": ["ranges", "countries"],
         "additionalProperties": false
       },
       "Keys": {
@@ -16071,9 +17170,13 @@
             "items": {
               "$ref": "#/components/schemas/ApiKey"
             }
+          },
+          "countryAttribution": {
+            "type": "boolean",
+            "description": "Countries come from DB-IP, whose licence asks for a link where they are shown."
           }
         },
-        "required": ["keys"],
+        "required": ["keys", "countryAttribution"],
         "additionalProperties": false
       },
       "Knocking": {
@@ -16166,19 +17269,6 @@
         "required": ["layouts"],
         "additionalProperties": false
       },
-      "LetterKind": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "button": {
-            "type": "boolean"
-          }
-        },
-        "required": ["enabled", "button"],
-        "additionalProperties": false
-      },
       "LetterSender": {
         "type": "object",
         "properties": {
@@ -16198,41 +17288,9 @@
       "Letters": {
         "type": "object",
         "properties": {
-          "singleSubject": {
-            "type": "string"
-          },
-          "singleHeading": {
-            "type": "string"
-          },
-          "singleBody": {
-            "type": "string"
-          },
           "singleButton": {
-            "type": "string"
-          },
-          "digestSubject": {
-            "type": "string"
-          },
-          "digestHeading": {
-            "type": "string"
-          },
-          "digestBody": {
-            "type": "string"
-          },
-          "line": {
-            "type": "string"
-          },
-          "more": {
-            "type": "string"
-          },
-          "digestButton": {
-            "type": "string"
-          },
-          "single": {
-            "$ref": "#/components/schemas/LetterKind"
-          },
-          "digest": {
-            "$ref": "#/components/schemas/LetterKind"
+            "type": "string",
+            "description": "The label of the button in an alert's letter."
           },
           "sender": {
             "$ref": "#/components/schemas/LetterSender"
@@ -16244,25 +17302,11 @@
             },
             "additionalProperties": {
               "type": "string"
-            }
+            },
+            "description": "An event type to its name in letters."
           }
         },
-        "required": [
-          "singleSubject",
-          "singleHeading",
-          "singleBody",
-          "singleButton",
-          "digestSubject",
-          "digestHeading",
-          "digestBody",
-          "line",
-          "more",
-          "digestButton",
-          "single",
-          "digest",
-          "sender",
-          "names"
-        ],
+        "required": ["singleButton", "sender", "names"],
         "additionalProperties": false
       },
       "LiveBody": {
@@ -16409,6 +17453,14 @@
               }
             ]
           },
+          "readerTimezone": {
+            "type": "string",
+            "description": "The IANA zone this person's days are read in: the organization's, else the one the request names, else UTC."
+          },
+          "organizationTimezone": {
+            "description": "Null while the organization has set none.",
+            "type": ["string", "null"]
+          },
           "limits": {
             "$ref": "#/components/schemas/InstallLimits"
           },
@@ -16427,6 +17479,8 @@
           "appearance",
           "measurement",
           "notifying",
+          "readerTimezone",
+          "organizationTimezone",
           "limits"
         ],
         "additionalProperties": false
@@ -17324,10 +18378,6 @@
           "desktop": {
             "type": "boolean"
           },
-          "mail": {
-            "type": "string",
-            "enum": ["off", "digest", "urgent"]
-          },
           "atLeast": {
             "type": "integer",
             "minimum": 0,
@@ -17362,7 +18412,7 @@
             }
           }
         },
-        "required": ["desktop", "mail", "atLeast", "types", "groups", "quiet", "mutes"],
+        "required": ["desktop", "atLeast", "types", "groups", "quiet", "mutes"],
         "additionalProperties": false
       },
       "Ok": {
@@ -17944,9 +18994,16 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataCredit"
+            },
+            "description": "Whose data the answer holds and has to name; empty when it is all the fleet's own."
           }
         },
-        "required": ["columns", "rows", "totals", "ranAt"],
+        "required": ["columns", "rows", "totals", "ranAt", "credits"],
         "additionalProperties": false
       },
       "ReportSpec": {
@@ -18085,7 +19142,19 @@
           },
           "shape": {
             "type": "string",
-            "enum": ["text", "int", "num1", "min", "stamp", "km", "kmh", "hours", "sec", "bytes"]
+            "enum": [
+              "text",
+              "int",
+              "num1",
+              "min",
+              "stamp",
+              "km",
+              "kmh",
+              "celsius",
+              "hours",
+              "sec",
+              "bytes"
+            ]
           }
         },
         "required": ["key", "label"],
@@ -20067,7 +21136,11 @@
           },
           "timezone": {
             "type": "string",
-            "description": "An IANA zone; every day boundary in a report is read in it."
+            "description": "An IANA zone; jobs and schedules run in it. UTC while none is set."
+          },
+          "timezoneSet": {
+            "type": "boolean",
+            "description": "False while the organization has never picked a zone."
           },
           "retentionDays": {
             "type": "integer",
@@ -20101,6 +21174,7 @@
           "installName",
           "fleetName",
           "timezone",
+          "timezoneSet",
           "retentionDays",
           "sharing",
           "letters",
@@ -20122,7 +21196,7 @@
           },
           "timezone": {
             "type": "string",
-            "description": "An IANA zone; every day boundary in a report is read in it."
+            "description": "An IANA zone; jobs and schedules run in it. UTC while none is set."
           },
           "retentionDays": {
             "type": "integer",
@@ -20703,6 +21777,17 @@
           "outcome": {
             "description": "What came of it, in a person's own words.",
             "type": ["string", "null"]
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventWeather"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At its place and time. Null when it is not known, which does not mean no ice."
           }
         },
         "required": [
@@ -20722,7 +21807,8 @@
           "reviewStatus",
           "reviewAt",
           "assigneeId",
-          "outcome"
+          "outcome",
+          "weather"
         ],
         "additionalProperties": false
       },
@@ -20737,7 +21823,11 @@
           },
           "timezone": {
             "type": "string",
-            "description": "An IANA zone; every day boundary in a report is read in it."
+            "description": "An IANA zone; jobs and schedules run in it. UTC while none is set."
+          },
+          "timezoneSet": {
+            "type": "boolean",
+            "description": "False while the organization has never picked a zone."
           },
           "retentionDays": {
             "type": "integer",
@@ -20751,7 +21841,15 @@
             "$ref": "#/components/schemas/Letters"
           }
         },
-        "required": ["installName", "fleetName", "timezone", "retentionDays", "sharing", "letters"],
+        "required": [
+          "installName",
+          "fleetName",
+          "timezone",
+          "timezoneSet",
+          "retentionDays",
+          "sharing",
+          "letters"
+        ],
         "additionalProperties": false
       },
       "StoryComment": {
@@ -23395,6 +24493,10 @@
           "name": {
             "type": "string"
           },
+          "shownOn": {
+            "description": "The one group or the one unit whose page shows the view; every unit when absent.",
+            "$ref": "#/components/schemas/UnitViewTarget"
+          },
           "cards": {
             "type": "array",
             "items": {
@@ -23404,6 +24506,30 @@
         },
         "required": ["id", "name", "cards"],
         "additionalProperties": false
+      },
+      "UnitViewTarget": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "groupId": {
+                "type": "string"
+              }
+            },
+            "required": ["groupId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "unitId": {
+                "type": "string"
+              }
+            },
+            "required": ["unitId"],
+            "additionalProperties": false
+          }
+        ]
       },
       "UnitViews": {
         "type": "object",

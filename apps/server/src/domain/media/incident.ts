@@ -9,8 +9,9 @@ import { limits } from '../../config/limits.js';
 import { MINUTE_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { audit, event, eventComment, media, telemetry, vehicle } from '../../db/schema.js';
-import { failed } from '../../infra/log.js';
+import { mapLimit } from '../../infra/mapLimit.js';
 import { media as storage } from '../../ports/index.js';
+import { withWeather } from '../events/index.js';
 import { readSettings } from '../settings/index.js';
 
 export interface Packager {
@@ -53,11 +54,13 @@ export async function incidentPackage(eventId: string, by: Packager) {
     .where(eq(media.eventId, eventId))
     .orderBy(sql`${media.channel} asc nulls first`, asc(media.startedAt));
 
-  const files = [];
-  for (const clip of clips) {
+  const files = await mapLimit(clips, limits.media.sizeAtOnce, async (clip) => {
     const kept = clip.status !== 'gone' && storage().holds(clip.storageKey);
     const big = clip.sizeBytes > limits.incident.hashMostBytes;
-    files.push({
+    /// A missing file is said out loud; a store that cannot answer is a request error, never a
+    /// file silently reported as missing.
+    const hashed = kept && !big && (await storage().size(clip.storageKey)) !== null;
+    return {
       id: clip.id,
       kind: clip.kind,
       source: clip.source,
@@ -71,21 +74,15 @@ export async function incidentPackage(eventId: string, by: Packager) {
       heldUntil: clip.heldUntil?.toISOString() ?? null,
       /// A missing hash is said out loud rather than left blank: "too large to hash" and "the file
       /// is not on this disk" are different answers to an insurer.
-      sha256:
-        kept && !big
-          ? await sha256Of(clip.storageKey).catch((err: unknown) => {
-              failed('hashing a clip for an incident pack', err, { clip: clip.id });
-              return null;
-            })
-          : null,
+      sha256: hashed ? await sha256Of(clip.storageKey) : null,
       hashSkipped: big
         ? 'larger than this install hashes'
-        : kept
+        : hashed
           ? null
           : 'file is not on this disk',
       url: `/v1/media/${clip.id}/file`,
-    });
-  }
+    };
+  });
 
   const span = limits.incident.trackMinutes * MINUTE_MS;
   const at = row.event.occurredAt;
@@ -129,7 +126,7 @@ export async function incidentPackage(eventId: string, by: Packager) {
     packagedBy: { id: by.id, name: by.name },
     packagedAt: new Date().toISOString(),
     event: {
-      ...row.event,
+      ...withWeather(row.event),
       occurredAt: row.event.occurredAt.toISOString(),
       receivedAt: row.event.receivedAt.toISOString(),
       reviewAt: row.event.reviewAt?.toISOString() ?? null,
@@ -187,11 +184,14 @@ export async function incidentFiles(
     .from(media)
     .where(eq(media.eventId, eventId))
     .orderBy(sql`${media.channel} asc nulls first`, asc(media.startedAt));
+  const sizes = await mapLimit(clips, limits.media.sizeAtOnce, async (clip) => {
+    if (clip.status === 'gone' || !storage().holds(clip.storageKey)) return null;
+    return await storage().size(clip.storageKey);
+  });
   const seen = new Set<string>();
   const out: { name: string; key: string; size: number }[] = [];
-  for (const clip of clips) {
-    if (clip.status === 'gone' || !storage().holds(clip.storageKey)) continue;
-    const size = await storage().size(clip.storageKey);
+  for (const [index, clip] of clips.entries()) {
+    const size = sizes[index] ?? null;
     if (size === null) continue;
     const base = plainName(clip.fileName, clip.id);
     const name = seen.has(base) ? `${clip.id}-${base}` : base;

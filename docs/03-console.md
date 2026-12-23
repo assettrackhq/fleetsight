@@ -74,6 +74,9 @@ rolls it there: the old secret keeps signing beside the new one for 24 hours (`F
 at most a week), long enough to move the receiver over. Showing and rolling both leave an audit row
 without the secret in it.
 
+`values.address` reads "near <town>" when no street is known for the spot, and `values.addressCredit`
+is then the credit the licence of the town names asks for: show the two together.
+
 ## People and agents
 
 Three roles (owner, operator, viewer) are answered from one table of twenty-six actions in
@@ -82,9 +85,11 @@ console greys its buttons out from and the server refuses by. Video is the sensi
 product, so a viewer watches and reads and takes no copy, an operator works the fleet, and only an
 owner hands out access or changes what the install is. People arrive by an invitation link with a
 code. Mail is optional: given an SMTP relay (`FS_SMTP_URL`, `FS_MAIL_FROM`), the install mails the
-invitation, a link to set a forgotten password, and a note about the events worth a look; without
-one the inviter hands the link over, a forgotten password is an owner's job, and events stay cards
-on Events. Two-step verification is a TOTP secret, turned on per account.
+invitation, a link to set a forgotten password, a link to confirm a new sign-in email, what an
+alert's email action says, and
+tachograph reminders to every owner and operator; without one the inviter hands the link over, a
+forgotten password is an owner's job, nobody changes their email, and events stay cards on Events. Two-step
+verification is a TOTP secret, turned on per account.
 
 Something that is not a browser gets an API key instead, and the same action table answers for it.
 `/v1/mcp` speaks MCP over such a key, with fifty-two tools: everything the console can answer
@@ -98,3 +103,17 @@ client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
 [`plugin/clients/`](../plugin/clients/README.md) holds the snippet for Claude Code, Codex, Cursor and
 VS Code, and in Claude Code the repository installs as a plugin, skills and slash commands included.
 [06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.
+
+Log → API requests lists what each API key asked of `/v1/mcp`: every tool call, resource read and
+refused request, with its result, duration, address, country and user agent, never its arguments.
+Owners read it, and it is kept as long as the install's retention. The country is read from a file
+on the server and is "Unknown country" without one; [04-deploy.md](04-deploy.md) says which file.
+
+A live key can be limited to IP ranges and to countries: by its owner on Account → API keys, or by
+whoever manages keys on Settings → Access. A request from anywhere else gets 403 before its body is
+read and leaves a row in that log. An address or a country that cannot be told is refused too. A key
+used by `routly mcp` over stdio has no address, so its restrictions do not apply there.
+
+When a key is used from a country it has not been used from before, its owner gets one mail naming the
+key, the country and the time. The key's first country is only remembered, an unknown country never
+counts, and an install with no mail relay sends nothing.

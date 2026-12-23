@@ -17,7 +17,7 @@ export function readyAt(action: AlertAction, at: Date): Date | null {
   return after === null ? null : new Date(at.getTime() + after + limits.firings.pullMargin);
 }
 
-async function unitOf({ firing }: Scene): Promise<string> {
+function unitOf({ firing }: Scene): string {
   if (!firing.vehicleId) throw new Hopeless('the firing names no unit');
   return firing.vehicleId;
 }
@@ -32,7 +32,7 @@ export async function video(
   const at = firing.at.getTime();
   const made = await requestFootage(
     {
-      vehicleId: await unitOf(scene),
+      vehicleId: unitOf(scene),
       channels: action.channels,
       from: new Date(at - side(action.beforeS)).toISOString(),
       to: new Date(at + side(action.afterS)).toISOString(),
@@ -57,8 +57,7 @@ export async function image(
   result: Result,
 ): Promise<Result> {
   const { firing, card } = scene;
-  const started = Array.isArray(result.done) && result.done.length > 0;
-  const vehicleId = started && firing.vehicleId ? firing.vehicleId : await unitOf(scene);
+  const vehicleId = unitOf(scene);
   /// `each` spreads this result after its loop, so the ids pushed here land beside `done`.
   const mediaIds = Array.isArray(result.mediaIds) ? [...(result.mediaIds as string[])] : [];
   return await each(

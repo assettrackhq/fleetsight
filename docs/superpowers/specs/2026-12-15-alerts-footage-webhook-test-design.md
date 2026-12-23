@@ -113,9 +113,10 @@ answers `AlertTest { from, to, firings: TestFiring[], total, more }`. `TestFirin
 - Refusals `unreachable`, `busy`, `offline`, `no_gateway` are retried; `not_found`, `refused`,
   `bad_channel`, `channel_off`, `no_vehicle` are hopeless.
 
-### Pull cap
+### Pull limit
 
-There is no per-unit daily cap: a video or image action runs whenever its firing calls for it.
+There is no per-unit daily limit on an alert's clips and stills: a video or image action runs
+whenever its firing calls for it, and the alert's own cooldown and cap bound what it pulls.
 Saving an alert with a video or image action still needs the caller to hold `sd.request`, in the
 route and in `save_alert`: a key that may not pull footage may not set up an alert that does. (My
 call.)

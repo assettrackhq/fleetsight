@@ -17,11 +17,10 @@ const owner: User = {
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,
+  signInVersion: 1,
   appearance: null,
   measurement: null,
   notifying: null,
-  alertedUpTo: null,
-  criticalUpTo: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 };
@@ -155,8 +154,8 @@ it('lists the day trips in begin order with their counters', async () => {
   expect(first?.avgSpeedKmh).toBe(12.5);
   expect(first?.begin).toBe('2026-05-04T08:00:00.000Z');
   expect(first?.end).toBe('2026-05-04T09:00:00.000Z');
-  expect(first?.startAddress).toBeNull();
-  expect(first?.endAddress).toBeNull();
+  expect(first?.startAddress).toMatch(/^near Scheveningen, /);
+  expect(first?.endAddress).toMatch(/^near /);
 
   /// The console's `Trip` type is the contract: a key the server invents is dead weight no screen
   /// reads, and a missing one renders as a blank column.

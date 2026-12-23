@@ -24,6 +24,9 @@ export const installLimits = answer({
     .int()
     .describe("The longest span one unit's trips and sensors are read over."),
   mediaPageMost: z.number().int(),
+  mailsLinks: z
+    .boolean()
+    .describe('Whether a link can be mailed: a relay and the address of the console are both set.'),
 }).meta({ id: 'InstallLimits' });
 export type InstallLimits = z.infer<typeof installLimits>;
 
@@ -56,6 +59,12 @@ export const me = answer({
   /// Null until this person has opened the screen: the console then shows the plain set, which is
   /// what the install behaves as.
   notifying: notifying.nullable(),
+  readerTimezone: z
+    .string()
+    .describe(
+      "The IANA zone this person's days are read in: the organization's, else the one the request names, else UTC.",
+    ),
+  organizationTimezone: z.string().nullable().describe('Null while the organization has set none.'),
   limits: installLimits,
   actingFor: actingFor.optional(),
 }).meta({ id: 'Me' });
@@ -133,12 +142,24 @@ export const resetBody = z
   .meta({ id: 'ResetBody' });
 export type ResetBody = z.infer<typeof resetBody>;
 
+/// The new address to sign in with, and the proof: the password, and the code from the authenticator
+/// as well when two-step is on.
+export const emailChange = z
+  .object({ email: z.email().max(254), password: z.string(), code: z.string().optional() })
+  .meta({ id: 'EmailChange' });
+export type EmailChange = z.infer<typeof emailChange>;
+
+/// The other end of the letter to the new address: the token from its link.
+export const emailConfirmBody = z.object({ token: z.string() }).meta({ id: 'EmailConfirmBody' });
+export type EmailConfirmBody = z.infer<typeof emailConfirmBody>;
+
 export const AUTH_ROUTES: Route[] = [
   {
     method: 'post',
     path: '/v1/auth/sign-in',
     summary: 'Open a session. On success the answer carries a cookie, not a token.',
     action: null,
+    readerZone: true,
     body: signInBody,
     answers: { 200: signInAnswer, 401: apiError, 429: apiError },
   },
@@ -154,6 +175,7 @@ export const AUTH_ROUTES: Route[] = [
     path: '/v1/auth/me',
     summary: 'Who the cookie belongs to.',
     action: null,
+    readerZone: true,
     answers: { 200: me, 401: apiError },
   },
   {
@@ -162,13 +184,40 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Change your own password. Every other session of yours ends.',
     action: null,
     body: passwordChange,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError, 429: apiError },
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 409: apiError, 429: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/auth/email',
+    summary:
+      'Mail a link to the address you want to sign in with. Nothing changes until it is used. 503 when the install sends no mail.',
+    action: null,
+    body: emailChange,
+    answers: {
+      200: okAnswer,
+      400: apiError,
+      401: apiError,
+      409: apiError,
+      429: apiError,
+      502: apiError,
+      503: apiError,
+    },
+  },
+  {
+    method: 'post',
+    path: '/v1/auth/email/confirm',
+    summary:
+      'Change the sign-in address with the token from that link. Every other session of that person ends.',
+    action: null,
+    body: emailConfirmBody,
+    answers: { 200: okAnswer, 400: apiError, 409: apiError },
   },
   {
     method: 'put',
     path: '/v1/auth/profile',
     summary: 'Keep your own first and last name.',
     action: null,
+    readerZone: true,
     body: profileBody,
     answers: { 200: me, 400: apiError, 401: apiError },
   },
@@ -210,7 +259,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Prove the secret arrived, and take the backup codes.',
     action: null,
     body: codeBody,
-    answers: { 200: twoFactorConfirmed, 400: apiError, 401: apiError },
+    answers: { 200: twoFactorConfirmed, 400: apiError, 401: apiError, 409: apiError },
   },
   {
     method: 'post',
@@ -218,7 +267,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Turn your own second step off, by typing your password or a code.',
     action: null,
     body: reauthBody,
-    answers: { 200: okAnswer, 401: apiError, 429: apiError },
+    answers: { 200: okAnswer, 401: apiError, 409: apiError, 429: apiError },
   },
   {
     method: 'post',

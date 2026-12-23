@@ -65,10 +65,88 @@ few megabytes at most), sit on the same disk as the clips and are never deleted 
 because the law wants them kept. The TachoSync import needs outbound HTTPS to `api.tacho.teltonika.lt`
 (`FS_TACHOSYNC_URL`) and the `FS_SECRET_KEY` the installer generates, under which it seals the key.
 
-So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first: nothing
-here counts vehicles. One process serves them all, because the cameras push and nobody polls.
-Everything but the gateway, the database and Caddy runs in that one Node process: no object
-storage, no Redis, no queue.
+So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first unless
+clips and tachograph files go to an S3-compatible bucket: nothing here counts vehicles. One process
+serves them all, because the cameras push and nobody polls. Everything but the gateway, the
+database and Caddy runs in that one Node process: no Redis, no queue.
+
+## Weather on events
+
+An event can keep the temperature and the precipitation of its place and hour, and whether ice was
+likely. It is off until `.env` has `FS_WEATHER_CONTACT`: an email address or an `https://` page where
+the source, MET Norway, can reach you. Setting it accepts
+[their terms](https://api.met.no/doc/TermsOfService) for this install, so somebody who may do that
+should read them first. The box then needs outbound HTTPS to `api.met.no`, which gets the contact and
+the position of an event to two decimals (about a kilometre), and nothing about the unit or the
+company. A value that is not a real contact stops the server at start.
+
+Only an event at most an hour old is looked up (`FS_WEATHER_CUTOFF_MINUTES`, which can only be
+lowered). That includes events already stored when you set the contact: once it is set, the positions
+of events from the hour before are sent too, and those events get their weather. Anything older, or
+arriving more than an hour late, keeps no weather and its position is not sent.
+
+## Object storage
+
+Clips and tachograph files can live in an S3-compatible bucket instead of on the box's disk. The
+gateway and the server take the same five settings from `.env`: `FS_S3_BUCKET`, `FS_S3_ENDPOINT`,
+`FS_S3_REGION` (default `eu-central-1`), `FS_S3_KEY` and `FS_S3_SECRET`. An endpoint without a
+scheme gets `https://`. Leaving the bucket empty keeps everything on the shared disk. A bucket
+without endpoint, key or secret stops the server at start and names the variable that is missing.
+The disk keeps `live` (HLS playlists and segments under `FS_LIVE_DIR`), `n9m-probe`, `spool`,
+`clocks.json` and `usage.json` either way.
+
+The bucket can stay private: cameras send to the gateway, which writes to the bucket directly, and
+the console, downloads, share links and agent tools read every file through the server. The key
+needs permission to list the bucket, get, put and delete objects, and abort multipart uploads.
+Without list, a missing object answers 403 and the server reports a storage failure instead of a
+missing file.
+
+Every `aws` command below needs the same key, secret and region as the install, passed as
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION`, and the install's endpoint
+as `--endpoint-url "$FS_S3_ENDPOINT"` (the endpoint from `.env`, with its scheme).
+
+To switch an existing install from its disk to a bucket, copy once while everything is still
+running, stop the gateway and server, empty `./media`, copy again and sync with `--delete`, set the
+settings, start the services, check that an old clip and a new clip play, and only then clear the
+old files from the disk. `--delete` removes everything in the bucket that is not in the folder, so
+the bucket must hold nothing else. Stopping the gateway disconnects the cameras; they reconnect
+when it starts again.
+
+```sh
+export AWS_ACCESS_KEY_ID="$FS_S3_KEY"
+export AWS_SECRET_ACCESS_KEY="$FS_S3_SECRET"
+export AWS_DEFAULT_REGION="$FS_S3_REGION"
+
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'spool/*' \
+  --exclude 'clocks.json' --exclude 'usage.json' \
+  --endpoint-url "$FS_S3_ENDPOINT"
+
+docker compose stop gateway server
+rm -rf ./media && mkdir ./media
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ --delete \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'spool/*' \
+  --exclude 'clocks.json' --exclude 'usage.json' \
+  --endpoint-url "$FS_S3_ENDPOINT"
+
+# set FS_S3_BUCKET, FS_S3_ENDPOINT, FS_S3_REGION, FS_S3_KEY and FS_S3_SECRET in .env, then:
+docker compose up -d gateway server
+```
+
+Once an old clip and a clip recorded after the restart both play, remove the old clip and tachograph
+files from the media volume and `./media`, keeping `live`, `n9m-probe`, `spool`, `clocks.json` and
+`usage.json`:
+
+```sh
+docker compose exec server find /media -mindepth 1 -maxdepth 1 \
+  ! -name live ! -name n9m-probe ! -name spool ! -name clocks.json ! -name usage.json \
+  -exec rm -rf {} +
+find ./media -mindepth 1 -maxdepth 1 \
+  ! -name live ! -name n9m-probe ! -name spool ! -name clocks.json ! -name usage.json \
+  -exec rm -rf {} +
+```
 
 ## Install
 
@@ -132,10 +210,45 @@ parameters the stored data was written against (the length of a scrypt key — c
 password already in the database stops verifying).
 
 One value is set in `compose.yaml` instead: `FS_TRUSTED_PROXIES: 1`, because Caddy is the one proxy
-in front of the server. The rate limit and the audit log take the caller's address from the entry
-that many proxies from the right of `X-Forwarded-For`; the entries left of it are whatever the
-client wrote. A server run without compose and reached directly leaves it at 0, and the socket's
-peer is the caller; one behind a load balancer and Caddy sets 2.
+in front of the server. The rate limit, the audit log and the IP restrictions of an API key take the
+caller's address from the entry that many proxies from the right of `X-Forwarded-For`; the entries
+left of it are whatever the client wrote. A server run without compose and reached directly leaves
+it at 0, and the socket's peer is the caller; one behind a load balancer and Caddy sets 2.
+
+## The country database
+
+Log → API requests names the country of each address. The server reads it from the `.mmdb` file
+`FS_GEOIP_DB` points at when it starts, and sends no address anywhere. The server image carries
+[DB-IP Lite Country](https://db-ip.com/db/download/ip-to-country-lite) (CC BY 4.0), pinned by month
+and checksum in `apps/server/Dockerfile`, and the console shows the link its licence asks for.
+
+To use another file in MaxMind's format, mount it into the server container and set `FS_GEOIP_DB` to
+its path there; the link is hidden unless the file is DB-IP's, and its licence is yours to meet. A
+server run without the image has no file until the variable is set. With no file, or one that cannot
+be read, every country is unknown. A row keeps the country it was written with.
+
+An API key limited to countries is refused while the country is unknown, so such a key stops working
+if the file is lost, and a country list cannot be saved without one.
+
+## Place names without a geocoder
+
+A position with no street address reads as the town it is near: "near Kungälv, 3 km N", three
+kilometres north of it. That is every position when `FS_GEOCODER_URL` is empty, and one the geocoder
+has not answered for yet, cannot be reached for or knows no street at. The towns come from
+`apps/server/data/towns.tsv.gz`, and no position leaves the install for them.
+
+The file is cut from [GeoNames](https://www.geonames.org) `cities500`: about 227,000 places of more
+than 500 people or the seat of a local administration, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Parts of a town and abandoned places are
+left out, and only the name and the rounded coordinates are kept. `apps/server/scripts/gen-towns.ts` says how to take a
+newer one.
+
+The licence asks for a credit wherever the names go. The console has it under every screen, and the
+mobile client under the lists and pages with an address. An alert's letter that names a town ends
+with it, a webhook has it in `values.addressCredit`, a report's column says it in the heading (in
+JSON, CSV and Markdown alike) and a footage package has it beside the address. The API and the MCP
+tools answer with the bare text: whoever shows "near …" from them elsewhere adds the credit, a link
+to GeoNames and to the licence.
 
 ## Health and logs
 
@@ -165,12 +278,20 @@ finish for up to `FS_SHUTDOWN_GRACE_SECONDS`, and closes the database before it 
 
 ```sh
 docker compose exec -T postgres pg_dump -U routly -Fc routly > routly.dump
-docker compose cp server:/media ./media
+docker compose cp server:/media/. ./media
 ```
 
 The first command dumps the database while the server keeps running; `pg_restore -l
-routly.dump` lists what is in it. The second pulls the clips off the box. That is the whole
-procedure.
+routly.dump` lists what is in it. The second pulls the clips and tachograph files off the box onto
+its disk; when `FS_S3_BUCKET` is set they live in the bucket instead, while `live`, `n9m-probe`,
+`spool`, `clocks.json` and `usage.json` stay on the disk. Copy the bucket with the same CLI key,
+secret, region and endpoint as the switch:
+
+```sh
+aws s3 sync s3://<bucket>/ ./media-backup --endpoint-url "$FS_S3_ENDPOINT"
+```
+
+Back up the five S3 settings alongside `.env`. That is the whole procedure.
 
 Row-level security is forced on every table that carries an `org_id`, so `pg_dump` has to run as
 a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, the superuser

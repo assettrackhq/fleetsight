@@ -14,6 +14,7 @@ const result = {
   columns: [began],
   rows: [{ began: '2026-03-01 23:30' }],
   totals: null,
+  credits: [],
 } as unknown as ReportResult;
 
 // A worker thread cannot change its zone, so what is expected follows the host's.

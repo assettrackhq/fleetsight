@@ -2,7 +2,8 @@
 // the console's names are held to. An event is a moment, raised once and maybe carrying a clip; a
 // condition that stays set while it lasts (an SD fault, a lens covered for hours) is a sensor, not a
 // type here. How much an event matters is not in this list: the fleet decides that, not the camera.
-// `type` is the wire name and is never renamed once shipped. A type the list lacks still lands and is
+// `type` is the wire name and is never renamed once shipped; two that meant one thing may merge, and
+// `currentType` keeps the retired name working. A type the list lacks still lands and is
 // shown by its raw name. `scripts/openapi.ts` writes the types to fixtures/event-types.json for the
 // gateway's test.
 
@@ -28,7 +29,6 @@ export const EVENT_CATALOG = [
   { type: 'smoking', group: 'dms', name: 'Smoking' },
   { type: 'no_seatbelt', group: 'dms', name: 'No seatbelt' },
   { type: 'no_driver', group: 'dms', name: 'No driver' },
-  { type: 'lens_blocked', group: 'dms', name: 'Lens blocked' },
   { type: 'cabin_alert', group: 'dms', name: 'Cabin alert' },
   { type: 'blind_spot', group: 'bsd', name: 'Blind spot' },
   { type: 'harsh_brake', group: 'driving', name: 'Harsh braking' },
@@ -41,7 +41,7 @@ export const EVENT_CATALOG = [
   { type: 'tow', group: 'safety', name: 'Tow' },
   { type: 'vibration', group: 'safety', name: 'Vibration' },
   { type: 'door', group: 'safety', name: 'Door' },
-  { type: 'camera_obstructed', group: 'device', name: 'Camera obstructed' },
+  { type: 'lens_blocked', group: 'device', name: 'Lens blocked' },
   { type: 'power_cut', group: 'device', name: 'Power cut' },
   { type: 'low_battery', group: 'device', name: 'Low battery' },
   { type: 'low_power', group: 'device', name: 'Low power' },
@@ -55,6 +55,13 @@ export const EVENT_CATALOG = [
 ] as const satisfies readonly EventTypeEntry[];
 
 export type EventType = (typeof EVENT_CATALOG)[number]['type'];
+
+/// Shipped types since merged into another, by the name each goes by now. A gateway is updated apart
+/// from the server and keeps undelivered batches on disk, so a retired name goes on arriving.
+const RETIRED_TYPES = new Map<string, EventType>([['camera_obstructed', 'lens_blocked']]);
+
+/** The type an event is stored and matched under, whatever name its gateway knows it by. */
+export const currentType = (type: string): string => RETIRED_TYPES.get(type) ?? type;
 
 export const EVENT_TYPES: readonly EventType[] = EVENT_CATALOG.map((e) => e.type);
 

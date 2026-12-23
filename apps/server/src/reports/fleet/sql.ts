@@ -5,6 +5,7 @@ import { dayIn, daySpan, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
 import { at, ms } from './epoch.js';
+import { eventRows } from './events.js';
 import { type Addresses, stopRows } from './stops.js';
 import { withTripZones, zoneVisitRows } from './zones.js';
 
@@ -133,22 +134,6 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
   return rows;
 }
 
-async function events(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
-  const rows = await query(
-    `select vehicle_id as "unitId", type, review_status as status, on_board as "onBoard",
-        ${ms('occurred_at')} as at, severity, speed_kmh as "speedKmh"
-      from event where vehicle_id in (${marks(ids)}) and ${within('occurred_at', ids)}
-      order by occurred_at`,
-    [...ids, start, end],
-  );
-  return rows.map((one) => ({
-    ...one,
-    day: dayIn(Number(one.at), zone),
-    onBoard: one.onBoard ? 'yes' : 'no',
-    events: 1,
-  }));
-}
-
 async function media(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
   const rows = await query(
     `select vehicle_id as "unitId", kind as type, source, status, ${ms('started_at')} as at,
@@ -256,10 +241,12 @@ async function health(query: Query, { units, ids, start, end, zone }: Scope): Pr
 export function fleetLoaders(
   query: Query,
   addresses: Addresses,
+  /// The H3 resolution the events' places are cut at.
+  resolution: number,
 ): Record<FleetSource, Loader<unknown>> {
   return {
     trips: (scope) => trips(query, scope),
-    events: (scope) => events(query, scope),
+    events: (scope) => eventRows(query, addresses, resolution, scope),
     media: (scope) => media(query, scope),
     units: async (scope) => unitRows(scope),
     health: (scope) => health(query, scope),

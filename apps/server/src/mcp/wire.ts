@@ -23,6 +23,10 @@ export function scrub<T>(value: T): T {
   return value;
 }
 
+/// The `_meta` field of a refused resource read: its refusal code, which the request log reads. A
+/// refused read is a successful JSON-RPC answer, so nothing else says it was refused.
+export const REFUSED_MARK = 'routly/refused';
+
 /**
  * What a tool answers with. The text is what a model reads; the data is what it works on. The open
  * index is the protocol's: a result may carry `_meta` and whatever a later revision adds, and the

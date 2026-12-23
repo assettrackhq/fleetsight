@@ -12,6 +12,7 @@ function answer(over: Partial<Answer> = {}): Answer {
     rows: [{ unit: 'Truck 1', distance: 12.5 }],
     totals: null,
     ranAt: '2026-01-01T00:00:00.000Z',
+    credits: [],
     ...over,
   };
 }

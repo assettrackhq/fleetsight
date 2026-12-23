@@ -5,13 +5,15 @@ import { z } from 'zod';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
+import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
+import { VERSION } from '../infra/version.js';
 import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
 import { answerFor, inputFor, measurementFor, resourceFor } from './units.js';
-import { type Answer, fail, scrub } from './wire.js';
+import { type Answer, fail, REFUSED_MARK, scrub } from './wire.js';
 
 const refusedInside = (tool: string) =>
   fail(
@@ -105,9 +107,6 @@ async function attempt(
   return answer;
 }
 
-/// The version a client sees. Bumped when the tools change, not when the server does.
-const VERSION = '0.2.2';
-
 /**
  * A server for one caller. Over HTTP the transport is built per request, so the key is captured
  * once and a server never answers for two keys. A stdio server lives as long as the process, so it
@@ -158,7 +157,7 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
     new ResourceTemplate('routly://unit/{id}', { list: undefined }),
     { title: 'A unit', description: 'One vehicle with where it is and what it is doing.' },
     addressed('unit', current, async (id) => {
-      const found = (await listUnits([id]))[0];
+      const found = (await listUnits(await installZone(), [id]))[0];
       return found && unitAnswer(found);
     }),
   );
@@ -242,8 +241,10 @@ const missing = (what: string, id: string) =>
  * worth writing out — the text half says the same thing a second time.
  */
 const contents = (uri: string, body: Answer | Record<string, unknown>) => {
-  const data = 'structuredContent' in body ? body.structuredContent : body;
+  const answer = 'structuredContent' in body ? (body as Answer) : null;
+  const data = answer ? answer.structuredContent : body;
   return {
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+    ...(answer?.isError ? { _meta: { [REFUSED_MARK]: answer.structuredContent?.code } } : {}),
   };
 };

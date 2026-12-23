@@ -18,6 +18,7 @@ import {
   SECOND_MS,
   toDistance,
   toSpeed,
+  toTemperature,
   UNIT_TEXT,
 } from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
@@ -211,6 +212,12 @@ export function speed(kmh: number | null): string {
   return `${num(toSpeed(kmh, reading.speed))} ${UNIT_TEXT.speed[reading.speed]}`;
 }
 
+/** Temperature in the reader's unit: the server always answers in degrees Celsius. */
+export function temperature(celsius: number): string {
+  const { temperature: unit } = reading;
+  return `${num(toTemperature(celsius, unit), 1)} ${UNIT_TEXT.temperature[unit]}`;
+}
+
 /** The first letters of a name, for the circle that stands in for a face. */
 export function initials(name: string): string {
   return (
@@ -247,6 +254,10 @@ export function minuteOfDay(iso: string): number {
   const d = new Date(iso);
   return d.getHours() * 60 + d.getMinutes();
 }
+
+const regions = new Intl.DisplayNames(LOCALE, { type: 'region' });
+/** "Netherlands" for `NL`; a code Intl has no name for stays as it is. */
+export const country = (code: string): string => regions.of(code) ?? code;
 
 const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric' });
 /** The month a moment falls in, as a list's group heading: "December 2026". */

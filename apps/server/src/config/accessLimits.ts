@@ -11,6 +11,8 @@ export const accessLimits = {
     /// A reset letter is read within the hour or asked for again; a link that lives longer is one
     /// more thing a mailbox someone else reads later can be used for.
     reset: num('FS_RESET_MINUTES', 60) * MINUTE_MS,
+    /// How long the link that confirms a new sign-in address works, for the same reason.
+    emailChange: num('FS_EMAIL_CHANGE_MINUTES', 60) * MINUTE_MS,
     /// How long a fresh two-factor secret waits for its first code before it has to be made again.
     twoFactorPending: num('FS_TWOFACTOR_PENDING_MINUTES', 10) * MINUTE_MS,
     /// Wrong answers at the door before the next try has to wait, how long a run of them is

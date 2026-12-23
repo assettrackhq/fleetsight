@@ -27,7 +27,7 @@ The workflow:
       "levelAt": 1,
       "minLen": 2
     },
-    { "id": "0xe6", "type": "sos", "severity": 5 }
+    { "id": "0xe6", "type": "sos" }
   ]
 }
 ```
@@ -38,12 +38,14 @@ The workflow:
 | `type` | the contract's event type, when the addition always means one thing |
 | `codeAt` + `codes` | the byte holding the subtype and what its values mean; only together |
 | `codeWidth` | `1` (default) or `2`: how many bytes the subtype code takes from `codeAt` |
-| `levelAt` | the byte where `0x01` is the standard's "serious" level: raises severity by one |
-| `severity` | a fixed severity 1–5 instead of the product table |
+| `levelAt` | the byte with the alarm's level (`0x01` is the standard's "serious" one), sent as `detail.alarmLevel` |
 | `minLen` | a body shorter than this is not this addition and goes to the unknown log |
 
 A code missing from `codes` and a body shorter than `minLen` stay unrecognised and go to the
 log. That is the point: a dialect answers only for what is written in it.
+
+A file that still sets `severity` loads, and the key is ignored: an alert decides how much an event
+matters, not the gateway.
 
 The gateway does not start with a broken file: a gateway quietly running without its dialect
 loses events and says nothing about it.

@@ -12,9 +12,9 @@ vi.mock('../access/reset.js', async (original) => {
   const real = await original<typeof import('../access/reset.js')>();
   return {
     ...real,
-    makeReset: async (id: string) => {
+    makeReset: async (id: string, email: string) => {
       await gate.open;
-      return real.makeReset(id);
+      return real.makeReset(id, email);
     },
   };
 });

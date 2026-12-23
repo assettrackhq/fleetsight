@@ -20,14 +20,14 @@ await db.insert(event).values({
 
 it('reads an impossible date as no date', async () => {
   for (const from of ['99999999999999999', '2026-02-30']) {
-    const found = await searchEvents({ from });
+    const found = await searchEvents({ from }, 'UTC');
     expect(found.total, from).toBe(1);
   }
-  expect((await searchEvents({ to: '2026-02-30' })).total).toBe(1);
+  expect((await searchEvents({ to: '2026-02-30' }, 'UTC')).total).toBe(1);
 });
 
 it('clamps a page past what an offset can hold', async () => {
-  const found = await searchEvents({ page: '1e18' });
+  const found = await searchEvents({ page: '1e18' }, 'UTC');
   expect(found.events).toEqual([]);
   expect(found.page).toBeLessThanOrEqual(100_000);
 });

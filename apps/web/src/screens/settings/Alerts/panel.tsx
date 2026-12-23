@@ -7,6 +7,7 @@
 import { type AlertAction, LEVELS, type Level } from '@routly/contract';
 import { useState } from 'react';
 import type { People } from '@/api';
+import type { PickGroup } from '@/components/domain/unitPick';
 import {
   CalendarDays,
   Hash,
@@ -51,8 +52,6 @@ import { DayRow, NumberRow, UnitsRow } from './rows';
 import { TestPanel } from './test';
 import { usePlaces } from './zone';
 
-type Named = { id: string; name: string };
-
 export function AlertPanel({
   edit,
   people,
@@ -72,7 +71,7 @@ export function AlertPanel({
   edit: Draft;
   people: People['users'];
   units: CameraUnit[];
-  groups: Named[];
+  groups: PickGroup[];
   eventTypes: string[];
   mayWrite: boolean;
   /** A write is in flight: Save waits for it, or a second click would make a second alert. */

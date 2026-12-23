@@ -1,7 +1,7 @@
 // This install's reports: the fleet catalog and its SQL loaders handed to the compiler, and the
 // report templates it keeps. Everything a report can be asked about is in reports/fleet/catalog.ts.
 import { fileURLToPath } from 'node:url';
-import type { ReportTemplate } from '@routly/contract';
+import { namesTown, type ReportTemplate } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, rawQuery } from '../../db/client.js';
@@ -16,7 +16,6 @@ import { fleetLoaders, fleetUnits, type Query as Sql } from '../../reports/fleet
 import { AGGS, type Answer, GRANULARITIES, OPS } from '../../reports/spec.js';
 import { type Actor, addressesAt } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
-import { installZone } from '../settings/index.js';
 import { putInTrash } from '../trash/index.js';
 import './trash.js';
 
@@ -27,15 +26,31 @@ export type ReportResult = Answer;
 
 const query: Sql = async (text, params) => (await rawQuery(text, params)).rows as Raw[];
 
-export const reports = createReports({
+const engine = createReports({
   catalog: FLEET_CATALOG,
-  loaders: fleetLoaders(query, addressesAt),
+  loaders: fleetLoaders(query, addressesAt, limits.hotspots.resolution),
+  onDemand: { events: ['place', 'temperatureC', 'precipitationMm', 'iceRisk'] },
   units: fleetUnits(query),
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,
   mostDays: limits.reports.mostDays,
-  zone: installZone,
 });
+
+/// The heading of a column that names a town carries the credit its licence asks for, so every way an
+/// answer leaves keeps it: a table, a file, a shared screen, an agent's tool.
+const credited = (answer: Answer): Answer => ({
+  ...answer,
+  columns: answer.columns.map((column) =>
+    answer.rows.some((row) => namesTown(row[column.key]))
+      ? { ...column, label: `${column.label} (GeoNames.org, CC BY 4.0)` }
+      : column,
+  ),
+});
+
+export const reports: typeof engine = {
+  ...engine,
+  runSpec: async (...asked) => credited(await engine.runSpec(...asked)),
+};
 
 export const { SOURCES, FIELDS, fieldOf, columnOf, parseSpec, runSpec, newMemo } = reports;
 
@@ -260,9 +275,13 @@ export function specFor(
 /**
  * A run: a saved template by `reportId`, or a `spec`, over `from`–`to` and the units of `unitIds`
  * and `groupIds`. The two shapes callers sent before templates still run, since they say the same
- * thing: a canned question, and a spec with its own window, at the top of the body.
+ * thing: a canned question, and a spec with its own window, at the top of the body. `zone` is where
+ * its days begin.
  */
-export async function runReport(input: unknown): Promise<ReportResult | { error: string }> {
+export async function runReport(
+  input: unknown,
+  zone: string,
+): Promise<ReportResult | { error: string }> {
   const body = asObject(input);
   const id = typeof body.reportId === 'string' ? body.reportId : null;
   const asked = id ? (await getSavedReport(id))?.spec : (body.spec ?? body);
@@ -275,7 +294,7 @@ export async function runReport(input: unknown): Promise<ReportResult | { error:
   const parsed = parseSpec(specFor(template, window, units));
   /// The window is the run's `from` and `to`, so a refusal names them as the caller sent them.
   if ('error' in parsed) return { error: parsed.error.replaceAll('window.', '') };
-  const result = await runSpec(parsed.spec);
+  const result = await runSpec(parsed.spec, zone);
   if (id) await db.update(savedReport).set({ lastRunAt: new Date() }).where(eq(savedReport.id, id));
   return result;
 }

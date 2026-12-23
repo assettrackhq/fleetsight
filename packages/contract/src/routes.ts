@@ -3,6 +3,7 @@
 import { AUTH_ROUTES } from './access.js';
 import { ALERT_ROUTES } from './alerts.js';
 import { ALERT_TEST_ROUTES } from './alertTest.js';
+import { API_REQUEST_ROUTES } from './apiRequests.js';
 import { BRAND_ROUTES } from './brand.js';
 import { COMMAND_ROUTES } from './commands.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
@@ -43,6 +44,7 @@ export const ROUTES: Route[] = [
   ...AUTH_ROUTES,
   ...PEOPLE_ROUTES,
   ...KEY_ROUTES,
+  ...API_REQUEST_ROUTES,
   ...DEVICE_ROUTES,
   ...SETTINGS_ROUTES,
   ...BRAND_ROUTES,

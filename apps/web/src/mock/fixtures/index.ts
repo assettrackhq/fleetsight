@@ -1,7 +1,7 @@
 // The fleet itself: twelve units, their events, clips, keys, zones and audit trail.
 // Everything is dated off one fixed start, so a screenshot taken today reads like today.
 
-export { audit, keys } from './access.js';
+export { apiRequests, audit, keys } from './access.js';
 export { assignments, driverAt, drivers, idents } from './drivers.js';
 export { events, freshEvent, STATES, TYPES } from './events.js';
 export { layouts, media, SOURCES, shares } from './media.js';

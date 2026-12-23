@@ -114,6 +114,42 @@ export function roundConverted(value: number, converted: boolean): number {
   return converted ? Math.round(value * 100) / 100 || 0 : value;
 }
 
+/// The column shapes whose figures a reader may see in another unit, and the quantity each one is.
+export const MEASURED_SHAPES = {
+  km: 'distance',
+  kmh: 'speed',
+  celsius: 'temperature',
+} as const satisfies Record<string, keyof Measurement>;
+export type MeasuredShape = keyof typeof MEASURED_SHAPES;
+
+export const isMeasuredShape = (shape: unknown): shape is MeasuredShape =>
+  typeof shape === 'string' && Object.hasOwn(MEASURED_SHAPES, shape);
+
+/// How the unit of a shape is written for this reader.
+export const shapeUnit = (shape: MeasuredShape, measurement: Measurement): string =>
+  measurementUnits(measurement)[MEASURED_SHAPES[shape]];
+
+/// A stored figure of a shape in the reader's unit, exact.
+export function toShape(shape: MeasuredShape, stored: number, measurement: Measurement): number {
+  if (shape === 'km') return toDistance(stored, measurement.distance);
+  if (shape === 'kmh') return toSpeed(stored, measurement.speed);
+  return toTemperature(stored, measurement.temperature);
+}
+
+/// The way back: a figure the reader typed, in the unit it is stored in.
+export function fromShape(shape: MeasuredShape, typed: number, measurement: Measurement): number {
+  if (shape === 'km') return fromDistance(typed, measurement.distance);
+  if (shape === 'kmh') return fromSpeed(typed, measurement.speed);
+  return fromTemperature(typed, measurement.temperature);
+}
+
+/// `toShape` for a figure being shown: rounded only when the unit is not the stored one.
+export function shownShape(shape: MeasuredShape, stored: number, measurement: Measurement): number {
+  const quantity = MEASURED_SHAPES[shape];
+  const converted = measurement[quantity] !== PLAIN_MEASUREMENT[quantity];
+  return roundConverted(toShape(shape, stored, measurement), converted);
+}
+
 type SensorKind =
   | { quantity: 'speed'; from: Speed }
   | { quantity: 'distance'; from: Distance }

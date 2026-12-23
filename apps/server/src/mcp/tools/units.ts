@@ -34,7 +34,9 @@ export const UNIT_READS: Record<string, ToolShape> = {
     run: async (input) => {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const status = input.status as string | undefined;
-      const all = (await listUnits()).filter((unit) => !status || unit.status === status);
+      const all = (await listUnits(await installZone())).filter(
+        (unit) => !status || unit.status === status,
+      );
       const rows = all
         .slice(offset, offset + limit)
         .map((unit) => pick(unitAnswer(unit), input.fields as string[]));
@@ -102,7 +104,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       };
       /// One row per unit, so the fleet itself bounds this and the page is cut here rather than in
       /// the query: the count then tells a caller how much of the fleet is still ahead of it.
-      const result = await runSpec(spec);
+      const result = await runSpec(spec, await installZone());
       const count = result.rows.length;
       const rows = result.rows
         .slice(offset, offset + limit)
@@ -144,7 +146,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
     annotations: READ,
     run: async (input) => {
       const id = String(input.unitId ?? '');
-      const unit = (await listUnits([id]))[0];
+      const unit = (await listUnits(await installZone(), [id]))[0];
       if (!unit) {
         return noUnit(id);
       }
@@ -164,10 +166,11 @@ export const UNIT_READS: Record<string, ToolShape> = {
     annotations: READ,
     run: async (input) => {
       const id = String(input.unitId ?? '');
-      const day = (input.day as string | undefined) ?? dayIn(Date.now(), await installZone());
+      const zone = await installZone();
+      const day = (input.day as string | undefined) ?? dayIn(Date.now(), zone);
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       // A key never holds drivers.read, so an agent reads every trip with nobody at the wheel.
-      const trips = await tripsOfDay(id, day, { withDrivers: false });
+      const trips = await tripsOfDay(id, day, zone, { withDrivers: false });
       if (trips === null) {
         return noUnit(id);
       }

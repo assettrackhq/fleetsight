@@ -1,5 +1,6 @@
 import type { CardStatus, Comment } from '@/api';
 import { comments, events, me, media, units, users } from '../fixtures';
+import { hotspotsOf } from '../hotspots';
 import { matchEvents, page } from '../query';
 import type { Body } from './index.js';
 import { eventContext } from './trips.js';
@@ -14,6 +15,7 @@ export function handleEvents(
   _seg: string[],
 ): unknown {
   if (root === 'events') {
+    if (one === 'hotspots') return hotspotsOf(matchEvents(query));
     if (one === 'counts') {
       const rows = matchEvents(query);
       const by = (s: CardStatus) => rows.filter((e) => e.event.reviewStatus === s).length;

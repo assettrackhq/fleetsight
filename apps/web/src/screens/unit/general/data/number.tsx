@@ -7,6 +7,7 @@ import { api, type RanScreen, type RanWidget, type ReportResult, type Widget } f
 import { inUserUnits, readable } from '@/charts/cells';
 import { Curve } from '@/charts/parts';
 import { labelKey, measureKey, plainNumber, sliced } from '@/charts/rows';
+import { Credits } from '@/components/domain/Credits';
 import { periodText } from '@/components/domain/PeriodField';
 import { Delta } from '@/components/ui/badge';
 import { EmptyState, Skeleton } from '@/components/ui/feedback';
@@ -209,16 +210,21 @@ export function Headline({
       ? `${shownBefore}${label ? ` ${label}` : ''} · ${periodText(earlier)}`
       : null;
 
+  const credits = <Credits credits={now.ran.answer?.credits ?? []} className="truncate" />;
+
   if (line)
     return (
-      <div
-        className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap"
-        title={was ?? undefined}
-      >
-        <p className="truncate text-figure leading-5 font-semibold tabular-nums">{shown}</p>
-        <p className="min-w-0 flex-1 truncate text-label text-muted-foreground">{label}</p>
-        {earlier && change !== null ? <Delta value={change} suffix="%" /> : null}
-      </div>
+      <>
+        <div
+          className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap"
+          title={was ?? undefined}
+        >
+          <p className="truncate text-figure leading-5 font-semibold tabular-nums">{shown}</p>
+          <p className="min-w-0 flex-1 truncate text-label text-muted-foreground">{label}</p>
+          {earlier && change !== null ? <Delta value={change} suffix="%" /> : null}
+        </div>
+        {credits}
+      </>
     );
 
   return (
@@ -243,6 +249,7 @@ export function Headline({
           {change !== null ? <Delta value={change} suffix="%" /> : null}
         </p>
       )}
+      {credits}
     </div>
   );
 }

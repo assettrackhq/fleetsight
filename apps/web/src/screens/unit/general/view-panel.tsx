@@ -1,6 +1,7 @@
 // The edit mode's side panel while no card is picked: the view itself (its name, its place among
 // the tabs, a copy of it, deleting it), and the data a widget may read.
 
+import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from '@/components/icons';
 import { Row } from '@/components/ui/field';
 import { deleteItem, duplicateItem, MoreMenu } from '@/components/ui/menu';
@@ -10,6 +11,7 @@ import { AddList } from './panel';
 import type { Card } from './views';
 
 export function ViewPanel({
+  target,
   name,
   onName,
   cards,
@@ -21,6 +23,8 @@ export function ViewPanel({
   onDuplicate,
   onDelete,
 }: {
+  /** Chooses the units the view is for; absent for the standard one, which every unit has. */
+  target?: ReactNode;
   name: string;
   onName: (name: string) => void;
   cards: Card[];
@@ -30,7 +34,7 @@ export function ViewPanel({
   last: boolean;
   onMove: (by: -1 | 1) => void;
   onDuplicate: () => void;
-  /** Absent for the one view left: a unit always has one. */
+  /** Absent for the standard view: a unit always has it. */
   onDelete?: () => void;
 }) {
   return (
@@ -59,6 +63,7 @@ export function ViewPanel({
       }
     >
       <div className="grid gap-3 p-4">
+        {target}
         <Row label={m.common_field_add_widget()}>
           <div className="-mx-2.5">
             <AddList cards={cards} onChange={onChange} onPick={onPick} />

@@ -31,7 +31,9 @@ await db.insert(audit).values([
 ]);
 
 const ids = async (filter: Partial<Parameters<typeof listAudit>[0]>) =>
-  (await listAudit({ action: '', q: '', page: 1, pageSize: 50, ...filter })).rows.map((r) => r.id);
+  (await listAudit({ action: '', q: '', page: 1, pageSize: 50, ...filter }, 'UTC')).rows.map(
+    (r) => r.id,
+  );
 
 it('lists newest first unless asked otherwise', async () => {
   expect(await ids({})).toEqual(['a4', 'a3', 'a2', 'a1']);

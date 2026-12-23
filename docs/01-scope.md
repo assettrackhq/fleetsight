@@ -8,8 +8,8 @@ it can ask its own questions with, footage off the card, and an agent that can d
 conversation.
 
 It is sized for a van and up. Ten or so vehicles fit a 100 GB disk at the default ninety-day
-retention (see "What the server needs" in the README) and past that it is the disk that gives
-first, not the schema: nothing here counts vehicles or gates on them.
+retention (see "What the server needs" in the README), with clips and tachograph files optionally
+kept in an S3-compatible bucket; nothing here counts vehicles or gates on them.
 
 ## Kept
 
@@ -63,13 +63,14 @@ owner: every table carries an `org_id`, and in this edition it always names the 
 **The partner contour.** Clients, users, usage, audit-as-a-product: four screens that exist so a
 distributor can resell. A distributor is not installing this repository.
 
-**Mail, except three letters.** `FS_SMTP_URL` and `FS_MAIL_FROM` buy an invitation that arrives by
-itself, a link to set a forgotten password (with `FS_CONSOLE_URL` too), and one note about the
-events worth looking at tonight — `infra/mail.ts` hands a letter to a relay and never throws, and
-`jobs/notify.ts` sends at most one per sweep. Everything else the spec
+**Mail, except a few letters.** `FS_SMTP_URL` and `FS_MAIL_FROM` buy an invitation that arrives by
+itself, a link to set a forgotten password or to confirm a new sign-in email (both with
+`FS_CONSOLE_URL` too), the letter an alert's email action writes to the people and addresses it names, and the tachograph reminder. `infra/mail.ts`
+hands a letter to a relay and never throws. Everything else the spec
 meant to send a letter about is a state in the console instead: a request's status in History, a
-report's last-run time, the connectivity line on a unit. There are still no notification settings,
-no per-person subscriptions and no mailed reports; empty variables switch the three letters off and
+report's last-run time, the connectivity line on a unit. A person
+chooses which alarms reach them, not how they are mailed, and there are no mailed reports; empty
+variables switch the letters off and
 leave the install exactly as it was. `docs/02-architecture.md` describes how.
 
 **Driver scoring.** Who is costing money answers a question an owner with a handful of drivers
@@ -87,10 +88,11 @@ each one is a product of its own.
 **Scheduled reports as files.** A report is answered on request, and saved as a question rather than
 as last month's PDF. Export is a download the person asks for, not a job that mails itself.
 
-**Object storage, ClickHouse, Redis, a queue.** At a gigabyte or so of clips per vehicle per month the
-disk is the storage layer and one Postgres is the database. Retention runs on an interval in
-the same process, and a backup is `pg_dump` run as a superuser: row-level security is forced, so a
-role without `BYPASSRLS` dumps no rows.
+**ClickHouse, Redis, a queue.** At a gigabyte or so of clips per vehicle per month the disk is the
+default storage layer, or an optional S3-compatible bucket when `FS_S3_BUCKET` is set; one Postgres
+is the database. Retention runs on an interval in the same process, and a backup is `pg_dump` run as
+a superuser plus the media folder or bucket: row-level security is forced, so a role without
+`BYPASSRLS` dumps no rows.
 
 ## Not a limitation, a different product
 

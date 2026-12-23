@@ -16,7 +16,7 @@ const bitStorageFault = 2
 
 const (
 	sourceObstruction = "jt1078/0x16"
-	obstructedType    = "camera_obstructed"
+	obstructedType    = "lens_blocked"
 )
 
 // videoFault reads one video addition into health, and returns obstruction events.
@@ -39,8 +39,7 @@ func videoFault(id uint8, data []byte, h *contract.Health, f Frame, out []contra
 		covered := jt808.Channels(binary.BigEndian.Uint32(data), nil)
 		h.Obstructed = ptr(len(covered) > 0)
 		for _, c := range covered {
-			e := f.event(obstructionKey(f, c), obstructedType, sourceObstruction,
-				baseSeverity[obstructedType])
+			e := f.event(obstructionKey(f, c), obstructedType, sourceObstruction)
 			e.Channel = ptr(c)
 			out = append(out, e)
 		}

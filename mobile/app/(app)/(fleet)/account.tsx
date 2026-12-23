@@ -1,5 +1,5 @@
 // Who is signed in, where their alarms reach them, and the way out. The install keeps the rest of
-// the preferences; the body sent back is the whole set with the two fields a phone changes.
+// the preferences; the body sent back is the whole set with the one field a phone changes.
 import { useState } from 'react';
 import { useSend } from '@/api/hooks';
 import type { Notifying } from '@/api/schema';
@@ -11,19 +11,12 @@ import { ask, Group, ListRow, Page, Refusal, Segments } from '@/ui';
 
 const UNSET: Notifying = {
   desktop: true,
-  mail: 'digest',
   atLeast: 0,
   types: [],
   groups: [],
   quiet: null,
   mutes: [],
 };
-
-const MAIL = [
-  { value: 'off' as const, label: 'Off' },
-  { value: 'digest' as const, label: 'Digest' },
-  { value: 'urgent' as const, label: 'Urgent' },
-];
 
 const LEVELS = LEVEL_ORDER.map((level) => ({
   value: String(LEVEL[level].floor),
@@ -68,15 +61,6 @@ export default function Account() {
           value={base.replace(/^https?:\/\//, '')}
           chevron={false}
           lines={1}
-        />
-      </Group>
-      <Group title="Mail" note="Digest is once a day; urgent mails each alarm as it lands.">
-        <Segments
-          choices={MAIL}
-          chosen={notifying.mail}
-          onChoose={(mail) => void change({ mail })}
-          label="Mail"
-          style={{ margin: SPACE.md }}
         />
       </Group>
       <Group

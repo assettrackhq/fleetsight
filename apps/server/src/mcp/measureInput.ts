@@ -1,7 +1,6 @@
 // Owner-unit MCP inputs converted to the metric values the handlers and the domain expect.
-import { fromDistance, fromSpeed, type Measurement } from '@routly/contract';
-import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
-import { filterNumber, isObject } from './measure.js';
+import { fromDistance, fromShape, fromSpeed, type Measurement } from '@routly/contract';
+import { fieldShape, filterNumber, isObject } from './measure.js';
 
 function conditionIn(value: unknown, measurement: Measurement): unknown {
   if (!isObject(value)) return value;
@@ -35,18 +34,12 @@ function filterIn(value: unknown, measurement: Measurement, source: string): unk
   if (Array.isArray(value.any)) {
     return { ...value, any: value.any.map((one) => filterIn(one, measurement, source)) };
   }
-  const field = typeof value.field === 'string' ? value.field : '';
-  const unit = FLEET_CATALOG.sources[source as keyof typeof FLEET_CATALOG.sources]?.fields[
-    field as never
-  ] as { unit?: 'km' | 'kmh' } | undefined;
-  if (!unit?.unit || value.value === undefined) return value;
+  const shape = fieldShape(source, value.field);
+  if (!shape || value.value === undefined) return value;
   const convert = (one: unknown) => {
     const parsed = filterNumber(one);
     if (!parsed) return one;
-    const converted =
-      unit.unit === 'km'
-        ? fromDistance(parsed.value, measurement.distance)
-        : fromSpeed(parsed.value, measurement.speed);
+    const converted = fromShape(shape, parsed.value, measurement);
     return parsed.string ? String(converted) : converted;
   };
   return {

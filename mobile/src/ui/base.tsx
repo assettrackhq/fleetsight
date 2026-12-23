@@ -38,6 +38,8 @@ export interface TxtProps {
   /** VoiceOver reads a heading as one, and lets a reader jump between them. */
   heading?: boolean;
   align?: TextStyle['textAlign'];
+  /** Makes the text a link; the caller says where it leads. */
+  onPress?: () => void;
   style?: StyleProp<TextStyle>;
 }
 
@@ -50,6 +52,7 @@ export function Txt({
   tabular,
   heading,
   align,
+  onPress,
   style,
 }: TxtProps) {
   const { c } = useTheme();
@@ -58,7 +61,8 @@ export function Txt({
   return (
     <Text
       numberOfLines={numberOfLines}
-      accessibilityRole={heading ? 'header' : undefined}
+      onPress={onPress}
+      accessibilityRole={heading ? 'header' : onPress ? 'link' : undefined}
       // Dynamic Type is honoured up to the step where this role would break the layout it is in.
       maxFontSizeMultiplier={cut.maxScale}
       style={[

@@ -171,7 +171,7 @@ it('shows the Mileage sensor’s latest reading as the odometer, else the stored
   for (const id of ['odo-sensor', 'odo-none'])
     await send([pos(id, 0, 0, { 'jt808.0x01': 1000, 'can.mileage': 5000 })]);
   const shown = async (id: string) => {
-    const [one] = await listUnits([id]);
+    const [one] = await listUnits('UTC', [id]);
     return one && unitAnswer(one).odometerKm;
   };
   expect(await shown('odo-sensor')).toBe(5000);
@@ -276,14 +276,14 @@ it('keeps a Mileage reading that came without a fix', async () => {
   await unit('odo-nofix');
   await send([pos('odo-nofix', 0, 0, { 'jt808.0x01': 1000 })]);
   await send([pos('odo-nofix', 1, 0, { 'jt808.0x01': 3000, 'position.valid': false })]);
-  const [one] = await listUnits(['odo-nofix']);
+  const [one] = await listUnits('UTC', ['odo-nofix']);
   expect(one && unitAnswer(one).odometerKm).toBe(300);
 });
 
 it('never shows a counter that read 0 as the odometer', async () => {
   await unit('odo-zero');
   await send([pos('odo-zero', 0, 0, { 'jt808.0x01': 0 })]);
-  const [one] = await listUnits(['odo-zero']);
+  const [one] = await listUnits('UTC', ['odo-zero']);
   expect(one?.mileageKm).toBeNull();
   expect(one && unitAnswer(one).odometerKm).toBe(0);
 });
@@ -294,7 +294,7 @@ it('asks no recompute for a Mileage sensor change and drops the reading shown', 
   await forget();
   await setFormula('odo-edit', 'mileage', 'jt808.0x01 / 5');
   expect(await asked(['odo-edit'])).toEqual([]);
-  expect((await listUnits(['odo-edit']))[0]?.mileageKm).toBeNull();
+  expect((await listUnits('UTC', ['odo-edit']))[0]?.mileageKm).toBeNull();
 });
 
 it('counts today’s km of the open trip by the counter, as the closed trip will', async () => {
@@ -304,7 +304,7 @@ it('counts today’s km of the open trip by the counter, as the closed trip will
   await send(
     span('open-km', 0, 20, 50, (m) => ({ 'io.ign': 1, 'jt808.0x01': (1000 + 0.12 * m) * 10 })),
   );
-  const [one] = await listUnits(['open-km']);
+  const [one] = await listUnits('UTC', ['open-km']);
   expect(one?.distanceTodayKm).toBeCloseTo(2.4, 6);
 });
 

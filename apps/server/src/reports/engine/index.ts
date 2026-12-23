@@ -5,7 +5,7 @@ import { type Catalog, catalogSchema } from '../catalog.js';
 import { dayOf, daySpan } from '../day.js';
 import type { Answer, ReportSpec, Row, Source } from '../spec.js';
 import { shapesOf } from './catalog.js';
-import { compare, idsIn, matches } from './pure.js';
+import { compare, fieldsRead, idsIn, matches } from './pure.js';
 import { rowsFrom } from './rows.js';
 import { specFrom } from './spec.js';
 import {
@@ -34,11 +34,11 @@ export { attrsOf, newMemo, unitRows } from './types.js';
 export function createReports<C = undefined, S extends string = string>(
   options: ReportsOptions<C, S>,
 ) {
-  const { loaders, units, groupLevels, mostBuckets, mostDays } = options;
+  const { loaders, onDemand, units, groupLevels, mostBuckets, mostDays } = options;
   const checked = catalogSchema.safeParse(options.catalog);
   if (!checked.success) throw new Error(`report catalog: ${z.prettifyError(checked.error)}`);
   const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets, mostDays);
-  const { SOURCES, FIELDS, DIMENSIONS, fieldsOf, fieldOf, columnOf } = shapes;
+  const { SOURCES, FIELDS, DIMENSIONS, fieldsOf, fieldOf, columnOf, creditsOf } = shapes;
   const unloaded = SOURCES.filter((source) => typeof loaders[source as S] !== 'function');
   if (unloaded.length > 0) throw new Error(`report catalog: no loader for ${unloaded.join(', ')}`);
 
@@ -73,7 +73,7 @@ export function createReports<C = undefined, S extends string = string>(
   }
 
   function dataFor(source: Source, scope: Scope, ctx: C, memo?: Memo): Promise<Raw[]> {
-    const key = `${source}|${scope.zone}|${scope.start}|${scope.end}|${scope.ids.join(',')}`;
+    const key = `${source}|${scope.onDemand}|${scope.zone}|${scope.start}|${scope.end}|${scope.ids.join(',')}`;
     const hit = memo?.data.get(key);
     if (hit !== undefined) return hit;
     const made = rowsOf(source, scope, ctx);
@@ -99,26 +99,30 @@ export function createReports<C = undefined, S extends string = string>(
   const { parseSpec } = specFrom(shapes);
 
   /**
-   * One spec, run.
+   * One spec, run. `inZone` is where the days of a window that names no zone of its own begin.
    *
    * note: the window is pushed into the sources and the aggregation then runs here rather than as a
    * generated `group by`. Dense days, a share of a sum and a filtered measure are not one SQL
    * statement over today's maths, and a fleet's week is thousands of rows, not millions. The upgrade
    * path is per source: a source learns to answer grouped, and this pipeline stays as it is.
    */
-  async function runSpec(spec: ReportSpec, memo?: Memo, ctx?: C): Promise<Answer> {
+  async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
     const metrics = spec.metrics ?? [];
     const columns = (spec.columns ?? []).map((key) => columnOf(spec.source, metrics, key));
     const ranAt = new Date().toISOString();
+    const read = fieldsRead(spec);
+    const credits = creditsOf(spec.source, read);
 
     const from = dayOf(spec.window.from);
     const to = dayOf(spec.window.to);
     const ids = idsIn(spec.filter);
     const found = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
-    if (!from || !to || found.length === 0) return { columns, rows: [], totals: null, ranAt };
+    if (!from || !to || found.length === 0)
+      return { columns, rows: [], totals: null, ranAt, credits };
 
-    const zone = spec.window.tz ?? (await options.zone?.()) ?? 'UTC';
+    const zone = spec.window.tz ?? inZone;
     const scope: Scope = {
+      onDemand: (onDemand?.[spec.source as S] ?? []).filter((field) => read.has(field)),
       units: found,
       ids: found.map((unit) => unit.id),
       start: daySpan(from.day, zone).start,
@@ -149,6 +153,7 @@ export function createReports<C = undefined, S extends string = string>(
       rows: limited,
       totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
       ranAt,
+      credits,
     };
   }
 

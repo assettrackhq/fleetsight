@@ -1,6 +1,6 @@
 // One report spec — source, window, filter, grouping, metrics, columns — and the shape of a field.
 // Which sources and fields exist is the install's catalog, handed to the engine, not written here.
-import { MINUTE_MS } from '@routly/contract';
+import { type DataCredit, MINUTE_MS } from '@routly/contract';
 
 /// A source's name, as the catalog the engine was built with spells it.
 export type Source = string;
@@ -59,7 +59,7 @@ export type Shape = 'text' | 'int' | 'num1' | 'min' | 'stamp';
 
 /// What a number is counted in, where `Shape` alone cannot say: a catalog field of shape `int` may
 /// be kilometres an hour or bytes. A column carries the unit in place of the shape it refines.
-export type Unit = 'km' | 'kmh' | 'hours' | 'sec' | 'bytes';
+export type Unit = 'km' | 'kmh' | 'celsius' | 'hours' | 'sec' | 'bytes';
 
 export type Column = { key: string; label: string; align?: 'right'; shape?: Shape | Unit };
 export type Row = Record<string, string | number>;
@@ -71,6 +71,8 @@ export interface Answer {
   rows: Row[];
   totals: Row | null;
   ranAt: string;
+  /// Whose data, other than the fleet's own, the question read; the licence asks for it by name.
+  credits: DataCredit[];
 }
 
 export type Condition = { field: string; op: Op; value: unknown };

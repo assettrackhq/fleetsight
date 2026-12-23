@@ -3,9 +3,10 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { user } = await import('../db/schema.js');
+const { dashboardShare, user } = await import('../db/schema.js');
 const { dashboards, sharedScreens } = await import('./dashboards.js');
 const { Hono } = await import('hono');
+const { eq } = await import('drizzle-orm');
 
 const owner: User = {
   id: 'u1',
@@ -17,11 +18,10 @@ const owner: User = {
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,
+  signInVersion: 1,
   appearance: null,
   measurement: null,
   notifying: null,
-  alertedUpTo: null,
-  criticalUpTo: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 };
@@ -302,6 +302,17 @@ it('hands out a live link and a snapshot, and only the live one moves', async ()
   const mine = listed.links.find((one) => one.id === frozen.id);
   expect(mine?.opens).toBe(2);
   expect(listed.links.map((one) => one.mode).sort()).toEqual(['live', 'snapshot']);
+
+  /// Stored before answers named their sources, a snapshot opens with nobody credited.
+  const [kept] = await db.select().from(dashboardShare).where(eq(dashboardShare.id, frozen.id));
+  const older = JSON.parse(
+    JSON.stringify(kept!.taken, (key, value) => (key === 'credits' ? undefined : value)),
+  );
+  expect(JSON.stringify(older)).not.toBe(JSON.stringify(kept!.taken));
+  await db.update(dashboardShare).set({ taken: older }).where(eq(dashboardShare.id, frozen.id));
+  const reopened = await open(frozen.token, frozen.password);
+  expect(reopened.status).toBe(200);
+  expect(await reopened.json()).toMatchObject({ widgets: [{ answer: { credits: [] } }] });
   const paged = (await (
     await send(asOwner, 'GET', '/dashboards/shares?pageSize=1&page=2')
   ).json()) as {

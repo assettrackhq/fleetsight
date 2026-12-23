@@ -1,14 +1,15 @@
 // One finished report answer written three ways — the JSON a script reads, the CSV a
 // spreadsheet opens, the Markdown a person pastes — so the route and the CLI never drift.
 import {
+  isMeasuredShape,
+  type MeasuredShape,
   type Measurement,
   PLAIN_MEASUREMENT,
-  roundConverted,
-  toDistance,
-  toSpeed,
-  UNIT_TEXT,
+  shapeUnit,
+  shownShape,
 } from '@routly/contract';
-import type { Answer, Column, Row } from './spec.js';
+import { localAt } from './day.js';
+import { type Answer, type Column, type Row, stamp } from './spec.js';
 
 export type Format = 'json' | 'csv' | 'md';
 
@@ -26,29 +27,26 @@ export function render(
   answer: Answer,
   format: Format,
   measurement: Measurement = PLAIN_MEASUREMENT,
+  zone = 'UTC',
 ): string {
   switch (format) {
     case 'json':
       return JSON.stringify(answer, null, 2);
     case 'csv':
-      return toCsv(inUnits(answer, measurement));
+      return toCsv(inZone(inUnits(answer, measurement), zone));
     case 'md':
-      return toMarkdown(inUnits(answer, measurement));
+      return toMarkdown(inZone(inUnits(answer, measurement), zone));
   }
 }
 
 /// A CSV or Markdown file names the unit in the header and carries the cells in the reader's units;
 /// JSON stays the metric answer a script reads.
 function inUnits(answer: Answer, measurement: Measurement): Answer {
-  const units = new Map<string, 'km' | 'kmh'>();
+  const units = new Map<string, MeasuredShape>();
   const columns = answer.columns.map((column): Column => {
-    if (column.shape !== 'km' && column.shape !== 'kmh') return column;
+    if (!isMeasuredShape(column.shape)) return column;
     units.set(column.key, column.shape);
-    const text =
-      column.shape === 'km'
-        ? UNIT_TEXT.distance[measurement.distance]
-        : UNIT_TEXT.speed[measurement.speed];
-    return { ...column, label: `${column.label} (${text})` };
+    return { ...column, label: `${column.label} (${shapeUnit(column.shape, measurement)})` };
   });
   if (units.size === 0) return answer;
   const row = (one: Row): Row =>
@@ -56,13 +54,7 @@ function inUnits(answer: Answer, measurement: Measurement): Answer {
       Object.entries(one).map(([key, value]) => {
         const unit = units.get(key);
         if (unit === undefined || typeof value !== 'number') return [key, value];
-        const converted =
-          unit === 'km' ? measurement.distance !== 'km' : measurement.speed !== 'kmh';
-        const shown =
-          unit === 'km'
-            ? toDistance(value, measurement.distance)
-            : toSpeed(value, measurement.speed);
-        return [key, roundConverted(shown, converted)];
+        return [key, shownShape(unit, value, measurement)];
       }),
     );
   return {
@@ -72,6 +64,41 @@ function inUnits(answer: Answer, measurement: Measurement): Answer {
     totals: answer.totals === null ? null : row(answer.totals),
   };
 }
+
+const STAMP = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/;
+
+/// A CSV or Markdown file carries its moments on the clock of `zone`, the one the report's days were
+/// cut in, and names it in the heading of every time column. A cell that is a bucket already (a day,
+/// an hour, a week) was filed in that zone and stays as it is; JSON keeps its moments in UTC.
+function inZone(answer: Answer, zone: string): Answer {
+  const times = new Set(
+    answer.columns
+      .filter((column) => column.shape === 'stamp' || column.key === 'day')
+      .map((column) => column.key),
+  );
+  if (times.size === 0) return answer;
+  const local = (value: string | number): string | number => {
+    const [, day, clock] = STAMP.exec(String(value)) ?? [];
+    if (!day) return value;
+    const at = Date.parse(`${day}T${clock}:00.000Z`);
+    return stamp(new Date(at + localAt(at, zone).offset));
+  };
+  return {
+    ...answer,
+    columns: answer.columns.map((column) =>
+      times.has(column.key) ? { ...column, label: `${column.label} (${zone})` } : column,
+    ),
+    rows: answer.rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [key, times.has(key) ? local(value) : value]),
+      ),
+    ),
+  };
+}
+
+/// The last line of a file whose rows hold somebody else's data, as its licence asks.
+const creditLine = ({ text, source, licence }: Answer['credits'][number]): string =>
+  `${text}: ${source} (${licence})`;
 
 /// A key a row does not carry is an empty cell, never the text "undefined".
 function cell(row: Row, key: string): string {
@@ -112,6 +139,7 @@ function toCsv(answer: Answer): string {
   const lines = [header, ...answer.rows.map((row) => csvRow(answer, row))];
   const totals = totalsOf(answer);
   if (totals !== null) lines.push(csvRow(answer, totals));
+  for (const credit of answer.credits) lines.push(quoted(creditLine(credit)));
   /// RFC 4180 ends every line, the last one included, with CRLF.
   return lines.map((line) => `${line}\r\n`).join('');
 }
@@ -148,5 +176,7 @@ function toMarkdown(answer: Answer): string {
     lines.push(mdRow(cells));
   }
 
+  /// Apart from the table by an empty line, or it would be read as one more row of it.
+  for (const credit of answer.credits) lines.push('', creditLine(credit));
   return lines.join('\n');
 }

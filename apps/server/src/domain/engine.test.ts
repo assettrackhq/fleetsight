@@ -19,6 +19,7 @@ const addEvent = async (vehicleId: string, type: string, at: string, severity: n
     vehicleId,
     type,
     severity,
+    detail: { byAlert: true },
     occurredAt: new Date(at),
     receivedAt: new Date(at),
   });
@@ -35,7 +36,7 @@ const MARCH = { from: '2026-03-02', to: '2026-03-03' };
 const answer = async (spec: unknown) => {
   const parsed = parseSpec(spec);
   if ('error' in parsed) throw new Error(parsed.error);
-  return await runSpec(parsed.spec);
+  return await runSpec(parsed.spec, 'UTC');
 };
 const refusal = (spec: unknown) => {
   const parsed = parseSpec(spec);

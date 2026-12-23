@@ -427,6 +427,17 @@
     },
     "status": 200
   },
+  "/v1/api-requests": {
+    "body": {
+      "countryAttribution": false,
+      "entries": [],
+      "page": 1,
+      "pageSize": 50,
+      "refusedPerMinute": 60,
+      "total": 0
+    },
+    "status": 200
+  },
   "/v1/audit": {
     "body": {
       "entries": [
@@ -520,6 +531,7 @@
   },
   "/v1/auth/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200
@@ -534,6 +546,7 @@
       "limits": {
         "cardWatchMinutes": 10,
         "liveTilesMost": 16,
+        "mailsLinks": false,
         "mediaPageMost": 100,
         "pullLongestMinutes": 5,
         "recordingLongestMinutes": 30,
@@ -549,6 +562,8 @@
       },
       "name": "Olga Owner",
       "notifying": null,
+      "organizationTimezone": "Europe/Warsaw",
+      "readerTimezone": "Europe/Warsaw",
       "role": "owner",
       "twoFactor": false
     },
@@ -2579,14 +2594,14 @@
           "clipId": null,
           "clipIds": [],
           "event": {
-            "address": null,
+            "address": "near Targówek, 2 km S",
             "alarmNo": "demo-001-1781481600000-3",
             "assigneeId": null,
             "channel": 4,
             "comments": 0,
             "confidence": 0.93,
             "detail": {
-              "cameraSeverity": 3,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000012",
@@ -2604,7 +2619,8 @@
             "severity": 5,
             "source": "camera",
             "type": "no_seatbelt",
-            "vehicleId": "id000004"
+            "vehicleId": "id000004",
+            "weather": null
           },
           "vehicleName": "Warszawa 01",
           "vehiclePlate": "WX 10137"
@@ -2615,14 +2631,14 @@
             "id000025"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 1 km S",
             "alarmNo": "demo-002-1781481600000-3",
             "assigneeId": null,
             "channel": 1,
             "comments": 0,
             "confidence": 0.69,
             "detail": {
-              "cameraSeverity": 5,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000022",
@@ -2640,7 +2656,8 @@
             "severity": 5,
             "source": "camera",
             "type": "distraction",
-            "vehicleId": "id000005"
+            "vehicleId": "id000005",
+            "weather": null
           },
           "vehicleName": "Kraków 02",
           "vehiclePlate": "KR 10274"
@@ -2651,14 +2668,14 @@
             "id000024"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 2 km S",
             "alarmNo": "demo-002-1781481600000-2",
             "assigneeId": null,
             "channel": 2,
             "comments": 0,
             "confidence": 0.72,
             "detail": {
-              "cameraSeverity": 6,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000021",
@@ -2676,7 +2693,8 @@
             "severity": 3,
             "source": "camera",
             "type": "overspeed",
-            "vehicleId": "id000005"
+            "vehicleId": "id000005",
+            "weather": null
           },
           "vehicleName": "Kraków 02",
           "vehiclePlate": "KR 10274"
@@ -2687,14 +2705,14 @@
             "id000015"
           ],
           "event": {
-            "address": null,
+            "address": "near Targówek",
             "alarmNo": "demo-001-1781481600000-2",
             "assigneeId": null,
             "channel": 3,
             "comments": 0,
             "confidence": 0.97,
             "detail": {
-              "cameraSeverity": 5,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000011",
@@ -2712,7 +2730,8 @@
             "severity": 3,
             "source": "camera",
             "type": "overspeed",
-            "vehicleId": "id000004"
+            "vehicleId": "id000004",
+            "weather": null
           },
           "vehicleName": "Warszawa 01",
           "vehiclePlate": "WX 10137"
@@ -2723,14 +2742,14 @@
             "id000014"
           ],
           "event": {
-            "address": null,
+            "address": "near Żoliborz",
             "alarmNo": "demo-001-1781481600000-1",
             "assigneeId": null,
             "channel": 1,
             "comments": 0,
             "confidence": 0.71,
             "detail": {
-              "cameraSeverity": 5,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000010",
@@ -2748,7 +2767,8 @@
             "severity": 7,
             "source": "camera",
             "type": "fatigue",
-            "vehicleId": "id000004"
+            "vehicleId": "id000004",
+            "weather": null
           },
           "vehicleName": "Warszawa 01",
           "vehiclePlate": "WX 10137"
@@ -2759,14 +2779,14 @@
             "id000023"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 2 km NE",
             "alarmNo": "demo-002-1781481600000-1",
             "assigneeId": null,
             "channel": 1,
             "comments": 0,
             "confidence": 0.84,
             "detail": {
-              "cameraSeverity": 6,
+              "byAlert": true,
               "demo": true
             },
             "id": "id000020",
@@ -2784,7 +2804,8 @@
             "severity": 5,
             "source": "camera",
             "type": "no_seatbelt",
-            "vehicleId": "id000005"
+            "vehicleId": "id000005",
+            "weather": null
           },
           "vehicleName": "Kraków 02",
           "vehiclePlate": "KR 10274"
@@ -2806,19 +2827,279 @@
     },
     "status": 200
   },
+  "/v1/events/hotspots": {
+    "body": {
+      "events": 7,
+      "hotspots": [
+        {
+          "address": "near Kraków, 2 km NE",
+          "cell": "891e2e6b52fffff",
+          "centre": {
+            "lat": 50.076282,
+            "lon": 19.947082
+          },
+          "corners": [
+            {
+              "lat": 50.077127,
+              "lon": 19.944614
+            },
+            {
+              "lat": 50.075416,
+              "lon": 19.94458
+            },
+            {
+              "lat": 50.074571,
+              "lon": 19.947049
+            },
+            {
+              "lat": 50.075437,
+              "lon": 19.949551
+            },
+            {
+              "lat": 50.077149,
+              "lon": 19.949584
+            },
+            {
+              "lat": 50.077993,
+              "lon": 19.947116
+            }
+          ],
+          "events": 1,
+          "name": "near Kraków, 2 km NE · 50.0763, 19.9471"
+        },
+        {
+          "address": "near Żoliborz",
+          "cell": "891f53c95c3ffff",
+          "centre": {
+            "lat": 52.260019,
+            "lon": 20.987616
+          },
+          "corners": [
+            {
+              "lat": 52.260856,
+              "lon": 20.985079
+            },
+            {
+              "lat": 52.259199,
+              "lon": 20.985019
+            },
+            {
+              "lat": 52.258361,
+              "lon": 20.987555
+            },
+            {
+              "lat": 52.259181,
+              "lon": 20.990152
+            },
+            {
+              "lat": 52.260838,
+              "lon": 20.990212
+            },
+            {
+              "lat": 52.261676,
+              "lon": 20.987676
+            }
+          ],
+          "events": 1,
+          "name": "near Żoliborz · 52.2600, 20.9876"
+        },
+        {
+          "address": "near Targówek",
+          "cell": "891f53c8477ffff",
+          "centre": {
+            "lat": 52.287158,
+            "lon": 21.04253
+          },
+          "corners": [
+            {
+              "lat": 52.287997,
+              "lon": 21.039993
+            },
+            {
+              "lat": 52.28634,
+              "lon": 21.039932
+            },
+            {
+              "lat": 52.285502,
+              "lon": 21.042468
+            },
+            {
+              "lat": 52.28632,
+              "lon": 21.045067
+            },
+            {
+              "lat": 52.287977,
+              "lon": 21.045129
+            },
+            {
+              "lat": 52.288815,
+              "lon": 21.042592
+            }
+          ],
+          "events": 1,
+          "name": "near Targówek · 52.2872, 21.0425"
+        },
+        {
+          "address": "near Kraków, 2 km S",
+          "cell": "891e2e6b30fffff",
+          "centre": {
+            "lat": 50.042847,
+            "lon": 19.934004
+          },
+          "corners": [
+            {
+              "lat": 50.043692,
+              "lon": 19.931537
+            },
+            {
+              "lat": 50.04198,
+              "lon": 19.931503
+            },
+            {
+              "lat": 50.041135,
+              "lon": 19.933971
+            },
+            {
+              "lat": 50.042002,
+              "lon": 19.936471
+            },
+            {
+              "lat": 50.043714,
+              "lon": 19.936505
+            },
+            {
+              "lat": 50.044559,
+              "lon": 19.934038
+            }
+          ],
+          "events": 1,
+          "name": "near Kraków, 2 km S · 50.0428, 19.9340"
+        },
+        {
+          "address": "near Kraków, 1 km S",
+          "cell": "891e2e6b3bbffff",
+          "centre": {
+            "lat": 50.050563,
+            "lon": 19.936639
+          },
+          "corners": [
+            {
+              "lat": 50.051408,
+              "lon": 19.934171
+            },
+            {
+              "lat": 50.049696,
+              "lon": 19.934138
+            },
+            {
+              "lat": 50.048851,
+              "lon": 19.936605
+            },
+            {
+              "lat": 50.049718,
+              "lon": 19.939106
+            },
+            {
+              "lat": 50.05143,
+              "lon": 19.93914
+            },
+            {
+              "lat": 50.052275,
+              "lon": 19.936672
+            }
+          ],
+          "events": 1,
+          "name": "near Kraków, 1 km S · 50.0506, 19.9366"
+        },
+        {
+          "address": "near Targówek, 2 km S",
+          "cell": "891f53c8053ffff",
+          "centre": {
+            "lat": 52.272246,
+            "lon": 21.041975
+          },
+          "corners": [
+            {
+              "lat": 52.273085,
+              "lon": 21.039439
+            },
+            {
+              "lat": 52.271428,
+              "lon": 21.039377
+            },
+            {
+              "lat": 52.270589,
+              "lon": 21.041913
+            },
+            {
+              "lat": 52.271407,
+              "lon": 21.044511
+            },
+            {
+              "lat": 52.273064,
+              "lon": 21.044573
+            },
+            {
+              "lat": 52.273903,
+              "lon": 21.042037
+            }
+          ],
+          "events": 1,
+          "name": "near Targówek, 2 km S · 52.2722, 21.0420"
+        },
+        {
+          "address": "near Mokotów, 1 km N",
+          "cell": "891f5226d37ffff",
+          "centre": {
+            "lat": 52.205127,
+            "lon": 21.031786
+          },
+          "corners": [
+            {
+              "lat": 52.205967,
+              "lon": 21.029252
+            },
+            {
+              "lat": 52.204308,
+              "lon": 21.029191
+            },
+            {
+              "lat": 52.203468,
+              "lon": 21.031725
+            },
+            {
+              "lat": 52.204287,
+              "lon": 21.03432
+            },
+            {
+              "lat": 52.205946,
+              "lon": 21.034381
+            },
+            {
+              "lat": 52.206786,
+              "lon": 21.031847
+            }
+          ],
+          "events": 1,
+          "name": "near Mokotów, 1 km N · 52.2051, 21.0318"
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/events/{id}": {
     "body": {
       "clipId": null,
       "clipIds": [],
       "event": {
-        "address": null,
+        "address": "near Targówek, 2 km S",
         "alarmNo": "demo-001-1781481600000-3",
         "assigneeId": null,
         "channel": 4,
         "comments": 0,
         "confidence": 0.93,
         "detail": {
-          "cameraSeverity": 3,
+          "byAlert": true,
           "demo": true
         },
         "id": "id000012",
@@ -2836,7 +3117,8 @@
         "severity": 5,
         "source": "camera",
         "type": "no_seatbelt",
-        "vehicleId": "id000004"
+        "vehicleId": "id000004",
+        "weather": null
       },
       "media": [],
       "related": [],
@@ -3101,6 +3383,7 @@
   },
   "/v1/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200
@@ -3866,6 +4149,34 @@
               "kind": "measure",
               "label": "Events",
               "shape": "int"
+            },
+            {
+              "key": "place",
+              "kind": "dimension",
+              "label": "Place",
+              "shape": "text"
+            },
+            {
+              "additive": false,
+              "align": "right",
+              "key": "temperatureC",
+              "kind": "measure",
+              "label": "Temperature",
+              "shape": "num1"
+            },
+            {
+              "additive": false,
+              "align": "right",
+              "key": "precipitationMm",
+              "kind": "measure",
+              "label": "Precipitation (mm)",
+              "shape": "num1"
+            },
+            {
+              "key": "iceRisk",
+              "kind": "dimension",
+              "label": "Ice risk",
+              "shape": "text"
             }
           ],
           "source": "events"
@@ -5306,7 +5617,6 @@
         "smoking",
         "no_seatbelt",
         "no_driver",
-        "lens_blocked",
         "cabin_alert",
         "blind_spot",
         "harsh_brake",
@@ -5319,7 +5629,7 @@
         "tow",
         "vibration",
         "door",
-        "camera_obstructed",
+        "lens_blocked",
         "power_cut",
         "low_battery",
         "low_power",
@@ -5334,30 +5644,13 @@
       "fleetName": "Wisła Kurier",
       "installName": "Routly Core",
       "letters": {
-        "digest": {
-          "button": true,
-          "enabled": true
-        },
-        "digestBody": "These came in on {fleet}:\n\n{events}",
-        "digestButton": "Open Events",
-        "digestHeading": "{count} events need looking at",
-        "digestSubject": "{fleet}: {count} events need looking at",
-        "line": "{time}  {unit}  {type}, {level}",
-        "more": "…and {count} more on the board.",
         "names": {},
         "sender": {
           "name": "",
           "replyTo": "",
           "signature": ""
         },
-        "single": {
-          "button": true,
-          "enabled": true
-        },
-        "singleBody": "Level: {level}.\nAt {time}, speed {speed}.",
-        "singleButton": "Open the event",
-        "singleHeading": "{type} on {unit}",
-        "singleSubject": "{fleet}: {type} on {unit}"
+        "singleButton": "Open the event"
       },
       "mail": {
         "configured": false,
@@ -5373,6 +5666,7 @@
         ]
       },
       "timezone": "Europe/Warsaw",
+      "timezoneSet": true,
       "unitsLocked": false
     },
     "status": 200
@@ -5707,7 +6001,7 @@
       "vehicles": [
         {
           "acc": false,
-          "address": null,
+          "address": "near Gdańsk",
           "cameraChannels": 4,
           "cameraHealth": {
             "reasons": [],
@@ -5787,7 +6081,7 @@
         },
         {
           "acc": false,
-          "address": null,
+          "address": "near Zielonki, 4 km SW",
           "cameraChannels": 2,
           "cameraHealth": {
             "reasons": [
@@ -5865,7 +6159,7 @@
         },
         {
           "acc": false,
-          "address": null,
+          "address": "near Targówek",
           "cameraChannels": 4,
           "cameraHealth": {
             "reasons": [],
@@ -5950,7 +6244,7 @@
   "/v1/vehicles/{id}": {
     "body": {
       "acc": false,
-      "address": null,
+      "address": "near Zielonki, 4 km SW",
       "cameraChannels": 2,
       "cameraHealth": {
         "reasons": [
@@ -15327,13 +15621,13 @@
             "name": "Piotr Kowalski"
           },
           "end": "2026-06-15T06:41:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Bieńczyce, 3 km SW",
           "id": "id000033",
           "idleMs": 0,
           "maxSpeedKmh": 68,
           "note": null,
           "purpose": null,
-          "startAddress": "Depot Kraków"
+          "startAddress": "Depot Kraków, near Kraków"
         },
         {
           "avgSpeedKmh": 36.3,
@@ -15345,13 +15639,13 @@
             "name": "Piotr Kowalski"
           },
           "end": "2026-06-15T09:18:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Zielonki, 4 km SW",
           "id": "id000035",
           "idleMs": 0,
           "maxSpeedKmh": 67,
           "note": null,
           "purpose": null,
-          "startAddress": null
+          "startAddress": "near Grzegórzki, 3 km E"
         }
       ]
     },

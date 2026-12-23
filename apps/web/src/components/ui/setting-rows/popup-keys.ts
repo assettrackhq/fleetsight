@@ -10,6 +10,8 @@ export function nextIndex(key: 'ArrowDown' | 'ArrowUp', current: number, count: 
 /** Arrows move among the popup's controls; a text field keeps them unless it is the search box. */
 export function popupKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  // A dropdown inside the popup has its own arrows, and its events bubble here through its portal.
+  if (e.defaultPrevented) return;
   const where = e.target as HTMLElement;
   if (where.matches('textarea, select, [contenteditable="true"]')) return;
   if (where.matches('input') && !where.hasAttribute('data-popup-search')) return;

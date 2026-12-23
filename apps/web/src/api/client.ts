@@ -1,7 +1,7 @@
 // Every call the console makes: one fetch helper, one load hook, one send hook.
 // No data library. The shapes these calls answer with live next door in types.ts.
 
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS, TIME_ZONE_HEADER } from '@routly/contract';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { m } from '@/paraglide/messages.js';
 import { pollWhileVisible } from './poll';
@@ -21,11 +21,19 @@ export class ApiError extends Error {
   }
 }
 
+/// Read once, when the page loads: a laptop that changes zone keeps one zone until a reload, rather
+/// than asking for half a screen's days in each.
+const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/v1${path}`, {
     credentials: 'same-origin',
     ...init,
-    headers: init?.body ? { 'content-type': 'application/json', ...init.headers } : init?.headers,
+    headers: {
+      [TIME_ZONE_HEADER]: BROWSER_ZONE,
+      ...(init?.body ? { 'content-type': 'application/json' } : {}),
+      ...init?.headers,
+    },
   });
   if (init?.method && init.method !== 'GET') writeLanded(path);
   const text = await res.text();

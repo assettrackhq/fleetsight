@@ -47,7 +47,7 @@ vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...ca
 const outbound = vi.hoisted(() => ({ postSigned: vi.fn() }));
 vi.mock('../../infra/outbound.js', async (real) => ({ ...(await real<object>()), ...outbound }));
 
-const { ALERT_CLIP_SIDE_MAX_S, PLAIN_NOTIFYING } = await import('@routly/contract');
+const { ALERT_CLIP_SIDE_MAX_S, LEVEL_FLOOR, PLAIN_NOTIFYING } = await import('@routly/contract');
 const { asc, eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
@@ -124,6 +124,7 @@ async function fired(
   createdAt = NOW,
   at = new Date(NOW.getTime() - 60_000),
   status: 'fired' | 'late' = 'fired',
+  vehicleId = 'van',
 ) {
   const [row] = await db.select().from(alert).where(eq(alert.id, alertId));
   if (!row) throw new Error('no alert');
@@ -134,7 +135,7 @@ async function fired(
     alertId,
     alertName: row.name,
     level: row.level,
-    vehicleId: 'van',
+    vehicleId,
     unitName: 'Van 7',
     key: `alert:${alertId}:t-${n}`,
     at,
@@ -199,8 +200,7 @@ it('puts the received event itself on the board at the alert level, audited as t
 
   const [card] = await db.select().from(event).where(eq(event.id, 'ev-1'));
   expect(card).toMatchObject({ onBoard: true, severity: 5, assigneeId: 'oscar' });
-  /// The camera's own number is kept beside the level that replaced it.
-  expect(card?.detail).toMatchObject({ cameraSeverity: 1 });
+  expect(card?.detail).toEqual({ byAlert: true });
   expect(card?.ingestedAt?.getTime()).toBe(NOW.getTime());
   const [one] = await actionsOf(firing);
   expect(one).toMatchObject({ status: 'done', tries: 1, result: { eventId: 'ev-1' } });
@@ -209,6 +209,35 @@ it('puts the received event itself on the board at the alert level, audited as t
   const [row] = await db.select().from(audit).where(eq(audit.target, 'ev-1'));
   expect(row).toMatchObject({ actorKind: 'alert', actorName: 'Speeding', action: 'card.write' });
   expect(shouts).toContainEqual({ kind: 'events' });
+});
+
+it('grades a card a person made by the first alert, and keeps the higher level after that', async () => {
+  await db.insert(event).values({
+    id: 'ev-carded',
+    key: 'cam-van:ev-carded',
+    ident: 'cam-van',
+    vehicleId: 'van',
+    type: 'fatigue',
+    severity: 5,
+    occurredAt: NOW,
+    receivedAt: NOW,
+    onBoard: true,
+    detail: { alarmLevel: 1 },
+  });
+  const trigger = { kind: 'event' as const, types: ['fatigue'] };
+  const task: AlertAction = { kind: 'task', assignee: null, note: '' };
+  const graded = async (level: AlertBody['level']) => {
+    await fired(await made([task], { level, trigger }), { eventId: 'ev-carded', type: 'fatigue' });
+    await runFirings(NOW);
+    const [card] = await db.select().from(event).where(eq(event.id, 'ev-carded'));
+    return card;
+  };
+  const first = await graded('medium');
+  expect(first).toMatchObject({ severity: LEVEL_FLOOR.medium, onBoard: true });
+  expect(LEVEL_FLOOR.medium).toBeLessThan(5);
+  expect(first?.detail).toEqual({ alarmLevel: 1, byAlert: true });
+  expect(await graded('low')).toMatchObject({ severity: LEVEL_FLOOR.medium });
+  expect(await graded('critical')).toMatchObject({ severity: LEVEL_FLOOR.critical });
 });
 
 /// A firing runs the action it recorded, so a person removed after it fired is still named there:
@@ -288,6 +317,7 @@ it('makes a card of type alert for a state trigger, keyed by its firing', async 
     severity: 7,
     assigneeId: null,
   });
+  expect(card?.detail).toMatchObject({ byAlert: true });
   const [row] = await db.select().from(audit).where(eq(audit.target, eventId));
   expect(row?.actorKind).toBe('alert');
 });
@@ -884,15 +914,41 @@ it('fails a still whose channel is switched off, without more tries', async () =
   });
 });
 
-it("pulls every clip a unit's day asks for, with no daily cap", async () => {
-  camera.requestFootage.mockImplementation(async () => ({ id: 'r-day' }));
-  const id = await made([VIDEO]);
+it("pulls every clip and still a unit's day asks for, late firings too", async () => {
+  camera.requestFootage.mockResolvedValue({ id: 'r-day' });
+  camera.frameAt.mockResolvedValue({ jpeg: Buffer.from('jpeg'), mediaId: 'm-day' });
+  const clip = await made([VIDEO]);
+  const still = await made([{ kind: 'image', channels: [1, 2] }]);
+  const at = later(-60_000);
   const firings: string[] = [];
-  for (let i = 0; i < 21; i += 1) firings.push(await fired(id, {}, NOW, later(-60_000)));
+  for (let i = 0; i < 21; i += 1) {
+    firings.push(await fired(clip, {}, NOW, at, i % 3 === 0 ? 'late' : 'fired'));
+    firings.push(await fired(still, {}, NOW, at, i % 2 === 0 ? 'late' : 'fired'));
+  }
   await runFirings(NOW);
   expect(camera.requestFootage).toHaveBeenCalledTimes(21);
+  expect(camera.frameAt).toHaveBeenCalledTimes(42);
   for (const firing of firings)
     expect((await actionsOf(firing))[0]).toMatchObject({ status: 'done' });
+});
+
+it('credits the towns under a letter that names one, and under no other', async () => {
+  const letter: AlertAction = {
+    kind: 'email',
+    to: { userIds: ['olga'], roles: [], groupPeople: false },
+    subject: '{unit}',
+    body: 'Seen {address}.',
+  };
+  await fired(await made([letter]));
+  await runFirings(NOW);
+  expect(sent.letters.at(-1)?.text).toMatch(/Seen near .+\n[\s\S]*Place names by GeoNames/);
+  expect(sent.letters.at(-1)?.text).toContain('https://creativecommons.org/licenses/by/4.0/');
+
+  sent.letters.length = 0;
+  await fired(await made([{ ...letter, body: 'Seen.' }]));
+  await runFirings(NOW);
+  expect(sent.letters).toHaveLength(1);
+  expect(sent.letters[0]?.text).not.toContain('GeoNames');
 });
 
 const HOOK: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/fleet' };
@@ -927,6 +983,10 @@ it('posts the fixed payload signed with the secret, the delivery stable across r
       firing: { id: firing, edge: 'start', status: 'fired' },
       unit: { id: 'van', name: 'Van 7', plate: 'ABC 123' },
       card: null,
+      values: {
+        address: expect.stringMatching(/^near /),
+        addressCredit: expect.stringContaining('GeoNames'),
+      },
     });
     expect(headers['content-type']).toBe('application/json');
     expect(headers['webhook-id']).toBe(`${firing}-a0`);

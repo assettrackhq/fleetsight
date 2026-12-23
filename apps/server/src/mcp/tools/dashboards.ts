@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { listDashboards, type Parameters, runDashboard } from '../../domain/dashboards/index.js';
+import { installZone } from '../../domain/settings/index.js';
 import { noSuchDashboard } from '../common.js';
 import type { ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -69,7 +70,13 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         ...(Array.isArray(input.groupIds) ? { groupIds: input.groupIds as string[] } : {}),
       };
       /// A key is not a person and holds nobody's private screen: a null viewer.
-      const ran = await runDashboard(id, null, over, input.widgetId as string | undefined);
+      const ran = await runDashboard(
+        id,
+        null,
+        await installZone(),
+        over,
+        input.widgetId as string | undefined,
+      );
       if ('error' in ran) {
         if (ran.error === 'no such dashboard') return noSuchDashboard(id);
         return fail(
