@@ -18,6 +18,7 @@ import {
   readSession,
   startSession,
 } from '../auth/session.js';
+import { withOrg } from '../db/org.js';
 import {
   personByEmail,
   setAppearance,
@@ -103,14 +104,20 @@ async function signIn(
 auth.post('/sign-out', async (c) => {
   const token = getCookie(c, COOKIE);
   const opened = await readSession(token);
-  await endSession(token);
   if (opened) {
-    await writeAudit({
-      actorId: opened.user.id,
-      actorName: opened.user.name,
-      action: 'auth.sign-out',
-      ip: callerIp(c),
+    // A preset null leaves the request outside every organisation, so the cookie's own
+    // organisation is what the revocation and its audit row belong to.
+    await withOrg(opened.org, async () => {
+      await endSession(token);
+      await writeAudit({
+        actorId: opened.user.id,
+        actorName: opened.user.name,
+        action: 'auth.sign-out',
+        ip: callerIp(c),
+      });
     });
+  } else {
+    await endSession(token);
   }
   deleteCookie(c, COOKIE, { path: '/' });
   return c.json({ ok: true });
