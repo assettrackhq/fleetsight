@@ -8,8 +8,10 @@ import {
   alertsFor,
   alertTransition,
   engineContext,
+  gapMs,
   type Judged,
   type Transition,
+  tripSettingsOf,
 } from '../../adapters/engine/index.js';
 import { SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
@@ -89,12 +91,14 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  *
  * Each is late by when the server could first have heard it: a start at its moment, an end only
  * once its calculator stopped bridging the break, which a long `ignoreUnderS` makes an hour after
- * the episode's last moment. `closedSince` says the server's clock closed these, in a sweep that
- * looked back to then: a moment before it was found by this sweep, not heard when it happened, and
- * a server that was down finds days-old ones late. `judged` says a recompute made these over fixes
- * the live feed judged while it waited (`judgedLive`). `checkReceivedAt` says the source rows are
- * old history whose own arrival decides freshness, as a recompute reads them; the live ingest path
- * passes false for rows it has just stored.
+ * the episode's last moment. An end is heard when the silence completed even when a sweep closed
+ * it, so an episode a recompute left open days in the past is late, not found now. `closedSince`
+ * says the server's clock closed these, in a sweep that looked back to then: a start the sweep
+ * found is heard no earlier than that, and a server that was down finds days-old ones late.
+ * `judged` says a recompute made these over fixes the live feed judged while it waited
+ * (`judgedLive`). `checkReceivedAt` says the source rows are old history whose own arrival
+ * decides freshness, as a recompute reads them; the live ingest path passes false for rows it has
+ * just stored.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -137,23 +141,38 @@ export async function writeFirings(
       .from(alert)
       .where(inArray(alert.id, [...new Set(sorted.map((f) => f.alertId))])),
     db
-      .select({ id: vehicle.id, name: vehicle.name, ident: vehicle.ident })
+      .select({
+        id: vehicle.id,
+        name: vehicle.name,
+        ident: vehicle.ident,
+        trip: vehicle.trip,
+      })
       .from(vehicle)
       .where(inArray(vehicle.id, [...new Set(sorted.map((f) => f.t.vehicleId))])),
   ]);
   const mine = await placeFirings(sorted, alerts);
   const byId = new Map(alerts.map((row) => [row.id, row]));
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));
+  const gaps = new Map(units.map((unit) => [unit.id, gapMs(tripSettingsOf(unit))]));
+  const defaultGap = gapMs(tripSettingsOf({ trip: {} }));
   const zone = await installZone();
   const bridge = await bridging(mine);
-  const heardOf = (f: Firing) =>
-    f.heard ??
-    new Date(
-      Math.max(
-        f.t.timestamp.getTime() + (f.edge === 'end' ? bridge(f) * SECOND_MS : 0),
-        closedSince?.getTime() ?? 0,
-      ),
-    );
+  const heardOf = (f: Firing) => {
+    if (f.heard) return f.heard;
+    const at = f.t.timestamp.getTime();
+    const bridged = at + (f.edge === 'end' ? bridge(f) * SECOND_MS : 0);
+    /// An alert's end closed by a silence (a sweeper transition carries no position) completes
+    /// after the longer of the alert's bridge and the unit's gap; one made by a message is heard
+    /// then. Connection ends keep the last sweep as the floor they were heard no earlier than.
+    if (f.edge === 'end' && alertTransition(f.t.type)) {
+      if (!('lat' in f.t) && !('lon' in f.t))
+        return new Date(
+          at + Math.max(bridge(f) * SECOND_MS, gaps.get(f.t.vehicleId) ?? defaultGap),
+        );
+      return new Date(bridged);
+    }
+    return new Date(Math.max(bridged, closedSince?.getTime() ?? 0));
+  };
   const fresh = await freshLate(mine, byId, unitsById, heardOf, now, checkReceivedAt);
   /// Each start's end in this batch, so a later late start already pulling the same episode is
   /// not pulled again; an open episode has none.
