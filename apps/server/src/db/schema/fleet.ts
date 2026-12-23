@@ -125,9 +125,8 @@ export const telemetry = pgTable(
     satellites: integer('satellites').notNull().default(0),
     rssi: integer('rssi').notNull().default(0),
 
-    /// Coordinates the server can place: inside the globe, not 0,0, not ahead of its clock. Whether
-    /// the device had a satellite fix does not decide it, so a unit indoors still has a position; every
-    /// read of a position filters on this.
+    /// Coordinates the server can place: inside the globe, not 0,0, not ahead of its clock; a unit
+    /// indoors has one without a satellite fix, and every read of a position filters on this.
     valid: boolean('valid').notNull().default(true),
     /// The device's own word on its satellite fix, a reading like any other. Null when it said nothing,
     /// and on rows from before it was kept, where `valid` held both.
@@ -277,6 +276,8 @@ export const interval = pgTable(
     /// interval again on the next run. Whoever writes here skips a conflict on this index.
     uniqueIndex('interval_once').on(t.vehicleId, t.type, t.partitionKey, t.begin),
     index('interval_vehicle_begin').on(t.vehicleId, t.begin),
+    /// Covers a partitioned calculator's history: one zone's visits, for instance.
+    index('interval_type_partition').on(t.type, t.partitionKey),
     /// Covers the unit list's engine hours, a sum over every trip and idle a unit has.
     index('interval_vehicle_span').on(t.vehicleId, t.type, t.begin, t.end),
     byOrg('interval', t),
@@ -319,9 +320,8 @@ export const unitGroupMember = pgTable(
   ],
 );
 
-/// What the gateway logged about a unit's camera: sessions opening and closing, commands and their
-/// outcome; and a recompute of its trips the server gave up on. Kept as long as the install's
-/// retention; a unit that goes takes its log along.
+/// What the gateway logged about a unit's camera: sessions, commands and their outcome, and a
+/// trip recompute the server gave up on. Kept as retention; a unit that goes takes its log along.
 export const deviceLog = pgTable(
   'device_log',
   {
