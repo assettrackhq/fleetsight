@@ -2,8 +2,7 @@
 // first day, each with a couple of screens behind it. A template is a definition with no
 // dates in it — the window is stamped on when somebody takes their own copy.
 import { fileURLToPath } from 'node:url';
-import { type Widget as ContractWidget, cardOfWidget } from '@routly/contract';
-import { dayIn, shiftDay } from '../../../reports/day.js';
+import { type Widget as ContractWidget, cardOfWidget, dayIn, shiftDay } from '@routly/contract';
 import { CAMERAS } from './cameras.js';
 import { DRIVING } from './driving.js';
 import { FLEET } from './fleet.js';

@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { ROUTES, TIME_ZONE_HEADER } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { softAuthenticator } from '../access/softAuthenticator.js';
+
+process.env.FS_CONSOLE_URL = 'https://fleet.example.com';
 
 /// Late enough that Tokyo is already on the 12th while UTC is on the 11th.
 vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T16:00:00Z') });
@@ -142,11 +145,28 @@ const screen = await json('POST', '/v1/dashboards', undefined, {
   definition: SCREEN,
 });
 
+const device = softAuthenticator('https://fleet.example.com');
+await json('POST', '/v1/auth/passkeys', undefined, {
+  name: 'Phone',
+  answer: device.create(
+    await json('POST', '/v1/auth/passkeys/start', undefined, { password: PASSWORD }),
+  ),
+});
+
 /// What each marked route says that depends on the zone: in Tokyo, then in UTC.
 const PROBES: Record<string, [(zone?: string) => Promise<unknown>, unknown, unknown]> = {
   'post /v1/auth/sign-in': [
     async (z) =>
       ((await (await signedInWith(z)).json()) as { readerTimezone: string }).readerTimezone,
+    TOKYO,
+    'UTC',
+  ],
+  'post /v1/auth/sign-in/passkey': [
+    async (z) => {
+      const asked = await json('POST', '/v1/auth/sign-in/passkey/start');
+      const answer = device.get(asked);
+      return (await json('POST', '/v1/auth/sign-in/passkey', z, { answer })).readerTimezone;
+    },
     TOKYO,
     'UTC',
   ],

@@ -1,11 +1,10 @@
 // The trip list of a unit's day and the map track of a window.
-import { GRAMS_PER_KG } from '@routly/contract';
+import { daySpan, GRAMS_PER_KG } from '@routly/contract';
 import { and, asc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { interval, telemetry, tripComment, tripNote } from '../../db/schema.js';
-import { daySpan } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
 import { addressesAt, atomically, lockKey } from '../core/index.js';
 import { driversAt } from '../drivers/index.js';

@@ -26,7 +26,15 @@ import { TrashSettings } from './Trash';
 
 const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ ...p, Screen: lazy(p.screen) }));
 
-export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void }) {
+export function SettingsRoutes({
+  me,
+  refresh,
+  problem,
+}: {
+  me: Me;
+  refresh: () => void;
+  problem: string | null;
+}) {
   const location = useLocation();
   const move = useMove();
   const phone = usePhone();
@@ -49,7 +57,7 @@ export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void })
         <Route path="measurement" element={<MeasurementSection />} />
         <Route path="appearance" element={<AppearanceSection />} />
         <Route path="notifications" element={<NotificationsSection />} />
-        <Route path="general" element={<General />} />
+        <Route path="general" element={<General refresh={refresh} problem={problem} />} />
         <Route path="users" element={<PeopleSettings />} />
         <Route path="access" element={<KeysSettings />} />
         <Route path="email" element={<EmailSettings />} />

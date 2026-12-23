@@ -1,6 +1,5 @@
 import type { Driver, DriverAssignment, DriverIdent } from '@/api';
 import { Badge } from '@/components/ui/badge';
-import { day } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export const identKind = (kind: DriverIdent['kind']): string =>
@@ -34,15 +33,3 @@ export function DriverStatus({ driver }: { driver: Standing }) {
     </Badge>
   );
 }
-
-/** What a datetime-local field reads and writes: the browser's own day and minute. */
-export const toLocalInput = (iso: string): string => {
-  const at = new Date(iso);
-  return `${day(at)}T${at.toTimeString().slice(0, 5)}`;
-};
-
-/** The instant a datetime-local field names, or null while it is empty or unfinished. */
-export const fromLocalInput = (value: string): string | null => {
-  const picked = new Date(value);
-  return value && !Number.isNaN(+picked) ? picked.toISOString() : null;
-};

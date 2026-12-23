@@ -27,17 +27,27 @@ import { PX_PER_MM, ROW_MM, SHEET_MM, sheets } from '@/domain/print';
 import { todayYmd } from '@/domain/time';
 import { at, date, day } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { adoptZones } from '@/readerZone';
 import { WidgetBody } from './views.tsx';
 
+/** The sheet waits for the session, whose zone cuts the days it asks for and writes its times. */
 export function PrintScreen() {
+  const { data: me, error } = useLoad<Me>('/auth/me');
+  const [adopted, setAdopted] = useState(false);
+  useEffect(() => {
+    if (!me) return;
+    adoptMeasurement(me.measurement);
+    adoptZones(me);
+    setAdopted(true);
+  }, [me]);
+  return adopted || error ? <Sheets /> : null;
+}
+
+function Sheets() {
   const { id = '' } = useParams();
   const [query] = useSearchParams();
   const { data: screen, error: missing } = useLoad<Dashboard>(`/dashboards/${id}`);
-  const { data: me } = useLoad<Me>('/auth/me');
   useMeasurement();
-  useEffect(() => {
-    if (me) adoptMeasurement(me.measurement);
-  }, [me]);
   const [ran, setRan] = useState<RanWidget[] | null>(null);
   const asking = useSend();
 

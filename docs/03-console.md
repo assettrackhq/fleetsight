@@ -89,7 +89,8 @@ invitation, a link to set a forgotten password, a link to confirm a new sign-in 
 alert's email action says, and
 tachograph reminders to every owner and operator; without one the inviter hands the link over, a
 forgotten password is an owner's job, nobody changes their email, and events stay cards on Events. Two-step
-verification is a TOTP secret, turned on per account.
+verification is a TOTP secret, turned on per account. A passkey, added on Account, signs in without
+an address or a password; one that checked a fingerprint, a face or a PIN counts as both steps.
 
 Something that is not a browser gets an API key instead, and the same action table answers for it.
 `/v1/mcp` speaks MCP over such a key, with fifty-two tools: everything the console can answer

@@ -66,3 +66,15 @@ it('keeps the alignment a metric asks for', () => {
   if ('error' in parsed) throw new Error(parsed.error);
   expect(parsed.spec.metrics?.[0]).toMatchObject({ align: 'right' });
 });
+
+it('marks a grouped stamp as a time bucket even without any rows', async () => {
+  const parsed = reports.parseSpec({
+    source: 'events',
+    window: WINDOW,
+    columns: ['at'],
+    groupBy: [{ field: 'at', granularity: 'hour' }],
+  });
+  if ('error' in parsed) throw new Error(parsed.error);
+  const answer = await reports.runSpec(parsed.spec, 'UTC');
+  expect(answer.columns[0]).toMatchObject({ key: 'at', shape: 'stamp', timeBucket: true });
+});

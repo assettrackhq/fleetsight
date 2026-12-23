@@ -63,6 +63,7 @@ export const resultColumn = answer({
   label: z.string(),
   align: z.literal('right').optional(),
   shape: z.enum(COLUMN_SHAPES).optional(),
+  timeBucket: z.literal(true).optional(),
 }).meta({ id: 'ResultColumn' });
 
 /// The place of an event the camera sent without a fix. A list of places leaves it out by this name.

@@ -4,6 +4,7 @@ import './trash.js';
 import {
   type Appearance,
   appearance,
+  isZone,
   liveMutes,
   type Measurement,
   measurement,
@@ -19,7 +20,6 @@ import { columns, db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
 import { type ApiKey, type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { isZone } from '../../reports/day.js';
 import { putInTrash } from '../trash/index.js';
 import { fullName, splitName } from './names.js';
 

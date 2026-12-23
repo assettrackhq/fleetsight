@@ -23,6 +23,7 @@ import { FailedState } from './components/ui/feedback.tsx';
 import { Receipt } from './components/ui/notice';
 import { backgroundOf, isSettingsPath } from './lib/location.ts';
 import { m } from './paraglide/messages.js';
+import { adoptZones, forgetZones } from './readerZone.ts';
 
 /// Screens load as their own chunks: the map and the charts weigh a megabyte each, and
 /// only some routes want either, so neither belongs in the entry download. The downloads
@@ -77,8 +78,9 @@ function Console() {
   const [asked, setAsked] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const asking = useRef(false);
+  const again = useRef(false);
 
-  const refresh = useCallback(() => {
+  const ask = useCallback(() => {
     // A burst of calls that all met a 401 asks once.
     if (asking.current) return;
     asking.current = true;
@@ -89,6 +91,7 @@ function Console() {
         (user) => {
           adoptAppearance(user.appearance);
           adoptMeasurement(user.measurement, seen);
+          adoptZones(user);
           adoptNotifying(user.notifying);
           adoptLimits(user.limits);
           void resumePush().catch(() => {});
@@ -102,6 +105,7 @@ function Console() {
           if (failed instanceof ApiError && failed.status === 401) {
             forgetAppearanceRow();
             forgetMeasurement();
+            forgetZones();
             forgetNotifyingRow();
             setMe(null);
             setProblem(null);
@@ -111,11 +115,20 @@ function Console() {
       )
       .finally(() => {
         asking.current = false;
+        if (!again.current) return;
+        again.current = false;
+        ask();
       });
   }, []);
 
-  useEffect(() => refresh(), [refresh]);
-  useEffect(() => onSessionLost(refresh), [refresh]);
+  /// After a write that changed `me`: an answer already on its way may predate it, so one more follows.
+  const refresh = useCallback(() => {
+    if (asking.current) again.current = true;
+    else ask();
+  }, [ask]);
+
+  useEffect(() => ask(), [ask]);
+  useEffect(() => onSessionLost(ask), [ask]);
 
   // Nothing is drawn until the session answers, or the console flashes its own door at
   // somebody who is already signed in.
@@ -125,16 +138,18 @@ function Console() {
       return <FailedState title={m.common_error_unreachable()} error={problem} onRetry={refresh} />;
     return <SignIn onSignedIn={refresh} />;
   }
-  return <Shell me={me} onSignedOut={() => setMe(null)} refresh={refresh} />;
+  return <Shell me={me} onSignedOut={() => setMe(null)} refresh={refresh} problem={problem} />;
 }
 
 interface ShellProps {
   me: Me;
   onSignedOut: () => void;
   refresh: () => void;
+  /** Why the session could not be read again; the console stands on the answer before it. */
+  problem: string | null;
 }
 
-function Shell({ me, onSignedOut, refresh }: ShellProps) {
+function Shell({ me, onSignedOut, refresh, problem }: ShellProps) {
   // Subscribes the whole shell: a unit change in Settings redraws every screen at once.
   useMeasurement();
   const location = useLocation();
@@ -158,6 +173,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
             () => {
               forgetAppearanceRow();
               forgetMeasurement();
+              forgetZones();
               forgetNotifyingRow();
               onSignedOut();
               brandChanged();
@@ -165,6 +181,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
             () => {
               forgetAppearanceRow();
               forgetMeasurement();
+              forgetZones();
               forgetNotifyingRow();
               onSignedOut();
               brandChanged();
@@ -197,7 +214,10 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
         {inSettings ? (
           <ErrorBoundary resetKey={location.pathname}>
             <Routes>
-              <Route path="/settings/*" element={<Settings me={me} refresh={refresh} />} />
+              <Route
+                path="/settings/*"
+                element={<Settings me={me} refresh={refresh} problem={problem} />}
+              />
             </Routes>
           </ErrorBoundary>
         ) : null}

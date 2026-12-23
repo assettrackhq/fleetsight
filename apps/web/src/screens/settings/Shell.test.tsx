@@ -7,7 +7,7 @@ import { SettingsRoutes } from './index';
 const html = (path: string) =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
-      <SettingsRoutes me={me} refresh={() => {}} />
+      <SettingsRoutes me={me} problem={null} refresh={() => {}} />
     </MemoryRouter>,
   );
 

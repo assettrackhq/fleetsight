@@ -26,6 +26,7 @@ export function handleAuth(
       return me;
     }
     if (one === 'keys') return ownKeys(method, two, body);
+    if (one === 'passkeys') return { passkeys: [] };
     if (one === '2fa' && two === 'start') {
       const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
       const secret = Array.from(

@@ -1,9 +1,10 @@
 // Time as the screens ask for it. A unit's screens look at one day, picked off a strip of days;
 // a fleet-wide list looks at a named span ("Last 7 days") or a stretch of days on a calendar.
 
+import { dayIn, daySpan, shiftDay } from '@routly/contract';
 import { createContext, useContext } from 'react';
 import { limits } from '@/app/limits';
-import { day as ymdOf } from '@/format';
+import { timeZone, day as ymdOf } from '@/format';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 
@@ -23,20 +24,27 @@ export const PRESETS: { key: PresetKey; label: string }[] = [
 /** What a fleet-wide list offers. */
 export const LIST_PRESETS: PresetKey[] = PRESETS.map((p) => p.key);
 
-const plusDays = (t: Date, n: number) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + n);
-
-/** One local day, "YYYY-MM-DD", as the span from its first to its last millisecond. */
+/** One day of the reader's, "YYYY-MM-DD", as the span from its first to its last millisecond. */
 export function ofDay(ymd: string): Period {
-  const begin = new Date(`${ymd}T00:00:00`);
+  const { start, end } = daySpan(ymd, timeZone());
+  return { from: new Date(start).toISOString(), to: new Date(end - 1).toISOString() };
+}
+
+/**
+ * `period` as it was picked in `zone`, cut again for the reader's zone now. A preset follows the new
+ * zone's today, as its name says; days picked on a calendar stay the same days.
+ */
+export function recut(key: PresetKey | null, period: Period, zone: string): Period {
+  if (key) return resolve(key);
+  const named = (iso: string) => ofDay(dayIn(Date.parse(iso), zone));
   return {
-    from: begin.toISOString(),
-    to: new Date(plusDays(begin, 1).getTime() - 1).toISOString(),
+    from: period.from && named(period.from).from,
+    to: period.to && named(period.to).to,
   };
 }
 
-/** The day `n` days after a "YYYY-MM-DD" day, in local time. */
-export const addDays = (ymd: string, n: number): string =>
-  ymdOf(plusDays(new Date(`${ymd}T00:00:00`), n));
+/** The day `n` days after a "YYYY-MM-DD" day. */
+export const addDays = shiftDay;
 
 /** The span a preset names today. */
 export function resolve(key: PresetKey, now = new Date()): Period {

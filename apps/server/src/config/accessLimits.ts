@@ -34,5 +34,15 @@ export const accessLimits = {
     /// a script that floods the route fills the table and costs a sweep each time.
     deviceStarts: num('FS_DEVICE_STARTS', 10),
     deviceStartWindow: num('FS_DEVICE_START_WINDOW_MINUTES', 10) * MINUTE_MS,
+    /// How long a passkey's challenge waits for the browser's answer: time to find a security key,
+    /// and no longer than an open dialog is worth.
+    passkeyPending: num('FS_PASSKEY_PENDING_MINUTES', 5) * MINUTE_MS,
+    /// Passkey sign-ins one address may start in a window. Protects the server: anyone may ask, and
+    /// each start keeps a challenge. More than for a terminal, because an office shares one address.
+    passkeyStarts: num('FS_PASSKEY_STARTS', 60),
+    passkeyStartWindow: num('FS_PASSKEY_START_WINDOW_MINUTES', 10) * MINUTE_MS,
+    /// Passkeys one person may hold. Protects the server: the browser is sent all of them each time
+    /// one is added, and nobody has twenty devices to sign in from.
+    passkeysMost: num('FS_PASSKEYS_MOST', 20),
   },
 };

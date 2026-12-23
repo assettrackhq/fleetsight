@@ -1,6 +1,8 @@
 // What the charts that draw their own svg share: the point under the pointer, a value scale and a
 // path through the values. Recharts draws the report views; these are for the timelines beside them.
+import { instantOf, instantsOf, wallAt } from '@routly/contract';
 import { DAY_MS, SECOND_MS } from '@/domain/time';
+import { timeZone } from '@/format';
 
 /** How much of the range is left free above and below a line read against its own values. */
 const HEADROOM = 0.08;
@@ -77,44 +79,38 @@ const STEPS_MS = [
   1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200,
 ].map((s) => s * SECOND_MS);
 
+/** The moments strictly inside the span the reader's clock reads a multiple of `step` at. */
+function onClock(from: number, to: number, step: number): number[] {
+  // Stepping the reader's wall clock keeps a day a calendar day across a DST change rather than a
+  // fixed count of hours.
+  const zone = timeZone();
+  const lead = [from, to].map((ms) => wallAt(ms, zone) - ms);
+  const end = to + Math.max(...lead);
+  const out: number[] = [];
+  let next = Math.floor((from + Math.min(...lead)) / step) * step;
+  for (; next <= end; next += step) {
+    // An hour the clocks show twice has its ticks in both passes and one they skip has none; a day
+    // whose midnight is skipped still begins.
+    out.push(...(step < DAY_MS ? instantsOf(next, zone) : [instantOf(next, zone)]));
+  }
+  return out.filter((at) => at > from && at < to).sort((a, b) => a - b);
+}
+
 /**
- * Times on a round local clock step inside the span, at most `count` of them, for the time axis.
- * Never on an edge, where a centred label would hang outside the plot.
+ * Times on a round step of the reader's clock inside the span, at most `count` of them, for the time
+ * axis. Never on an edge, where a centred label would hang outside the plot.
  */
 export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
-  if (!(to > from) || !(count > 0)) return [];
-  const span = to - from;
-  const step = STEPS_MS.find((s) => span / s <= count) ?? Math.ceil(span / count / DAY_MS) * DAY_MS;
-  // Local fields read as a UTC timeline, so stepping it moves the local clock by `step` and a day
-  // stays a calendar day across a DST change rather than a fixed count of hours.
-  const wall = (d: Date) =>
-    Date.UTC(
-      d.getFullYear(),
-      d.getMonth(),
-      d.getDate(),
-      d.getHours(),
-      d.getMinutes(),
-      d.getSeconds(),
-      d.getMilliseconds(),
-    );
-  const local = (at: number) => {
-    const w = new Date(at);
-    return new Date(
-      w.getUTCFullYear(),
-      w.getUTCMonth(),
-      w.getUTCDate(),
-      w.getUTCHours(),
-      w.getUTCMinutes(),
-      w.getUTCSeconds(),
-      w.getUTCMilliseconds(),
-    ).getTime();
-  };
-  const out: { at: number; step: number }[] = [];
-  const end = wall(new Date(to));
-  let next = (Math.floor(wall(new Date(from)) / step) + 1) * step;
-  for (; next <= end; next += step) {
-    const at = local(next);
-    if (at > from && at < to && at !== out.at(-1)?.at) out.push({ at, step });
+  if (!(to > from) || !(count >= 1)) return [];
+  const fits = (to - from) / count;
+  let step = STEPS_MS.find((s) => fits <= s) ?? Math.ceil(fits / DAY_MS) * DAY_MS;
+  let ticks = onClock(from, to, step);
+  // A step that fits the span's length can still land once more: a day the clocks shorten, or an
+  // hour they show twice.
+  while (ticks.length > count) {
+    const last = step;
+    step = STEPS_MS.find((s) => s > last) ?? (Math.floor(last / DAY_MS) + 1) * DAY_MS;
+    ticks = onClock(from, to, step);
   }
-  return out;
+  return ticks.map((at) => ({ at, step }));
 }

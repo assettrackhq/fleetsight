@@ -6,12 +6,16 @@ import { GeneralForm, RetentionConfirm } from './General';
 
 /// Everything the retention sweep cuts by this setting, bar the video the row is named after.
 const SWEPT = [
-  'outes, sensor readings',
+  'Routes, sensor readings',
   'device logs',
   'unprocessed device messages',
   'alert history',
   'API requests',
 ];
+/// The row names them mid-sentence and the question starts with them, so case is left out.
+const namesSwept = (html: string) => {
+  for (const what of SWEPT) expect(html.toLowerCase()).toContain(what.toLowerCase());
+};
 
 describe('GeneralForm', () => {
   const html = renderToStaticMarkup(
@@ -32,7 +36,7 @@ describe('GeneralForm', () => {
   });
 
   it('says what else the video period covers', () => {
-    for (const what of SWEPT) expect(html).toContain(what);
+    namesSwept(html);
   });
 
   it('leaves the camera connection to the units', () => {
@@ -66,7 +70,7 @@ describe('RetentionConfirm', () => {
       <RetentionConfirm days={7} onClose={() => {}} onConfirm={() => {}} />,
     );
     expect(html).toContain('11 Mar 2026');
-    for (const what of SWEPT) expect(html).toContain(what);
+    namesSwept(html);
     expect(html).toContain('cannot be restored');
     expect(html).toContain('Trips stay');
   });

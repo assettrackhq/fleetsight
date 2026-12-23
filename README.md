@@ -90,7 +90,7 @@ opened share links are written to the audit log.
 **Who can see what?**
 Three roles answer from one table of twenty-six actions: a viewer watches and reads and takes no copy,
 an operator works the fleet, and only an owner hands out access. Two-step verification is a TOTP
-secret per account. [docs/03-console.md](docs/03-console.md) has the details.
+secret per account, and a passkey signs in instead of a password. [docs/03-console.md](docs/03-console.md) has the details.
 
 **Can an AI agent read and act on the fleet?**
 Yes, over MCP, with fifty-two tools for units, events, trips, reports, footage and share links:

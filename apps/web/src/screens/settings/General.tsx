@@ -10,7 +10,7 @@ import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
-import { Problem } from '@/components/ui/notice';
+import { Problem, RetryProblem } from '@/components/ui/notice';
 import { FieldRow, PickRow } from '@/components/ui/setting-rows';
 import { DAY_MS } from '@/domain/time';
 import { zoneOptions } from '@/domain/zones';
@@ -29,7 +29,14 @@ const RETENTION = [
 /// No zone is named by an empty string.
 const UNSET = '';
 
-export function General() {
+export function General({
+  refresh,
+  problem,
+}: {
+  refresh: () => void;
+  /** Why the session could not be read again, while the last try failed. */
+  problem: string | null;
+}) {
   const me = useMe();
   const { data, error: loadError, reload } = useLoad<Settings>('/settings');
   const { send, error } = useSend();
@@ -47,6 +54,8 @@ export function General() {
     reload();
     /// The install's name is the brand's name too: the tab title reads it from /brand.
     if (saved !== undefined && patch.installName !== undefined) brandChanged();
+    /// The zone every screen writes its times in comes with the session.
+    if (saved !== undefined && patch.timezone !== undefined) refresh();
     return saved !== undefined;
   }
 
@@ -54,6 +63,10 @@ export function General() {
     <ContentColumn>
       <SectionHead />
       <Problem error={error} />
+      <RetryProblem
+        error={problem && m.settings_error_zone_stale({ error: problem })}
+        onRetry={refresh}
+      />
       <GeneralForm data={data} mayWrite={can(me, 'settings.write')} keep={keep} />
     </ContentColumn>
   );

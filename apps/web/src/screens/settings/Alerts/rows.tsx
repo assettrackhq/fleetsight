@@ -1,8 +1,9 @@
 // The rows the alert editor is made of that the kit has no one row for: a number with its unit, the
 // units an alert covers, several of a list, who hears it and a day.
 
-import type { AlertAction } from '@routly/contract';
+import { type AlertAction, dayIn, dayStart, shiftDay } from '@routly/contract';
 import type { People, Role } from '@/api';
+import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import { UnitPicker } from '@/components/domain/UnitPicker';
 import {
   type PickGroup,
@@ -13,12 +14,14 @@ import {
 import { Users } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { LazyDayCalendar } from '@/components/ui/field/calendar-lazy';
+import { calendarDay, formatDay } from '@/components/ui/field/typed';
 import { MenuRow, Options, SwitchRow, TextEdit } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import { ROLE_META, ROLES } from '@/domain/meta';
 import { date, fieldNumber } from '@/format';
 import { numberOf } from '@/lib/number';
 import { m } from '@/paraglide/messages.js';
+import { knowsOrganizationZone, organizationZone } from '@/readerZone';
 
 /**
  * A typed number, undefined when the text is not a number and the saved bound stands. A bound
@@ -221,8 +224,8 @@ export function RecipientRows({
 }
 
 /**
- * A day the alert starts or stops on. `end` keeps the instant the day after begins, so the day
- * picked is the last one it acts on.
+ * A day of the organization's the alert starts or stops on. `end` keeps the instant the day after
+ * begins, so the day picked is the last one it acts on.
  */
 export function DayRow({
   icon,
@@ -239,35 +242,34 @@ export function DayRow({
   onChange: (next: string | null) => void;
   disabled?: boolean;
 }) {
-  const shown = value ? new Date(new Date(value).getTime() - (end ? 1 : 0)) : undefined;
+  const zone = organizationZone();
+  const shown = value ? dayIn(Date.parse(value) - (end ? 1 : 0), zone) : undefined;
   return (
     <MenuRow
       icon={icon}
       label={label}
       value={shown ? date(shown) : m.common_text_not_set()}
-      disabled={disabled}
+      // The day is saved as an instant, which a stand-in zone would put at the wrong midnight.
+      disabled={disabled || !knowsOrganizationZone()}
       className="p-2"
       look="editor"
     >
       {(close) => (
         <>
           <LazyDayCalendar
-            picked={shown}
+            picked={calendarDay(shown)}
             from={undefined}
             to={undefined}
             marked={undefined}
             onMonth={undefined}
+            zone={zone}
             onPick={(day) => {
-              onChange(
-                new Date(
-                  day.getFullYear(),
-                  day.getMonth(),
-                  day.getDate() + (end ? 1 : 0),
-                ).toISOString(),
-              );
+              const first = shiftDay(formatDay(day), end ? 1 : 0);
+              onChange(new Date(dayStart(first, zone)).toISOString());
               close();
             }}
           />
+          <OrganizationZone />
           {value ? (
             <Button
               variant="ghost"

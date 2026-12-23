@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button';
 import { LazyRangeCalendar, preloadCalendar } from '@/components/ui/field/calendar-lazy';
 import { base, CHIP, POPUP, useLayer } from '@/components/ui/field/shared';
 import { Input } from '@/components/ui/field/text';
-import { formatDay, parseTyped, typedDay } from '@/components/ui/field/typed';
+import { calendarDayOf, formatDay, parseTyped, typedDay } from '@/components/ui/field/typed';
 import { ofDay, type Period } from '@/domain/period';
 import { DAY_MS } from '@/domain/time';
+import { day, dayShort } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -16,21 +17,21 @@ const ROW =
   'flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-body hover:bg-muted';
 const PICKED = 'bg-muted font-medium';
 
-const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-
 /** A span of days as briefly as it reads: "2 Dec", "25 Nov – 2 Dec". */
 export function periodText(period: Period): string {
   if (!period.from && !period.to) return m.kit_text_all_time();
-  const a = new Date(period.from);
-  const b = new Date(period.to);
-  return formatDay(a) === formatDay(b)
-    ? dayMonth.format(a)
-    : `${dayMonth.format(a)} – ${dayMonth.format(b)}`;
+  return day(new Date(period.from)) === day(new Date(period.to))
+    ? dayShort(period.from)
+    : `${dayShort(period.from)} – ${dayShort(period.to)}`;
 }
 
+/** The period's days on the calendar. */
 const rangeOf = (period: Period): DateRange | undefined =>
   period.from
-    ? { from: new Date(period.from), to: period.to ? new Date(period.to) : undefined }
+    ? {
+        from: calendarDayOf(new Date(period.from)),
+        to: period.to ? calendarDayOf(new Date(period.to)) : undefined,
+      }
     : undefined;
 
 /**
@@ -46,7 +47,7 @@ export function nextRange(draft: DateRange | undefined, day: Date): DateRange {
  * The calendar's first month: the start's, so the two months show it and the one after. A range
  * ending this month (or none) shows last month and this one instead, never a month to come.
  */
-export function firstMonth(range: DateRange | undefined, today = new Date()): Date {
+export function firstMonth(range: DateRange | undefined, today = calendarDayOf(new Date())): Date {
   const end = range?.to ?? range?.from;
   const now =
     end && end.getFullYear() === today.getFullYear() && end.getMonth() === today.getMonth();
@@ -55,7 +56,7 @@ export function firstMonth(range: DateRange | undefined, today = new Date()): Da
     : new Date(today.getFullYear(), today.getMonth() - 1);
 }
 
-/** The last local day a range starting on `from` may reach, counted in calendar days. */
+/** The last day a range starting on `from` may reach, counted in calendar days. */
 export function reachEnd(from: Date, mostDays: number): Date {
   return new Date(from.getFullYear(), from.getMonth(), from.getDate() + mostDays - 1);
 }
@@ -147,12 +148,11 @@ export function PeriodField<K extends string>({
     mostDays && draft?.from && !draft.to ? [{ after: reachEnd(draft.from, mostDays) }] : [];
   /**
    * A typed end: kept in order (swapped if it passes the other end), never future, never too long.
-   * Days compare as days: a range ending today holds today's last millisecond, still to come.
    */
   const type = (day: Date, other: Date | undefined) => {
     const [from, to] = other && day > other ? [other, day] : [day, other ?? day];
     const nights = Math.round((to.getTime() - from.getTime()) / DAY_MS);
-    if (formatDay(to) > formatDay(new Date()) || (mostDays && nights >= mostDays)) return;
+    if (to > calendarDayOf(new Date()) || (mostDays && nights >= mostDays)) return;
     setDraft({ from, to });
     setMonth(firstMonth({ from, to }));
   };

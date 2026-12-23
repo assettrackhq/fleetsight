@@ -1,8 +1,9 @@
 // The report compiler, with no storage in it: a spec is checked against the catalog it was built
 // with, its rows come from whatever sources the install plugs in, and the maths runs here.
+
+import { dayOf, daySpan } from '@routly/contract';
 import { z } from 'zod';
 import { type Catalog, catalogSchema } from '../catalog.js';
-import { dayOf, daySpan } from '../day.js';
 import type { Answer, ReportSpec, Row, Source } from '../spec.js';
 import { shapesOf } from './catalog.js';
 import { compare, fieldsRead, idsIn, matches } from './pure.js';
@@ -108,7 +109,13 @@ export function createReports<C = undefined, S extends string = string>(
    */
   async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
     const metrics = spec.metrics ?? [];
-    const columns = (spec.columns ?? []).map((key) => columnOf(spec.source, metrics, key));
+    const levels = levelsOf(spec.groupBy, spec.source);
+    const columns = (spec.columns ?? []).map((key) => {
+      const column = columnOf(spec.source, metrics, key);
+      if (column.shape === 'stamp' && levels.some((level) => level.time && level.field === key))
+        return { ...column, timeBucket: true as const };
+      return column;
+    });
     const ranAt = new Date().toISOString();
     const read = fieldsRead(spec);
     const credits = creditsOf(spec.source, read);

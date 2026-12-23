@@ -1,6 +1,6 @@
 // The `from` and `to` of a log's filter, read as instants.
 
-import { dayOf, daySpan } from '../../reports/day.js';
+import { dayOf, daySpan } from '@routly/contract';
 
 /// The first and last millisecond of years 0001 and 9999: well inside what a timestamp column holds,
 /// and past anything a row was written at.

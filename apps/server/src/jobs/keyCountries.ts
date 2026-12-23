@@ -1,4 +1,5 @@
 // Tells a key's owner by mail that the key was used from a country it had not been used from before.
+import { wallAt } from '@routly/contract';
 import { type CountryNotice, countryNotices, settleNotice } from '../access/keyCountries.js';
 import { limits } from '../config/limits.js';
 import { accountLetter, readSettings } from '../domain/settings/index.js';
@@ -6,13 +7,12 @@ import { countriesNeedCredit } from '../infra/geoip.js';
 import { log } from '../infra/log.js';
 import { mailConfigured, sendMail } from '../infra/mail.js';
 import type { Job } from '../ports/index.js';
-import { localAt } from '../reports/day.js';
 
 const regions = new Intl.DisplayNames('en', { type: 'region' });
 
 async function letterOf({ keyName, country, at }: CountryNotice) {
   const { fleetName, timezone } = await readSettings();
-  const wall = new Date(at.getTime() + localAt(at.getTime(), timezone).offset);
+  const wall = new Date(wallAt(at.getTime(), timezone));
   const time = `${wall.toISOString().replace('T', ' ').slice(0, 16)} (${timezone})`;
   const place = regions.of(country) ?? country;
   return await accountLetter({

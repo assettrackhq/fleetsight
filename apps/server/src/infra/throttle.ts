@@ -42,6 +42,18 @@ export async function noteFailure(key: string, now = Date.now()): Promise<void> 
   await state().set<Run>(keyOf(key), { failures, last: now }, limits.access.attemptWindow);
 }
 
+/// Counts one more of `key` in its window: zero while the window has room for it, else the seconds
+/// until the window closes. For a call anyone may make that costs the server something each time.
+export async function roomWait(
+  key: string,
+  most: number,
+  window: number,
+  now = Date.now(),
+): Promise<number> {
+  const run = await state().count(key, window);
+  return run.count <= most ? 0 : Math.max(1, Math.ceil((run.until - now) / SECOND_MS));
+}
+
 export async function clearFailures(key: string): Promise<void> {
   await state().delete(keyOf(key));
 }

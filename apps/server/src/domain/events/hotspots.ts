@@ -1,6 +1,6 @@
 // Where events cluster: every stored event with a position, counted over hexagons, the densest first.
 import type { EventHotspots } from '@routly/contract';
-import { and, count, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, count, eq, isNotNull, sql } from 'drizzle-orm';
 import { cellToBoundary } from 'h3-js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
@@ -29,7 +29,6 @@ export async function hotspots(
   input: Record<string, string | undefined>,
   zone: string,
 ): Promise<EventHotspots> {
-  const { from, to } = cardWindow((key) => input[key], zone);
   const { resolution, places: most } = limits.hotspots;
   const asked = input.type ? eq(event.type, input.type) : sql`true`;
   const spots = await db
@@ -45,8 +44,7 @@ export async function hotspots(
         isNotNull(event.vehicleId),
         isNotNull(event.lat),
         isNotNull(event.lon),
-        from ? gte(event.occurredAt, from) : undefined,
-        lte(event.occurredAt, to),
+        cardWindow((key) => input[key], zone),
       ),
     )
     .groupBy(event.lat, event.lon)

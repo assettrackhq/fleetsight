@@ -1,5 +1,4 @@
-import { DAY_MS } from '@routly/contract';
-import { dayOf, localAt } from '../day.js';
+import { DAY_MS, dayOf, localAt } from '@routly/contract';
 import {
   type Agg,
   aliasOf,

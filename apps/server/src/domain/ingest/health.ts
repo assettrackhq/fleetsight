@@ -1,9 +1,9 @@
 // What a camera says about itself, written inside `apply`'s transaction: its health and the bytes
 // its SIM moved.
+import { dayOf } from '@routly/contract';
 import { type AnyColumn, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { dataUsage, vehicle } from '../../db/schema.js';
-import { dayOf } from '../../reports/day.js';
 import type { Tx } from '../fleet/index.js';
 import { ms, type Part } from './ingestRows.js';
 

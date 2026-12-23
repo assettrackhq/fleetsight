@@ -7,6 +7,7 @@ import {
   type CameraHealthReason,
   type CameraReason,
   cameraHealthOf,
+  localAt,
   MINUTES_PER_DAY,
 } from '@routly/contract';
 import { inArray } from 'drizzle-orm';
@@ -15,7 +16,6 @@ import { alertExpression, alertsFor, placeIds } from '../../adapters/engine/inde
 import { DAY_MS, MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, type Vehicle, vehicle } from '../../db/schema.js';
-import { localAt } from '../../reports/day.js';
 import { installZone } from '../settings/index.js';
 import { type Firing, writeFirings } from './fire.js';
 import { type PlaceContext, placeContext, zoneAt } from './places.js';

@@ -928,6 +928,351 @@
         }
       }
     },
+    "/v1/auth/passkeys": {
+      "get": {
+        "summary": "Your own passkeys.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkeys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Keep the passkey the browser made. 503 when this install cannot hold passkeys.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAdd"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/passkeys/start": {
+      "post": {
+        "summary": "What the browser needs to make a passkey. Takes the password, and the code as well when two-step is on. 503 when this install cannot hold passkeys.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyCreation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reauth"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/passkeys/{id}/remove": {
+      "post": {
+        "summary": "Remove one of your passkeys, by typing your password or a code. Every other session of yours ends.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reauth"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/sign-in/passkey/start": {
+      "post": {
+        "summary": "What the browser needs to offer its passkeys. 503 when this install cannot hold passkeys.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRequest"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/sign-in/passkey": {
+      "post": {
+        "summary": "Open a session with a passkey. One used without a fingerprint, a face or a PIN still asks for the code when two-step is on: send the same answer again with it.",
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeySignIn"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/users": {
       "get": {
         "summary": "Everybody who may sign in, and the invitations nobody has accepted yet.",
@@ -18517,6 +18862,324 @@
         "required": ["passes"],
         "additionalProperties": false
       },
+      "Passkey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the first sign-in with it."
+          }
+        },
+        "required": ["id", "name", "createdAt", "lastUsedAt"],
+        "additionalProperties": false
+      },
+      "PasskeyAdd": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "answer": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "base64url, without padding."
+              },
+              "rawId": {
+                "type": "string",
+                "description": "base64url, without padding."
+              },
+              "type": {
+                "type": "string",
+                "const": "public-key"
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string",
+                    "description": "base64url, without padding."
+                  },
+                  "attestationObject": {
+                    "type": "string",
+                    "description": "base64url, without padding."
+                  }
+                },
+                "required": ["clientDataJSON", "attestationObject"],
+                "additionalProperties": false
+              },
+              "clientExtensionResults": {
+                "type": "object",
+                "properties": {
+                  "credProps": {
+                    "type": "object",
+                    "properties": {
+                      "rk": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": ["id", "rawId", "type", "response", "clientExtensionResults"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "answer"],
+        "additionalProperties": false
+      },
+      "PasskeyCreation": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "base64url, without padding."
+          },
+          "rp": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "base64url, without padding."
+              },
+              "name": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name", "displayName"],
+            "additionalProperties": false
+          },
+          "pubKeyCredParams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "public-key"
+                },
+                "alg": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["type", "alg"],
+              "additionalProperties": false
+            }
+          },
+          "timeout": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Milliseconds."
+          },
+          "attestation": {
+            "type": "string",
+            "const": "none"
+          },
+          "excludeCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "public-key"
+                },
+                "id": {
+                  "type": "string",
+                  "description": "base64url, without padding."
+                }
+              },
+              "required": ["type", "id"],
+              "additionalProperties": false
+            },
+            "description": "The person's own passkeys, so one authenticator does not hold two."
+          },
+          "authenticatorSelection": {
+            "type": "object",
+            "properties": {
+              "residentKey": {
+                "type": "string",
+                "const": "required"
+              },
+              "requireResidentKey": {
+                "type": "boolean",
+                "const": true
+              },
+              "userVerification": {
+                "type": "string",
+                "const": "required"
+              }
+            },
+            "required": ["residentKey", "requireResidentKey", "userVerification"],
+            "additionalProperties": false
+          },
+          "extensions": {
+            "type": "object",
+            "properties": {
+              "credProps": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": ["credProps"],
+            "additionalProperties": false
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "challenge",
+          "rp",
+          "user",
+          "pubKeyCredParams",
+          "timeout",
+          "attestation",
+          "excludeCredentials",
+          "authenticatorSelection",
+          "extensions",
+          "hints"
+        ],
+        "additionalProperties": false
+      },
+      "PasskeyRequest": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "base64url, without padding."
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Milliseconds."
+          },
+          "userVerification": {
+            "type": "string",
+            "const": "required"
+          }
+        },
+        "required": ["challenge", "rpId", "timeout", "userVerification"],
+        "additionalProperties": false
+      },
+      "PasskeySignIn": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "base64url, without padding."
+              },
+              "rawId": {
+                "type": "string",
+                "description": "base64url, without padding."
+              },
+              "type": {
+                "type": "string",
+                "const": "public-key"
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string",
+                    "description": "base64url, without padding."
+                  },
+                  "authenticatorData": {
+                    "type": "string",
+                    "description": "base64url, without padding."
+                  },
+                  "signature": {
+                    "type": "string",
+                    "description": "base64url, without padding."
+                  },
+                  "userHandle": {
+                    "type": "string",
+                    "description": "base64url, without padding."
+                  }
+                },
+                "required": ["clientDataJSON", "authenticatorData", "signature", "userHandle"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["id", "rawId", "type", "response"],
+            "additionalProperties": false
+          },
+          "code": {
+            "description": "The six-digit code or a backup code, on the second attempt.",
+            "type": "string"
+          }
+        },
+        "required": ["answer"],
+        "additionalProperties": false
+      },
+      "Passkeys": {
+        "type": "object",
+        "properties": {
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            }
+          }
+        },
+        "required": ["passkeys"],
+        "additionalProperties": false
+      },
       "PasswordChange": {
         "type": "object",
         "properties": {
@@ -18607,6 +19270,10 @@
           "name": {
             "type": "string"
           },
+          "passkeyOrigin": {
+            "description": "The origin passkeys work at, or null when this install cannot hold any.",
+            "type": ["string", "null"]
+          },
           "shortName": {
             "type": "string",
             "description": "The browser tab and the home-screen icon; empty is the name."
@@ -18668,6 +19335,7 @@
         },
         "required": [
           "name",
+          "passkeyOrigin",
           "shortName",
           "logo",
           "logoDark",
@@ -19155,6 +19823,10 @@
               "sec",
               "bytes"
             ]
+          },
+          "timeBucket": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": ["key", "label"],

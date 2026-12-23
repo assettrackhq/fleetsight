@@ -3,13 +3,14 @@ import { Moon } from '@/components/icons';
 import { Row, Switch } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';
 import { MenuRow } from '@/components/ui/setting-rows';
+import { timeZone } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
-/// What a first switch-on offers: a night, in the zone this browser is in.
+/// What a first switch-on offers: a night, in the reader's zone.
 const NIGHT = (): QuietHours => ({
   from: '22:00',
   to: '07:00',
-  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  zone: timeZone(),
   letCritical: true,
 });
 

@@ -209,6 +209,7 @@
   "unit_tip_minutes": "{label} minutes",
   "unit_tip_remove_row": "Remove row {row}",
   "unit_tip_seconds": "{label} seconds",
+  "unit_tip_sim_days": "SIM data by day, UTC",
   "unit_title_connection_log": "Connection log",
   "unit_title_latest_values": "Latest values",
   "unit_title_live_video": "Live video",
