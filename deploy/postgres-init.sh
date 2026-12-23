@@ -95,4 +95,25 @@ BEGIN
   END IF;
 END
 $$;
+-- Default privileges belong to the role that creates the objects, not to the database or schema,
+-- so making routly_app the owner of the tables does not move the grants 0000 and 0004 attached to
+-- the old owner. Attach the same table and sequence grants to routly_app, or a later migration
+-- leaves its new table unreadable to fs_app and fs_system. The roles exist only once migrations
+-- have created them; on a fresh cluster they attach these defaults themselves.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fs_app') THEN
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE routly_app IN SCHEMA public '
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fs_app';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE routly_app IN SCHEMA public '
+      'GRANT USAGE, SELECT ON SEQUENCES TO fs_app';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fs_system') THEN
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE routly_app IN SCHEMA public '
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fs_system';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE routly_app IN SCHEMA public '
+      'GRANT USAGE, SELECT ON SEQUENCES TO fs_system';
+  END IF;
+END
+$$;
 SQL

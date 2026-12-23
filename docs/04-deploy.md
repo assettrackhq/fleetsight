@@ -212,10 +212,11 @@ how long a footage pull may wait, how many rows a page holds, how long a shared 
 in one table, [`apps/server/src/config/limits.ts`](../apps/server/src/config/limits.ts), and each
 line of it reads one `FS_` variable with a default beside it.
 
-So tuning is editing `.env` and restarting:
+So tuning is editing `.env` and restarting the services that read it — `server`, and `caddy` for
+its own settings such as `FS_MOST_BODY_MB`:
 
 ```sh
-docker compose up -d server
+docker compose up -d server caddy
 ```
 
 `deploy/.env.example` lists every name, commented out, with the default it falls back to; the
