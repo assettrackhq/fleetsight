@@ -90,11 +90,12 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  * gone or off, does not act on its edge, or its episode began outside the alert's dates or before
  * what it holds on last changed.
  *
- * A start is heard at its moment, an end at its last moment plus its bridge and, when a silence
- * closed it, its unit's gap. `closedSince` floors a swept start and a swept end whose episode has
- * a fired start with no end firing at or after it, so a recompute-held end is sent while an old
- * upload, or an end-only alert with no start row, stays late. `judged` writes recompute firings
- * over live-judged fixes; `checkReceivedAt` decides footage freshness from source arrival.
+ * A start is heard at its moment and an end at its last moment plus its bridge; a sweep closure
+ * adds the unit's gap. Only `closedSince` marks a sweep, and it floors a swept start and a swept
+ * end whose episode has a fired start with no end firing at or after it, so a recompute-held end
+ * is sent while an old upload, an end-only alert with no start row, or an end a returning message
+ * closed stays late. `judged` writes recompute firings over live-judged fixes; `checkReceivedAt`
+ * decides footage freshness from source arrival.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -154,15 +155,18 @@ export async function writeFirings(
   const zone = await installZone();
   const bridge = await bridging(mine);
   const floor = closedSince?.getTime() ?? 0;
+  /// Only runSweeps gives closedSince: a sweep may have waited behind a recompute. An end
+  /// closeBefore made when a returning message followed a silence is heard at its own moment.
   const swept = (f: Firing) =>
-    f.edge === 'end' && alertTransition(f.t.type) && !('lat' in f.t || 'lon' in f.t);
+    closedSince !== undefined &&
+    f.edge === 'end' &&
+    alertTransition(f.t.type) &&
+    !('lat' in f.t || 'lon' in f.t);
   const baseAt = (f: Firing) => {
     const at = f.t.timestamp.getTime();
     if (f.edge !== 'end' || !alertTransition(f.t.type)) return at;
     const bridged = at + bridge(f) * SECOND_MS;
-    return 'lat' in f.t || 'lon' in f.t
-      ? bridged
-      : bridged + (gaps.get(f.t.vehicleId) ?? defaultGap);
+    return swept(f) ? bridged + (gaps.get(f.t.vehicleId) ?? defaultGap) : bridged;
   };
   /// A swept end whose silence completed before the last sweep may still be a real one if a
   /// recompute held the unit back; only an open fired start of its episode shows that.

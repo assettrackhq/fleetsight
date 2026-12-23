@@ -43,7 +43,7 @@ export async function freshLate(
   );
 }
 
-/// Which swept ends may have been held behind a recompute: an end whose episode has a fired start
+/// Which ends a sweep closed may have been held behind a recompute: an end whose episode has a fired start
 /// with no end firing (any status) of the same alert, unit and zone written at or after that start.
 /// One bounded read covers both edges, from the earliest beginning to now; the end being written
 /// in this batch is not in the table yet and does not disqualify its own start.

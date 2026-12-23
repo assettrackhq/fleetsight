@@ -1548,3 +1548,52 @@ it('does not send an end again when an upload moves the episode beginning back',
   for (const start of rows.filter((f) => f.edge === 'start' && f.status === 'late'))
     expect(await actionsOf(start.id)).toEqual([]);
 });
+
+it('keeps a message-closed end late when its age is between the limit and the limit plus the gap', async () => {
+  for (const path of ['live', 'recompute']) {
+    const id = `close-next-${path}`;
+    await unit(id, { leastKm: 0, shortestSeconds: 0 });
+    await alarmSensor(id);
+    const scope = { unitIds: [id], groupIds: [] };
+    const alerts = [
+      await made({ trigger: { kind: 'speed', test: 'above', above: 90 }, units: scope }),
+      await made({ trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' }, units: scope }),
+      await made({ trigger: { kind: 'trip' }, units: scope }),
+    ];
+    const next = 4_520;
+    const positions = [
+      ...fixes(
+        id,
+        0,
+        200,
+        () => 100,
+        () => ({ 'io.alarm': true }),
+      ),
+      ...fixes(
+        id,
+        next,
+        next,
+        () => 0,
+        () => ({ 'io.alarm': false }),
+      ),
+    ];
+    const now = at(next + 5);
+    if (path === 'live') await sendLate(positions, now);
+    else {
+      await uploadAndRecompute(id, positions, now);
+      vi.setSystemTime(now);
+      await runSweeps(now);
+    }
+    for (const alertId of alerts) {
+      const rows = await firings(alertId);
+      expect(
+        rows.map((f) => [f.edge, f.status]),
+        `${path} ${alertId}`,
+      ).toEqual([
+        ['start', 'late'],
+        ['end', 'late'],
+      ]);
+      for (const row of rows) expect(await actionsOf(row.id)).toEqual([]);
+    }
+  }
+});
