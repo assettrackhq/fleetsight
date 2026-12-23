@@ -27,7 +27,9 @@ export async function noteProtocols(
         ident: vehicle.ident,
         protocol: vehicle.protocol,
         expected: vehicle.expectedProtocol,
-        heard: sql<boolean>`exists (select 1 from ${telemetry} where ${telemetry.ident} = ${vehicle.ident})`,
+        /// Tables named by hand: a select from one table drops them from its columns, and both sides
+        /// would then read telemetry's own ident.
+        heard: sql<boolean>`exists (select 1 from ${telemetry} where ${telemetry}.ident = ${vehicle}.ident)`,
       })
       .from(vehicle)
       .where(eq(vehicle.id, vehicleId));

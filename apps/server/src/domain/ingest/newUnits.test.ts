@@ -48,7 +48,9 @@ afterEach(() => {
 });
 
 it('asks no recompute for a unit whose session opens before it sent anything', async () => {
-  await units(['n-silent']);
+  await units(['n-silent', 'n-talking']);
+  /// Another unit's messages are not its history.
+  await send({ positions: [fix('n-talking', 0)] });
   await send({ log: [opened('n-silent', 0)] });
   expect(await waits('n-silent')).toBe(false);
   const sensors = await db.select().from(sensor).where(eq(sensor.vehicleId, 'n-silent'));
