@@ -132,15 +132,15 @@ it('keeps the trip a late fix completes by starting its recompute at the kept fi
   );
   await runSweeps(sec(700));
   const live = await trips('late301');
-  const first = live.find((trip) => trip.begin === START);
-  expect(first?.end).toBe(sec(49).getTime());
+  expect(live.map((trip) => [trip.begin, trip.end])).toEqual([
+    [START, sec(49).getTime()],
+    [sec(258).getTime(), sec(397).getTime()],
+  ]);
 
   await requestReplay('late301', sec(0));
   await finish(sec(700));
   await runSweeps(sec(700));
-  const whole = await trips('late301');
-  expect(whole.some((trip) => trip.begin === START)).toBe(true);
-  expect(live).toEqual(whole);
+  expect(await trips('late301')).toEqual(live);
 });
 
 /// Two minutes of fixes one minute apart make a trip too short to keep. A late fix a minute after
@@ -159,12 +159,12 @@ it('walks back across a chain of kept fixes to the trip a late fix lengthens', a
   await send([secPos('chain301', 180, 50)], sec(1210).getTime());
   await runSweeps(sec(2000));
   const live = await trips('chain301');
-  expect(live.some((trip) => trip.begin === START && trip.end >= sec(180).getTime())).toBe(true);
+  expect(live.map((trip) => [trip.begin, trip.end])).toEqual([[START, sec(180).getTime()]]);
 
   await requestReplay('chain301', sec(0));
   await finish(sec(2000));
   await runSweeps(sec(2000));
-  expect(live).toEqual(await trips('chain301'));
+  expect(await trips('chain301')).toEqual(live);
 });
 
 it('rejoins a trip a silence closed when the batches inside the silence land last', async () => {

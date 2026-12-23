@@ -43,20 +43,29 @@ async function finish(id: string, now: Date) {
   throw new Error('the recompute never ended');
 }
 
-it.each([1, 7, 42, 301])(
+it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])(
   'matches a whole-history recompute over a random stream with late positions (seed %i)',
   async (seed) => {
     const rng = seeded(seed);
     const id = `stream-${seed}`;
+    /// The trip and the alert are picked so a late middle batch can sit across a silence wider
+    /// than the trip's still time: the gap in minutes is room for the bridge below, the alert's
+    /// ignore-under window stays inside twice that gap, and a one-minute gap takes the still time
+    /// the bridge has room for.
+    const gapMinutes = pick(rng, [1, 2, 5]);
+    const stillSeconds = gapMinutes === 1 ? 30 : pick(rng, [30, 60]);
+    const ignoreUnderS =
+      gapMinutes === 1 ? 60 : gapMinutes === 2 ? pick(rng, [60, 120]) : pick(rng, [60, 120, 300]);
+    const forAtLeastS = pick(rng, [0, 30, 60]);
     await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
     await db
       .update(vehicle)
       .set({
         trip: {
-          gapMinutes: pick(rng, [1, 2, 5]),
+          gapMinutes,
           minMovingSeconds: pick(rng, [5, 10, 20]),
-          shortestSeconds: pick(rng, [20, 45, 60]),
-          stillSeconds: pick(rng, [30, 60, 120]),
+          shortestSeconds: pick(rng, [30, 60, 150]),
+          stillSeconds,
         },
       })
       .where(eq(vehicle.id, id));
@@ -67,7 +76,7 @@ it.each([1, 7, 42, 301])(
         actions: [TASK],
         edges: ['start', 'end'],
         trigger: { kind: 'speed', test: 'above', above: 90 },
-        timing: { forAtLeastS: pick(rng, [0, 30]), ignoreUnderS: pick(rng, [0, 60, 120]) },
+        timing: { forAtLeastS, ignoreUnderS },
         units: { unitIds: [id], groupIds: [] },
       },
       { id: null, name: 'Tester' },
@@ -79,32 +88,45 @@ it.each([1, 7, 42, 301])(
       .where(eq(alert.id, saved.id));
 
     const positions: IngestPosition[] = [];
-    /// Six fixes 30 s apart over the trigger keep one speed alert for every seed; the rest of the
-    /// stream is drawn at random, so late positions land among both trips and alert episodes.
-    let second = 0;
-    for (let i = 0; i < 18; i++) {
-      if (i > 0) second += i < 6 ? 30 : pick(rng, [5, 10, 20, 30, 40, 60, 90, 120]);
+    const push = (second: number, speed: number) =>
       positions.push({
         ident: id,
         timestamp: at(second).toISOString(),
         receivedAt: at(second).toISOString(),
         'position.latitude': 59.33 + second * 0.00008,
         'position.longitude': 18.06,
-        'position.speed': i < 6 ? 120 : pick(rng, [0, 5, 10, 45, 55, 95, 105]),
+        'position.speed': speed,
         'position.direction': 0,
         'position.altitude': 20,
         params: { 'position.valid': true, 'jt808.status': 1 },
       });
+    /// Three batches of speeding fixes: an anchor at 0..10 s, a bridge at `b..b+10`, and an end at
+    /// `c..c+10`, with `c` more than a gap after the anchor so the live feed closes what the anchor
+    /// opened, but `b` within a gap of both so a whole recompute joins all three into one episode.
+    /// `b` is further than the still time past the anchor, so a recompute of a fix at `b` that does
+    /// not walk back over the kept chain never sees the anchor. The bridge batch is delivered last,
+    /// after the anchor and the end, so its positions are late; the batches after it are random.
+    const [b, c] = gapMinutes === 1 ? [45, 90] : gapMinutes === 2 ? [90, 190] : [150, 330];
+    for (const start of [0, b, c]) for (const step of [0, 5, 10]) push(start + step, 120);
+
+    /// Six fixes 30 s apart over the trigger keep one speed alert for every seed; the rest of the
+    /// stream is drawn at random, so late positions land among both trips and alert episodes.
+    let second = c + pick(rng, [15, 40, 90]);
+    for (let i = 0; i < 21; i++) {
+      if (i > 0) second += i < 6 ? 30 : pick(rng, [5, 10, 20, 40, 60, 90, 120, 180, 240, 300]);
+      push(second, i < 6 ? 120 : pick(rng, [0, 10, 45, 55, 95, 105, 120]));
     }
     const batches: IngestPosition[][] = [];
     for (let i = 0; i < positions.length; i += 3) batches.push(positions.slice(i, i + 3));
-    const order = batches.map((_, i) => i);
-    for (let i = order.length - 1; i > 0; i--) {
+    const rest = batches.map((_, i) => i).filter((i) => i >= 3);
+    for (let i = rest.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
-      [order[i], order[j]] = [order[j] as number, order[i] as number];
+      [rest[i], rest[j]] = [rest[j] as number, rest[i] as number];
     }
-    if (order.every((v, i) => i === 0 || v > (order[i - 1] as number)))
-      [order[0], order[1]] = [order[1] as number, order[0] as number];
+    if (rest.every((v, i) => i === 0 || v > (rest[i - 1] as number)))
+      [rest[0], rest[1]] = [rest[1] as number, rest[0] as number];
+    /// Anchor, end, bridge: the bridge arrives last, after both fixes it bridges.
+    const order = [0, 2, 1, ...rest];
 
     let clock = 0;
     for (const index of order) {
