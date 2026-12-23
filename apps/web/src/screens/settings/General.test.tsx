@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settings } from '@/mock/handle/settings';
-import { GeneralForm } from './General';
+import { GeneralForm, RetentionConfirm } from './General';
 
 describe('GeneralForm', () => {
   const html = renderToStaticMarkup(
@@ -20,6 +20,10 @@ describe('GeneralForm', () => {
     expect(html).toMatch(/<input[^>]*value="Demo fleet/);
     expect(html).toContain('max-w-[720px]');
     expect(html).not.toContain('aria-pressed');
+  });
+
+  it('says what else the video period covers', () => {
+    expect(html).toContain('Also how long routes, sensor readings, device logs');
   });
 
   it('leaves the camera connection to the units', () => {
@@ -41,5 +45,19 @@ describe('GeneralForm', () => {
     expect(unset).toContain('jobs run in UTC');
     expect(html).not.toContain('Not set');
     expect(html).not.toContain('jobs run in UTC');
+  });
+});
+
+describe('RetentionConfirm', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it('names the day history is deleted back from', () => {
+    vi.useFakeTimers({ now: new Date('2026-03-18T12:00:00Z') });
+    const html = renderToStaticMarkup(
+      <RetentionConfirm days={7} onClose={() => {}} onConfirm={() => {}} />,
+    );
+    expect(html).toContain('11 Mar 2026');
+    expect(html).toContain('cannot be restored');
+    expect(html).toContain('Trips stay');
   });
 });

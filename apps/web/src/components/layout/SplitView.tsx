@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
 import { readLocal, writeLocal } from '@/lib/persist';
@@ -18,6 +18,28 @@ const OVERLAY_SHARE = 0.382;
  */
 const PHONE_FULL =
   'max-lg:[&>[data-full]]:inset-0! max-lg:[&>[data-full]]:bottom-6! max-lg:[&>[data-full]]:size-auto!';
+
+/**
+ * Sets `--sheet-above` on the split: how far below the top of its sheet it starts, for `h-sheet`.
+ * Read after every render, since a notice shown or gone above moves the split without resizing it.
+ */
+function useSheetAbove(box: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const el = box.current;
+    const sheet = el?.closest('[data-sheet]');
+    if (!el || !sheet) return;
+    const measure = () => {
+      const top =
+        sheet.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(sheet).paddingTop);
+      const above = el.getBoundingClientRect().top + sheet.scrollTop - top;
+      el.style.setProperty('--sheet-above', `${Math.max(0, above)}px`);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(sheet);
+    return () => watch.disconnect();
+  });
+}
 
 /**
  * A list with a pane beside it. On a wide screen a handle between them moves the split and the
@@ -52,6 +74,7 @@ export function SplitView({
   const initial = (!width.editor && width.initial) || (overlay ? OVERLAY_SHARE : 0.5);
   const box = useRef<HTMLDivElement>(null);
   const slot = useSheetSlot();
+  useSheetAbove(box);
   const [share, setShare] = useState(() =>
     width.editor ? initial : Number(readLocal(storageKey, String(initial))) || initial,
   );

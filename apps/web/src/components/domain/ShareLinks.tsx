@@ -1,8 +1,8 @@
 // The parts a share dialog and the list of links already given out have in common, whether the
 // thing shared is a clip or a screen. The dialogs keep their own state and their own endpoint.
 
-import type { ReactNode } from 'react';
-import { api, LoadMore, useInfinite, useLoad, useSend } from '@/api';
+import { type ReactNode, useState } from 'react';
+import { api, LoadMore, type Settings, useInfinite, useLoad, useSend } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
 import { limits } from '@/app/limits';
 import { byColumn, stateColumn } from '@/components/domain/columns';
@@ -29,6 +29,20 @@ export function expiryOptions(days: number, longest: number): number[] {
   const presets = [...new Set([1, ...(longest > 7 ? [7] : []), longest])];
   if (presets.includes(days)) return presets;
   return [...presets, days].sort((a, b) => a - b);
+}
+
+/**
+ * The days a link is asked for: the owner's setting until the person picks others. Null while the
+ * setting is not known; a link asked for with no days gets that setting from the server.
+ */
+export function useShareDays() {
+  const { data } = useLoad<Settings>('/settings');
+  const [picked, setPicked] = useState<number | null>(null);
+  return {
+    days: picked ?? data?.sharing.defaultExpiryDays ?? null,
+    setDays: setPicked,
+    reset: () => setPicked(null),
+  };
 }
 
 /**

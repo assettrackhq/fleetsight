@@ -62,9 +62,9 @@ const pull = (r: SdRequest) => ({
 /** The footage a row opens: its own file, or the first one a finished pull brought. */
 const fileOf = (l: Line) => l.item?.id ?? l.request?.mediaIds[0];
 
-/** Pulls offered the cancel action. */
+/** Pulls offered the cancel action: the server refuses it once the camera is sending. */
 export const cancellable = (status: SdRequest['status']) =>
-  status === 'running' || status === 'queued' || status === 'waiting';
+  status === 'queued' || status === 'waiting';
 
 /** Whether both halves of the list have answered, with rows or with an error. */
 export const tableReady = (
@@ -194,7 +194,6 @@ export function RequestsTable({
       cell: (l) => {
         const r = l.request;
         if (!r || !mayAsk) return null;
-        const running = cancellable(r.status);
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: keeps a button's click from opening the row
           // biome-ignore lint/a11y/useKeyWithClickEvents: the buttons inside answer the keyboard themselves
@@ -211,7 +210,7 @@ export function RequestsTable({
                 <RotateCcw className="size-4" />
               </Button>
             ) : null}
-            {running ? (
+            {cancellable(r.status) ? (
               <Button
                 variant="ghost"
                 size="icon"
