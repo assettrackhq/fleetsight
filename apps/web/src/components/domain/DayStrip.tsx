@@ -6,15 +6,14 @@ import { type DayCounts, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { ChevronLeft, ChevronRight, Ellipsis } from '@/components/icons';
 import { DateField } from '@/components/ui/field/date';
+import { formatDay } from '@/components/ui/field/typed';
 import { addDays } from '@/domain/period';
-import { day as ymdOf } from '@/format';
+import { todayYmd } from '@/domain/time';
+import { dayMonthOf, weekdayOf } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 export type DayMetric = 'messages' | 'trips' | 'events' | 'media';
-
-const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
-const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
 const STEP_PX = 40;
 
@@ -85,7 +84,7 @@ export function DayStrip({
   calendarFooter?: ReactNode;
   className?: string;
 }) {
-  const today = ymdOf(new Date());
+  const today = todayYmd();
   const [state, setState] = useState<StripState>(() => ({
     last: lastShown(ymd, size, today),
     picked: ymd,
@@ -179,13 +178,12 @@ export function DayStrip({
       <div className="flex min-w-0 flex-1 gap-1">
         {days.map((d) => {
           const n = count.get(d);
-          const at = new Date(`${d}T00:00:00`);
           return (
             <button
               key={d}
               type="button"
               aria-pressed={d === ymd}
-              title={dayMonth.format(at)}
+              title={dayMonthOf(d)}
               onClick={() => onYmd(d)}
               className={cn(
                 'flex min-w-0 flex-1 flex-col items-center rounded-md px-0.5 py-1 text-caption leading-tight whitespace-nowrap transition-colors',
@@ -198,12 +196,12 @@ export function DayStrip({
                 {d === today
                   ? m.common_badge_today()
                   : metric
-                    ? `${weekday.format(at)} ${at.getDate()}`
-                    : weekday.format(at)}
+                    ? `${weekdayOf(d)} ${Number(d.slice(8))}`
+                    : weekdayOf(d)}
               </span>
               {!metric ? (
                 <span className={cn('tabular-nums', d !== ymd && 'text-foreground')}>
-                  {dayMonth.format(at)}
+                  {dayMonthOf(d)}
                 </span>
               ) : null}
               {metric ? (
@@ -241,7 +239,7 @@ export function DayStrip({
         max={today}
         marked={marked}
         footer={calendarFooter}
-        onMonth={(shown) => setBrowsed({ scope, month: ymdOf(shown).slice(0, 7) })}
+        onMonth={(shown) => setBrowsed({ scope, month: formatDay(shown).slice(0, 7) })}
         onChange={(e) => {
           setBrowsed(null);
           onYmd(e.currentTarget.value);

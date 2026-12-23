@@ -17,6 +17,8 @@ import {
   timeZone,
 } from '@/format';
 
+import { readerZoneName } from '@/readerZone';
+
 type Column = ReportResult['columns'][number];
 type Cell = string | number;
 
@@ -34,10 +36,13 @@ const FILE_UNITS: Partial<Record<NonNullable<Column['shape']>, string>> = {
 /**
  * A column's heading. On screen only the figures that stay bare carry a unit: durations, sizes and
  * hours write theirs in each cell. A file holds the raw numbers, so its heading names the raw unit,
- * and the zone its times are written in.
+ * and the zone its times are written in and its days are cut in. The server cuts the days, so where
+ * this browser does not know that zone and writes times in its own, a day names its zone on screen too.
  */
 export function heading(column: Column, forFile = false): string {
-  const { shape, label } = column;
+  const { key, shape, label } = column;
+  if ((key === 'day' || column.timeBucket) && (forFile || readerZoneName() !== timeZone()))
+    return `${label} (${readerZoneName()})`;
   if (forFile) {
     if (shape === 'stamp') return `${label} (${timeZone()})`;
     const unit = isMeasuredShape(shape)

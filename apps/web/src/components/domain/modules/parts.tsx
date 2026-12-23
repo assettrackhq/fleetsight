@@ -5,15 +5,9 @@ import { ChevronRight, Road, SquareParking, Watch } from '@/components/icons';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import type { When } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
-import { dist, span } from '@/format';
+import { dayHeading, dist, span } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-
-export const dayHeading = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
 
 /** The heading of a part of a pane: a day on the timeline, a group of facts in info. */
 export const PART_HEAD = 'flex items-center gap-1 bg-muted px-4 py-1 text-label font-semibold';
@@ -101,10 +95,7 @@ export function DayHead({
   return (
     <h3 className={cn(PART_HEAD, 'gap-2')}>
       <span className="shrink-0">
-        {title ??
-          (ymd === todayYmd()
-            ? m.common_badge_today()
-            : dayHeading.format(new Date(`${ymd}T00:00:00`)))}
+        {title ?? (ymd === todayYmd() ? m.common_badge_today() : dayHeading(ymd))}
       </span>
       {trips.length ? (
         <span className="tabular-nums ml-auto flex min-w-0 items-center gap-1.5 font-normal whitespace-nowrap text-muted-foreground">

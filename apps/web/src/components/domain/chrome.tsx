@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
 import { SECOND_MS } from '@/domain/time';
-import { mmss } from '@/format';
+import { fileStampExact, mmss } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -57,9 +57,7 @@ export function snap(video: HTMLVideoElement | null | undefined, name: string) {
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   canvas.getContext('2d')?.drawImage(video, 0, 0);
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+  const stamp = fileStampExact(Date.now()).replace(/[ :]/g, '-');
   const link = document.createElement('a');
   link.download = `${name.replace(/[^\w-]+/g, '-')}-${stamp}.png`;
   link.href = canvas.toDataURL('image/png');

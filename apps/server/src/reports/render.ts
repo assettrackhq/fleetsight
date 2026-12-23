@@ -2,13 +2,13 @@
 // spreadsheet opens, the Markdown a person pastes — so the route and the CLI never drift.
 import {
   isMeasuredShape,
+  localAt,
   type MeasuredShape,
   type Measurement,
   PLAIN_MEASUREMENT,
   shapeUnit,
   shownShape,
 } from '@routly/contract';
-import { localAt } from './day.js';
 import { type Answer, type Column, type Row, stamp } from './spec.js';
 
 export type Format = 'json' | 'csv' | 'md';

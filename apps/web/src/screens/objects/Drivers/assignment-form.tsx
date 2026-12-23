@@ -15,8 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
+import { fromLocalInput, toLocalInput } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
-import { fromLocalInput, toLocalInput } from './look';
 
 export function AssignmentForm({
   path,
@@ -37,8 +37,8 @@ export function AssignmentForm({
   const [began, setBegan] = useState(edit ? toLocalInput(edit.beganAt) : '');
   const [ended, setEnded] = useState(edit?.endedAt ? toLocalInput(edit.endedAt) : '');
 
-  const beganAt = fromLocalInput(began);
-  const endedAt = fromLocalInput(ended);
+  const beganAt = fromLocalInput(began, edit?.beganAt);
+  const endedAt = fromLocalInput(ended, edit?.endedAt);
   // An empty end is a current assignment; a half-typed one is not ready.
   const endReady = ended === '' || (endedAt !== null && beganAt !== null && endedAt > beganAt);
   const ready = beganAt !== null && endReady && (edit !== undefined || vehicle !== '');

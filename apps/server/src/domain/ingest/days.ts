@@ -1,9 +1,9 @@
 // How much one unit did on each day of a stretch: the numbers under the day strip, so someone
 // sees which days hold anything before opening one.
+import { daySpan, shiftDay } from '@routly/contract';
 import { and, count, eq, gte, lt } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { event, interval, media, telemetry } from '../../db/schema.js';
-import { daySpan, shiftDay } from '../../reports/day.js';
 import { identOf } from './sensors.js';
 
 export type DayCount = {

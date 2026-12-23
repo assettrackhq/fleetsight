@@ -10,6 +10,7 @@ import {
   type ReportTemplate,
   SCREEN_RANGES,
   type ScreenRange,
+  shiftDay,
   type UnitCard,
   unitCard,
   VIEW_KINDS,
@@ -18,7 +19,6 @@ import {
   widgetOfCard,
 } from '@routly/contract';
 import { z } from 'zod';
-import { shiftDay } from './day.js';
 import type { Memo, Reports } from './engine/index.js';
 import type { Answer } from './spec.js';
 import { typedOf } from './typed.js';

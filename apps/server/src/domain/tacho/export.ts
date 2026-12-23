@@ -1,12 +1,12 @@
 // The files a period asks for, and what the period lacks. A control asks for every original whose
 // days overlap it; what no file covers is said in the archive, never left for the reader to find.
+import { dayOf, shiftDay } from '@routly/contract';
 import { and, eq, gte, lte, or, type SQL } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { tachoFile } from '../../db/schema.js';
 import { mapLimit } from '../../infra/mapLimit.js';
 import { media } from '../../ports/index.js';
-import { dayOf, shiftDay } from '../../reports/day.js';
 import { type Subject, subjects } from './due.js';
 
 type Query = { from?: string; to?: string; vehicleId?: string; driverId?: string };

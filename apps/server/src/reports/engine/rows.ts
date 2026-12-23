@@ -1,6 +1,5 @@
-import { HOUR_MS } from '@routly/contract';
+import { dayIn, daySpan, HOUR_MS, shiftDay } from '@routly/contract';
 import { computeDerived, inputsOf } from '../catalog.js';
-import { dayIn, daySpan, shiftDay } from '../day.js';
 import {
   aliasOf,
   type Grouping,

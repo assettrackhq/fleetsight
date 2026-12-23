@@ -1,5 +1,5 @@
 // A unit's trips, its track and day strip, and what people say of a trip: its purpose and notes.
-import { can } from '@routly/contract';
+import { can, dayOf } from '@routly/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';
@@ -16,7 +16,6 @@ import {
   tripsOfDay,
   tripThread,
 } from '../domain/ingest/index.js';
-import { dayOf } from '../reports/day.js';
 import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from './kit.js';
 import { readerZone } from './readerZone.js';
 

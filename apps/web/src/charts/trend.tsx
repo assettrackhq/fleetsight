@@ -68,9 +68,9 @@ const edge = (v: number, r: { lo: number; hi: number }) =>
 
 /** A time along the bottom; midnight names its day, so a view across days says where one begins. */
 function tickLabel(t: { at: number; step: number }): string {
-  const d = new Date(t.at);
-  if (t.step >= MINUTE_MS && d.getHours() === 0 && d.getMinutes() === 0) return dayShort(iso(t.at));
-  return (t.step < MINUTE_MS ? clockExact : clock)(iso(t.at));
+  const time = clock(iso(t.at));
+  if (t.step < MINUTE_MS) return clockExact(iso(t.at));
+  return time === '00:00' ? dayShort(iso(t.at)) : time;
 }
 
 /**

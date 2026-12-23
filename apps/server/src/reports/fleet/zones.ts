@@ -1,8 +1,9 @@
 // What the fleet's reports know about zones: the visits the engine closed, and the zone a trip set
 // out from and arrived in. Points are tested as the units inside a zone now are, so a report and the
 // zone list never disagree about where a zone's edge is.
+
+import { dayIn } from '@routly/contract';
 import { isPointInGeofence } from 'fleet-telematics-engine';
-import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
 import { ENGINE_TYPE, type Geometry, testedGeometry } from '../geofence.js';
 import { at, ms } from './epoch.js';

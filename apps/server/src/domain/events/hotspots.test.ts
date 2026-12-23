@@ -6,6 +6,7 @@ const { env } = await import('../../config/env.js');
 const { db } = await import('../../db/client.js');
 const { event, place, vehicle } = await import('../../db/schema.js');
 const { hotspots } = await import('./index.js');
+const { searchEvents } = await import('./events.js');
 const { runReport } = await import('../dashboards/index.js');
 
 /// Only a spot in the cache has an address here: every lookup fails.
@@ -152,4 +153,33 @@ it('keeps the ten a report keeps when more places than that have one count', asy
   const map = await mapped(day, 'idle');
   expect(map).toHaveLength(10);
   expect(await reported(day, 'idle')).toEqual(map);
+});
+
+it('keeps the return to March 4 in Casey out of both parts of March 5', async () => {
+  const zone = 'Antarctica/Casey';
+  for (const [hour, type] of [
+    [13, 'first'],
+    [15, 'returned'],
+    [16, 'second'],
+  ] as const) {
+    await add(1, type, JUNCTION, {
+      occurredAt: new Date(`2010-03-04T${hour}:00:00Z`),
+      onBoard: true,
+    });
+  }
+  for (const [day, expected] of [
+    ['2010-03-04', ['returned']],
+    ['2010-03-05', ['first', 'second']],
+  ] as const) {
+    const window = { from: day, to: day };
+    expect((await searchEvents(window, zone)).total).toBe(expected.length);
+    const map = await hotspots(window, zone);
+    expect(map.hotspots.map((p) => p.events)).toEqual([expected.length]);
+    const report = await runReport(
+      { spec: { source: 'events', columns: ['type'] }, ...window },
+      zone,
+    );
+    if ('error' in report) throw new Error(report.error);
+    expect(report.rows.map((row) => row.type)).toEqual(expected);
+  }
 });
