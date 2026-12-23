@@ -193,6 +193,7 @@ it('changes the address once, ends the other sessions and tells the old address'
   expect(await db.select().from(passwordReset).where(eq(passwordReset.userId, who.id))).toEqual([]);
 
   const rows = await db.select().from(audit).where(eq(audit.target, who.id));
+  expect(rows).toHaveLength(2);
   expect(rows.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual(
     expect.arrayContaining([
       { action: 'users.email.request', actorId: who.id, detail: { to: who.next } },
