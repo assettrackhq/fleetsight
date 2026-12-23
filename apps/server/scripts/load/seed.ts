@@ -87,7 +87,7 @@ export async function seedHistory(
   const daysMs = Date.now() - startDay;
 
   const sweepsAt = Date.now();
-  await runSweeps();
+  await runSweeps(new Date(plan.at));
   /// The demo's event alerts put events on the board, so the event list has rows to answer.
   await answerWithAlerts(
     new Date(lastMidnight - (options.days - 1) * DAY_MS),

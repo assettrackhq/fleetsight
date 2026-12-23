@@ -61,14 +61,15 @@ async function measured<T>(
 
 export async function runReads(options: { samples: number }, plan: Plan): Promise<ReadsResult> {
   const started = Date.now();
-  const units = await measured(options.samples, () => listUnits('UTC'));
+  const now = new Date(plan.at);
+  const units = await measured(options.samples, () => listUnits('UTC', undefined, plan.at));
 
   const zones = await listZones();
   const visitsPage = limits.pages.listing.size;
   const visits = await measured(options.samples, async () => {
     let total = 0;
     for (const zone of zones) {
-      const found = await zoneVisits(zone.id, { offset: 0, limit: visitsPage });
+      const found = await zoneVisits(zone.id, { offset: 0, limit: visitsPage }, now);
       total += found.total;
     }
     return total;
@@ -76,7 +77,7 @@ export async function runReads(options: { samples: number }, plan: Plan): Promis
 
   const eventPage = String(limits.pages.events.size);
   const events = await measured(options.samples, () =>
-    searchEvents({ page: '1', pageSize: eventPage }, 'UTC'),
+    searchEvents({ page: '1', pageSize: eventPage }, 'UTC', now),
   );
 
   const from = plan.firstDay;

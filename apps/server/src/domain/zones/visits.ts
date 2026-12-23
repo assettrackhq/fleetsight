@@ -52,7 +52,7 @@ export async function zoneVisits(
       union all
       select device_key, (state -> ${zoneId} ->> 'openedAt')::timestamptz, null from calc_state
         where name = ${STATE} and state -> ${zoneId} ->> 'openedAt' is not null
-          and (expires_at is null or expires_at > now())
+          and (expires_at is null or expires_at > ${now})
     )
     select v.unit_id, u.name as unit_name, z.name as zone_name, v.began, v.ended
       from visit v join vehicle u on u.id = v.unit_id join zone z on z.id = ${zoneId}

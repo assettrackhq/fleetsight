@@ -78,12 +78,13 @@ summed per unit and day, with totals, across the seeded history.
 Taken on 2026-12-23 against `main` at `4cf7879`, Node 26.15.1, on the development VM:
 
 - CPU: Intel Core i5-8600, 6 cores
-- RAM: 19 GiB, shared with other workers while the run was taken
+- RAM: 19 GiB, shared with other workers; load average about 8 to 13 while the baseline run was
+  taken
 - Postgres: `postgres:16.16`, default `shared_buffers` (128 MB), default configuration
 - Dataset: 12 units, 5 zones, 30 days of history (2026-11-23..2026-12-22), 48,734 positions,
   1,054 events, 1,288 intervals including 77 zone visits, 444 media files
 
-Command (default flags, no `--` arguments):
+Command (default sizes with the baseline timestamp):
 
 ```sh
 FS_DATABASE_URL="postgres://routly_app:routlyapp@127.0.0.1:55475/routly" \
@@ -94,15 +95,15 @@ Result:
 
 ```text
 load on postgres (12 units, 30 days)
-seed: 12 units, 5 zones, 48734 positions, 1054 events, 1288 intervals (77 zone visits), 444 media in 141.2s (days 92.0s, sweeps 48.7s)
-ingest: 120 batches x 100 = 12000 positions in 100.3s — 120 positions/s, 1.2 batches/s, applied 120, left 0
-  batch latency: mean 835.5 ms, p50 824.3 ms, p95 962.4 ms, p99 1011.1 ms, max 1138.2 ms
-read unit-list: 12 samples; mean 44.8 ms, p50 42.7 ms, p95 62.0 ms, p99 62.0 ms, max 62.0 ms (12 units)
-read zone-visits: 12 samples over 5 zones; mean 15.4 ms, p50 13.8 ms, p95 25.1 ms, p99 25.1 ms, max 25.1 ms (77 visits)
-read event-list: 12 samples; mean 13.7 ms, p50 11.2 ms, p95 25.5 ms, p99 25.5 ms, max 25.5 ms (438 events, page 50)
-read report (trips 2026-11-23..2026-12-22): 12 samples; mean 125.7 ms, p50 104.6 ms, p95 213.6 ms, p99 213.6 ms, max 213.6 ms (250 rows x 8 columns)
-memory: peak RSS 407.9 MiB, RSS after reads 231.9 MiB, heap used 77.9 MiB
-wall: 247.8s
+seed: 12 units, 5 zones, 48734 positions, 1054 events, 1288 intervals (77 zone visits), 444 media in 108.2s (days 71.2s, sweeps 36.3s)
+ingest: 120 batches x 100 = 12000 positions in 86.7s — 138 positions/s, 1.4 batches/s, applied 120, left 0
+  batch latency: mean 722.2 ms, p50 704.2 ms, p95 853.8 ms, p99 890.1 ms, max 890.9 ms
+read unit-list: 12 samples; mean 17.9 ms, p50 17.5 ms, p95 20.3 ms, p99 20.3 ms, max 20.3 ms (12 units)
+read zone-visits: 12 samples over 5 zones; mean 7.3 ms, p50 6.6 ms, p95 9.6 ms, p99 9.6 ms, max 9.6 ms (77 visits)
+read event-list: 12 samples; mean 4.8 ms, p50 4.7 ms, p95 5.4 ms, p99 5.4 ms, max 5.4 ms (438 events, page 50)
+read report (trips 2026-11-23..2026-12-22): 12 samples; mean 22.0 ms, p50 22.2 ms, p95 24.1 ms, p99 24.1 ms, max 24.1 ms (250 rows x 8 columns)
+memory: peak RSS 398.0 MiB, RSS after reads 289.0 MiB, heap used 103.3 MiB
+wall: 199.1s
 ```
 
 The same load on `postgres:17` (17.12), same dataset and machine, taken earlier while other workers

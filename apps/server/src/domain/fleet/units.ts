@@ -146,11 +146,11 @@ export async function listStatuses(): Promise<{ unit: Vehicle; status: UnitStatu
 
 /// Every unit with the figures the board and the agent both ask for, or, given ids, just those
 /// units: one unit's page then reads only its own rows, not the whole fleet's tables. `zone` is
-/// where today begins, for the distance today.
-export async function listUnits(zone: string, ids?: string[]): Promise<Unit[]> {
+/// where today begins, for the distance today. `now` is the moment the statuses and today are
+/// measured at, which a caller replaying a past time can name instead of the wall clock.
+export async function listUnits(zone: string, ids?: string[], now = Date.now()): Promise<Unit[]> {
   /// An empty inArray is not the same question as 'every unit': no ids asked for means no units.
   if (ids?.length === 0) return [];
-  const now = Date.now();
   const found = await db
     .select({ row: columns(vehicle), history: historyEdges(), ignition: ignitionSensor() })
     .from(vehicle)
