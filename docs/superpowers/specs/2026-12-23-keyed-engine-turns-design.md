@@ -127,10 +127,9 @@ turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s set
 `settleOwed`, `zones.replay`, and the sensor/vehicle/CLI callers), which already holds the unit's
 key. `domain/alerts/forget.ts` `forgetZone` is not a turn of its own either: it runs inside the
 caller's `*` turn and transaction (`deleteZone`, `deleteZoneGroup`). A caller adding a new
-`requestReplay` or `feed` wraps it in `serially(unitLane(id), …)`. `runReplays` runs each unit
-of a round as its own `serially(unitLane(id), …)` turn, at most `limits.units.replaysAtOnce` of
-them at a time: one unit's slow chunk does not hold the rest of the round back, and a long round
-leaves connections and memory to the live feed.
+`requestReplay` or `feed` wraps it in `serially(unitLane(id), …)`. `runReplays` submits every unit
+of a round as its own `serially(unitLane(id), …)` turn before awaiting any of them, so one unit's
+slow chunk does not hold the rest of the round back.
 
 ## Rejected alternatives
 

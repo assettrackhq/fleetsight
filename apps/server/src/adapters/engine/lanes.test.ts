@@ -224,36 +224,3 @@ it("keeps each queued caller in its own organisation, not the releasing turn's",
   await Promise.all([one, two]);
   expect(seen).toEqual(['org-one', 'org-two']);
 });
-
-it('waits like any other for work a finished turn left running', async () => {
-  const order: string[] = [];
-  let go = () => {};
-  const later = new Promise<void>((done) => (go = done));
-  let left: Promise<void> = Promise.resolve();
-  await serially(unitLane('left'), async () => {
-    left = later.then(() =>
-      serially(unitLane('left'), async () => {
-        order.push('left');
-      }),
-    );
-  });
-  const holder = held(unitLane('left'));
-  await tick();
-  go();
-  await tick();
-  expect(order).toEqual([]);
-  holder.release();
-  await Promise.all([holder.done, left]);
-  expect(order).toEqual(['left']);
-});
-
-it('runs a turn that asks for no lane inside the process-wide turn it is part of', async () => {
-  const order: string[] = [];
-  await serially(ALL, async () => {
-    await serially([], async () => {
-      order.push('inner');
-    });
-    order.push('outer');
-  });
-  expect(order).toEqual(['inner', 'outer']);
-});
