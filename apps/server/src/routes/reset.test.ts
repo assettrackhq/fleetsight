@@ -31,6 +31,7 @@ const { user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
+const { backgroundSettled } = await import('../infra/background.js');
 
 const OLD = 'the password I forgot';
 const NEW = 'a brand new password';
@@ -76,12 +77,14 @@ it('answers alike for a known and an unknown address, and writes only to the kno
   const unknown = await post('/v1/auth/forgot', { email: 'nobody@example.com' });
   expect([known.status, unknown.status]).toEqual([200, 200]);
   expect(await known.json()).toEqual(await unknown.json());
-  await vi.waitFor(() => expect(mail.sent.map((letter) => letter.to)).toEqual([EMAIL]));
+  await backgroundSettled();
+  expect(mail.sent.map((letter) => letter.to)).toEqual([EMAIL]);
 });
 
 it('links to the configured console, not to the Host the request named', async () => {
   await post('/v1/auth/forgot', { email: EMAIL }, { host: 'evil.example.net' });
-  await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
+  await backgroundSettled();
+  expect(mail.sent).toHaveLength(1);
   expect(tokenIn(mail.sent[0]!).link).toMatch(/^https:\/\/fleet\.example\.com\/reset\/[\w-]{43}$/);
 });
 
@@ -90,9 +93,11 @@ it('sets the password once, ends the old sessions, and keeps only the newest let
   const cookie = signedIn.headers.get('set-cookie') ?? '';
 
   await post('/v1/auth/forgot', { email: EMAIL });
-  await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
+  await backgroundSettled();
+  expect(mail.sent).toHaveLength(1);
   await post('/v1/auth/forgot', { email: EMAIL });
-  await vi.waitFor(() => expect(mail.sent).toHaveLength(2));
+  await backgroundSettled();
+  expect(mail.sent).toHaveLength(2);
   const [first, second] = mail.sent.map((letter) => tokenIn(letter).token);
 
   expect((await post('/v1/auth/reset', { token: first, password: NEW })).status).toBe(400);
@@ -117,17 +122,16 @@ it('answers before the account-specific work is done, so its duration says nothi
     release = resolve;
   });
   try {
-    const answered = await Promise.race([
-      Promise.resolve(post('/v1/auth/forgot', { email: EMAIL })).then(() => 'answered'),
-      new Promise((resolve) => setTimeout(resolve, 1000, 'waited')),
-    ]);
-    expect(answered).toBe('answered');
+    // The answer has left without waiting for the gated letter; a handler that awaited it would
+    // never answer and this test would time out.
+    expect((await post('/v1/auth/forgot', { email: EMAIL })).status).toBe(200);
     expect(mail.sent).toHaveLength(0);
   } finally {
     release();
     gate.open = Promise.resolve();
   }
-  await vi.waitFor(() => expect(mail.sent.map((letter) => letter.to)).toEqual([EMAIL]));
+  await backgroundSettled();
+  expect(mail.sent.map((letter) => letter.to)).toEqual([EMAIL]);
 });
 
 it('lets one address have only so many letters, and answers alike all the while', async () => {
@@ -137,10 +141,11 @@ it('lets one address have only so many letters, and answers alike all the while'
   for (let i = 0; i < asked + 4; i++) {
     const res = await post('/v1/auth/forgot', { email: 'flooded@example.com' });
     answers.push(`${res.status} ${await res.text()}`);
-    await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThanOrEqual(Math.min(i + 1, asked)));
+    await backgroundSettled();
+    expect(mail.sent.length).toBeGreaterThanOrEqual(Math.min(i + 1, asked));
   }
   const unknown = await post('/v1/auth/forgot', { email: 'nobody-at-all@example.com' });
   expect(new Set([...answers, `${unknown.status} ${await unknown.text()}`]).size).toBe(1);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await backgroundSettled();
   expect(mail.sent).toHaveLength(asked);
 });

@@ -6,7 +6,22 @@ web=$(cd "$(dirname "$0")/.." && pwd)
 server="$web/../server"
 dir=$(mktemp -d "${TMPDIR:-/tmp}/routly-e2e-XXXXXX")
 
-export FS_PORT="${E2E_PORT:-5199}"
+cleanup() {
+  if [ -n "${child:-}" ]; then
+    kill "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+
+if [ -n "${E2E_PORT:-}" ]; then
+  FS_PORT="$E2E_PORT"
+else
+  FS_PORT=$(node "$(dirname "$0")/port.mjs")
+fi
+export FS_PORT
 export FS_DATABASE_DIR="$dir/pg"
 export FS_MEDIA_DIR="$dir/media"
 export FS_LIVE_DIR="$dir/live"
@@ -24,4 +39,6 @@ cd "$server"
 npx tsx src/cli/main.ts seed --email "$E2E_EMAIL" --password "$E2E_PASSWORD" >/dev/null
 # A week, so the trips report finds a weekday even when the run falls on a weekend.
 npx tsx src/cli/main.ts demo --units 3 --days 7 >/dev/null
-exec node --import tsx src/index.ts
+node --import tsx src/index.ts &
+child=$!
+wait "$child"

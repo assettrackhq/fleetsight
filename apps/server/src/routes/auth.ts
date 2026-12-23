@@ -29,6 +29,7 @@ import {
   whileUnchanged,
 } from '../domain/people/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
+import { inBackground } from '../infra/background.js';
 import { failed } from '../infra/log.js';
 import { clearFailures, noteFailure } from '../infra/throttle.js';
 import {
@@ -216,7 +217,7 @@ auth.post('/forgot', async (c) => {
   // Answered before anything account-specific happens: the lookup, the token and the letter cost
   // more for an address that signs in, and any of that waited for would say so.
   // The relay's own bucket per address is what stops this being used to flood a mailbox.
-  void sendResetLetter(email).catch((err) => failed('reset letter failed', err));
+  inBackground(sendResetLetter(email), (err) => failed('reset letter failed', err));
   return c.json({ ok: true });
 });
 

@@ -64,8 +64,8 @@ test('a place picked on a layer since closed does not move the map again', async
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page).not.toHaveURL(/view=live/);
   await expect(page.locator('.maplibregl-marker').first()).toBeAttached();
-  // Longer than the move to a place takes.
-  await page.waitForTimeout(1000);
+  // The map has come to rest, and no place closed on an earlier layer moves it again.
+  await expect(page.locator('[data-idle="true"]')).toBeAttached();
   expect(await zoom()).toBeCloseTo(left, 3);
 });
 

@@ -305,3 +305,27 @@ function fillTag(tag: HTMLElement, readings: Reading[]) {
     ]),
   );
 }
+
+/** Whether the camera has come to rest: a place picked eases to it, and a test waits for that move. */
+export function useMapIdle(map: GlMap | null): boolean {
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (!map) return;
+    const moving = () => setIdle(false);
+    const rest = () => setIdle(true);
+    map.on('movestart', moving);
+    map.on('idle', rest);
+    map.on('moveend', rest);
+    // A map that loaded and settled before the listeners arrived is already at rest.
+    const frame = requestAnimationFrame(() => {
+      if (map.loaded() && !map.isMoving()) rest();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      map.off('movestart', moving);
+      map.off('idle', rest);
+      map.off('moveend', rest);
+    };
+  }, [map]);
+  return idle;
+}
