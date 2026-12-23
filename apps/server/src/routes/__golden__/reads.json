@@ -531,6 +531,7 @@
   },
   "/v1/auth/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200
@@ -3114,6 +3115,7 @@
   },
   "/v1/keys": {
     "body": {
+      "countryAttribution": false,
       "keys": []
     },
     "status": 200

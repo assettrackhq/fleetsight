@@ -18,6 +18,8 @@ export async function openCountries(path: string): Promise<void> {
   }
 }
 
+export const countriesLoaded = (): boolean => reader !== null;
+
 /// The ISO 3166 alpha-2 code, or null when it is unknown. `ip` is an address or empty.
 export const countryOf = (ip: string): string | null =>
   (ip && reader?.get(ip)?.country?.iso_code) || null;

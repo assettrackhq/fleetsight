@@ -25,10 +25,21 @@ export const apiKey = answer({
   expiresAt: isoDate.nullable(),
   lastUsedAt: isoDate.nullable(),
   revokedAt: isoDate.nullable(),
+  ranges: z
+    .array(z.string())
+    .describe('IP addresses and CIDR ranges the key works from; empty is anywhere.'),
+  countries: z
+    .array(z.string())
+    .describe('ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere.'),
 }).meta({ id: 'ApiKey' });
 export type ApiKey = z.infer<typeof apiKey>;
 
-export const keys = answer({ keys: z.array(apiKey) }).meta({ id: 'Keys' });
+export const keys = answer({
+  keys: z.array(apiKey),
+  countryAttribution: z
+    .boolean()
+    .describe('Countries come from DB-IP, whose licence asks for a link where they are shown.'),
+}).meta({ id: 'Keys' });
 export type Keys = z.infer<typeof keys>;
 
 /// The one answer the token appears in. Nothing stores it, so whoever loses it mints another.
@@ -39,6 +50,16 @@ export type KeyMade = z.infer<typeof keyMade>;
 /// to choose.
 export const newKey = z.object({ name: z.string().trim().min(1).max(120) }).meta({ id: 'NewKey' });
 export type NewKey = z.infer<typeof newKey>;
+
+/// Where a key may be used from. It replaces both lists. How many entries each may hold is the
+/// install's to set, so the server refuses past it rather than this schema.
+export const keyRestrictions = z
+  .object({
+    ranges: z.array(z.string()).describe('CIDR ranges or bare addresses, IPv4 and IPv6.'),
+    countries: z.array(z.string()).describe('ISO 3166 alpha-2 codes, in either case.'),
+  })
+  .meta({ id: 'KeyRestrictions' });
+export type KeyRestrictions = z.infer<typeof keyRestrictions>;
 
 export const keysQuery = z.object({
   owner: z.string().optional().describe("Only this person's keys, by their id."),
@@ -63,6 +84,16 @@ export const KEY_ROUTES: Route[] = [
     answers: { 201: keyMade, 400: apiError, 401: apiError, 403: apiError },
   },
   {
+    method: 'patch',
+    path: '/v1/auth/keys/{id}',
+    summary:
+      "Limit one of the caller's own live keys to IP ranges and countries; anyone else's answers " +
+      '404. Refused in a session opened for someone else.',
+    action: null,
+    body: keyRestrictions,
+    answers: { 200: apiKey, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+  },
+  {
     method: 'delete',
     path: '/v1/auth/keys/{id}',
     summary: "Revoke one of the caller's own keys; anyone else's answers 404.",
@@ -76,6 +107,16 @@ export const KEY_ROUTES: Route[] = [
     action: 'keys.write',
     query: keysQuery,
     answers: { 200: keys, 401: apiError, 403: apiError },
+  },
+  {
+    method: 'patch',
+    path: '/v1/keys/{id}',
+    summary:
+      "Limit anyone's live key to IP ranges and countries. Refused in a session opened for " +
+      'someone else.',
+    action: 'keys.write',
+    body: keyRestrictions,
+    answers: { 200: apiKey, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
   },
   {
     method: 'delete',

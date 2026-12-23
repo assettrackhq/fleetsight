@@ -11,20 +11,44 @@ vi.mock('@/api', async (original) => ({
 
 import { KeyRows, KeysSection } from './keys';
 
-const key = { id: 'k1', name: 'Ops script', createdAt: '2026-12-01T10:00:00Z', lastUsedAt: null };
+const key = {
+  id: 'k1',
+  name: 'Ops script',
+  createdAt: '2026-12-01T10:00:00Z',
+  lastUsedAt: null,
+  ranges: [] as string[],
+  countries: [] as string[],
+};
 
 it('says there are no keys', () => {
-  expect(renderToStaticMarkup(<KeyRows keys={[]} onRevoke={() => {}} />)).toContain('No API keys');
+  expect(
+    renderToStaticMarkup(<KeyRows keys={[]} onRestrict={() => {}} onRevoke={() => {}} />),
+  ).toContain('No API keys');
 });
 
 it('does not say there are no keys while they load', () => {
-  const html = renderToStaticMarkup(<KeyRows keys={[]} loading onRevoke={() => {}} />);
+  const html = renderToStaticMarkup(
+    <KeyRows keys={[]} loading onRestrict={() => {}} onRevoke={() => {}} />,
+  );
   expect(html).not.toContain('No API keys');
 });
 
-it('lists a key by name, created and last used, with Revoke and nothing else', () => {
-  const html = renderToStaticMarkup(<KeyRows keys={[key as ApiKey]} onRevoke={() => {}} />);
-  for (const text of ['Ops script', 'Created', 'Last used', 'Never', 'Revoke'])
+it('says how a restricted key is restricted, and nothing for a free one', () => {
+  const html = (k: typeof key) =>
+    renderToStaticMarkup(
+      <KeyRows keys={[k as ApiKey]} onRestrict={() => {}} onRevoke={() => {}} />,
+    );
+  expect(html({ ...key, ranges: ['10.0.0.0/8'], countries: ['NL', 'BY'] })).toContain(
+    '1 IP range, 2 countries',
+  );
+  expect(html(key)).not.toContain('IP range');
+});
+
+it('lists a key by name, created and last used, with its two actions and nothing else', () => {
+  const html = renderToStaticMarkup(
+    <KeyRows keys={[key as ApiKey]} onRestrict={() => {}} onRevoke={() => {}} />,
+  );
+  for (const text of ['Ops script', 'Created', 'Last used', 'Never', 'Restrictions', 'Revoke'])
     expect(html).toContain(text);
   for (const text of ['Expires', 'Role', 'Permissions']) expect(html).not.toContain(text);
 });

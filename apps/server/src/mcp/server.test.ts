@@ -47,6 +47,8 @@ const keyFor = (role: Role, patch: Partial<ApiKey> = {}): ApiKey => ({
   createdAt: new Date(0),
   lastUsedAt: null,
   revokedAt: null,
+  ranges: [],
+  countries: [],
   /// Everything the role allows: the widest a key of that role can be, and so the right default
   /// for a test about everything else.
   actions: keyCeiling(role),

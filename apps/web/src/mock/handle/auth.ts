@@ -77,6 +77,8 @@ function ownKeys(method: string, id: string | undefined, body: Body): unknown {
       expiresAt: null,
       lastUsedAt: null,
       revokedAt: null,
+      ranges: [],
+      countries: [],
     };
     keys.push(made);
     return { ...made, secret: 'fsk_9d3f8a2b7c41e60d59f3a8b2c7d14e05' };
@@ -89,8 +91,12 @@ function ownKeys(method: string, id: string | undefined, body: Body): unknown {
         headers: { 'content-type': 'application/json' },
       });
     }
+    if (method === 'PATCH') return Object.assign(key, body);
     key.revokedAt ??= new Date().toISOString();
     return key;
   }
-  return { keys: keys.filter((k) => k.ownerId === me.id && !k.revokedAt) };
+  return {
+    keys: keys.filter((k) => k.ownerId === me.id && !k.revokedAt),
+    countryAttribution: true,
+  };
 }

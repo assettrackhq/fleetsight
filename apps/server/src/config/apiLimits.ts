@@ -14,5 +14,10 @@ export const apiLimits = {
     /// Protects the database from a dead or throttled key: rows past it in a minute are not written,
     /// and the requests are refused all the same. One a second is enough to see what it is doing.
     refusedRows: num('FS_API_REFUSED_ROWS', 60),
+    /// Protects the server: every range of a key is compared on each of its requests, and a longer
+    /// list is refused. Room for an office, its VPN and a cloud region.
+    keyRanges: num('FS_API_KEY_RANGES', 50),
+    /// Protects the server: a longer list is refused before it is read. As many as there are codes.
+    keyCountries: num('FS_API_KEY_COUNTRIES', 250),
   },
 };

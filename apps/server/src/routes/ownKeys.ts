@@ -1,15 +1,19 @@
-// A person's own API keys, under their account: list, mint, revoke. Each key acts as the person who
+// A person's own API keys, under their account: list, mint, restrict, revoke. Each key acts as the person who
 // minted it, and nobody reaches another person's here: a key that is not the caller's answers 404.
 import { Hono } from 'hono';
 import { createApiKey, listApiKeys, revokeApiKey } from '../access/apikey.js';
-import { nameOf, shown } from './keys.js';
+import { countriesNeedCredit } from '../infra/geoip.js';
+import { nameOf, restrict, shown } from './keys.js';
 import { audited, signedIn, type Vars } from './kit.js';
 
 export const ownKeys = new Hono<Vars>();
 
 ownKeys.get('/', signedIn, async (c) => {
   const me = c.get('user')!;
-  return c.json({ keys: (await listApiKeys({ owner: me.id, live: true })).map(shown) });
+  return c.json({
+    keys: (await listApiKeys({ owner: me.id, live: true })).map(shown),
+    countryAttribution: countriesNeedCredit(),
+  });
 });
 
 ownKeys.post('/', signedIn, async (c) => {
@@ -34,6 +38,8 @@ ownKeys.post('/', signedIn, async (c) => {
   /// loses it mints another.
   return c.json({ ...shown(row), secret: token }, 201);
 });
+
+ownKeys.patch('/:id', signedIn, (c) => restrict(c, c.req.param('id'), c.get('user')!.id));
 
 ownKeys.delete('/:id', signedIn, async (c) => {
   const id = c.req.param('id');

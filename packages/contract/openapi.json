@@ -1280,6 +1280,81 @@
       }
     },
     "/v1/auth/keys/{id}": {
+      "patch": {
+        "summary": "Limit one of the caller's own live keys to IP ranges and countries; anyone else's answers 404. Refused in a session opened for someone else.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRestrictions"
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "Revoke one of the caller's own keys; anyone else's answers 404.",
         "parameters": [
@@ -1376,6 +1451,82 @@
       }
     },
     "/v1/keys/{id}": {
+      "patch": {
+        "summary": "Limit anyone's live key to IP ranges and countries. Refused in a session opened for someone else.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRestrictions"
+              }
+            }
+          }
+        },
+        "x-routly-action": "keys.write"
+      },
       "delete": {
         "summary": "Revoke anyone's key. The row stays, so the audit log keeps its actor.",
         "parameters": [
@@ -2133,6 +2284,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -2146,6 +2307,16 @@
           "400": {
             "description": "JSON-RPC 2.0"
           },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "JSON-RPC 2.0"
           }
@@ -2157,6 +2328,16 @@
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0"
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -13887,6 +14068,20 @@
                 "type": "null"
               }
             ]
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses and CIDR ranges the key works from; empty is anywhere."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere."
           }
         },
         "required": [
@@ -13901,7 +14096,9 @@
           "actions",
           "expiresAt",
           "lastUsedAt",
-          "revokedAt"
+          "revokedAt",
+          "ranges",
+          "countries"
         ],
         "additionalProperties": false
       },
@@ -16409,6 +16606,20 @@
               }
             ]
           },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses and CIDR ranges the key works from; empty is anywhere."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes of the countries the key works from; empty is anywhere."
+          },
           "secret": {
             "type": "string"
           }
@@ -16426,8 +16637,31 @@
           "expiresAt",
           "lastUsedAt",
           "revokedAt",
+          "ranges",
+          "countries",
           "secret"
         ],
+        "additionalProperties": false
+      },
+      "KeyRestrictions": {
+        "type": "object",
+        "properties": {
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CIDR ranges or bare addresses, IPv4 and IPv6."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166 alpha-2 codes, in either case."
+          }
+        },
+        "required": ["ranges", "countries"],
         "additionalProperties": false
       },
       "Keys": {
@@ -16438,9 +16672,13 @@
             "items": {
               "$ref": "#/components/schemas/ApiKey"
             }
+          },
+          "countryAttribution": {
+            "type": "boolean",
+            "description": "Countries come from DB-IP, whose licence asks for a link where they are shown."
           }
         },
-        "required": ["keys"],
+        "required": ["keys", "countryAttribution"],
         "additionalProperties": false
       },
       "Knocking": {
