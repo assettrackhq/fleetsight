@@ -92,6 +92,28 @@ export const boardCounts = answer({
 }).meta({ id: 'BoardCounts' });
 export type BoardCounts = z.infer<typeof boardCounts>;
 
+const spot = answer({ lat: z.number(), lon: z.number() });
+
+/// One hexagon events cluster in.
+export const eventHotspot = answer({
+  cell: z.string().describe('The H3 index of the hexagon.'),
+  events: z.number().int(),
+  name: z
+    .string()
+    .describe('What a report grouped by place calls it: the street address, then the centre.'),
+  address: z.string().nullable().describe('At its busiest spot; null until the install knows it.'),
+  centre: spot,
+  corners: z.array(spot).describe('Its outline, in order; the first is not repeated at the end.'),
+}).meta({ id: 'EventHotspot' });
+export type EventHotspot = z.infer<typeof eventHotspot>;
+
+/// `events` counts every event with a position that was asked about, in a listed hexagon or not.
+export const eventHotspots = answer({
+  hotspots: z.array(eventHotspot).describe('Densest first, as many as the install shows.'),
+  events: z.number().int(),
+}).meta({ id: 'EventHotspots' });
+export type EventHotspots = z.infer<typeof eventHotspots>;
+
 /// A comment, or a move somebody made: the thread is the history. The author's id and name are
 /// copied in rather than joined, so the thread stays readable after the account is gone. An event's
 /// thread and a trip's share this one shape; a trip's lines have no event, its comments are its
@@ -180,6 +202,15 @@ export const EVENT_ROUTES: Route[] = [
     readerZone: true,
     query: cardFilters,
     answers: { 200: boardCounts, 401: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/events/hotspots',
+    summary: 'The hexagons most events fell in, on the board or not, densest first.',
+    action: null,
+    readerZone: true,
+    query: cardFilters.pick({ type: true, from: true, to: true }),
+    answers: { 200: eventHotspots, 401: apiError },
   },
   {
     method: 'get',

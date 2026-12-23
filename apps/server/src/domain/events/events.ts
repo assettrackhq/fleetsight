@@ -26,7 +26,7 @@ function moment(value: string | undefined, endOfDay: boolean, zone: string): Dat
 }
 
 /// No `from` is no lower bound: the list pages through every card stored up to `to`.
-function window(q: Param, zone: string): { from: Date | null; to: Date } {
+export function cardWindow(q: Param, zone: string): { from: Date | null; to: Date } {
   const to = moment(q('to'), true, zone) ?? new Date();
   return { from: moment(q('from'), false, zone), to };
 }
@@ -34,7 +34,7 @@ function window(q: Param, zone: string): { from: Date | null; to: Date } {
 /// The screen's filters, shared by the list and the counts: everything but `review` and
 /// `assignee`, which the two answer differently.
 export async function cardFilters(q: Param, zone: string) {
-  const { from, to } = window(q, zone);
+  const { from, to } = cardWindow(q, zone);
   const type = q('type');
   const unit = q('unit');
   const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));

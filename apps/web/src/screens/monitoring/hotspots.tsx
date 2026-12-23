@@ -1,0 +1,136 @@
+// Where the fleet's events cluster: the pane beside the units that lists the densest hexagons the
+// map draws, for one event type or all and a span of days. Both are kept in the address.
+
+import { EVENT_TYPES } from '@routly/contract';
+import { useState } from 'react';
+import { type EventHotspot, type EventHotspots, type Settings, useLoad } from '@/api';
+import { PeriodField } from '@/components/domain/PeriodField';
+import { MapPin } from '@/components/icons';
+import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { Select } from '@/components/ui/field';
+import { Panel } from '@/components/ui/panel';
+import { eventName } from '@/domain/meta';
+import { ofDay, type Period, PRESETS, type PresetKey, resolve } from '@/domain/period';
+import { day } from '@/format';
+import { useKeptSearchParams } from '@/lib/searchParams';
+import { m } from '@/paraglide/messages.js';
+import type { UrlPatch } from './url';
+
+const FIRST: PresetKey = '30d';
+const NONE: EventHotspot[] = [];
+const DAYS = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
+
+/** The span `hotspots=` names: a preset, or two days as `2026-12-01..2026-12-10`. */
+export function spanOf(raw: string): { key: PresetKey | null; period: Period } {
+  const days = DAYS.exec(raw);
+  if (days?.[1] && days[2])
+    return { key: null, period: { from: ofDay(days[1]).from, to: ofDay(days[2]).to } };
+  const key = PRESETS.find((p) => p.key === raw)?.key ?? FIRST;
+  return { key, period: resolve(key) };
+}
+
+export const spanParam = (key: PresetKey | null, period: Period): string =>
+  key ?? `${day(new Date(period.from))}..${day(new Date(period.to))}`;
+
+export function useHotspots(set: (patch: UrlPatch, replace?: boolean) => void) {
+  const [params] = useKeptSearchParams();
+  const [shown, setShown] = useState<EventHotspot | null>(null);
+  const raw = params.get('hotspots');
+  const type = params.get('hotspotType') ?? '';
+  const span = spanOf(raw ?? FIRST);
+  const asked = new URLSearchParams();
+  if (type) asked.set('type', type);
+  if (span.period.from) asked.set('from', span.period.from);
+  if (span.period.to) asked.set('to', span.period.to);
+  const { data, error, reload } = useLoad<EventHotspots>(
+    raw === null ? null : `/events/hotspots?${asked}`,
+  );
+  return {
+    on: raw !== null,
+    type,
+    span,
+    loaded: data !== null,
+    list: raw === null ? NONE : (data?.hotspots ?? NONE),
+    shown,
+    show: (one: EventHotspot) => setShown({ ...one }),
+    error,
+    reload,
+    toggle: (on: boolean) => set({ hotspots: on ? FIRST : null, hotspotType: null }, true),
+    onType: (next: string) => set({ hotspotType: next || null }, true),
+    onSpan: (key: PresetKey | null, period: Period) =>
+      set({ hotspots: spanParam(key, period) }, true),
+  };
+}
+
+export function HotspotPane({ hotspots }: { hotspots: ReturnType<typeof useHotspots> }) {
+  const { type, span, list, loaded, error } = hotspots;
+  const types = useLoad<Settings>('/settings').data?.eventTypes ?? EVENT_TYPES;
+  // A link may name a type outside the list; the field still has to show what is picked.
+  const offered = type && !types.some((one) => one === type) ? [type, ...types] : types;
+  return (
+    <Panel
+      title={m.monitoring_title_hotspots()}
+      expandable={false}
+      scroll={false}
+      // A phone's pane is as wide as its map: the part below it is where a picked place shows.
+      className="max-sm:max-h-2/5"
+      onClose={() => hotspots.toggle(false)}
+    >
+      <div className="flex shrink-0 flex-col items-start gap-2 border-b border-border p-2">
+        <Select
+          aria-label={m.monitoring_field_hotspot_type()}
+          value={type}
+          className="w-full"
+          onChange={(e) => hotspots.onType(e.currentTarget.value)}
+        >
+          <option value="">{m.monitoring_select_all_events()}</option>
+          {offered.map((one) => (
+            <option key={one} value={one}>
+              {eventName(one)}
+            </option>
+          ))}
+        </Select>
+        <PeriodField
+          value={span.period}
+          presetKey={span.key}
+          presets={PRESETS.map((p) => ({ ...p, period: resolve(p.key) }))}
+          onChange={hotspots.onSpan}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {error && !loaded ? (
+          <FailedState
+            title={m.common_error_unreachable()}
+            error={error}
+            onRetry={hotspots.reload}
+          />
+        ) : !loaded ? (
+          <Skeletons n={6} className={ROW_SKELETON} />
+        ) : list.length === 0 ? (
+          <EmptyState icon={<MapPin />} title={m.monitoring_empty_hotspots()} />
+        ) : (
+          <ol className="divide-y divide-border">
+            {list.map((one, i) => (
+              <li key={one.cell}>
+                <button
+                  type="button"
+                  onClick={() => hotspots.show(one)}
+                  title={m.monitoring_tip_show_hotspot()}
+                  className="flex min-h-row w-full items-center gap-2.5 px-4 py-2 text-left hover:bg-muted pointer-coarse:min-h-11"
+                >
+                  <span className="w-5 shrink-0 text-label text-muted-foreground">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate text-body">
+                    {one.address ?? one.name}
+                  </span>
+                  <span className="shrink-0 text-label text-muted-foreground">
+                    {m.monitoring_text_hotspot_events({ count: one.events })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </Panel>
+  );
+}

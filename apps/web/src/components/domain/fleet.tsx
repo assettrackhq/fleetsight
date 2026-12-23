@@ -7,9 +7,11 @@ import type { TrackPoint, Unit, UnitStatus, Zone } from '@/api';
 import { cameraTone, UNIT_META } from '@/domain/meta';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import { nameTag, unitMarker } from './fleet-marker';
 import { easeTarget, keepInView, look, showPlayed } from './fleet-played';
 import { markerButton, memory, oncePerFrame } from './fleet-repaint';
 import { glide } from './glide';
+import { type Hotspots, useHotspotLayer } from './hotspot-layer';
 import { type Cursor, frame, LAYER_COLOR, useMap } from './map';
 import { MapControls, MapLoading } from './map-controls';
 import { useMapLook } from './map-views';
@@ -39,34 +41,6 @@ const seat = (p: { position: { longitude: number; latitude: number } }): [number
 /** Where the fleet is, dropping the units telematics has no position for yet. */
 const seats = (units: Unit[]): [number, number][] =>
   units.map(seat).filter(([lon, lat]) => Number.isFinite(lat) && Number.isFinite(lon));
-
-/** A unit on the map: its van, and its name under it. */
-function unitMarker(canvas: HTMLCanvasElement) {
-  const el = document.createElement('div');
-  el.style.cursor = 'pointer';
-  const name = document.createElement('span');
-  el.append(canvas, name);
-  return el;
-}
-
-const TAG =
-  'pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded px-1 text-caption leading-4 font-medium shadow-pop';
-
-/**
- * The name sits just under the van as drawn, after the dot the units list shows for its line,
- * green or grey; what the van is doing is the road and the sign beside it. The chosen unit's name
- * is the one set dark.
- */
-function nameTag(el: HTMLElement, name: string, line: string, chosen: boolean, top: number) {
-  const tag = el.querySelector('span');
-  if (!tag) return;
-  const dot = document.createElement('i');
-  dot.className = 'size-1.5 shrink-0 rounded-full';
-  dot.style.background = line;
-  tag.replaceChildren(dot, name);
-  tag.style.top = `${top + 2}px`;
-  tag.className = cn(TAG, chosen ? 'bg-foreground text-background' : 'bg-card text-foreground');
-}
 
 /** Vans drawn over each other: the first one with their count, and a click zooms them apart. */
 function groupMarker(map: maplibregl.Map, crowd: Unit[]) {
@@ -111,6 +85,8 @@ export interface FleetMapProps {
   covered?: number;
   /** Drawn under the units, unless the layers menu has them hidden. */
   zones?: Zone[];
+  /** Where events cluster; given, the layers menu offers to show them. */
+  hotspots?: Hotspots;
   className?: string;
 }
 
@@ -125,6 +101,7 @@ export function FleetMap({
   onTrackPick,
   covered = 0,
   zones = NO_ZONES,
+  hotspots,
   className,
 }: FleetMapProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -304,6 +281,7 @@ export function FleetMap({
   }, [map, selectedId, units]);
 
   useZoneLayer(map, useMapLook().zones ? zones : NO_ZONES);
+  useHotspotLayer(map, theme, hotspots, cover);
   useTrackLine(map, theme, track);
   useMarks(map, marks, covered);
   useTrackPointer(map, track, onTrackHover, onTrackPick);
@@ -342,6 +320,7 @@ export function FleetMap({
         fitLabel={m.parts_tip_fit_to_view()}
         covered={covered}
         zones={zones.length > 0}
+        hotspots={hotspots}
       />
     </div>
   );

@@ -8975,6 +8975,71 @@
         }
       }
     },
+    "/v1/events/hotspots": {
+      "get": {
+        "summary": "The hexagons most events fell in, on the board or not, densest first.",
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "An event type, exactly as a card carries it.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "YYYY-MM-DD, an ISO moment, or epoch milliseconds.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The same, inclusive of the whole day when it is a day.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventHotspots"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/{id}": {
       "get": {
         "summary": "One card with its clips and its thread.",
@@ -15807,6 +15872,79 @@
           "trip",
           "related"
         ],
+        "additionalProperties": false
+      },
+      "EventHotspot": {
+        "type": "object",
+        "properties": {
+          "cell": {
+            "type": "string",
+            "description": "The H3 index of the hexagon."
+          },
+          "events": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "description": "What a report grouped by place calls it: the street address, then the centre."
+          },
+          "address": {
+            "description": "At its busiest spot; null until the install knows it.",
+            "type": ["string", "null"]
+          },
+          "centre": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lon": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lon"],
+            "additionalProperties": false
+          },
+          "corners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lat": {
+                  "type": "number"
+                },
+                "lon": {
+                  "type": "number"
+                }
+              },
+              "required": ["lat", "lon"],
+              "additionalProperties": false
+            },
+            "description": "Its outline, in order; the first is not repeated at the end."
+          }
+        },
+        "required": ["cell", "events", "name", "address", "centre", "corners"],
+        "additionalProperties": false
+      },
+      "EventHotspots": {
+        "type": "object",
+        "properties": {
+          "hotspots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventHotspot"
+            },
+            "description": "Densest first, as many as the install shows."
+          },
+          "events": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["hotspots", "events"],
         "additionalProperties": false
       },
       "EventPage": {

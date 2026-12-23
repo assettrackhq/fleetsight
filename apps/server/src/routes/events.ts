@@ -9,6 +9,7 @@ import {
   commentsOf,
   eventCounts,
   eventDetail,
+  hotspots,
   reviewEvent,
   searchEvents,
 } from '../domain/events/index.js';
@@ -22,6 +23,10 @@ export const events = new Hono<Vars>();
 
 events.get('/', signedIn, async (c) =>
   c.json(await searchEvents(withUnits(c), await readerZone(c))),
+);
+
+events.get('/hotspots', signedIn, async (c) =>
+  c.json(await hotspots(c.req.query(), await readerZone(c))),
 );
 
 events.get('/counts', signedIn, async (c) => {

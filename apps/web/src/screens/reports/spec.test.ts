@@ -53,6 +53,27 @@ describe('withGrouping', () => {
   });
 });
 
+it('starts a grouping by place as the ten densest, and takes its filter back after', () => {
+  const events: SpecField[] = [
+    ...fields.filter((f) => f.kind !== 'measure'),
+    { key: 'type', label: 'Type', kind: 'dimension', shape: 'text' },
+    { key: 'place', label: 'Place', kind: 'dimension', shape: 'text' },
+    { key: 'events', label: 'Events', kind: 'measure', shape: 'int' },
+  ];
+  const typed = { field: 'type', op: '=', value: 'speeding' };
+  const listed = { ...startOf('events', events), filter: [typed] };
+  const places = withGrouping(listed, 'place', events);
+  expect(places).toMatchObject({
+    groupBy: [{ field: 'place' }],
+    columns: ['place', 'events'],
+    metrics: [{ field: 'events', agg: 'sum' }],
+    filter: [typed, { field: 'place', op: '!=', value: 'No position' }],
+    sort: [{ by: 'events', dir: 'desc' }],
+    limit: 10,
+  });
+  expect(withGrouping(places, 'type', events).filter).toEqual([typed]);
+});
+
 describe('columnsOf', () => {
   it('offers every field but the scope keys ungrouped, and metrics with a count grouped', () => {
     expect(columnsOf(startOf('trips', fields), fields).map((c) => c.key)).not.toContain('unitId');

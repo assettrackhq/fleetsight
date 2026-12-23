@@ -2,6 +2,7 @@
 // change of grouping or source does to the columns already picked, and the spec a run is sent.
 // Everything is checked against the field catalogue the server sends, never a list kept here.
 
+import { NO_PLACE } from '@routly/contract';
 import type { ReportTemplate, SpecCondition, SpecField, SpecMetric } from '@/api';
 import { m } from '@/paraglide/messages.js';
 
@@ -23,6 +24,10 @@ const TIME_LABEL: Record<string, string> = {
   week: m.common_term_week(),
   month: m.common_term_month(),
 };
+/** Grouped by place, a report starts as the ten densest places, without the events that have none. */
+const PLACED: SpecCondition = { field: 'place', op: '!=', value: NO_PLACE };
+const DENSEST = 10;
+const isPlaced = (c: SpecCondition) => c.field === PLACED.field && c.value === PLACED.value;
 /** The unit is the scope's, so neither its id nor its groups list is a column of a row. */
 const SCOPE_KEYS = new Set(['unitId', 'unitGroup']);
 /** The column a count of rows takes. */
@@ -191,8 +196,23 @@ export function withGrouping(
       ...(spec.dense ? { dense: true } : {}),
     };
   }
+  const filter = next.filter?.filter((c) => !isPlaced(c)) ?? [];
+  if (grouping === 'place') {
+    const by = next.columns?.includes('events') ? 'events' : COUNT;
+    const columns = next.columns?.includes(by) ? next.columns : [...(next.columns ?? []), by];
+    return {
+      ...withColumns(next, columns, fields),
+      filter: [...filter, PLACED],
+      sort: [{ by, dir: 'desc' }],
+      limit: DENSEST,
+    };
+  }
   const sort = next.sort?.filter((s) => next.columns?.includes(s.by));
-  return { ...next, sort: sort?.length ? sort : undefined };
+  return {
+    ...next,
+    ...(next.filter ? { filter: filter.length ? filter : undefined } : {}),
+    sort: sort?.length ? sort : undefined,
+  };
 }
 
 /** What a run is sent: a condition still being typed is left out rather than refused. */

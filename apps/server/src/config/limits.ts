@@ -222,6 +222,13 @@ export const limits = {
     longestWindow: num('FS_PASSES_WINDOW_HOURS', 24) * HOUR_MS,
   },
 
+  /// Where events cluster, both product thresholds: how many of the densest hexagons the map draws,
+  /// and their size as an H3 resolution. At 9 one is about 200 m a side, a junction and its approaches.
+  hotspots: {
+    places: Math.max(1, Math.trunc(num('FS_HOTSPOT_PLACES', 10))),
+    resolution: within('FS_HOTSPOT_RESOLUTION', 9, { min: 4, max: 12, whole: true }),
+  },
+
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is
   /// too small queues requests and one that is too large exhausts the server's own connections.
   database: {
