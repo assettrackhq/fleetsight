@@ -2,7 +2,7 @@
 // often its fixes are fed again, so the firing key made from it is written once: a recompute or a
 // re-paid batch finds it there and fires nothing twice.
 import type { AlertEdge } from '@routly/contract';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import {
   alertSlug,
   alertsFor,
@@ -22,9 +22,48 @@ import { installZone } from '../settings/index.js';
 import { freshLate, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
+import { promotedStart } from './promote.js';
 import { beganAt, num, statusOf } from './status.js';
 
 export { beganAt };
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Status = 'fired' | 'late' | 'cooled' | 'capped';
+
+/// The actions a firing keeps: all of them when it fired, its clip and still when it pulls late.
+const keptActions = (row: AlertRow, status: Status, pull: boolean) =>
+  status === 'fired'
+    ? row.actions.map((action, index) => ({ action, index }))
+    : pull
+      ? row.actions.flatMap((action, index) =>
+          action.kind === 'video' || action.kind === 'image' ? [{ action, index }] : [],
+        )
+      : [];
+
+/// Writes one waiting action per action the firing keeps, at the moment of the firing.
+const addActions = async (
+  tx: Tx,
+  firingId: string,
+  row: AlertRow,
+  status: Status,
+  pull: boolean,
+  at: Date,
+) => {
+  const kept = keptActions(row, status, pull);
+  if (kept.length === 0) return;
+  await tx.insert(alertAction).values(
+    kept.map(({ action, index }) => ({
+      id: newId(),
+      firingId,
+      index,
+      kind: action.kind,
+      action,
+      status: 'waiting' as const,
+      /// A clip or a still is not on the camera's card yet; waiting here spends no try.
+      retryAt: readyAt(action, at),
+    })),
+  );
+};
 
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
@@ -186,6 +225,14 @@ export async function writeFirings(
   /// Each start's end in this batch, so a later late start already pulling the same episode is
   /// not pulled again; an open episode has none.
   const spot = (f: Firing) => `${f.alertId}\u0000${f.t.vehicleId}\u0000${f.place?.zoneId ?? ''}`;
+  /// Each spot's ends in this batch, oldest first, so a start in it before a later told one sees
+  /// an end between them that is not written yet.
+  const batchEnds = new Map<string, Date[]>();
+  for (const g of mine) {
+    if (g.edge !== 'end') continue;
+    const key = spot(g);
+    batchEnds.set(key, [...(batchEnds.get(key) ?? []), g.t.timestamp]);
+  }
   const nextEnd = new Map<string, Date>();
   const episodeEnds = new Map<Firing, Date>();
   for (const g of [...mine].reverse()) {
@@ -213,9 +260,21 @@ export async function writeFirings(
       fresh.has(f),
       judged,
       episodeEnds.get(f),
+      batchEnds.get(spot(f)),
     );
     if (!outcome) continue;
     const { status, start, pull } = outcome;
+    const promoted = await promotedStart(
+      row,
+      f,
+      outcome,
+      now,
+      zone,
+      judged,
+      heardOf,
+      unitsById,
+      checkReceivedAt,
+    );
     /// A camera end takes the key and the onset of the start it pairs with.
     const paired = f.pairs && start;
     const key = paired ? `${start.key}:end` : `alert:${row.id}:${f.t.id}`;
@@ -245,27 +304,21 @@ export async function writeFirings(
         .onConflictDoNothing()
         .returning({ id: alertFiring.id });
       if (!firing) return false;
-      const kept =
-        status === 'fired'
-          ? row.actions.map((action, index) => ({ action, index }))
-          : pull
-            ? row.actions.flatMap((action, index) =>
-                action.kind === 'video' || action.kind === 'image' ? [{ action, index }] : [],
-              )
-            : [];
-      if (kept.length > 0)
-        await tx.insert(alertAction).values(
-          kept.map(({ action, index }) => ({
-            id: newId(),
-            firingId: firing.id,
-            index,
-            kind: action.kind,
-            action,
-            status: 'waiting' as const,
-            /// A clip or a still is not on the camera's card yet; waiting here spends no try.
-            retryAt: readyAt(action, at),
-          })),
+      await addActions(tx, firing.id, row, status, pull, at);
+      if (promoted) {
+        await tx
+          .update(alertFiring)
+          .set({ status: promoted.outcome.status })
+          .where(eq(alertFiring.id, promoted.id));
+        await addActions(
+          tx,
+          promoted.id,
+          row,
+          promoted.outcome.status,
+          promoted.outcome.pull,
+          promoted.at,
         );
+      }
       return true;
     });
     if (made) written += 1;
