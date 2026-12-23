@@ -70,57 +70,63 @@ Three kinds of key, all in-process:
 - `*`, exported as `ALL` — the process-wide lane. A `*` turn waits for every running turn to
   finish — including a turn asked with no keys of its own — and holds later unit turns until it
   ends, so it is exclusive against every unit. Waiters keep FIFO order; once a `*` turn is waiting,
-  later unit turns queue behind it instead of starving it. An MCP write takes `*` before its
-  transaction opens: on PGlite one open transaction holds the server's single connection until it
-  returns, so a write that waited inside its transaction for a lane held by a turn that needs that
-  connection to finish would deadlock. Taking `*` first waits with no connection open, and inside
-  it the domain's own lane calls are keys the chain already holds and do not wait again, so engine
-  turns stay per-unit and only MCP writes serialise against them.
+  later unit turns queue behind it instead of starving it. On a single-connection database (PGlite)
+  an MCP write takes `*` before its transaction opens: one open transaction holds the server's
+  single connection until it returns, so a write that waited inside its transaction for a lane held
+  by a turn that needs that connection to finish would deadlock. Taking `*` first waits with no
+  connection open, and inside it the domain's own lane calls borrow keys the live chain already
+  holds and do not wait again, so engine turns stay per-unit and only MCP writes serialise against
+  them. A pooled PostgreSQL database has no such constraint: there an MCP write takes no `*`, and
+  its domain helpers wait only on the unit lanes the write touches.
 
-Implemented in `adapters/engine/lanes.ts` as one scheduler: a set of keys held by running turns and
-an in-process FIFO list of waiting turns. `serially(lane, work)` (or `serially([lane, …], work)`)
-appends a waiting turn and grants every waiting turn whose keys are free at that moment, so a turn
-never holds one key while waiting for another and there is no deadlock. The keys of a blocked turn are remembered for the rest of that
-pass, so a later turn on the same key queues behind it rather than jumping ahead; a waiting `*`
-turn stops the pass, so nothing behind it starts before it does and it cannot be starved. The
-scheduler keeps no per-key state: a key exists in the held set only while a turn is running and in
+Implemented in `adapters/engine/lanes.ts` as one scheduler: a map from each held key to the number
+of running turns holding it and an in-process FIFO list of waiting turns. `serially(lane, work)`
+(or `serially([lane, …], work)`) appends a waiting turn and grants every waiting turn whose keys
+are free at that moment, so a turn never holds one key while waiting for another and there is no
+deadlock. The keys of a blocked turn are remembered for the rest of that pass, so a later turn on
+the same key queues behind it rather than jumping ahead; a waiting `*` turn stops the pass, so
+nothing behind it starts before it does and it cannot be starved. Keys exist only while held and in
 the waiting list only while a turn waits, so nothing grows with the number of units seen. A turn's
 keys are released before its promise settles, so a throwing turn rejects its caller with its keys
 already free and leaves the lanes ready for the next turn. Each `serially` call captures
 `AsyncLocalStorage.snapshot()` at the call and starts its turn through it, so a queued turn runs
 in the async context that asked for it — its organisation (`withOrg`) and its transaction — not in
-whichever context released the lane. A turn asked for a key its calling chain already holds runs
-without queueing for it, so work under `*` reaches the domain helpers that take unit and ident
-lanes. The scheduler counts running turns apart from held keys, so a turn on no keys still holds
-`*` back until it completes.
+whichever context released the lane. A turn runs under a lease: the keys it owns, with the lease
+marked dead when the turn releases them. A `serially` called inside a live lease is a nested turn
+of the same chain: it borrows the lease's keys (counted again, so a nested turn that outlives its
+parent keeps them held), waits only for keys the chain does not hold yet, and still counts as
+running. A callback resumed from a released turn's async context still sees that lease, but it is
+dead, so the call queues as a root turn instead of borrowing keys nobody holds. The scheduler
+counts running turns apart from held keys, so a turn on no keys still holds `*` back until it
+completes.
 The change is in-process only; a second server process needs database locks and is out of scope.
 
 ## Every caller of `serially` and its key
 
-| Caller                                                  | What the turn does                                                                               | Key                                                                                                                                           |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain/ingest/ingest.ts` `ingestBatch`                 | writes the batch's rows, pays what it owes, feeds the engine                                     | `unit:<id>` for every unit in the batch and every unit owning an upload's pull request, and `ident:<ident>` for every ident no unit holds yet |
-| `domain/ingest/ingest.ts` `settleOwed`                  | pays what a queued batch stored as owed, replays its units                                       | `unit:<id>` for the units in `owed.replays`, `owed.learned` and `owed.moments`, and the request owners of `owed.pulls`/`owed.verdicts`        |
-| `adapters/engine/replay.ts` `runReplays` — `step`       | one recompute chunk of one unit                                                                  | `unit:<vehicleId>`                                                                                                                            |
-| `adapters/engine/replay.ts` `runReplays` — `failedTurn` | records a failed chunk of one unit                                                               | `unit:<vehicleId>`                                                                                                                            |
-| `jobs/intervals.ts` `runSweeps`                         | silence sweep of every unit, connectivity monitor, transitions, last-sweep row                   | `*`                                                                                                                                           |
-| `jobs/connection.ts` `connectionJob`                    | closes quiet connections of every unit and fires their moments                                   | `*`                                                                                                                                           |
-| `domain/alerts/store.ts` `saveAlert` (update)           | updates the alert and drops its engine state and owed firings                                    | `*`                                                                                                                                           |
-| `domain/alerts/store.ts` `deleteAlert`                  | trashes the alert, cancels owed firings, drops its engine state                                  | `*`                                                                                                                                           |
-| `domain/alerts/forget.ts` `forgetScope`                 | strips a unit or group from alerts, drops a switched-off alert's engine state                    | `*`                                                                                                                                           |
-| `domain/zones/zones.ts` `replay`                        | asks a recompute of each unit a changed zone now covers or no longer covers                      | `unit:<id>` per unit, one turn each                                                                                                           |
-| `domain/zones/zones.ts` `deleteZone`                    | trashes the zone and forgets it from alerts in one transaction                                   | `*`                                                                                                                                           |
-| `domain/zones/groups.ts` `deleteZoneGroup`              | trashes the zone group and forgets it from alerts in one transaction                             | `*`                                                                                                                                           |
-| `domain/sensors/channels.ts` `afterSensors`             | drops the readings a sensor edit invalidated and asks the unit's recompute when ignition changed | `unit:<vehicleId>`                                                                                                                            |
-| `domain/sensors/trash.ts` `replayUnit`                  | asks a restored sensor's unit to recompute                                                       | `unit:<vehicleId>`                                                                                                                            |
-| `domain/fleet/trash.ts` `restored`                      | asks a restored unit to recompute                                                                | none of its own: runs inside `restoreFromTrash`'s turn holding `unit:<id>` and `ident:<ident>`                                                |
-| `domain/fleet/vehicles.ts` `changeUnit`                 | changes the unit and its trip settings, rekeying when asked, and asks its recompute              | `unit:<id>` and the ident lanes of the ident it has and the ident it moves to                                                                 |
-| `domain/fleet/vehicles.ts` `removeUnit`                 | snapshots the unit into the trash and deletes it                                                 | `unit:<id>` and `ident:<ident>`                                                                                                               |
-| `domain/fleet/vehicles.ts` `addUnit`                    | registers a unit for an ident no unit holds yet                                                  | `ident:<ident>`                                                                                                                               |
-| `domain/fleet/unitImport.ts` `importUnits`              | registers the units its plan adds, in one transaction                                            | `ident:<ident>` for each ident it adds                                                                                                        |
-| `domain/trash/trash.ts` `restoreFromTrash`              | puts a snapshot's rows and links back, then runs the kind's `restored` hook, as one turn         | the kind's `lanes`: for a vehicle, `unit:<id>` and `ident:<ident>` of the snapshotted unit                                                    |
-| `cli/commands.ts` `askRecompute`                        | asks one unit to recompute from the epoch                                                        | `unit:<unit.id>`                                                                                                                              |
-| `mcp/server.ts` `attempt` (write and dry run)           | runs a write tool's transaction (rolled back on a dry run) and its audit row                     | `*`, taken before the transaction opens so no transaction waits on a lane while holding the single connection                                 |
+| Caller                                                  | What the turn does                                                                               | Key                                                                                                                                                                      |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `domain/ingest/ingest.ts` `ingestBatch`                 | writes the batch's rows, pays what it owes, feeds the engine                                     | `unit:<id>` for every unit in the batch and every unit owning an upload's pull request, and `ident:<ident>` for every ident no unit holds yet                            |
+| `domain/ingest/ingest.ts` `settleOwed`                  | pays what a queued batch stored as owed, replays its units                                       | `unit:<id>` for the units in `owed.replays`, `owed.learned` and `owed.moments`, and the request owners of `owed.pulls`/`owed.verdicts`                                   |
+| `adapters/engine/replay.ts` `runReplays` — `step`       | one recompute chunk of one unit                                                                  | `unit:<vehicleId>`                                                                                                                                                       |
+| `adapters/engine/replay.ts` `runReplays` — `failedTurn` | records a failed chunk of one unit                                                               | `unit:<vehicleId>`                                                                                                                                                       |
+| `jobs/intervals.ts` `runSweeps`                         | silence sweep of every unit, connectivity monitor, transitions, last-sweep row                   | `*`                                                                                                                                                                      |
+| `jobs/connection.ts` `connectionJob`                    | closes quiet connections of every unit and fires their moments                                   | `*`                                                                                                                                                                      |
+| `domain/alerts/store.ts` `saveAlert` (update)           | updates the alert and drops its engine state and owed firings                                    | `*`                                                                                                                                                                      |
+| `domain/alerts/store.ts` `deleteAlert`                  | trashes the alert, cancels owed firings, drops its engine state                                  | `*`                                                                                                                                                                      |
+| `domain/alerts/forget.ts` `forgetScope`                 | strips a unit or group from alerts, drops a switched-off alert's engine state                    | `*`                                                                                                                                                                      |
+| `domain/zones/zones.ts` `replay`                        | asks a recompute of each unit a changed zone now covers or no longer covers                      | `unit:<id>` per unit, one turn each                                                                                                                                      |
+| `domain/zones/zones.ts` `deleteZone`                    | trashes the zone and forgets it from alerts in one transaction                                   | `*`                                                                                                                                                                      |
+| `domain/zones/groups.ts` `deleteZoneGroup`              | trashes the zone group and forgets it from alerts in one transaction                             | `*`                                                                                                                                                                      |
+| `domain/sensors/channels.ts` `afterSensors`             | drops the readings a sensor edit invalidated and asks the unit's recompute when ignition changed | `unit:<vehicleId>`                                                                                                                                                       |
+| `domain/sensors/trash.ts` `replayUnit`                  | asks a restored sensor's unit to recompute                                                       | `unit:<vehicleId>`                                                                                                                                                       |
+| `domain/fleet/trash.ts` `restored`                      | asks a restored unit to recompute                                                                | none of its own: runs inside `restoreFromTrash`'s turn holding `unit:<id>` and `ident:<ident>`                                                                           |
+| `domain/fleet/vehicles.ts` `changeUnit`                 | changes the unit and its trip settings, rekeying when asked, and asks its recompute              | `unit:<id>` and the ident lanes of the ident it has and the ident it moves to                                                                                            |
+| `domain/fleet/vehicles.ts` `removeUnit`                 | snapshots the unit into the trash and deletes it                                                 | `unit:<id>` and `ident:<ident>`                                                                                                                                          |
+| `domain/fleet/vehicles.ts` `addUnit`                    | registers a unit for an ident no unit holds yet                                                  | `ident:<ident>`                                                                                                                                                          |
+| `domain/fleet/unitImport.ts` `importUnits`              | registers the units its plan adds, in one transaction                                            | `ident:<ident>` for each ident it adds                                                                                                                                   |
+| `domain/trash/trash.ts` `restoreFromTrash`              | consumes the snapshot row, puts its rows and links back, then runs the kind's `restored` hook    | the kind's `lanes`: for a vehicle, `unit:<id>` and `ident:<ident>` of the snapshotted unit                                                                               |
+| `cli/commands.ts` `askRecompute`                        | asks one unit to recompute from the epoch                                                        | `unit:<unit.id>`                                                                                                                                                         |
+| `mcp/server.ts` `attempt` (write and dry run)           | runs a write tool's transaction (rolled back on a dry run) and its audit row                     | `*` on a single-connection database, taken before the transaction opens; none on a pooled PostgreSQL database, where the domain helpers take only the unit lanes touched |
 
 `requestReplay` and `feed` have no lane of their own: they are only called from inside one of the
 turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s settle/replay, `feed`,
@@ -128,9 +134,10 @@ turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s set
 key. `domain/alerts/forget.ts` `forgetZone` is not a turn of its own either: it runs inside the
 caller's `*` turn and transaction (`deleteZone`, `deleteZoneGroup`). A caller adding a new
 `requestReplay` or `feed` wraps it in `serially(unitLane(id), …)`. `runReplays` runs each unit
-of a round as its own `serially(unitLane(id), …)` turn, at most `limits.units.replaysAtOnce` of
-them at a time: one unit's slow chunk does not hold the rest of the round back, and a long round
-leaves connections and memory to the live feed.
+of a round as its own `serially(unitLane(id), …)` turn, in oldest-first order, at most
+`limits.units.replaysAtOnce` of them at a time through `infra/mapLimit.ts`: one unit's slow chunk
+does not hold the rest of the round back, and a long round leaves connections and memory to the
+live feed.
 
 ## Rejected alternatives
 

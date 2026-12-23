@@ -5,9 +5,9 @@ const { db, rowsOf } = await import('../../db/client.js');
 const { layout, trash, user, vehicle, event } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
-const { purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashPage } = await import(
-  './index.js'
-);
+const { serially, unitLane, waitingKeys } = await import('../../adapters/engine/index.js');
+const { dropFromTrash, purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashPage } =
+  await import('./index.js');
 
 const USER = 'trash-user';
 const by = { id: 'trash-user', name: 'Kim' };
@@ -16,6 +16,18 @@ await db.insert(user).values({ id: USER, email: 'trash@test', name: 'Kim', passw
 
 const restored = vi.fn();
 const purged = vi.fn();
+const gatedRestored = vi.fn();
+const gatedPurged = vi.fn();
+const GATED_LANE = unitLane('restore-race');
+registerTrashKind({
+  kind: 'gated_layout',
+  table: 'layout',
+  action: 'settings.write',
+  label: (row) => String(row.name),
+  lanes: () => [GATED_LANE],
+  restored: gatedRestored,
+  purged: gatedPurged,
+});
 registerTrashKind({
   kind: 'layout',
   table: 'layout',
@@ -36,6 +48,8 @@ beforeEach(async () => {
   await db.delete(trash);
   restored.mockClear();
   purged.mockClear();
+  gatedRestored.mockClear();
+  gatedPurged.mockClear();
 });
 
 const aLayout = async (id: string, name: string) => {
@@ -166,4 +180,64 @@ it('points linked rows back at the record on restore', async () => {
   expect((await db.select().from(event).where(eq(event.id, 'linked-e')))[0]?.vehicleId).toBe(
     'linked-v',
   );
+});
+
+const queuedOn = async (lane: string) => {
+  for (let tries = 0; tries < 1_000; tries++) {
+    if (waitingKeys().includes(lane)) return;
+    await new Promise<void>((done) => setImmediate(done));
+  }
+  throw new Error(`nothing queued on ${lane}`);
+};
+
+const holdLane = (lane: string) => {
+  let release = () => {};
+  const parked = new Promise<void>((done) => (release = done));
+  const turn = serially(lane, () => parked);
+  return { turn, release: () => release() };
+};
+
+it('returns null and restores nothing when the snapshot was dropped while the restore waited', async () => {
+  await aLayout('l-race-drop', 'Race Drop');
+  const item = await putInTrash('gated_layout', 'l-race-drop', by);
+  const holder = holdLane(GATED_LANE);
+  const restoring = restoreFromTrash(item!.id);
+  await queuedOn(GATED_LANE);
+  expect(await dropFromTrash(item!.id)).toBe(true);
+  holder.release();
+  await holder.turn;
+  expect(await restoring).toBeNull();
+  expect(gatedRestored).not.toHaveBeenCalled();
+  expect(await db.select().from(layout).where(eq(layout.id, 'l-race-drop'))).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
+});
+
+it('restores a snapshot before a drop that is still awaiting its purge hook', async () => {
+  await aLayout('l-race-back', 'Race Back');
+  const item = await putInTrash('gated_layout', 'l-race-back', by);
+  let reachedPurge = () => {};
+  const purgeStarted = new Promise<void>((done) => (reachedPurge = done));
+  let releasePurge = () => {};
+  gatedPurged.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        reachedPurge();
+        releasePurge = done;
+      }),
+  );
+  const holder = holdLane(GATED_LANE);
+  const restoring = restoreFromTrash(item!.id);
+  await queuedOn(GATED_LANE);
+  const dropping = dropFromTrash(item!.id);
+  await purgeStarted;
+  holder.release();
+  await holder.turn;
+  expect(await restoring).toMatchObject({
+    item: { recordId: 'l-race-back', kind: 'gated_layout' },
+  });
+  expect(gatedRestored).toHaveBeenCalledTimes(1);
+  expect(await db.select().from(layout).where(eq(layout.id, 'l-race-back'))).toHaveLength(1);
+  releasePurge();
+  expect(await dropping).toBe(false);
+  expect((await trashPage()).items).toEqual([]);
 });

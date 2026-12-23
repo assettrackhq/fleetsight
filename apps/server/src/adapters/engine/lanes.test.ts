@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ALL, heldKeys, serially, unitLane } from './lanes.js';
+import { ALL, heldKeys, serially, unitLane, waitingKeys } from './lanes.js';
 
 /// A turn on `lane` that stays open until the returned release is called.
 const held = (lane: string) => {
@@ -121,6 +121,138 @@ it('takes a lane its own chain already holds without waiting for it', async () =
   expect(order).toEqual(['inner', 'outer']);
 });
 
+it('queues a callback that outlived an ALL turn behind the lane it now asks for', async () => {
+  const order: string[] = [];
+  let deferred = () => Promise.resolve();
+  await serially(ALL, async () => {
+    deferred = () =>
+      serially(unitLane('late'), async () => {
+        order.push('late');
+      });
+  });
+  const holder = held(unitLane('late'));
+  const ran = deferred();
+  expect(waitingKeys()).toEqual([unitLane('late')]);
+  await Promise.resolve();
+  expect(order).toEqual([]);
+  holder.release();
+  await Promise.all([holder.done, ran]);
+  expect(order).toEqual(['late']);
+});
+
+it('queues a callback that outlived a unit turn behind an ALL turn', async () => {
+  const order: string[] = [];
+  let deferred = () => Promise.resolve();
+  await serially(unitLane('gone'), async () => {
+    deferred = () =>
+      serially(unitLane('gone'), async () => {
+        order.push('deferred');
+      });
+  });
+  const everywhere = held(ALL);
+  const ran = deferred();
+  expect(waitingKeys()).toEqual([unitLane('gone')]);
+  await Promise.resolve();
+  expect(order).toEqual([]);
+  everywhere.release();
+  await Promise.all([everywhere.done, ran]);
+  expect(order).toEqual(['deferred']);
+});
+
+it('keeps ALL held for a nested turn that outlives the ALL turn that spawned it', async () => {
+  let releaseChild = () => {};
+  let child: Promise<void> | undefined;
+  await serially(ALL, async () => {
+    child = serially(unitLane('child-lane'), async () => {
+      await new Promise<void>((done) => (releaseChild = done));
+    });
+  });
+  expect(heldKeys()).toContain(ALL);
+  let nextRan = false;
+  const next = serially(ALL, async () => {
+    nextRan = true;
+  });
+  expect(waitingKeys()).toContain(ALL);
+  await Promise.resolve();
+  expect(nextRan).toBe(false);
+  releaseChild();
+  await Promise.all([child, next]);
+  expect(nextRan).toBe(true);
+  expect(heldKeys()).toEqual([]);
+});
+
+it('keeps a unit lane held for a nested turn that outlives the turn that spawned it', async () => {
+  let releaseChild = () => {};
+  let child: Promise<void> | undefined;
+  await serially(unitLane('held'), async () => {
+    child = serially(unitLane('held'), async () => {
+      await new Promise<void>((done) => (releaseChild = done));
+    });
+  });
+  expect(heldKeys()).toEqual([unitLane('held')]);
+  let nextRan = false;
+  const next = serially(unitLane('held'), async () => {
+    nextRan = true;
+  });
+  expect(waitingKeys()).toEqual([unitLane('held')]);
+  await Promise.resolve();
+  expect(nextRan).toBe(false);
+  releaseChild();
+  await Promise.all([child, next]);
+  expect(nextRan).toBe(true);
+  expect(heldKeys()).toEqual([]);
+});
+
+it('keeps borrowed keys held while a nested turn waits for a new lane', async () => {
+  const holder = held(unitLane('new-lane'));
+  let releaseChild = () => {};
+  let childBegan = () => {};
+  const childStarted = new Promise<void>((done) => (childBegan = done));
+  let child: Promise<void> | undefined;
+  await serially(unitLane('borrowed'), async () => {
+    child = serially(unitLane('new-lane'), async () => {
+      childBegan();
+      await new Promise<void>((done) => (releaseChild = done));
+    });
+  });
+  expect(heldKeys().sort()).toEqual([unitLane('borrowed'), unitLane('new-lane')].sort());
+  expect(waitingKeys()).toEqual([unitLane('new-lane')]);
+  let sameRan = false;
+  const same = serially(unitLane('borrowed'), async () => {
+    sameRan = true;
+  });
+  expect(waitingKeys()).toContain(unitLane('borrowed'));
+  holder.release();
+  await holder.done;
+  await childStarted;
+  expect(sameRan).toBe(false);
+  releaseChild();
+  await Promise.all([child, same]);
+  expect(sameRan).toBe(true);
+  expect(heldKeys()).toEqual([]);
+});
+
+it('holds ALL back for a nested turn that outlives its parent unit turn', async () => {
+  let releaseChild = () => {};
+  let child: Promise<void> | undefined;
+  await serially(unitLane('parent'), async () => {
+    child = serially(unitLane('parent'), async () => {
+      await new Promise<void>((done) => (releaseChild = done));
+    });
+  });
+  let allRan = false;
+  const everywhere = serially(ALL, async () => {
+    allRan = true;
+  });
+  expect(waitingKeys()).toContain(ALL);
+  await Promise.resolve();
+  expect(allRan).toBe(false);
+  releaseChild();
+  await Promise.all([child, everywhere]);
+  expect(allRan).toBe(true);
+  expect(heldKeys()).toEqual([]);
+});
+
 it('does not starve a waiting process-wide turn behind a stream of unit turns', async () => {
   const running = held(unitLane('a'));
   const order: string[] = [];
@@ -223,28 +355,6 @@ it("keeps each queued caller in its own organisation, not the releasing turn's",
   });
   await Promise.all([one, two]);
   expect(seen).toEqual(['org-one', 'org-two']);
-});
-
-it('waits like any other for work a finished turn left running', async () => {
-  const order: string[] = [];
-  let go = () => {};
-  const later = new Promise<void>((done) => (go = done));
-  let left: Promise<void> = Promise.resolve();
-  await serially(unitLane('left'), async () => {
-    left = later.then(() =>
-      serially(unitLane('left'), async () => {
-        order.push('left');
-      }),
-    );
-  });
-  const holder = held(unitLane('left'));
-  await tick();
-  go();
-  await tick();
-  expect(order).toEqual([]);
-  holder.release();
-  await Promise.all([holder.done, left]);
-  expect(order).toEqual(['left']);
 });
 
 it('runs a turn that asks for no lane inside the process-wide turn it is part of', async () => {

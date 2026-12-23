@@ -1,16 +1,21 @@
 // Keyed, in-process turns of the engine: one unit keeps its order, unrelated units go beside it, and
 // work that changes state shared by every unit (`ALL`) runs alone.
 //
-// The scheduler keeps the set of keys held by running turns and a FIFO list of waiting turns. Each
-// waiting turn is granted every key it needs at once, so no turn holds one key while waiting for
-// another; a later turn touching a key an earlier waiting turn claimed waits behind it, and a waiting
-// `ALL` turn holds every turn behind it back instead of being starved. Keys live only in `held` while
-// a turn runs and in the waiting list while a turn waits, so nothing grows with the units seen. A
-// turn that throws releases its keys before its caller sees the rejection. A queued turn runs in the
-// async context that asked for it (the caller's organisation, its transaction), whatever context
-// released the lane holds. A lane the calling chain already holds is not waited for again: a write
-// that took `ALL` before opening its transaction can call the domain's own lane-taking helpers
-// without waiting on the lane it holds itself.
+// The scheduler keeps the keys held by running turns, each with a count of the turns holding it, and
+// a FIFO list of waiting turns. Each waiting turn is granted every key it needs at once, so no turn
+// holds one key while waiting for another; a later turn touching a key an earlier waiting turn
+// claimed waits behind it, and a waiting `ALL` turn holds every turn behind it back instead of being
+// starved. Keys live only in the held map while a turn runs and in the waiting list while a turn
+// waits, so nothing grows with the units seen. A turn that throws releases its keys before its
+// caller sees the rejection. A queued turn runs in the async context that asked for it (the caller's
+// organisation, its transaction), whatever context released the lane holds.
+//
+// A turn runs under a lease: the keys it holds, marked dead when the turn releases them. A `serially`
+// called from inside a live lease is a nested turn of the same chain: it borrows the lease's keys
+// (counted again, so a child outliving its parent keeps them held) and waits only for keys the chain
+// does not hold yet. The nested turn still counts as running. A callback reactivated from a released
+// turn's async context still sees that lease, but the lease is dead, so it queues as a root turn
+// rather than borrowing keys nobody holds any more.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const ALL = '*';
@@ -25,33 +30,27 @@ export const unitLane = (vehicleId: string): Lane => `unit:${vehicleId}`;
 /// feeding the engine.
 export const identLane = (ident: string): Lane => `ident:${ident}`;
 
+/// What a running turn holds as seen by the calls inside its async context; `live` is cleared the
+/// moment the turn releases its keys, so a callback that outlives it cannot borrow them.
+type Lease = { keys: ReadonlySet<string>; live: boolean };
+
 type Waiting = {
+  /// The keys this turn still has to acquire.
   keys: string[];
-  work: () => Promise<unknown>;
+  /// Keys borrowed from the calling chain's live lease, already counted in `held`.
+  borrowed: string[];
+  enter: (lease: Lease) => Promise<unknown>;
   resolve: (value: unknown) => void;
   reject: (err: unknown) => void;
 };
 
-const held = new Set<string>();
+/// Each key with the number of running turns holding it (a chain's nested turns count separately).
+const held = new Map<string, number>();
 const waiting: Waiting[] = [];
-/// Turns whose work is running, whatever keys they hold: a turn on no keys still excludes `ALL`,
-/// which starts only when nothing at all is running.
+/// Turns whose work is running, nested turns included: a turn on no keys still excludes `ALL`,
+/// which starts only when nothing at all is running and nothing awaits release.
 let running = 0;
-/// A turn as the work inside it sees it: its keys, whether it is still running, and the turn it was
-/// started from.
-type Chain = { keys: string[]; live: boolean; outer?: Chain };
-/// Lanes the calling async chain already holds. Taking one of them again is a no-op, so work that
-/// runs under `ALL` (an MCP write, which took the process lane before its transaction) can reach the
-/// lane-taking domain helpers without waiting on the lane its own chain holds. Work that outlives its
-/// turn keeps the context but not the lanes, so it waits like any other.
-const inherited = new AsyncLocalStorage<Chain>();
-
-/// The running turns the caller is inside of; empty outside any turn.
-function insideOf(chain: Chain | undefined): Chain[] {
-  const turns: Chain[] = [];
-  for (let turn = chain; turn; turn = turn.outer) if (turn.live) turns.push(turn);
-  return turns;
-}
+const leases = new AsyncLocalStorage<Lease>();
 
 function lanesOf(lanes: Lane | Lane[]): string[] {
   const list = Array.isArray(lanes) ? lanes : [lanes];
@@ -59,28 +58,47 @@ function lanesOf(lanes: Lane | Lane[]): string[] {
   return [...new Set(list)];
 }
 
-function release(turn: Waiting): void {
+function addHeld(keys: Iterable<string>): void {
+  for (const key of keys) held.set(key, (held.get(key) ?? 0) + 1);
+}
+
+function dropHeld(keys: Iterable<string>): void {
+  for (const key of keys) {
+    const left = (held.get(key) ?? 0) - 1;
+    if (left > 0) held.set(key, left);
+    else held.delete(key);
+  }
+}
+
+function finish(lease: Lease, holds: string[]): void {
+  lease.live = false;
   running -= 1;
-  for (const key of turn.keys) held.delete(key);
+  dropHeld(holds);
   pump();
 }
 
-function start(turn: Waiting): void {
+function start(entry: Waiting, leaseKeys: string[]): void {
+  /// Borrowed keys were counted when the call was made; new keys are counted as they are granted.
+  const holds = [...entry.borrowed, ...entry.keys];
   running += 1;
-  for (const key of turn.keys) held.add(key);
+  addHeld(entry.keys);
+  const lease: Lease = { keys: new Set(leaseKeys), live: true };
   void Promise.resolve()
-    .then(turn.work)
+    .then(() => entry.enter(lease))
     .then(
       (value) => {
-        release(turn);
-        turn.resolve(value);
+        finish(lease, holds);
+        entry.resolve(value);
       },
       (err: unknown) => {
-        release(turn);
-        turn.reject(err);
+        finish(lease, holds);
+        entry.reject(err);
       },
     );
 }
+
+const leaseKeysOf = (borrowed: string[], keys: string[]): string[] =>
+  keys.includes(ALL) ? [ALL] : [...borrowed, ...keys];
 
 function pump(): void {
   const claimed = new Set<string>();
@@ -89,9 +107,11 @@ function pump(): void {
     const turn = waiting[at];
     if (!turn) break;
     if (turn.keys.includes(ALL)) {
-      if (running === 0 && claimed.size === 0) {
+      /// A borrowed ref outliving its parent means a nested turn still has work to do under keys a
+      /// later `ALL` must exclude.
+      if (running === 0 && held.size === 0 && claimed.size === 0) {
         waiting.splice(at, 1);
-        start(turn);
+        start(turn, leaseKeysOf(turn.borrowed, turn.keys));
       }
       /// `ALL` excludes everything: nothing behind it may start before it does.
       return;
@@ -106,34 +126,52 @@ function pump(): void {
       continue;
     }
     waiting.splice(at, 1);
-    start(turn);
+    start(turn, leaseKeysOf(turn.borrowed, turn.keys));
   }
 }
 
 /**
  * Runs `work` once every key in `lanes` is free. Turns asking for the same key run in the order they
  * were asked; turns on disjoint keys run beside each other. Keys are released before the returned
- * promise settles.
+ * promise settles. Inside a running turn's async context, keys the live lease already holds are
+ * borrowed instead of waited for, and counted so they stay held until the nested turn ends.
  */
 export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promise<T> {
   /// Taken here, at the call, because the queue may start this turn from another caller's context.
   const context = AsyncLocalStorage.snapshot();
-  const outer = inherited.getStore();
   const asked = lanesOf(lanes);
-  const inside = insideOf(outer);
-  const keys = asked.filter(
-    (key) => !inside.some((turn) => turn.keys.includes(ALL) || turn.keys.includes(key)),
-  );
-  /// Nothing new to take, or nothing asked: queued, it would wait behind the turn it is part of.
-  if (inside.length > 0 && keys.length === 0) return Promise.resolve().then(work);
+  const parent = leases.getStore();
+  const live = parent?.live ? parent : undefined;
+  const keys =
+    live === undefined
+      ? asked
+      : live.keys.has(ALL)
+        ? []
+        : asked.filter((key) => !live.keys.has(key));
+  const borrowed = live === undefined ? [] : [...live.keys];
+  const enter = (lease: Lease) => context(() => leases.run(lease, work)) as Promise<unknown>;
+  /// A nested turn with nothing new to take cannot be blocked: it already holds what it touches.
+  if (live !== undefined && keys.length === 0) {
+    addHeld(borrowed);
+    return new Promise<T>((resolve, reject) => {
+      start(
+        {
+          keys,
+          borrowed,
+          enter,
+          resolve: resolve as (value: unknown) => void,
+          reject,
+        },
+        borrowed,
+      );
+    });
+  }
+  if (borrowed.length > 0) addHeld(borrowed);
   return new Promise<T>((resolve, reject) => {
-    const chain: Chain = { keys, live: true, outer };
     waiting.push({
       keys,
-      work: () =>
-        context(() => inherited.run(chain, work)).finally(() => {
-          chain.live = false;
-        }),
+      borrowed,
+      enter,
       resolve: resolve as (value: unknown) => void,
       reject,
     });
@@ -142,7 +180,7 @@ export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promi
 }
 
 /// The keys currently held by running turns, for tests that the held set empties after use.
-export const heldKeys = (): string[] => [...held];
+export const heldKeys = (): string[] => [...held.keys()];
 
 /// The keys of the turns still waiting for a free lane, for tests of what is queued.
 export const waitingKeys = (): string[] => waiting.flatMap((turn) => turn.keys);

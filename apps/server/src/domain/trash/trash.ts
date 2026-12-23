@@ -159,36 +159,46 @@ export async function restoreFromTrash(
   const [found] = await db.select().from(trash).where(eq(trash.id, trashId));
   if (!found) return null;
   const spec = kinds.get(found.kind);
-  // jsonb does not keep key order: root and children come back in the kind's own table order.
-  const ordered = spec ? [spec.table, ...(spec.children ?? []).map((child) => child.table)] : [];
-  const tables = [
-    ...ordered.filter((table) => (found.rows[table]?.length ?? 0) > 0),
-    ...Object.keys(found.rows).filter(
-      (table) => !ordered.includes(table) && !table.startsWith('link:'),
-    ),
-  ];
-  const childColumns = new Map((spec?.children ?? []).map((child) => [child.table, child.column]));
   const run = async () => {
+    let consumed: typeof trash.$inferSelect | null = null;
     try {
-      await db.transaction(async (tx) => {
+      consumed = await db.transaction(async (tx) => {
+        /// The row is consumed first, inside the transaction: a drop or purge that took it while the
+        /// restore waited on its lanes leaves nothing to put back, and the caller gets `null`.
+        const [row] = await tx.delete(trash).where(eq(trash.id, trashId)).returning();
+        if (!row) return null;
+        const kind = kinds.get(row.kind);
+        // jsonb does not keep key order: root and children come back in the kind's own table order.
+        const ordered = kind
+          ? [kind.table, ...(kind.children ?? []).map((child) => child.table)]
+          : [];
+        const tables = [
+          ...ordered.filter((table) => (row.rows[table]?.length ?? 0) > 0),
+          ...Object.keys(row.rows).filter(
+            (table) => !ordered.includes(table) && !table.startsWith('link:'),
+          ),
+        ];
+        const childColumns = new Map(
+          (kind?.children ?? []).map((child) => [child.table, child.column]),
+        );
         for (const table of tables) {
           const childColumn = childColumns.get(table);
           // A trigger on the record's own insert may seed children (a unit's default sensors): the
           // snapshot's rows replace them.
-          if (childColumn !== undefined && table !== spec?.table)
+          if (childColumn !== undefined && table !== kind?.table)
             await tx.execute(
-              sql`delete from ${tableOf(table)} t where ${sql.identifier(childColumn)} = ${found.recordId} and ${mine(found.orgId)}`,
+              sql`delete from ${tableOf(table)} t where ${sql.identifier(childColumn)} = ${row.recordId} and ${mine(row.orgId)}`,
             );
-          for (const row of found.rows[table] ?? []) {
+          for (const one of row.rows[table] ?? []) {
             // note: a column added after the snapshot comes back null, not its default; a restore across such a migration needs the default filled in.
             await tx.execute(
-              sql`insert into ${tableOf(table)} select * from jsonb_populate_record(null::${tableOf(table)}, ${JSON.stringify(row)}::jsonb)`,
+              sql`insert into ${tableOf(table)} select * from jsonb_populate_record(null::${tableOf(table)}, ${JSON.stringify(one)}::jsonb)`,
             );
           }
         }
-        for (const link of spec?.links ?? []) {
-          const ids = (found.rows[`link:${link.table}.${link.column}`] ?? [])
-            .map((row) => row.id)
+        for (const link of kind?.links ?? []) {
+          const ids = (row.rows[`link:${link.table}.${link.column}`] ?? [])
+            .map((entry) => entry.id)
             .filter((id): id is string => typeof id === 'string');
           if (ids.length === 0) continue;
           const list = sql.join(
@@ -196,20 +206,21 @@ export async function restoreFromTrash(
             sql`, `,
           );
           await tx.execute(
-            sql`update ${tableOf(link.table)} t set ${sql.identifier(link.column)} = ${found.recordId}
+            sql`update ${tableOf(link.table)} t set ${sql.identifier(link.column)} = ${row.recordId}
               where t.id = any(array[${list}]::text[])
-                and ${sql.identifier(link.column)} is null and ${mine(found.orgId)}`,
+                and ${sql.identifier(link.column)} is null and ${mine(row.orgId)}`,
           );
         }
-        await tx.delete(trash).where(eq(trash.id, trashId));
+        return row;
       });
     } catch (err) {
       const conflict = conflictOf(err);
       if (conflict !== null) return { conflict };
       throw err;
     }
-    await spec?.restored?.(found.recordId, found.rows);
-    return { item: toItem(found) };
+    if (!consumed) return null;
+    await kinds.get(consumed.kind)?.restored?.(consumed.recordId, consumed.rows);
+    return { item: toItem(consumed) };
   };
   const lanes = spec?.lanes?.(found.recordId, found.rows) ?? [];
   return lanes.length > 0 ? await serially(lanes, run) : await run();

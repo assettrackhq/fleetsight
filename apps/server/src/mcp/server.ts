@@ -9,6 +9,7 @@ import { listUnits, unitAnswer } from '../domain/fleet/index.js';
 import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { VERSION } from '../infra/version.js';
+import { deps } from '../ports/index.js';
 import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
@@ -72,10 +73,12 @@ async function rehearse(shape: ToolShape, asked: Record<string, unknown>, caller
  * paths. A write runs in one transaction with its own audit row, so the refusal's "nothing was
  * changed" holds whichever of the two threw. A dry run leaves the row a read leaves.
  *
- * A write takes the process-wide lane before its transaction opens. On PGlite a transaction holds
- * the one connection to its end, so a lane waited for from inside it could never be freed by the
- * turn holding the lane, which needs that connection to finish; waiting first, with no connection
- * open, cannot cross. Inside, the domain's own lane calls are lanes this chain already holds.
+ * On a single-connection database (PGlite) a write takes the process-wide lane before its
+ * transaction opens: a transaction holds the one connection to its end, so a lane waited for from
+ * inside it could never be freed by the turn holding the lane, which needs that connection to
+ * finish; waiting first, with no connection open, cannot cross. A pooled PostgreSQL database has
+ * no such constraint, so there the write opens straight away and its domain helpers wait only on
+ * the unit lanes it touches; taking `ALL` there would freeze every ingest for an unrelated save.
  */
 async function attempt(
   spec: (typeof SERVED)[number],
@@ -93,12 +96,16 @@ async function attempt(
       const measurement = await measurementFor(caller);
       const converted = inputFor(spec.name, asked, measurement);
       /// Both a real write and a dry run open a transaction and reach the domain's lane takers,
-      /// so both wait for the process lane first, outside the transaction.
+      /// so on one connection both wait for the process lane first, outside the transaction.
       const write = async () =>
         dry
           ? rehearse(shape, converted, caller)
           : atomically(async () => await shape.run(converted, caller));
-      const raw = await (spec.writes ? serially(ALL, write) : shape.run(converted, caller));
+      const raw = await (spec.writes
+        ? deps().database.singleConnection
+          ? serially(ALL, write)
+          : write()
+        : shape.run(converted, caller));
       answer = answerFor(spec.name, raw, measurement, asked);
     }
   } catch (err) {

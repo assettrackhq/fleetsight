@@ -38,6 +38,9 @@ export interface Database {
   migrate: () => Promise<void>;
   /// Where the data is, as an operator would name it: the host and database, never the password.
   where: string;
+  /// True when the whole process shares one connection (PGlite): an open transaction holds it to
+  /// its end, so work that waits on a lane must wait before opening one.
+  singleConnection: boolean;
   /// A copy of the data folder; only PGlite has one, a server is copied with pg_dump.
   dump?: () => Promise<Blob>;
 }
@@ -83,6 +86,7 @@ export async function openDatabase({
       close: () => pool.end(),
       migrate,
       where: `postgres://${parsed.host}${parsed.pathname}`,
+      singleConnection: false,
     };
   }
   if (!dir.includes('://')) mkdirSync(dir, { recursive: true });
@@ -100,6 +104,7 @@ export async function openDatabase({
     close: () => client.close(),
     migrate,
     where: dir,
+    singleConnection: true,
     dump: () => client.dumpDataDir('gzip') as Promise<Blob>,
   };
 }
