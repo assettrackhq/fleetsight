@@ -9,6 +9,7 @@ import {
   type Pending,
   pendingReplays,
   requestReplay,
+  sweptAlertEnds,
   TRIP_DEFAULTS,
   type TripSettings,
   toVehicleMessages,
@@ -54,7 +55,13 @@ export async function feedEngine(
     const freshById = new Map(perVehicle.map((entry) => [entry.vehicleId, entry]));
     const heardById = new Map(heard.map((entry) => [entry.vehicleId, entry]));
     const ids = [...new Set([...freshById.keys(), ...heardById.keys()])];
-    const hasHeardOf = (id: string) => (covering.get(id) ?? []).some(isHeard);
+    const heardRowsById = new Map(
+      [...covering].flatMap(([id, rows]) => {
+        const heardRows = rows.filter(isHeard);
+        return heardRows.length > 0 ? [[id, heardRows] as const] : [];
+      }),
+    );
+    const hasHeardOf = (id: string) => heardRowsById.has(id);
     const heardIds = ids.filter(hasHeardOf);
     const waiting = new Map<string, Pending>();
     const trips = new Map<string, TripSettings>();
@@ -67,6 +74,7 @@ export async function feedEngine(
       for (const [id, state] of foundWaiting) waiting.set(id, state);
       for (const [id, state] of foundTrips) trips.set(id, state);
     }
+    const sweptEnds = await sweptAlertEnds(heardIds, heardById, heardRowsById, trips, lastSweep);
     const skipped = new Set<string>();
     const heardHeld = new Set<string>();
     const heldHeard = new Map<string, [Date, Date]>();
@@ -85,6 +93,10 @@ export async function feedEngine(
         trips.get(id) ?? TRIP_DEFAULTS,
         now,
         lastSweep,
+        {
+          rows: heardRowsById.get(id),
+          ends: sweptEnds?.get(id),
+        },
       );
       if (decision.kind === 'replay') {
         await requestReplay(id, decision.from, decision.notFed, decision.threads === 'heard');
@@ -156,6 +168,7 @@ export async function feedEngine(
           covering,
           now,
           heldHeard,
+          sweptEnds,
         ),
         undefined,
         undefined,

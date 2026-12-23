@@ -2,6 +2,8 @@
 // heard thread too, or one recompute for a batch that is late or swept.
 
 import { and, eq } from 'drizzle-orm';
+import type { NormalizedMessage } from 'fleet-telematics-engine';
+import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { type AlertRow, calcState } from '../../db/schema.js';
@@ -18,7 +20,8 @@ import {
   runsOf,
   throughEngine,
 } from './feed.js';
-import { feedHeard, type HeardHeld, type HeardRow } from './heard.js';
+import { alertHears, feedHeard, type HeardHeld, type HeardRow } from './heard.js';
+import { closedAlertEnds } from './jobContext.js';
 import { type Fed, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { threadFeeder, unplaceJumps } from './thread.js';
@@ -51,6 +54,60 @@ export async function lastSweepAt(): Promise<Date | undefined> {
   return at ? new Date(at) : undefined;
 }
 
+/// Each unit's newest closed alert interval ends, for the units of a batch whose first heard
+/// message is before the last sweep: a later message cannot have been closed by it. One query
+/// for the whole batch, reading only each unit's heard alert types and ends within the longest
+/// threshold before its first heard message, and none for a live batch whose messages are all
+/// after the sweep.
+export async function sweptAlertEnds(
+  vehicleIds: string[],
+  heardById: Map<string, VehicleMessages>,
+  heardRowsById: Map<string, HeardRow[]>,
+  trips: Map<string, TripSettings>,
+  lastSweep: Date | undefined,
+): Promise<Map<string, Map<string, Date>> | undefined> {
+  if (!lastSweep) return undefined;
+  const scopes = vehicleIds.flatMap((vehicleId) => {
+    const first = heardById.get(vehicleId)?.messages[0]?.timestamp;
+    const rows = heardRowsById.get(vehicleId) ?? [];
+    if (!first || rows.length === 0 || first.getTime() >= lastSweep.getTime()) return [];
+    const gap = gapMs(trips.get(vehicleId) ?? TRIP_DEFAULTS);
+    return [
+      {
+        vehicleId,
+        types: rows.map((row) => alertSlug(row.id)),
+        since: new Date(first.getTime() - Math.max(DAY_MS, gap)),
+      },
+    ];
+  });
+  return scopes.length > 0 ? closedAlertEnds(scopes) : undefined;
+}
+
+/// The earliest alert a sweep closed whose first message in the batch that it hears is close
+/// enough after the end to continue the same episode.
+function sweptAsk(
+  rows: HeardRow[] | undefined,
+  ends: Map<string, Date> | undefined,
+  messages: NormalizedMessage[],
+  lastSweep: Date | undefined,
+  now: Date,
+  gap: number,
+): Date | undefined {
+  if (!rows || !ends || !lastSweep || lastSweep.getTime() > now.getTime()) return undefined;
+  let earliest: Date | undefined;
+  for (const row of rows) {
+    const end = ends.get(alertSlug(row.id));
+    if (!end) continue;
+    const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
+    if (lastSweep.getTime() - end.getTime() <= threshold) continue;
+    const heard = messages.find((message) => alertHears(row, message))?.timestamp;
+    if (!heard) continue;
+    if (heard.getTime() <= end.getTime() || heard.getTime() - end.getTime() > threshold) continue;
+    if (!earliest || end.getTime() < earliest.getTime()) earliest = end;
+  }
+  return earliest ? new Date(earliest) : undefined;
+}
+
 export type FeedDecision =
   | { kind: 'none' }
   | { kind: 'feed'; heard: boolean }
@@ -73,6 +130,7 @@ export function decideFeed(
   settings: TripSettings,
   now: Date,
   lastSweep?: Date,
+  swept?: { rows?: HeardRow[]; ends?: Map<string, Date> },
 ): FeedDecision {
   const placedMessages = placed?.messages ?? [];
   const heardMessages = hasHeard ? (heard?.messages ?? []) : placedMessages;
@@ -95,19 +153,8 @@ export function decideFeed(
     hasHeard && firstHeard
       ? askFrom(firstHeard.timestamp, messageBefore, now, gap, still)
       : undefined;
-  /// A sweep that ran while the last heard message was active may have closed a heard alert at
-  /// its own `ignoreUnderS`; a message within the gap after it reads the previous one again.
-  const sweptHeard =
-    !lateHeard &&
-    hasHeard &&
-    firstHeard &&
-    messageBefore &&
-    lastSweep &&
-    lastSweep.getTime() <= now.getTime() &&
-    lastSweep.getTime() - gap > messageBefore.getTime() &&
-    firstHeard.timestamp.getTime() > messageBefore.getTime() &&
-    firstHeard.timestamp.getTime() - messageBefore.getTime() < gap;
-  const heardAsk = lateHeard ?? (sweptHeard ? messageBefore : undefined);
+  const sweptFrom = sweptAsk(swept?.rows, swept?.ends, heardMessages, lastSweep, now, gap);
+  const heardAsk = lateHeard ?? sweptFrom;
   if (pending?.heardOnly) {
     if (placedAsk) {
       const from = heardAsk && heardAsk.getTime() < placedAsk.getTime() ? heardAsk : placedAsk;
@@ -146,6 +193,7 @@ export async function feed(
   covering: Map<string, AlertRow[]>,
   now = new Date(),
   heldHeard?: Map<string, [Date, Date]>,
+  sweptEnds?: Map<string, Map<string, Date>>,
 ): Promise<Transition[]> {
   const heardRowsById = new Map<string, HeardRow[]>();
   for (const [vehicleId, rows] of covering) {
@@ -178,6 +226,7 @@ export async function feed(
       ? DB_FEEDER.context.states.getBatch<unknown>(stateNames, stateIds)
       : Promise.resolve(new Map<string, Map<string, unknown>>()),
   ]);
+  const ends = sweptEnds ?? (await sweptAlertEnds(ids, heardById, heardRowsById, trips, lastSweep));
   /// Units whose messages run without a silence go through the engine together: it reads and writes
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const togetherPlaced: VehicleMessages[] = [];
@@ -207,6 +256,10 @@ export async function feed(
       settings,
       now,
       lastSweep,
+      {
+        rows: heardRowsById.get(vehicleId),
+        ends: ends?.get(vehicleId),
+      },
     );
     if (decision.kind === 'none') continue;
     const sendHeard = decision.kind === 'feed' ? decision.heard : false;

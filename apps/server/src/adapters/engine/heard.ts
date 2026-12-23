@@ -18,6 +18,16 @@ type HeardGroup = {
 
 type HeardPart = { openedAt?: string; pendingSince?: string; lastActiveAt?: string };
 
+/// Whether a heard alert takes this message: a placed message is heard, a placeless one only
+/// when it carries the alert's sensor.
+export function alertHears(row: Pick<HeardRow, 'trigger'>, message: NormalizedMessage): boolean {
+  return (
+    (message.lat !== null && message.lon !== null) ||
+    row.trigger.kind !== 'sensor' ||
+    message.rawData?.[sensorKey(row.trigger.sensor)] != null
+  );
+}
+
 /**
  * The messages each heard alert of a unit hears: a placeless message without its sensor changes
  * nothing in that alert, while a fix or a message carrying the sensor is heard. Alerts sharing the
@@ -27,12 +37,7 @@ type HeardPart = { openedAt?: string; pendingSince?: string; lastActiveAt?: stri
 function heardGroups(messages: NormalizedMessage[], rows: HeardRow[], gap: number): HeardGroup[] {
   const groups = new Map<string, { rows: HeardRow[]; keep: boolean[]; threshold: number }>();
   for (const row of rows) {
-    const keep = messages.map(
-      (m) =>
-        (m.lat !== null && m.lon !== null) ||
-        row.trigger.kind !== 'sensor' ||
-        m.rawData?.[sensorKey(row.trigger.sensor)] != null,
-    );
+    const keep = messages.map((m) => alertHears(row, m));
     const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
     const key = `${keep.map((yes) => (yes ? '1' : '0')).join('')}|${threshold}`;
     const found = groups.get(key);

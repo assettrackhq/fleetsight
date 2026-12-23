@@ -15,15 +15,12 @@ import {
 import {
   alertSlug,
   alertsFor,
-  DB_FEEDER,
   gapMs,
-  type HeardRow,
   isHeard,
   jobContext,
   pendingReplays,
   runReplays,
   serially,
-  staleHeardSlugs,
   TRIP_DEFAULTS,
   threadFeeder,
   tripsOf,
@@ -90,13 +87,9 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
     alertsFor(ids),
   ]);
   const heard = new Map<string, Set<string>>();
-  const heardRows = new Map<string, HeardRow[]>();
   for (const [id, rows] of covering) {
-    const mine = rows.filter(isHeard);
-    if (mine.length > 0) {
-      heard.set(id, new Set(mine.map((row) => alertSlug(row.id))));
-      heardRows.set(id, mine);
-    }
+    const slugs = rows.filter(isHeard).map((row) => alertSlug(row.id));
+    if (slugs.length > 0) heard.set(id, new Set(slugs));
   }
   const byGap = new Map<number, TrackedDevice[]>();
   const heardOnly = new Set<string>();
@@ -111,35 +104,6 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
   const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0, transitions: [] };
   for (const [gap, devices] of byGap) {
     const sweepAt = new Date(now.getTime() - gap);
-    const pendingDevices = devices.filter(
-      (one) => !hiding.has(one.deviceId) && heardRows.has(one.deviceId),
-    );
-    if (pendingDevices.length > 0) {
-      const names = [
-        ...new Set(
-          pendingDevices.flatMap((one) =>
-            (heardRows.get(one.deviceId) ?? []).map((row) => `interval:${alertSlug(row.id)}`),
-          ),
-        ),
-      ];
-      const states = await jobContext.states.getBatch<unknown>(
-        names,
-        pendingDevices.map((one) => one.deviceId),
-      );
-      for (const one of pendingDevices) {
-        const stale = staleHeardSlugs(
-          heardRows.get(one.deviceId) ?? [],
-          now,
-          gap,
-          states.get(one.deviceId),
-        );
-        if (stale.size > 0)
-          await DB_FEEDER.dropPending(
-            one.deviceId,
-            new Set([...stale].map((slug) => `interval:${slug}`)),
-          );
-      }
-    }
     const base: JobContext = {
       ...jobContext,
       devices: { ...jobContext.devices, tracked: async () => devices },

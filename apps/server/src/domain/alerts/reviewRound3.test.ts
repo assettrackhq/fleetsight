@@ -234,7 +234,7 @@ it('drops stale pending starts on a sweep, leaving fresh pending starts alone', 
   );
   expect(
     Object.values(byName.get(`interval:alert-${alarm}`) ?? {}).some((part) => part.pendingSince),
-  ).toBe(false);
+  ).toBe(true);
   expect(
     Object.values(byName.get(`interval:alert-${temp}`) ?? {}).some((part) => part.pendingSince),
   ).toBe(true);

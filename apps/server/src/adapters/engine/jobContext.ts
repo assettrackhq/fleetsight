@@ -264,6 +264,48 @@ export const storedMessages = {
   },
 };
 
+export type AlertEndScope = { vehicleId: string; types: string[]; since: Date };
+
+/// The newest closed interval end per unit and alert type, in one query for the units' heard
+/// alerts, keeping only ends at or after each unit's lower bound.
+export async function closedAlertEnds(
+  scopes: AlertEndScope[],
+): Promise<Map<string, Map<string, Date>>> {
+  const wanted = scopes.flatMap((scope) =>
+    [...new Set(scope.types)].map((type) => ({
+      vehicleId: scope.vehicleId,
+      type,
+      since: scope.since,
+    })),
+  );
+  if (wanted.length === 0) return new Map();
+  const values = sql.join(
+    wanted.map(
+      (one) =>
+        sql`(${one.vehicleId}::text, ${one.type}::text, ${one.since.toISOString()}::timestamptz)`,
+    ),
+    sql`, `,
+  );
+  const rows = await rowsOf<{ vehicle_id: string; type: string; latest_end: Date | string }>(sql`
+    select i.vehicle_id, i.type, max(i.end) as latest_end
+    from (values ${values}) as wanted(vehicle_id, type, since)
+    join ${interval} i
+      on i.vehicle_id = wanted.vehicle_id
+      and i.type = wanted.type
+      and i.end >= wanted.since
+    group by i.vehicle_id, i.type`);
+  const out = new Map<string, Map<string, Date>>();
+  for (const row of rows) {
+    let byType = out.get(row.vehicle_id);
+    if (!byType) {
+      byType = new Map();
+      out.set(row.vehicle_id, byType);
+    }
+    byType.set(row.type, new Date(row.latest_end));
+  }
+  return out;
+}
+
 /// The last message of any kind before a moment, or at it when `inclusive`.
 export async function lastMessageBefore(
   ident: string,

@@ -35,9 +35,9 @@ export const heardPair = ({ heard, live, liveFrom }: Pending): HeardState =>
   heard ?? { live, liveFrom };
 
 /**
- * The row's `unheard` with a batch the live feed did not feed, from `first` to `last`, added when
- * it matters: while the row has not begun every held batch matters, because the live feed can go
- * on and move `live` past it; once it has begun only a batch at or before what the live feed
+ * One thread's `unheard` with a batch the live feed did not feed, from `first` to `last`, added
+ * when it matters: while the row has not begun every held batch matters, because the live feed
+ * can go on and move `live` past it; once it has begun only a batch at or before what that thread
  * judged matters, and one newer than `live` is not judged by it anyway.
  */
 function addedUnheard(
@@ -45,14 +45,10 @@ function addedUnheard(
   kept: Unheard | undefined,
   first: Date,
   last: Date,
+  live: string | undefined,
 ): Unheard | undefined {
-  /// The newest either thread judged: a batch without a place may lie past the last fix and still
-  /// before the last message heard.
-  const judged = [pending?.live, pending?.heard?.live].flatMap((one) =>
-    one ? [Date.parse(one)] : [],
-  );
   const matters =
-    pending?.began === undefined || (judged.length > 0 && first.getTime() <= Math.max(...judged));
+    pending?.began === undefined || (live !== undefined && first.getTime() <= Date.parse(live));
   return matters ? [...(kept ?? []), [first.toISOString(), last.toISOString()]] : kept;
 }
 
@@ -61,7 +57,7 @@ export function withUnheard(
   first: Date,
   last: Date,
 ): Pending['unheard'] {
-  return addedUnheard(pending, pending?.unheard, first, last);
+  return addedUnheard(pending, pending?.unheard, first, last, pending?.live);
 }
 
 /// The heard thread's own misses. A row written before it had a list kept them only on the row, so
@@ -71,7 +67,13 @@ export function withHeardUnheard(
   first: Date,
   last: Date,
 ): HeardState['unheard'] {
-  return addedUnheard(pending, pending?.heard?.unheard ?? pending?.unheard, first, last);
+  return addedUnheard(
+    pending,
+    pending?.heard?.unheard ?? pending?.unheard,
+    first,
+    last,
+    pending?.heard ? pending.heard.live : pending?.live,
+  );
 }
 
 /// Each thread's newest and first message the live feed judged, either absent when not fed.
