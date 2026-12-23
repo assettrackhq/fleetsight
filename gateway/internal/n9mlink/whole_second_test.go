@@ -202,3 +202,43 @@ func TestN9MWholeSecondLeavesSubSecondTimeUnchanged(t *testing.T) {
 		t.Fatalf("position at %v, want unchanged %v", pos.OccurredAt, at)
 	}
 }
+
+func TestN9MRepeatAcrossTelemetryKeepsItsTimeAndLeavesTheValues(t *testing.T) {
+	const first, next = "20261219173349", "20261219173350"
+	at := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
+	a := syntheticIOPositionFrame(first, 1)
+	b := syntheticIOPositionFrame(next, 0)
+	const telemetry = ""
+	for _, tc := range []struct {
+		name    string
+		frames  []string
+		offsets []time.Duration
+		carrier int
+	}{
+		{"between", []string{a, telemetry, b, a}, []time.Duration{0, time.Second, 0}, 1},
+		{"before", []string{telemetry, a, b, a}, []time.Duration{0, time.Second, 0}, 0},
+		{"before-repeat", []string{a, telemetry, a, b}, []time.Duration{0, 0, time.Second}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, plat, _ := newRig(t)
+			c, _ := connectTestRecorder(t, addr)
+			for _, frame := range tc.frames {
+				if frame == telemetry {
+					sendFrame(t, c, sample(t, "telemetry-02.json"))
+				} else {
+					sendJSON(t, c, frame)
+				}
+			}
+			got := waitPositions(t, plat, len(tc.offsets))
+			for i, offset := range tc.offsets {
+				if !got[i].OccurredAt.Equal(at.Add(offset)) {
+					t.Errorf("position %d at %v, want %v", i, got[i].OccurredAt, at.Add(offset))
+				}
+				voltage := got[i].Params["external.powersource.voltage"]
+				if carries := voltage == float64(1240); carries != (i == tc.carrier) {
+					t.Errorf("position %d voltage %v, want it on position %d only", i, voltage, tc.carrier)
+				}
+			}
+		})
+	}
+}

@@ -406,7 +406,11 @@ func (ln *link) addParam(k string, v any) {
 }
 
 func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
-	if ln.params != nil {
+	// A repeat is recognised on the decoded frame, since what the link holds differs
+	// between two copies of it. The server drops a repeat, so the pending params wait
+	// for the next new position.
+	repeat := ln.spaceWholeSecond(&pos)
+	if ln.params != nil && !repeat {
 		merged := make(map[string]any, len(ln.params)+len(pos.Params))
 		for k, v := range ln.params {
 			merged[k] = v
@@ -420,7 +424,6 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 	if ln.satellites != nil {
 		pos.Satellites = ln.satellites
 	}
-	ln.spaceWholeSecond(&pos)
 	s.opts.Sink.Position(pos)
 	s.door.Count(ln, ln.ident, 1, 0)
 	ln.last = f
@@ -431,10 +434,10 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 
 // spaceWholeSecond gives each position in a whole second its own millisecond so the
 // server, which drops a repeated (ident, time), keeps them all. An exact repeat keeps
-// the millisecond it was given before.
-func (ln *link) spaceWholeSecond(pos *contract.Position) {
+// the millisecond it was given before and is reported as one.
+func (ln *link) spaceWholeSecond(pos *contract.Position) bool {
 	if pos.OccurredAt.Nanosecond() != 0 {
-		return
+		return false
 	}
 	base := pos.OccurredAt
 	prev := *pos
@@ -457,7 +460,7 @@ func (ln *link) spaceWholeSecond(pos *contract.Position) {
 	for _, seen := range second.payloads {
 		if reflect.DeepEqual(prev, seen.pos) {
 			pos.OccurredAt = base.Add(time.Duration(seen.ms) * time.Millisecond)
-			return
+			return true
 		}
 	}
 	ms := len(second.payloads)
@@ -468,6 +471,7 @@ func (ln *link) spaceWholeSecond(pos *contract.Position) {
 		second.payloads = append(second.payloads, wholePayload{pos: prev, ms: ms})
 	}
 	pos.OccurredAt = base.Add(time.Duration(ms) * time.Millisecond)
+	return false
 }
 
 func (ln *link) configAnswered() {
