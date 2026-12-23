@@ -5,13 +5,16 @@ import type { AlertAction, AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, vehicle, zone } = await import('../../db/schema.js');
+const { alert, alertAction, alertFiring, interval, vehicle, zone } = await import(
+  '../../db/schema.js'
+);
 const { limits } = await import('../../config/limits.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const { pendingReplays, requestReplay, runReplays } = await import(
   '../../adapters/engine/index.js'
 );
+const { runSweeps } = await import('../../jobs/intervals.js');
 const { asc, eq, inArray } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
@@ -72,12 +75,38 @@ const firings = async (alertId: string) =>
     .orderBy(asc(alertFiring.at), asc(alertFiring.edge));
 const seen = async (alertId: string) =>
   (await firings(alertId)).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]);
+const sparse = (ident: string, fixesAt: [number, number][]) => {
+  const out: IngestPosition[] = [];
+  for (const [s, speed] of fixesAt)
+    out.push({
+      ident,
+      timestamp: at(s).toISOString(),
+      receivedAt: at(s).toISOString(),
+      'position.latitude': 59.33 + s / 10_000,
+      'position.longitude': LON,
+      'position.speed': speed,
+      'position.direction': 0,
+      'position.altitude': 20,
+      params: { 'position.valid': true, 'engine.ignition.status': true },
+    });
+  return out;
+};
 const acted = async (alertId: string) => {
   const ids = (await firings(alertId)).map((f) => f.id);
   return ids.length === 0
     ? 0
     : (await db.select().from(alertAction).where(inArray(alertAction.firingId, ids))).length;
 };
+const episodesOf = async (vehicleId: string, alertId: string) =>
+  (await db.select().from(interval).where(eq(interval.vehicleId, vehicleId)))
+    .filter((row) => row.type === `alert-${alertId}`)
+    .sort((a, b) => a.begin.getTime() - b.begin.getTime())
+    .map((row) => [
+      row.vehicleId,
+      row.type,
+      row.begin.getTime() - START,
+      row.end.getTime() - START,
+    ]);
 
 async function finish(vehicleId: string) {
   while ((await pendingReplays([vehicleId])).has(vehicleId)) await runReplays(new Date());
@@ -291,4 +320,126 @@ it('marks the live feed judged up to the last fix it kept, not a jump it dropped
     ),
   );
   expect((await pendingReplays(['jumpy'])).get('jumpy')?.live).toBe(at(600).toISOString());
+});
+
+/// A speed alert whose anchor over 0..10 s was too short to open it, an end a gap later, and a
+/// late stream bridging the gap: the late fix's recompute walks back over the kept fixes to the
+/// anchor, so the one episode is written live as it is over the whole history.
+it('matches a full recompute for a speed alert over a late stream', async () => {
+  await unit('latespeed');
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 5, stillSeconds: 120 } })
+    .where(eq(vehicle.id, 'latespeed'));
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30, ignoreUnderS: 300 },
+    units: { unitIds: ['latespeed'], groupIds: [] },
+  });
+  await send(
+    sparse('latespeed', [
+      [0, 120],
+      [5, 120],
+      [10, 120],
+    ]),
+  );
+  await send(
+    sparse('latespeed', [
+      [330, 120],
+      [335, 120],
+      [340, 120],
+    ]),
+  );
+  vi.setSystemTime(at(360));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(360).toISOString(),
+    positions: sparse('latespeed', [
+      [150, 120],
+      [155, 120],
+      [160, 120],
+    ]).map((p) => ({
+      ...p,
+      receivedAt: at(360).toISOString(),
+    })),
+  });
+  await finish('latespeed');
+  await runSweeps(at(1000));
+  const live = await episodesOf('latespeed', id);
+  expect(live).toEqual([['latespeed', `alert-${id}`, 0, 340 * S]]);
+  await requestReplay('latespeed', new Date(0));
+  await finish('latespeed');
+  await runSweeps(at(1000));
+  expect(await episodesOf('latespeed', id)).toEqual(live);
+});
+
+/// A late fix completes a pending episode whose only kept fix was dropped for the trip gap before
+/// it could open: without the kept-fix walk back the recompute starts at the late fix, never opens
+/// the episode, and writes none, while the whole history writes the one from 0 to 40 s.
+it('keeps a speed-alert episode completed by a late fix after a dropped pending run', async () => {
+  await unit('latespeedchain');
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 1 } })
+    .where(eq(vehicle.id, 'latespeedchain'));
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30, ignoreUnderS: 300 },
+    units: { unitIds: ['latespeedchain'], groupIds: [] },
+  });
+  await send(sparse('latespeedchain', [[0, 95]]));
+  await send(sparse('latespeedchain', [[120, 0]]));
+  vi.setSystemTime(at(130));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(130).toISOString(),
+    positions: sparse('latespeedchain', [[40, 95]]).map((p) => ({
+      ...p,
+      receivedAt: at(130).toISOString(),
+    })),
+  });
+  await finish('latespeedchain');
+  await runSweeps(at(1000));
+  const live = await episodesOf('latespeedchain', id);
+  expect(live).toEqual([['latespeedchain', `alert-${id}`, 0, 40 * S]]);
+  await requestReplay('latespeedchain', new Date(0));
+  await finish('latespeedchain');
+  await runSweeps(at(1000));
+  expect(await episodesOf('latespeedchain', id)).toEqual(live);
+});
+
+/// A late fix within the alert's ignore-under window but beyond the trip's still time merges two
+/// neighbouring episodes. Without the alert window the recompute starts at the late fix, leaving
+/// the closed episode before it and writing a second one, instead of the single 0..200 s episode a
+/// full recompute gives.
+it('merges episodes a late fix joins inside the alert ignore window, not the trip still time', async () => {
+  await unit('latesplit');
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 5, stillSeconds: 120 } })
+    .where(eq(vehicle.id, 'latesplit'));
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 0, ignoreUnderS: 300 },
+    units: { unitIds: ['latesplit'], groupIds: [] },
+  });
+  await send(sparse('latesplit', [[0, 95]]));
+  await send(sparse('latesplit', [[400, 0]]));
+  vi.setSystemTime(at(405));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(405).toISOString(),
+    positions: sparse('latesplit', [[200, 95]]).map((p) => ({
+      ...p,
+      receivedAt: at(405).toISOString(),
+    })),
+  });
+  await finish('latesplit');
+  await runSweeps(at(1000));
+  const live = await episodesOf('latesplit', id);
+  expect(live).toEqual([['latesplit', `alert-${id}`, 0, 200 * S]]);
+  await requestReplay('latesplit', new Date(0));
+  await finish('latesplit');
+  await runSweeps(at(1000));
+  expect(await episodesOf('latesplit', id)).toEqual(live);
 });
