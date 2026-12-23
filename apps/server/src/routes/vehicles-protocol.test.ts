@@ -161,6 +161,16 @@ describe('a unit whose ID changes', () => {
     expect(left).toHaveLength(0);
   });
 
+  it('keeps the text of a new ID as typed when the unit has no protocol', async () => {
+    const made = (await (
+      await send('POST', '/vehicles', { name: 'H1', ident: 'HW-0007' })
+    ).json()) as Made;
+    expect(made.expectedProtocol).toBeNull();
+    const res = await send('PATCH', `/vehicles/${made.id}`, { ident: '0012345678' });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Made).ident).toBe('0012345678');
+  });
+
   it('refuses an ID another organisation’s unit holds, and moves nothing', async () => {
     await acrossOrgs(() =>
       db.insert(organization).values({ id: 'other', name: 'Other' }).onConflictDoNothing(),
