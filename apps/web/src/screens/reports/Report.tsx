@@ -131,7 +131,7 @@ function ReportBody({
     }
   }, [fresh, catalog, spec]);
 
-  /// Settings opens over the report, so the zone can change under it: the same days are cut again and
+  /// Settings opens over the report, so the zone can change under it: the period is cut again and
   /// run again, and an answer cut in the old zone never stands under the new one's name.
   const zone = timeZone();
   const [cutIn, setCutIn] = useState(zone);
@@ -262,7 +262,9 @@ function ReportBody({
           onSpan={(key, period) => setSpan({ key, period })}
           onUnits={setPick}
         />
-        <span className="text-label text-muted-foreground">{m.reports_text_zone({ zone })}</span>
+        <span className="text-label text-muted-foreground">
+          {m.common_text_times_zone({ zone })}
+        </span>
         <div className="ml-auto flex items-center gap-2">
           {editing ? (
             <>
@@ -317,7 +319,7 @@ function ReportBody({
             <div data-print className="h-full overflow-y-auto">
               <h2 className="hidden pb-3 text-title font-semibold print:block">
                 {name} · {day(new Date(span.period.from))} – {day(new Date(span.period.to))} ·{' '}
-                {m.reports_text_zone({ zone })}
+                {m.common_text_times_zone({ zone })}
               </h2>
               <ResultTable
                 result={result}

@@ -15,7 +15,7 @@ import { PickRow, SectionRows } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { organizationZone } from '@/readerZone';
+import { knowsOrganizationZone, organizationZone } from '@/readerZone';
 import { FIRING_NAME, zoneColumn, zoneOf } from '@/screens/log/Alerts';
 import { bodyOf } from './draft';
 import type { Draft, Places } from './model';
@@ -126,7 +126,12 @@ export function TestPanel({
       </SectionRows>
       <div className={flat ? 'grid gap-2 px-0 pb-3' : 'grid gap-2 px-2 pb-3'}>
         <Problem error={error} />
-        {answer ? <OrganizationZone /> : null}
+        {answer && knowsOrganizationZone() ? <OrganizationZone /> : null}
+        {answer && !knowsOrganizationZone() ? (
+          <p className="text-label text-muted-foreground">
+            {m.common_text_times_zone({ zone: organizationZone() })}
+          </p>
+        ) : null}
         {answer ? (
           <DataTable
             rows={answer.firings.map((f, i) => ({ ...f, id: String(i) }))}

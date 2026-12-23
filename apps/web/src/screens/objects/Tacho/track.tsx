@@ -11,13 +11,14 @@ import { Problem } from '@/components/ui/notice';
 import { todayYmd } from '@/domain/time';
 import { date } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { organizationZone } from '@/readerZone';
+import { knowsOrganizationZone, organizationZone } from '@/readerZone';
 
 export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { data: fleet, error: failed } = useLoad<Units>('/vehicles');
   const { send, busy, error } = useSend();
   const [vehicle, setVehicle] = useState('');
-  const [from, setFrom] = useState(todayYmd(organizationZone()));
+  // The day is stored, so where this browser cannot tell the organization's today none is offered.
+  const [from, setFrom] = useState(knowsOrganizationZone() ? todayYmd(organizationZone()) : '');
 
   const save = async () => {
     const done = await send(

@@ -145,6 +145,14 @@ describe('the tachograph dialogs', () => {
   });
 });
 
+it('offers no tracking day where the browser does not know the organization’s zone', () => {
+  zones('Asia/Tokyo', 'Mars/Base');
+  seen.days = [];
+  const track = renderToStaticMarkup(<TrackDialog onClose={() => {}} onDone={() => {}} />);
+  expect(seen.days).toEqual(['']);
+  expect(track).toContain(`${NOTE}Mars/Base`);
+});
+
 describe('the alert schedule editor', () => {
   const rows = () => renderToStaticMarkup(<ScheduleRows value={schedule} onChange={() => {}} />);
 

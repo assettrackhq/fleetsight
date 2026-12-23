@@ -17,12 +17,17 @@ test('zones saved while the session is being read are followed by one more read'
 
   let reads = 0;
   let holding = false;
+  let failing = false;
   let release = () => {};
   const released = new Promise<void>((done) => {
     release = done;
   });
   await page.route('**/v1/auth/me', async (route) => {
     reads += 1;
+    if (failing) {
+      await route.fulfill({ status: 502, json: { error: 'bad gateway' } });
+      return;
+    }
     // The answer is made before the wait, as a server's would be: it knows nothing of a later save.
     const json = {
       ...me,
@@ -67,4 +72,15 @@ test('zones saved while the session is being read are followed by one more read'
   release();
   await expect(page.getByText('Times in America/New_York').first()).toBeAttached();
   expect(reads).toBe(before + 2);
+
+  // The save went through and the read after it did not: General says so and offers another try.
+  failing = true;
+  await save('Tokyo');
+  const stale = dialog.getByRole('alert').filter({ hasText: 'bad gateway' });
+  await expect(stale).toBeVisible();
+  await expect(page.getByText('Times in America/New_York').first()).toBeAttached();
+  failing = false;
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Times in Asia/Tokyo').first()).toBeAttached();
+  await expect(stale).toHaveCount(0);
 });

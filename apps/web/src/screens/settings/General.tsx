@@ -9,7 +9,7 @@ import { Archive, Clock, Tag } from '@/components/icons';
 import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
-import { Problem } from '@/components/ui/notice';
+import { Problem, RetryProblem } from '@/components/ui/notice';
 import { FieldRow, PickRow } from '@/components/ui/setting-rows';
 import { zoneOptions } from '@/domain/zones';
 import { m } from '@/paraglide/messages.js';
@@ -26,7 +26,14 @@ const RETENTION = [
 /// No zone is named by an empty string.
 const UNSET = '';
 
-export function General({ refresh }: { refresh: () => void }) {
+export function General({
+  refresh,
+  problem,
+}: {
+  refresh: () => void;
+  /** Why the session could not be read again, while the last try failed. */
+  problem: string | null;
+}) {
   const me = useMe();
   const { data, error: loadError, reload } = useLoad<Settings>('/settings');
   const { send, error } = useSend();
@@ -53,6 +60,10 @@ export function General({ refresh }: { refresh: () => void }) {
     <ContentColumn>
       <SectionHead />
       <Problem error={error} />
+      <RetryProblem
+        error={problem && m.settings_error_zone_stale({ error: problem })}
+        onRetry={refresh}
+      />
       <GeneralForm data={data} mayWrite={can(me, 'settings.write')} keep={keep} />
     </ContentColumn>
   );

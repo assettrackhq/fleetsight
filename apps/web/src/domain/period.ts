@@ -30,7 +30,10 @@ export function ofDay(ymd: string): Period {
   return { from: new Date(start).toISOString(), to: new Date(end - 1).toISOString() };
 }
 
-/** `period` as it was picked in `zone`, cut again for the reader's zone now: the same days by name. */
+/**
+ * `period` as it was picked in `zone`, cut again for the reader's zone now. A preset follows the new
+ * zone's today, as its name says; days picked on a calendar stay the same days.
+ */
 export function recut(key: PresetKey | null, period: Period, zone: string): Period {
   if (key) return resolve(key);
   const named = (iso: string) => ofDay(dayIn(Date.parse(iso), zone));

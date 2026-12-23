@@ -79,26 +79,38 @@ const STEPS_MS = [
   1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200,
 ].map((s) => s * SECOND_MS);
 
-/**
- * Times on a round step of the reader's clock inside the span, at most `count` of them, for the time
- * axis. Never on an edge, where a centred label would hang outside the plot.
- */
-export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
-  if (!(to > from) || !(count > 0)) return [];
-  const span = to - from;
-  const step = STEPS_MS.find((s) => span / s <= count) ?? Math.ceil(span / count / DAY_MS) * DAY_MS;
+/** The moments strictly inside the span the reader's clock reads a multiple of `step` at. */
+function onClock(from: number, to: number, step: number): number[] {
   // Stepping the reader's wall clock keeps a day a calendar day across a DST change rather than a
   // fixed count of hours.
   const zone = timeZone();
   const lead = [from, to].map((ms) => wallAt(ms, zone) - ms);
   const end = to + Math.max(...lead);
-  const out: { at: number; step: number }[] = [];
+  const out: number[] = [];
   let next = Math.floor((from + Math.min(...lead)) / step) * step;
   for (; next <= end; next += step) {
     // An hour the clocks show twice has its ticks in both passes and one they skip has none; a day
     // whose midnight is skipped still begins.
-    const instants = step < DAY_MS ? instantsOf(next, zone) : [instantOf(next, zone)];
-    for (const at of instants) if (at > from && at < to) out.push({ at, step });
+    out.push(...(step < DAY_MS ? instantsOf(next, zone) : [instantOf(next, zone)]));
   }
-  return out.sort((a, b) => a.at - b.at);
+  return out.filter((at) => at > from && at < to).sort((a, b) => a - b);
+}
+
+/**
+ * Times on a round step of the reader's clock inside the span, at most `count` of them, for the time
+ * axis. Never on an edge, where a centred label would hang outside the plot.
+ */
+export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
+  if (!(to > from) || !(count >= 1)) return [];
+  const fits = (to - from) / count;
+  let step = STEPS_MS.find((s) => fits <= s) ?? Math.ceil(fits / DAY_MS) * DAY_MS;
+  let ticks = onClock(from, to, step);
+  // A step that fits the span's length can still land once more: a day the clocks shorten, or an
+  // hour they show twice.
+  while (ticks.length > count) {
+    const last = step;
+    step = STEPS_MS.find((s) => s > last) ?? (Math.floor(last / DAY_MS) + 1) * DAY_MS;
+    ticks = onClock(from, to, step);
+  }
+  return ticks.map((at) => ({ at, step }));
 }

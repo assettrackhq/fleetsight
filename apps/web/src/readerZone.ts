@@ -11,12 +11,21 @@ export const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 let reader = BROWSER_ZONE;
 let organization = 'UTC';
 let organizationKnown = true;
+/// As the server names them, which is what it cuts days in, whether or not this browser knows them.
+let readerName = BROWSER_ZONE;
+let organizationName = 'UTC';
 
 /** The reader's time zone by name, "Europe/Warsaw". */
 export const timeZone = (): string => reader;
 
 /** The zone alert schedules run in and tachograph days are counted in, `UTC` when never set. */
 export const organizationZone = (): string => organization;
+
+/** The zone the server cuts the reader's days in; `timeZone()` unless this browser does not know it. */
+export const readerZoneName = (): string => readerName;
+
+/** The zone the server counts the organization's days in, by the same rule. */
+export const organizationZoneName = (): string => organizationName;
 
 /** Whether this browser can cut the organization's days; false when it does not know the zone. */
 export const knowsOrganizationZone = (): boolean => organizationKnown;
@@ -27,7 +36,9 @@ export const knowsOrganizationZone = (): boolean => organizationKnown;
  */
 export function adoptZones(me: Pick<Me, 'readerTimezone' | 'organizationTimezone'>) {
   reader = isZone(me.readerTimezone) ? me.readerTimezone : BROWSER_ZONE;
+  readerName = me.readerTimezone;
   const set = me.organizationTimezone;
+  organizationName = set || 'UTC';
   organizationKnown = !set || isZone(set);
   organization = set && organizationKnown ? set : 'UTC';
 }
@@ -37,4 +48,6 @@ export function forgetZones() {
   reader = BROWSER_ZONE;
   organization = 'UTC';
   organizationKnown = true;
+  readerName = BROWSER_ZONE;
+  organizationName = 'UTC';
 }

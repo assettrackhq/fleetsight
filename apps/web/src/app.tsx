@@ -136,16 +136,18 @@ function Console() {
       return <FailedState title={m.common_error_unreachable()} error={problem} onRetry={refresh} />;
     return <SignIn onSignedIn={refresh} />;
   }
-  return <Shell me={me} onSignedOut={() => setMe(null)} refresh={refresh} />;
+  return <Shell me={me} onSignedOut={() => setMe(null)} refresh={refresh} problem={problem} />;
 }
 
 interface ShellProps {
   me: Me;
   onSignedOut: () => void;
   refresh: () => void;
+  /** Why the session could not be read again; the console stands on the answer before it. */
+  problem: string | null;
 }
 
-function Shell({ me, onSignedOut, refresh }: ShellProps) {
+function Shell({ me, onSignedOut, refresh, problem }: ShellProps) {
   // Subscribes the whole shell: a unit change in Settings redraws every screen at once.
   useMeasurement();
   const location = useLocation();
@@ -210,7 +212,10 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
         {inSettings ? (
           <ErrorBoundary resetKey={location.pathname}>
             <Routes>
-              <Route path="/settings/*" element={<Settings me={me} refresh={refresh} />} />
+              <Route
+                path="/settings/*"
+                element={<Settings me={me} refresh={refresh} problem={problem} />}
+              />
             </Routes>
           </ErrorBoundary>
         ) : null}

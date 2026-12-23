@@ -31,8 +31,9 @@ function wallBack(wall: number, days: number, months: number): number {
 /**
  * `period` moved back on the reader's clock. Whole days are cut again where they land, since a day
  * the clocks change in need not begin at midnight or last 24 hours; any other span keeps its times.
+ * None when a start the clocks skip lands past the end.
  */
-function back(period: Period, days: number, months: number): Period {
+function back(period: Period, days: number, months: number): Period | null {
   if (wholeDays(period) !== null) {
     const day = (iso: string) => {
       const ymd = ymdOf(new Date(iso));
@@ -40,11 +41,12 @@ function back(period: Period, days: number, months: number): Period {
     };
     return { from: ofDay(day(period.from)).from, to: ofDay(day(period.to)).to };
   }
-  const moment = (iso: string) => {
-    const wall = wallBack(wallAt(Date.parse(iso), timeZone()), days, months);
-    return new Date(instantOf(wall, timeZone())).toISOString();
-  };
-  return { from: moment(period.from), to: moment(period.to) };
+  const moment = (iso: string) =>
+    instantOf(wallBack(wallAt(Date.parse(iso), timeZone()), days, months), timeZone());
+  const from = moment(period.from);
+  const to = moment(period.to);
+  if (to <= from) return null;
+  return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
 }
 
 /** Whole days a day-bounded period covers, or null when its ends are not whole days. */

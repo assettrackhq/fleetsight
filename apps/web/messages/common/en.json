@@ -222,6 +222,7 @@
   "common_text_gone": "It may have been deleted, or the link is wrong.",
   "common_text_more": "{count} more",
   "common_text_not_set": "Not set",
+  "common_text_times_zone": "Times in {zone}",
   "common_text_organization_zone": "In the organization's time zone, {zone}",
   "common_text_nothing_in_period": "Pick a longer period, or another day.",
   "common_text_nothing_matches": "Nothing fits the search and filters set now.",

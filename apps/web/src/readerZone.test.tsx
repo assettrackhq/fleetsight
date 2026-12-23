@@ -28,6 +28,7 @@ import { runDays } from '@/domain/reports';
 import { fromLocalInput, lastDays, todayYmd, toLocalInput } from '@/domain/time';
 import { at, bucket, clock, date, day, dayHeading, fileStamp, month, timeZone } from '@/format';
 import { exportAudit } from '@/screens/log/auditExport';
+import { heading } from '@/screens/reports/cells';
 import { csv } from '@/screens/reports/export';
 import { neighbourSpans } from '@/screens/unit/series-days';
 import {
@@ -173,6 +174,16 @@ describe('a reader in another zone than the browser', () => {
 });
 
 describe('the zone itself', () => {
+  it('heads a report’s days with the zone the server cut them in when the browser lacks it', () => {
+    const day = { key: 'day', label: 'Day' } as Parameters<typeof heading>[0];
+    const began = { key: 'began', label: 'Began', shape: 'stamp' } as Parameters<typeof heading>[0];
+    expect(heading(day)).toBe('Day');
+    read('Mars/Base');
+    expect(heading(day)).toBe('Day (Mars/Base)');
+    expect(heading(day, true)).toBe('Day (Mars/Base)');
+    expect(heading(began, true)).toBe(`Began (${BROWSER_ZONE})`);
+  });
+
   it('is UTC when the server answers UTC, whatever zone the browser is in', () => {
     read('UTC');
     expect(timeZone()).toBe('UTC');
@@ -277,6 +288,29 @@ describe('the days the clocks change on', () => {
       '03-29T01:30',
       '03-29T02:00',
     ]);
+  });
+
+  it('stay within the count when a day the clocks shorten fits one more midnight', () => {
+    expect(ticks('03-28T22:30', '03-30T22:30', 2).length).toBeLessThanOrEqual(2);
+    for (let count = 1; count <= 8; count++)
+      for (const hours of [1, 2, 3, 5, 12, 23, 24, 48, 49, 72, 168, 800])
+        for (const at of ['03-28T22:30', '03-29T00:10', '10-24T21:30', '10-25T00:10']) {
+          const drawn = timeTicks(utc(at), utc(at) + hours * HOUR_MS, count);
+          expect(drawn.length).toBeLessThanOrEqual(count);
+        }
+  });
+
+  it('compare with nothing when a skipped start lands past the end', () => {
+    read('America/New_York');
+    const partial = (from: string, to: string) => ({
+      from: `2026-03-15T${from}:00.000Z`,
+      to: `2026-03-15T${to}:00.000Z`,
+    });
+    expect(earlierOf(partial('06:50', '07:10'), 'week')).toBeNull();
+    expect(earlierOf(partial('07:10', '07:50'), 'week')).toEqual({
+      from: '2026-03-08T07:10:00.000Z',
+      to: '2026-03-08T07:50:00.000Z',
+    });
   });
 
   it('keep a trip in the second pass inside the lane chart', () => {
