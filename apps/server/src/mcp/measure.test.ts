@@ -2,6 +2,7 @@ import type { Measurement } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { Seen } from './measure.js';
 import { inputFor } from './measureInput.js';
+import { answerFor } from './measureOutput.js';
 import { specOut } from './measureReport.js';
 
 const MPH: Measurement = { speed: 'mph', distance: 'mi', volume: 'gal', temperature: 'f' };
@@ -104,4 +105,47 @@ it('still converts a plain speed filter both ways', () => {
   const output = specOut(outputSpec, MPH, seen) as Spec;
   expect(condition(output.filter[0]!).value).toBeCloseTo(60, 10);
   expect([...seen]).toEqual(['speed']);
+});
+
+it('names speed units when a narrowed saved report keeps both all and any', () => {
+  const branched = {
+    all: [{ field: 'severity', op: '>=', value: 1 }],
+    any: [{ field: 'speedKmh', op: '>=', value: 60 * KM_PER_MILE }],
+  };
+  const saved = (spec: Spec) => ({
+    content: [{ type: 'text' as const, text: '' }],
+    structuredContent: { rows: [{ id: 'r-1', name: 'Branched', spec }], total: 1 },
+  });
+
+  const filterAnswer = answerFor(
+    'list_saved_reports',
+    saved({ source: 'events', filter: [branched] }),
+    MPH,
+    { fields: ['spec.filter'] },
+  );
+  const filterData = filterAnswer.structuredContent as {
+    rows: { spec: { filter: FilterNode[] } }[];
+    units?: Record<string, string>;
+  };
+  expect(condition(branch(filterData.rows[0]!.spec.filter[0]!).any[0]!).value).toBeCloseTo(60, 10);
+  expect(filterData.units).toEqual({ speed: 'mph' });
+
+  const whereAnswer = answerFor(
+    'list_saved_reports',
+    saved({
+      source: 'events',
+      filter: [],
+      metrics: [{ field: 'speedKmh', agg: 'max', where: [branched] }],
+    }),
+    MPH,
+    { fields: ['spec'] },
+  );
+  const whereData = whereAnswer.structuredContent as {
+    rows: { spec: { metrics: { where: FilterNode[] }[] } }[];
+    units?: Record<string, string>;
+  };
+  expect(
+    condition(branch(whereData.rows[0]!.spec.metrics[0]!.where[0]!).any[0]!).value,
+  ).toBeCloseTo(60, 10);
+  expect(whereData.units).toEqual({ speed: 'mph' });
 });
