@@ -1,8 +1,7 @@
 // Field narrowing after conversion: rows convert whole so converters still see their siblings,
 // then the caller's fields narrow the converted rows and `units` names only what is left.
-import type { Measurement } from '@routly/contract';
-import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
-import { isObject, type Quantity, type Seen, unitSummary } from './measure.js';
+import { isMeasuredShape, MEASURED_SHAPES, type Measurement } from '@routly/contract';
+import { fieldShape, isObject, type Quantity, type Seen, unitSummary } from './measure.js';
 import { pick } from './shapes.js';
 
 type QuantityPath = { path: string[]; quantity: Quantity };
@@ -64,12 +63,9 @@ function filterPaths(value: unknown, base: string[], source: string): QuantityPa
   if (!isObject(value)) return [];
   if (Array.isArray(value.all)) return filterPaths(value.all, [...base, 'all'], source);
   if (Array.isArray(value.any)) return filterPaths(value.any, [...base, 'any'], source);
-  const field = typeof value.field === 'string' ? value.field : '';
-  const def = FLEET_CATALOG.sources[source as keyof typeof FLEET_CATALOG.sources]?.fields[
-    field as never
-  ] as { unit?: 'km' | 'kmh' } | undefined;
-  if (!def?.unit || value.value === undefined) return [];
-  return [{ path: [...base, 'value'], quantity: def.unit === 'km' ? 'distance' : 'speed' }];
+  const shape = fieldShape(source, value.field);
+  if (!shape || value.value === undefined) return [];
+  return [{ path: [...base, 'value'], quantity: MEASURED_SHAPES[shape] }];
 }
 
 function specPaths(value: unknown, base: string[]): QuantityPath[] {
@@ -108,12 +104,18 @@ function quantityPaths(tool: string, row: Record<string, unknown>): QuantityPath
       }
       return out;
     }
-    case 'list_events':
-      return isObject(row.event) &&
-        isObject(row.event.position) &&
-        typeof row.event.position.speed === 'number'
-        ? [{ path: ['event', 'position', 'speed'], quantity: 'speed' }]
-        : [];
+    case 'list_events': {
+      if (!isObject(row.event)) return [];
+      const { position, weather } = row.event;
+      const out: QuantityPath[] = [];
+      if (isObject(position) && typeof position.speed === 'number') {
+        out.push({ path: ['event', 'position', 'speed'], quantity: 'speed' });
+      }
+      if (isObject(weather)) {
+        out.push({ path: ['event', 'weather', 'temperature'], quantity: 'temperature' });
+      }
+      return out;
+    }
     case 'find_nearest_units':
       return typeof row.distance === 'number' ? [{ path: ['distance'], quantity: 'distance' }] : [];
     case 'list_trips': {
@@ -160,8 +162,8 @@ export function narrowAnswer(
   });
   if (tool === 'get_idling' && Array.isArray(data.columns)) {
     for (const column of data.columns) {
-      if (isObject(column) && (column.shape === 'km' || column.shape === 'kmh')) {
-        seen.add(column.shape === 'km' ? 'distance' : 'speed');
+      if (isObject(column) && isMeasuredShape(column.shape)) {
+        seen.add(MEASURED_SHAPES[column.shape]);
       }
     }
   }

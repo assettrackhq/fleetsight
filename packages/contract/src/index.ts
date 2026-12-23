@@ -63,5 +63,6 @@ export * from './unitInput.js';
 export * from './unitProtocols.js';
 export * from './unitTrip.js';
 export * from './unitViews.js';
+export * from './weather.js';
 export * from './webhooks.js';
 export * from './zones.js';

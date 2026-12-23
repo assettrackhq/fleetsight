@@ -1,5 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "events_badge_ice_risk": "Ice risk",
   "events_button_assign": "Assign",
   "events_button_download_clip": "Download package",
   "events_button_leave_full_screen": "Leave full screen",
@@ -23,6 +24,7 @@
   "events_select_nobody": "Nobody",
   "events_term_level": "Level",
   "events_term_movable_task": "Movable task",
+  "events_term_weather": "Weather",
   "events_text_activity_assigned": "{name} assigned this to {person}",
   "events_text_activity_commented": "{name} commented: {body}",
   "events_text_activity_moved": "{name} moved this to {state}",
@@ -42,6 +44,8 @@
   "events_text_queue": "Events from the cameras land here, and each one waits for someone to look at it.",
   "events_text_the_camera": "The camera",
   "events_text_trip_span": "Trip {from} – {to}",
+  "events_text_weather": "{temperature}, {precipitation} mm from {time}",
+  "events_text_weather_unknown": "Weather not known",
   "events_tip_assigned_to": "Assigned to",
   "events_tip_assigned_to_name": "Assigned to {name}",
   "events_tip_download_camera": "Download {camera}",

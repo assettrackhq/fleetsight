@@ -57,6 +57,8 @@ export const events: EventRow[] = Array.from({ length: 90 }, (_, i) => {
     assigneeId: status === 'new' ? null : pick(['u1', 'u2', 'u3'], i),
     outcome: status === 'done' ? 'Spoke to the driver; nothing further.' : null,
     comments: i % 3,
+    /// None, since the demo asks no weather service and may not put a name on made-up figures.
+    weather: null,
   };
   return {
     event,
@@ -111,6 +113,7 @@ export function freshEvent(now: number): EventRow | null {
       assigneeId: null,
       outcome: null,
       comments: 0,
+      weather: null,
     },
     vehicleName: u.name,
     vehiclePlate: u.plate,

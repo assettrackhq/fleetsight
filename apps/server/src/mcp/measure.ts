@@ -1,6 +1,13 @@
 // What the MCP unit boundary shares: reading the owner's units once and naming them in an answer.
-import { type Measurement, measurementUnits, PLAIN_MEASUREMENT } from '@routly/contract';
+import {
+  isMeasuredShape,
+  type MeasuredShape,
+  type Measurement,
+  measurementUnits,
+  PLAIN_MEASUREMENT,
+} from '@routly/contract';
 import { personMeasurement } from '../domain/people/index.js';
+import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
 import type { Caller } from './caller.js';
 
 export type Quantity = keyof Measurement;
@@ -23,8 +30,19 @@ export const unitSummary = (seen: Seen, measurement: Measurement): Record<string
   );
 };
 
-export const stripKmh = (key: string) => (key.endsWith('Kmh') ? key.slice(0, -3) : key);
-export const stripKm = (key: string) => (key.endsWith('Km') ? key.slice(0, -2) : key);
+const SUFFIX: Record<MeasuredShape, string> = { km: 'Km', kmh: 'Kmh', celsius: 'C' };
+/// A metric key without the unit it ends in, which is no longer what its cells are in.
+export const stripUnit = (key: string, shape: MeasuredShape): string => {
+  const suffix = SUFFIX[shape];
+  return key.length > suffix.length && key.endsWith(suffix) ? key.slice(0, -suffix.length) : key;
+};
+
+/// The shape of a source's field when its figures change with the reader's units.
+export function fieldShape(source: string, field: unknown): MeasuredShape | undefined {
+  const fields = FLEET_CATALOG.sources[source as keyof typeof FLEET_CATALOG.sources]?.fields;
+  const unit = typeof field === 'string' ? fields?.[field]?.unit : undefined;
+  return isMeasuredShape(unit) ? unit : undefined;
+}
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

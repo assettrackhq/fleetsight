@@ -11,6 +11,7 @@ import {
 } from './primitives.js';
 import type { Route } from './route.js';
 import { PURPOSES } from './telemetry.js';
+import { eventWeather } from './weather.js';
 
 /// What a line on a thread is: a card's thread holds the first four, a trip's holds `comment` and
 /// `purpose`.
@@ -53,6 +54,9 @@ export const eventRow = answer({
   reviewAt: isoDate.nullable().describe('When the card last moved; null while it is new.'),
   assigneeId: z.string().nullable(),
   outcome: z.string().nullable().describe("What came of it, in a person's own words."),
+  weather: eventWeather
+    .nullable()
+    .describe('At its place and time. Null when it is not known, which does not mean no ice.'),
   address: z.string().nullable().describe('Null when there are no coordinates to resolve.'),
   comments: z.number().int().describe('Comments only; the moves in the thread are not counted.'),
 }).meta({ id: 'Event' });

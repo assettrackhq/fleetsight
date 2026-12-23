@@ -257,6 +257,7 @@
   "common_field_key_ranges": "IP addresses and ranges",
   "common_receipt_key_restrictions": "Restrictions of {name} saved.",
   "common_text_country_credit": "IP Geolocation by DB-IP",
+  "common_text_credit_licence": "Licence",
   "common_text_key_countries": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

@@ -6,3 +6,4 @@ export * from './eventThread.js';
 export * from './hotspots.js';
 export * from './overview.js';
 export * from './push.js';
+export { fillWeather, withWeather } from './weather.js';

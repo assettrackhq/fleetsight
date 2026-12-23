@@ -13,6 +13,7 @@ import { sensorLimits } from './sensorLimits.js';
 import { shapeLimits } from './shapeLimits.js';
 import { tachoLimits } from './tachoLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
+import { weatherLimits } from './weatherLimits.js';
 
 /**
  * What belongs here and what does not. A number is a limit when an install could reasonably want
@@ -31,6 +32,7 @@ export const limits = {
   ...gatewayLimits,
   ...hotspotLimits,
   ...keepLimits,
+  ...weatherLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,

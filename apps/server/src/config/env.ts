@@ -39,6 +39,22 @@ function endpointWithScheme(value: string): string {
   return endpoint.includes('://') ? endpoint : `https://${endpoint}`;
 }
 
+const RESERVED = /(^|[.@/])(localhost|(example|test|invalid|local)|example\.(com|net|org))$/i;
+
+/// How a service that asks for one can reach the owner: an email address or an https:// page. A
+/// value that is neither stops the start, and is not repeated, since a log may be read by others.
+export function contact(name: string): string {
+  const value = process.env[name]?.trim() ?? '';
+  if (!value) return '';
+  const plain = value.length <= 200 && /^[\x21-\x7e]+$/.test(value);
+  const email = /^[^\s@()<>,;:"\\/[\]]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(value)?.[1];
+  const page = /^https:\/\//i.test(value) && URL.canParse(value) ? new URL(value) : null;
+  const host = email ?? (page?.username || page?.password ? undefined : page?.hostname);
+  if (!plain || !host?.includes('.') || RESERVED.test(host))
+    throw new Error(`${name} must be one real email address or one https:// address`);
+  return value;
+}
+
 export const env = {
   port: num('FS_PORT', 5181),
   /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
@@ -96,6 +112,11 @@ export const env = {
   vinDecoderUrl:
     process.env.FS_VIN_DECODER_URL ??
     (process.env.VITEST ? '' : 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues'),
+
+  /// Who MET Norway can write to about this install's requests. Setting it accepts their terms and
+  /// turns on the weather of events, those of the last cutoff included; empty, the default, asks
+  /// for nothing.
+  weatherContact: contact('FS_WEATHER_CONTACT'),
 
   /// A country database in MaxMind's format, on this machine: DB-IP Lite in the server image, or the
   /// operator's own. Empty leaves the country of every API request unknown.

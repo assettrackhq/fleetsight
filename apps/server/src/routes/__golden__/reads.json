@@ -2619,7 +2619,8 @@
             "severity": 5,
             "source": "camera",
             "type": "no_seatbelt",
-            "vehicleId": "id000004"
+            "vehicleId": "id000004",
+            "weather": null
           },
           "vehicleName": "Warszawa 01",
           "vehiclePlate": "WX 10137"
@@ -2655,7 +2656,8 @@
             "severity": 5,
             "source": "camera",
             "type": "distraction",
-            "vehicleId": "id000005"
+            "vehicleId": "id000005",
+            "weather": null
           },
           "vehicleName": "Kraków 02",
           "vehiclePlate": "KR 10274"
@@ -2691,7 +2693,8 @@
             "severity": 3,
             "source": "camera",
             "type": "overspeed",
-            "vehicleId": "id000005"
+            "vehicleId": "id000005",
+            "weather": null
           },
           "vehicleName": "Kraków 02",
           "vehiclePlate": "KR 10274"
@@ -2727,7 +2730,8 @@
             "severity": 3,
             "source": "camera",
             "type": "overspeed",
-            "vehicleId": "id000004"
+            "vehicleId": "id000004",
+            "weather": null
           },
           "vehicleName": "Warszawa 01",
           "vehiclePlate": "WX 10137"
@@ -2763,7 +2767,8 @@
             "severity": 7,
             "source": "camera",
             "type": "fatigue",
-            "vehicleId": "id000004"
+            "vehicleId": "id000004",
+            "weather": null
           },
           "vehicleName": "Warszawa 01",
           "vehiclePlate": "WX 10137"
@@ -2799,7 +2804,8 @@
             "severity": 5,
             "source": "camera",
             "type": "no_seatbelt",
-            "vehicleId": "id000005"
+            "vehicleId": "id000005",
+            "weather": null
           },
           "vehicleName": "Kraków 02",
           "vehiclePlate": "KR 10274"
@@ -3111,7 +3117,8 @@
         "severity": 5,
         "source": "camera",
         "type": "no_seatbelt",
-        "vehicleId": "id000004"
+        "vehicleId": "id000004",
+        "weather": null
       },
       "media": [],
       "related": [],
@@ -4147,6 +4154,28 @@
               "key": "place",
               "kind": "dimension",
               "label": "Place",
+              "shape": "text"
+            },
+            {
+              "additive": false,
+              "align": "right",
+              "key": "temperatureC",
+              "kind": "measure",
+              "label": "Temperature",
+              "shape": "num1"
+            },
+            {
+              "additive": false,
+              "align": "right",
+              "key": "precipitationMm",
+              "kind": "measure",
+              "label": "Precipitation (mm)",
+              "shape": "num1"
+            },
+            {
+              "key": "iceRisk",
+              "kind": "dimension",
+              "label": "Ice risk",
               "shape": "text"
             }
           ],

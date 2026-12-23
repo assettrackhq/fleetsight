@@ -7,6 +7,7 @@ import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
 import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
+import { VERSION } from '../infra/version.js';
 import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
@@ -105,9 +106,6 @@ async function attempt(
   }
   return answer;
 }
-
-/// The version a client sees. Bumped when the tools change, not when the server does.
-const VERSION = '0.2.2';
 
 /**
  * A server for one caller. Over HTTP the transport is built per request, so the key is captured

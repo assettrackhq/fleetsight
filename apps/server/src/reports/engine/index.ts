@@ -38,7 +38,7 @@ export function createReports<C = undefined, S extends string = string>(
   const checked = catalogSchema.safeParse(options.catalog);
   if (!checked.success) throw new Error(`report catalog: ${z.prettifyError(checked.error)}`);
   const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets, mostDays);
-  const { SOURCES, FIELDS, DIMENSIONS, fieldsOf, fieldOf, columnOf } = shapes;
+  const { SOURCES, FIELDS, DIMENSIONS, fieldsOf, fieldOf, columnOf, creditsOf } = shapes;
   const unloaded = SOURCES.filter((source) => typeof loaders[source as S] !== 'function');
   if (unloaded.length > 0) throw new Error(`report catalog: no loader for ${unloaded.join(', ')}`);
 
@@ -110,15 +110,17 @@ export function createReports<C = undefined, S extends string = string>(
     const metrics = spec.metrics ?? [];
     const columns = (spec.columns ?? []).map((key) => columnOf(spec.source, metrics, key));
     const ranAt = new Date().toISOString();
+    const read = fieldsRead(spec);
+    const credits = creditsOf(spec.source, read);
 
     const from = dayOf(spec.window.from);
     const to = dayOf(spec.window.to);
     const ids = idsIn(spec.filter);
     const found = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
-    if (!from || !to || found.length === 0) return { columns, rows: [], totals: null, ranAt };
+    if (!from || !to || found.length === 0)
+      return { columns, rows: [], totals: null, ranAt, credits };
 
     const zone = spec.window.tz ?? inZone;
-    const read = fieldsRead(spec);
     const scope: Scope = {
       onDemand: (onDemand?.[spec.source as S] ?? []).filter((field) => read.has(field)),
       units: found,
@@ -151,6 +153,7 @@ export function createReports<C = undefined, S extends string = string>(
       rows: limited,
       totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
       ranAt,
+      credits,
     };
   }
 

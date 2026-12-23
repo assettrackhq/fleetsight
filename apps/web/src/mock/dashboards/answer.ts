@@ -147,6 +147,7 @@ function spans(fleet: Unit[], from: string, to: string): ReportResult {
     rows,
     totals: null,
     ranAt: new Date().toISOString(),
+    credits: [],
   };
 }
 
@@ -244,6 +245,7 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
     rows,
     totals: metrics.length > 0 && rows.length > 1 ? totals : null,
     ranAt: new Date().toISOString(),
+    credits: [],
   };
 }
 

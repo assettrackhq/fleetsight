@@ -379,6 +379,13 @@
       "when": 1797998393899,
       "tag": "0053_sign_in_version",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798017102948,
+      "tag": "0054_event_weather",
+      "breakpoints": true
     }
   ]
 }
