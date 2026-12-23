@@ -83,6 +83,18 @@ services:
       context: ..
       dockerfile: apps/server/Dockerfile
     restart: unless-stopped
+    # Same non-root id as the gateway, which owns the shared media volume: files either writes
+    # stay owned by the id the other runs as. Everything else runs locked down, with only the
+    # media volume and two tmpfs mounts writable.
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+      - /home/routly:mode=0700,uid=10001,gid=10001,size=16m
     # Every tuning variable in .env — the FS_ names in apps/server/src/config/limits.ts — reaches
     # the server as it stands; the values below are the ones this file decides.
     env_file:

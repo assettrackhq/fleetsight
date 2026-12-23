@@ -1,0 +1,11 @@
+# Keeps repository metadata, local Go binaries and test data and artefacts out of the build context.
+.git
+**/.git
+/routly-gateway
+/bin/
+*.exe
+*_test.go
+testdata/
+*.test
+*.prof
+coverage.out
