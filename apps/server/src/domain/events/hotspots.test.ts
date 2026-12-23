@@ -135,7 +135,7 @@ it('names a place in a report by the units it is about, not by others there', as
     return report.rows[0]?.place;
   };
   expect(await place(['veh-1', 'veh-2'])).toMatch(/^Main Street 7, Town/);
-  expect(await place(['veh-1'])).toMatch(/^57\.\d{4}, 11\.\d{4}$/);
+  expect(await place(['veh-1'])).toMatch(/^near Gothenburg · 57\.\d{4}, 11\.\d{4}$/);
 });
 
 it('keeps the ten a report keeps when more places than that have one count', async () => {

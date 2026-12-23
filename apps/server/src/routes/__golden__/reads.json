@@ -2594,7 +2594,7 @@
           "clipId": null,
           "clipIds": [],
           "event": {
-            "address": null,
+            "address": "near Targówek, 2 km S",
             "alarmNo": "demo-001-1781481600000-3",
             "assigneeId": null,
             "channel": 4,
@@ -2630,7 +2630,7 @@
             "id000025"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 1 km S",
             "alarmNo": "demo-002-1781481600000-3",
             "assigneeId": null,
             "channel": 1,
@@ -2666,7 +2666,7 @@
             "id000024"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 2 km S",
             "alarmNo": "demo-002-1781481600000-2",
             "assigneeId": null,
             "channel": 2,
@@ -2702,7 +2702,7 @@
             "id000015"
           ],
           "event": {
-            "address": null,
+            "address": "near Targówek",
             "alarmNo": "demo-001-1781481600000-2",
             "assigneeId": null,
             "channel": 3,
@@ -2738,7 +2738,7 @@
             "id000014"
           ],
           "event": {
-            "address": null,
+            "address": "near Żoliborz",
             "alarmNo": "demo-001-1781481600000-1",
             "assigneeId": null,
             "channel": 1,
@@ -2774,7 +2774,7 @@
             "id000023"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 2 km NE",
             "alarmNo": "demo-002-1781481600000-1",
             "assigneeId": null,
             "channel": 1,
@@ -2826,7 +2826,7 @@
       "events": 7,
       "hotspots": [
         {
-          "address": null,
+          "address": "near Kraków, 2 km NE",
           "cell": "891e2e6b52fffff",
           "centre": {
             "lat": 50.076282,
@@ -2859,10 +2859,10 @@
             }
           ],
           "events": 1,
-          "name": "50.0763, 19.9471"
+          "name": "near Kraków, 2 km NE · 50.0763, 19.9471"
         },
         {
-          "address": null,
+          "address": "near Żoliborz",
           "cell": "891f53c95c3ffff",
           "centre": {
             "lat": 52.260019,
@@ -2895,10 +2895,10 @@
             }
           ],
           "events": 1,
-          "name": "52.2600, 20.9876"
+          "name": "near Żoliborz · 52.2600, 20.9876"
         },
         {
-          "address": null,
+          "address": "near Targówek",
           "cell": "891f53c8477ffff",
           "centre": {
             "lat": 52.287158,
@@ -2931,10 +2931,10 @@
             }
           ],
           "events": 1,
-          "name": "52.2872, 21.0425"
+          "name": "near Targówek · 52.2872, 21.0425"
         },
         {
-          "address": null,
+          "address": "near Kraków, 2 km S",
           "cell": "891e2e6b30fffff",
           "centre": {
             "lat": 50.042847,
@@ -2967,10 +2967,10 @@
             }
           ],
           "events": 1,
-          "name": "50.0428, 19.9340"
+          "name": "near Kraków, 2 km S · 50.0428, 19.9340"
         },
         {
-          "address": null,
+          "address": "near Kraków, 1 km S",
           "cell": "891e2e6b3bbffff",
           "centre": {
             "lat": 50.050563,
@@ -3003,10 +3003,10 @@
             }
           ],
           "events": 1,
-          "name": "50.0506, 19.9366"
+          "name": "near Kraków, 1 km S · 50.0506, 19.9366"
         },
         {
-          "address": null,
+          "address": "near Targówek, 2 km S",
           "cell": "891f53c8053ffff",
           "centre": {
             "lat": 52.272246,
@@ -3039,10 +3039,10 @@
             }
           ],
           "events": 1,
-          "name": "52.2722, 21.0420"
+          "name": "near Targówek, 2 km S · 52.2722, 21.0420"
         },
         {
-          "address": null,
+          "address": "near Mokotów, 1 km N",
           "cell": "891f5226d37ffff",
           "centre": {
             "lat": 52.205127,
@@ -3075,7 +3075,7 @@
             }
           ],
           "events": 1,
-          "name": "52.2051, 21.0318"
+          "name": "near Mokotów, 1 km N · 52.2051, 21.0318"
         }
       ]
     },
@@ -3086,7 +3086,7 @@
       "clipId": null,
       "clipIds": [],
       "event": {
-        "address": null,
+        "address": "near Targówek, 2 km S",
         "alarmNo": "demo-001-1781481600000-3",
         "assigneeId": null,
         "channel": 4,
@@ -5972,7 +5972,7 @@
       "vehicles": [
         {
           "acc": false,
-          "address": null,
+          "address": "near Gdańsk",
           "cameraChannels": 4,
           "cameraHealth": {
             "reasons": [],
@@ -6052,7 +6052,7 @@
         },
         {
           "acc": false,
-          "address": null,
+          "address": "near Zielonki, 4 km SW",
           "cameraChannels": 2,
           "cameraHealth": {
             "reasons": [
@@ -6130,7 +6130,7 @@
         },
         {
           "acc": false,
-          "address": null,
+          "address": "near Targówek",
           "cameraChannels": 4,
           "cameraHealth": {
             "reasons": [],
@@ -6215,7 +6215,7 @@
   "/v1/vehicles/{id}": {
     "body": {
       "acc": false,
-      "address": null,
+      "address": "near Zielonki, 4 km SW",
       "cameraChannels": 2,
       "cameraHealth": {
         "reasons": [
@@ -15592,13 +15592,13 @@
             "name": "Piotr Kowalski"
           },
           "end": "2026-06-15T06:41:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Bieńczyce, 3 km SW",
           "id": "id000033",
           "idleMs": 0,
           "maxSpeedKmh": 68,
           "note": null,
           "purpose": null,
-          "startAddress": "Depot Kraków"
+          "startAddress": "Depot Kraków, near Kraków"
         },
         {
           "avgSpeedKmh": 36.3,
@@ -15610,13 +15610,13 @@
             "name": "Piotr Kowalski"
           },
           "end": "2026-06-15T09:18:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Zielonki, 4 km SW",
           "id": "id000035",
           "idleMs": 0,
           "maxSpeedKmh": 67,
           "note": null,
           "purpose": null,
-          "startAddress": null
+          "startAddress": "near Grzegórzki, 3 km E"
         }
       ]
     },

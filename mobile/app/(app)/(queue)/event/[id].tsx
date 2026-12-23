@@ -31,6 +31,7 @@ import {
   Refusal,
   Segments,
   Thread,
+  TownsCredit,
   Txt,
 } from '@/ui';
 
@@ -186,6 +187,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
         busy={say.busy}
         error={say.error}
       />
+      <TownsCredit />
     </Page>
   );
 }

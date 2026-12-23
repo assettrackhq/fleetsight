@@ -1,7 +1,7 @@
 // This install's reports: the fleet catalog and its SQL loaders handed to the compiler, and the
 // report templates it keeps. Everything a report can be asked about is in reports/fleet/catalog.ts.
 import { fileURLToPath } from 'node:url';
-import type { ReportTemplate } from '@routly/contract';
+import { namesTown, type ReportTemplate } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, rawQuery } from '../../db/client.js';
@@ -26,7 +26,7 @@ export type ReportResult = Answer;
 
 const query: Sql = async (text, params) => (await rawQuery(text, params)).rows as Raw[];
 
-export const reports = createReports({
+const engine = createReports({
   catalog: FLEET_CATALOG,
   loaders: fleetLoaders(query, addressesAt, limits.hotspots.resolution),
   onDemand: { events: ['place'] },
@@ -35,6 +35,22 @@ export const reports = createReports({
   mostBuckets: limits.reports.mostBuckets,
   mostDays: limits.reports.mostDays,
 });
+
+/// The heading of a column that names a town carries the credit its licence asks for, so every way an
+/// answer leaves keeps it: a table, a file, a shared screen, an agent's tool.
+const credited = (answer: Answer): Answer => ({
+  ...answer,
+  columns: answer.columns.map((column) =>
+    answer.rows.some((row) => namesTown(row[column.key]))
+      ? { ...column, label: `${column.label} (GeoNames.org, CC BY 4.0)` }
+      : column,
+  ),
+});
+
+export const reports: typeof engine = {
+  ...engine,
+  runSpec: async (...asked) => credited(await engine.runSpec(...asked)),
+};
 
 export const { SOURCES, FIELDS, fieldOf, columnOf, parseSpec, runSpec, newMemo } = reports;
 
