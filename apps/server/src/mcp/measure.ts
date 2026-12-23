@@ -1,6 +1,5 @@
 // What the MCP unit boundary shares: reading the owner's units once and naming them in an answer.
 import {
-  isMeasuredShape,
   type MeasuredShape,
   type Measurement,
   measurementUnits,
@@ -37,11 +36,15 @@ export const stripUnit = (key: string, shape: MeasuredShape): string => {
   return key.length > suffix.length && key.endsWith(suffix) ? key.slice(0, -suffix.length) : key;
 };
 
-/// The shape of a source's field when its figures change with the reader's units.
+/// The shape of a source's field when its figures change with the reader's units. Only these
+/// units carry a measured shape; seconds, bytes and hours pass through unconverted.
 export function fieldShape(source: string, field: unknown): MeasuredShape | undefined {
   const fields = FLEET_CATALOG.sources[source as keyof typeof FLEET_CATALOG.sources]?.fields;
   const unit = typeof field === 'string' ? fields?.[field]?.unit : undefined;
-  return isMeasuredShape(unit) ? unit : undefined;
+  if (unit === 'kmh') return 'kmh';
+  if (unit === 'km') return 'km';
+  if (unit === 'celsius') return 'celsius';
+  return undefined;
 }
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>

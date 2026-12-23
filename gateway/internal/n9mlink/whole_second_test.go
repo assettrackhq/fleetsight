@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/assettrackhq/n9m"
+
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 func syntheticBinaryPositionFrame(clock string) []byte {
@@ -139,4 +141,64 @@ func TestN9MAlarmBetweenWholeSecondPositionsCollidesWithNeither(t *testing.T) {
 			secondAt.Equal(time.Date(2026, 12, 19, 17, 33, 49, 1_000_000, time.UTC)) &&
 			alarmAt.Equal(time.Date(2026, 12, 19, 17, 33, 49, 101_000_000, time.UTC))
 	})
+}
+
+func TestN9MWholeSecondInterleavedSecondKeepsItsOwnMillisecond(t *testing.T) {
+	ln := &link{}
+	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
+	a := contract.Position{OccurredAt: base, HeadingDeg: 1}
+	b := contract.Position{OccurredAt: base.Add(time.Second), HeadingDeg: 2}
+	c := contract.Position{OccurredAt: base, HeadingDeg: 3}
+	for _, pos := range []*contract.Position{&a, &b, &c} {
+		ln.spaceWholeSecond(pos)
+	}
+	want := []time.Time{base, base.Add(time.Second), base.Add(time.Millisecond)}
+	for i, pos := range []*contract.Position{&a, &b, &c} {
+		if !pos.OccurredAt.Equal(want[i]) {
+			t.Fatalf("position %d at %v, want %v", i, pos.OccurredAt, want[i])
+		}
+	}
+}
+
+func TestN9MWholeSecondExactRepeatReusesItsMillisecond(t *testing.T) {
+	ln := &link{}
+	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
+	a := contract.Position{OccurredAt: base, HeadingDeg: 1, ReceivedAt: base.Add(-time.Hour)}
+	b := contract.Position{OccurredAt: base, HeadingDeg: 2}
+	again := contract.Position{OccurredAt: base, HeadingDeg: 1, ReceivedAt: base}
+	for _, pos := range []*contract.Position{&a, &b, &again} {
+		ln.spaceWholeSecond(pos)
+	}
+	if !a.OccurredAt.Equal(base) || !b.OccurredAt.Equal(base.Add(time.Millisecond)) ||
+		!again.OccurredAt.Equal(base) {
+		t.Fatalf("offsets %v, %v, %v; want 0, 1, 0 ms", a.OccurredAt, b.OccurredAt, again.OccurredAt)
+	}
+}
+
+func TestN9MWholeSecondMemoryEvictsOldestSecond(t *testing.T) {
+	ln := &link{}
+	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
+	first := contract.Position{OccurredAt: base, HeadingDeg: 1}
+	second := contract.Position{OccurredAt: base, HeadingDeg: 2}
+	ln.spaceWholeSecond(&first)
+	ln.spaceWholeSecond(&second)
+	for i := 1; i <= maxWholeSeconds; i++ {
+		other := contract.Position{OccurredAt: base.Add(time.Duration(i) * time.Second), HeadingDeg: 10}
+		ln.spaceWholeSecond(&other)
+	}
+	revisit := contract.Position{OccurredAt: base, HeadingDeg: 2}
+	ln.spaceWholeSecond(&revisit)
+	if !revisit.OccurredAt.Equal(base) {
+		t.Fatalf("evicted second revisited at %v, want %v", revisit.OccurredAt, base)
+	}
+}
+
+func TestN9MWholeSecondLeavesSubSecondTimeUnchanged(t *testing.T) {
+	ln := &link{}
+	at := time.Date(2026, 12, 19, 17, 33, 49, 123456789, time.UTC)
+	pos := contract.Position{OccurredAt: at, HeadingDeg: 1}
+	ln.spaceWholeSecond(&pos)
+	if !pos.OccurredAt.Equal(at) {
+		t.Fatalf("position at %v, want unchanged %v", pos.OccurredAt, at)
+	}
 }

@@ -23,6 +23,22 @@ const writeWait = 10 * time.Second
 // keys would otherwise hold memory on the link without end.
 const maxPendingParams = 64
 
+// maxWholeSeconds bounds the recent whole seconds a link remembers to space positions in.
+const maxWholeSeconds = 8
+
+// maxWholeMs is the highest millisecond offset a whole second may take; it also bounds the
+// payloads remembered for one second.
+const maxWholeMs = 99
+
+type wholePayload struct {
+	pos contract.Position
+	ms  int
+}
+
+type wholeSecond struct {
+	payloads []wholePayload
+}
+
 // errRefused ends a link whose DSNO is not on the allowlist. The protocol has no answer that
 // means "not this server", so the socket closing is the answer.
 var errRefused = errors.New("n9m: device not on the allowlist")
@@ -73,15 +89,11 @@ type link struct {
 	// params are telemetry values waiting for the next position: telemetry carries no
 	// position, so its mapped fields are merged into the next one and cleared.
 	params map[string]any
-	// wholeAt is the newest whole-second position time on this link; wholeMs is the
-	// millisecond added to its latest position, and wholePrev is that position at the
-	// whole second without ReceivedAt, to recognise an exact repeat.
-	// shortcut: only the newest second is remembered, so seconds that arrive
-	// interleaved can still collide; upgrade: remember more seconds.
-	wholeSet  bool
-	wholeAt   time.Time
-	wholeMs   int
-	wholePrev contract.Position
+	// whole maps each recent whole second (by Unix time) to the payloads placed in it
+	// and the millisecond each was given; wholeOrder keeps insertion order so the
+	// oldest second is evicted past maxWholeSeconds.
+	whole      map[int64]*wholeSecond
+	wholeOrder []int64
 	// modemOfflineLogged keeps a recorder's offline modem report to one INFO line per link.
 	modemOfflineLogged bool
 	// configDecodeLogged keeps a recorder's undecodable frame rate block to one line per link.
@@ -367,7 +379,7 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 
 // spaceWholeSecond gives each position in a whole second its own millisecond so the
 // server, which drops a repeated (ident, time), keeps them all. An exact repeat keeps
-// the previous position's time.
+// the millisecond it was given before.
 func (ln *link) spaceWholeSecond(pos *contract.Position) {
 	if pos.OccurredAt.Nanosecond() != 0 {
 		return
@@ -375,22 +387,35 @@ func (ln *link) spaceWholeSecond(pos *contract.Position) {
 	base := pos.OccurredAt
 	prev := *pos
 	prev.ReceivedAt = time.Time{}
-	if ln.wholeSet && base.Equal(ln.wholeAt) {
-		if reflect.DeepEqual(prev, ln.wholePrev) {
-			pos.OccurredAt = base.Add(time.Duration(ln.wholeMs) * time.Millisecond)
+	key := base.Unix()
+	second := ln.whole[key]
+	if second == nil {
+		if ln.whole == nil {
+			ln.whole = map[int64]*wholeSecond{}
+		}
+		second = &wholeSecond{}
+		ln.whole[key] = second
+		ln.wholeOrder = append(ln.wholeOrder, key)
+		for len(ln.wholeOrder) > maxWholeSeconds {
+			oldest := ln.wholeOrder[0]
+			ln.wholeOrder = ln.wholeOrder[1:]
+			delete(ln.whole, oldest)
+		}
+	}
+	for _, seen := range second.payloads {
+		if reflect.DeepEqual(prev, seen.pos) {
+			pos.OccurredAt = base.Add(time.Duration(seen.ms) * time.Millisecond)
 			return
 		}
-		if ln.wholeMs < 99 {
-			ln.wholeMs++
-		}
-		pos.OccurredAt = base.Add(time.Duration(ln.wholeMs) * time.Millisecond)
-		ln.wholePrev = prev
-		return
 	}
-	ln.wholeSet = true
-	ln.wholeAt = base
-	ln.wholeMs = 0
-	ln.wholePrev = prev
+	ms := len(second.payloads)
+	if ms > maxWholeMs {
+		ms = maxWholeMs
+	}
+	if len(second.payloads) < maxWholeMs {
+		second.payloads = append(second.payloads, wholePayload{pos: prev, ms: ms})
+	}
+	pos.OccurredAt = base.Add(time.Duration(ms) * time.Millisecond)
 }
 
 func (ln *link) configAnswered() {
