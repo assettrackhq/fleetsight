@@ -716,6 +716,13 @@ func (s *Server) servePlaybackMedia(req *playbackRequest, c net.Conn, br *bufio.
 	_ = c.Close()
 }
 
+// configuredFPS returns the frame rate of the session's requested stream. The sub
+// stream falls back to the main rate inside fpsForStream when the recorder did not
+// report one.
+func (sess *playbackSession) configuredFPS(ln *link) float64 {
+	return ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub)
+}
+
 func (s *Server) playbackFPS(sess *playbackSession) float64 {
 	sess.feedMu.Lock()
 	defer sess.feedMu.Unlock()
@@ -726,9 +733,7 @@ func (s *Server) playbackFPS(sess *playbackSession) float64 {
 	ln := s.links[sess.ident]
 	s.liveMu.Unlock()
 	if ln != nil {
-		// The session's requested stream picks its rate; the sub stream falls back to
-		// the main rate inside fpsForStream when the recorder did not report one.
-		if fps := ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub); fps > 0 {
+		if fps := sess.configuredFPS(ln); fps > 0 {
 			sess.clock.FPS = fps
 			return fps
 		}
@@ -780,6 +785,15 @@ func (s *Server) feedPlaybackFrame(sess *playbackSession, c net.Conn, frame []by
 		s.liveMu.Unlock()
 		return false
 	}
+	// Only a frame that passes the codec check below reaches the timestamp, so only
+	// it needs the clock rate; an unknown codec on a non-key frame returns early.
+	if (sess.codec != 0 || keyFrame) && sess.clock.FPS <= 0 {
+		if ln := s.links[sess.ident]; ln != nil {
+			if fps := sess.configuredFPS(ln); fps > 0 {
+				sess.clock.FPS = fps
+			}
+		}
+	}
 	codec := sess.codec
 	fallback := false
 	if codec == 0 {
@@ -795,13 +809,6 @@ func (s *Server) feedPlaybackFrame(sess *playbackSession, c net.Conn, frame []by
 			codec = stream.CodecH264
 			sess.codec = codec
 			fallback = true
-		}
-	}
-	if sess.clock.FPS <= 0 {
-		if ln := s.links[sess.ident]; ln != nil {
-			if fps := ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub); fps > 0 {
-				sess.clock.FPS = fps
-			}
 		}
 	}
 	at := uint64(sess.clock.Next() / time.Millisecond)
