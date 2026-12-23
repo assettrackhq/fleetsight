@@ -188,7 +188,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   /// What this install answers, so a client can generate its own types without the repository.
   /// No session: it describes the API and carries nothing from it.
   app.get('/v1/openapi.json', (c) =>
-    c.body(OPENAPI_BODY, 200, { 'content-type': 'application/json; charset=UTF-8' }),
+    c.body(OPENAPI_BODY, 200, { 'content-type': 'application/json' }),
   );
 
   app.route('/v1/ingest', ingest);
