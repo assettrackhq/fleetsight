@@ -290,7 +290,7 @@ export async function listUnits(zone: string, ids?: string[], now = Date.now()):
   );
 
   const addresses = await addressesAt(rows);
-  const zones = await zonesNow(rows);
+  const zones = await zonesNow(rows, new Date(now));
   return found.map(({ row, history, ignition }, i) => {
     const moved = history.moved ?? undefined;
     const status = statusOf(row, now, moved, tripSettingsOf(row));
