@@ -18,6 +18,7 @@ import { type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { LineTabs } from '@/components/ui/tabs';
+import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { StoryThread } from './comments';
 import { StoryName } from './name';
@@ -53,7 +54,8 @@ function StoryPanelBody({
   narrow = false,
   className,
 }: StoryPanelProps) {
-  const [tab, setTab] = useState<Tab>('comments');
+  // `storyTab`, not `tab`: a unit's page keeps its own tab in `tab`, and this panel opens on it.
+  const { params, set } = useUrlFilters();
   const [nameError, setNameError] = useState<string | null>(null);
   // Held with the story it came from, so the next story shows none until its own video loads.
   const [frame, setFrame] = useState<{ of: string; frame: Frame | null } | null>(null);
@@ -67,6 +69,9 @@ function StoryPanelBody({
   const clock = useEventClock();
   const looks = [item.id, ...all.map((f) => f.id), ...(item.eventId ? [item.eventId] : [])];
   const looked = useLooks(me, looks);
+  const asked = params.get('storyTab');
+  const tab: Tab = asked === 'activity' || (asked === 'looked' && looked) ? asked : 'comments';
+  const setTab = (next: Tab) => set('storyTab', next === 'comments' ? null : next);
 
   const mayDownload = can(me, 'media.download') && files.length > 0;
   const package_ = `/v1/media/${item.id}/package`;
