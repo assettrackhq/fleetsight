@@ -1,7 +1,7 @@
 // The fleet's events, each filed under the hexagon it fell in. The map's hotspots are cut and named
 // by the same functions, so a report grouped by place and the map say the same thing.
 
-import { dayIn, NO_PLACE } from '@routly/contract';
+import { dayIn, NO_PLACE, previousDayReturn } from '@routly/contract';
 import { cellToLatLng, latLngToCell } from 'h3-js';
 import type { Raw, Scope } from '../engine/index.js';
 import { at, ms } from './epoch.js';
@@ -68,7 +68,9 @@ export async function eventRows(
   { ids, start, end, zone, onDemand }: Scope,
 ): Promise<Raw[]> {
   const marks = ids.map((_, i) => `$${i + 1}`).join(', ');
-  const rows = await query(
+  const gap = previousDayReturn(start, zone);
+  const tail = previousDayReturn(end, zone);
+  const found = await query(
     `select vehicle_id as "unitId", type, review_status as status, on_board as "onBoard",
         ${ms('occurred_at')} as at, speed_kmh as "speedKmh", lat, lon,
         case when detail @> '{"byAlert": true}' then severity end as severity,
@@ -77,8 +79,16 @@ export async function eventRows(
       from event where vehicle_id in (${marks})
         and occurred_at >= ${at(ids.length + 1)} and occurred_at < ${at(ids.length + 2)}
       order by occurred_at, lat, lon`,
-    [...ids, start, end],
+    [...ids, start, tail?.end ?? end],
   );
+  const rows =
+    gap || tail
+      ? found.filter((row) => {
+          const time = Number(row.at);
+          if (gap && time >= gap.start && time < gap.end) return false;
+          return time < end || (tail && time >= tail.start);
+        })
+      : found;
   const wants = (field: string) => onDemand?.includes(field);
   const known = rows.map((row): Raw => {
     const { lat: _lat, lon: _lon, temperatureC, precipitationMm, iceRisk, ...one } = row;

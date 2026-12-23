@@ -133,3 +133,22 @@ export const daySpan = (day: string, zone: string): { start: number; end: number
   start: dayStart(day, zone),
   end: dayStart(shiftDay(day, 1), zone),
 });
+
+/** After the first midnight a rollback can briefly return to yesterday (Casey, March 2010).
+ * Locate that interval between the two midnights. An ordinary repeated hour stays on one date.
+ */
+export function previousDayReturn(midnight: number, zone: string) {
+  const wall = wallAt(midnight, zone);
+  if (wall % DAY_MS !== 0) return null;
+  const [, end] = instantsOf(wall, zone);
+  if (end === undefined || end <= midnight || dayIn(end - 1, zone) === dayIn(midnight, zone))
+    return null;
+  let start = midnight;
+  let high = end - 1;
+  while (start < high) {
+    const mid = start + Math.floor((high - start) / 2);
+    if (wallAt(mid, zone) < wall) high = mid;
+    else start = mid + 1;
+  }
+  return { start, end };
+}
