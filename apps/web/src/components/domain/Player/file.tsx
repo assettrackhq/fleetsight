@@ -72,7 +72,7 @@ export function FilePlayer({
     <div
       ref={frame}
       className={cn(
-        'group/video relative aspect-video w-full overflow-hidden rounded-lg bg-black',
+        'group/video relative aspect-video w-full overflow-hidden rounded-lg bg-media-backdrop',
         className,
       )}
     >
@@ -110,7 +110,7 @@ export function FilePlayer({
         className="size-full cursor-pointer object-contain"
       />
       {label ? (
-        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-caption font-medium text-white">
+        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-media-scrim/55 px-1.5 py-0.5 text-caption font-medium text-media-ink">
           {label}
         </span>
       ) : null}
@@ -119,7 +119,7 @@ export function FilePlayer({
           type="button"
           aria-label={m.common_button_play()}
           onClick={toggle}
-          className="absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-transform hover:scale-105"
+          className="absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-media-scrim/55 text-media-ink backdrop-blur-sm transition-transform hover:scale-105"
         >
           <Play className="size-5 translate-x-0.5" />
         </button>
@@ -127,7 +127,7 @@ export function FilePlayer({
       <div
         hidden={!controls}
         className={cn(
-          'pointer-events-none absolute inset-x-0 bottom-0 space-y-1 bg-gradient-to-t [&>*]:pointer-events-auto from-black/75 to-transparent px-2 pt-6 pb-2 transition-opacity',
+          'pointer-events-none absolute inset-x-0 bottom-0 space-y-1 bg-gradient-to-t [&>*]:pointer-events-auto from-media-scrim/75 to-transparent px-2 pt-6 pb-2 transition-opacity',
           playing ? SHOWN_ON_HOVER : 'opacity-100',
         )}
       >
@@ -136,11 +136,11 @@ export function FilePlayer({
           <Tool label={playing ? m.common_button_pause() : m.common_button_play()} onClick={toggle}>
             {playing ? <Pause className="size-4" /> : <Play className="size-4 translate-x-px" />}
           </Tool>
-          <span className="tabular-nums text-caption font-medium text-white/90">
+          <span className="tabular-nums text-caption font-medium text-media-ink/90">
             {startedAt ? (
               <>
                 {clockExact(new Date(Date.parse(startedAt) + t * SECOND_MS).toISOString())}
-                <span className="text-white/60">
+                <span className="text-media-ink/60">
                   {' '}
                   · {mmss(t * SECOND_MS)} / {mmss(length * SECOND_MS)}
                 </span>

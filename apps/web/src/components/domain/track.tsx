@@ -99,7 +99,7 @@ export function useTrackLine(
       id: `${id}-hit`,
       type: 'line',
       source: id,
-      paint: { 'line-color': '#000', 'line-width': 18, 'line-opacity': 0 },
+      paint: { 'line-color': LAYER_COLOR[theme].neutral, 'line-width': 18, 'line-opacity': 0 },
     });
   }, [points, theme, muted]);
 }

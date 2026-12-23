@@ -108,7 +108,7 @@ export function MenuRow({
               disabled={disabled}
               className={cn(
                 buttonStyles('outline', 'sm'),
-                'ml-auto h-7 min-w-0 max-w-[min(16rem,60%)] shrink cursor-pointer',
+                'ml-auto h-control-sm min-w-0 max-w-[min(16rem,60%)] shrink cursor-pointer',
               )}
             >
               <span className="min-w-0 truncate">{value}</span>

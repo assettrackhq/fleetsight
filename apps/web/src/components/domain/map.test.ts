@@ -1,6 +1,8 @@
 import type { Map as GlMap } from 'maplibre-gl';
 import { expect, it, vi } from 'vitest';
-import { frame, scaleUnitOf, styleFailed } from './map';
+import { tokenHex } from '@/styles/tokens';
+import { EDGE, frame, LAYER_COLOR, scaleUnitOf, styleFailed } from './map';
+import { BUILDING_COLOR } from './map-views';
 
 const stub = (width: number) => ({
   easeTo: vi.fn(),
@@ -40,4 +42,20 @@ it('fails the map only when the style has not loaded and the error is not a sour
   expect(styleFailed(false, new Error('Failed to fetch'))).toBe(true);
   expect(styleFailed(false, { sourceId: 'base', tile: {} })).toBe(false);
   expect(styleFailed(true, new Error('tile failed'))).toBe(false);
+});
+
+it('paints the map from the theme tokens, so a layer follows theme.css', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    expect(LAYER_COLOR[theme]).toEqual({
+      neutral: tokenHex(theme, 'muted-foreground'),
+      info: tokenHex(theme, 'info'),
+      success: tokenHex(theme, 'success'),
+      warning: tokenHex(theme, 'warning'),
+      danger: tokenHex(theme, 'danger'),
+      accent: tokenHex(theme, 'accent'),
+    });
+    expect(BUILDING_COLOR[theme]).toBe(tokenHex(theme, 'building'));
+    for (const hex of Object.values(LAYER_COLOR[theme])) expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+  }
+  expect(EDGE).toBe('var(--edge)');
 });

@@ -38,7 +38,7 @@ export function StageControls({
     // They stay while paused and fade under a playing video until the pointer comes in.
     <div
       className={cn(
-        'absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-3 pt-8 pb-2 text-white transition-opacity',
+        'absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-media-scrim/85 via-media-scrim/50 to-transparent px-3 pt-8 pb-2 text-media-ink transition-opacity',
         playing &&
           'opacity-0 group-hover/stage:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
       )}
@@ -69,7 +69,7 @@ export function StageControls({
             onClick={onRate}
             title={m.common_term_speed()}
             aria-label={m.events_tip_speed_rate({ rate })}
-            className="tabular-nums h-control rounded-md px-2 text-label font-semibold hover:bg-white/15"
+            className="tabular-nums h-control rounded-md px-2 text-label font-semibold hover:bg-media-ink/15"
           >
             {rate}×
           </button>
@@ -102,7 +102,7 @@ export function TileName({
       title={
         alone ? m.events_button_show_every_camera() : m.events_tip_watch_alone({ camera: label })
       }
-      className="absolute top-2 left-2 z-1 rounded-md bg-black/55 px-1.5 py-0.5 text-caption font-medium text-white hover:bg-black/75"
+      className="absolute top-2 left-2 z-1 rounded-md bg-media-scrim/55 px-1.5 py-0.5 text-caption font-medium text-media-ink hover:bg-media-scrim/75"
     >
       {label}
     </button>
@@ -124,7 +124,7 @@ function Control({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="grid size-control pointer-coarse:size-11 shrink-0 place-items-center rounded-md hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+      className="grid size-control pointer-coarse:size-11 shrink-0 place-items-center rounded-md hover:bg-media-ink/15 focus-visible:outline-2 focus-visible:outline-media-ink"
     >
       {children}
     </button>

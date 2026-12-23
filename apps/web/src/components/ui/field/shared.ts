@@ -31,19 +31,19 @@ export const POPUP_HEIGHT = 'max-h-[var(--radix-popover-content-available-height
 export const CALENDAR = {
   root: 'text-body',
   months: 'relative',
-  month_caption: 'flex h-8 items-center justify-center font-medium',
+  month_caption: 'flex h-control items-center justify-center font-medium',
   nav: 'absolute inset-x-0 top-0 flex justify-between',
   // react-day-picker marks a stopped arrow with aria-disabled, not the disabled attribute.
   button_previous:
-    'grid size-8 cursor-pointer place-items-center rounded-md hover:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
+    'grid size-control cursor-pointer place-items-center rounded-md hover:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
   button_next:
-    'grid size-8 cursor-pointer place-items-center rounded-md hover:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
+    'grid size-control cursor-pointer place-items-center rounded-md hover:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
   chevron: 'size-4 fill-muted-foreground',
   month_grid: 'mt-1 w-full border-collapse',
-  weekday: 'size-8 text-caption font-normal text-muted-foreground',
-  day: 'size-8 p-0 text-center',
+  weekday: 'size-control text-caption font-normal text-muted-foreground',
+  day: 'size-control p-0 text-center',
   day_button:
-    'size-8 cursor-pointer rounded-md outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40',
+    'size-control cursor-pointer rounded-md outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40',
   selected:
     '[&>button]:bg-accent [&>button]:font-medium [&>button]:text-accent-foreground [&>button]:hover:bg-accent',
   today: 'font-semibold text-accent',

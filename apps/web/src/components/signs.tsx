@@ -36,15 +36,15 @@ export const StopSign = icon(
   <g transform="scale(1.5)" strokeLinecap="butt" strokeLinejoin="miter">
     <path
       d="M4.9.6h6.2l4.3 4.3v6.2l-4.3 4.3H4.9L.6 11.1V4.9z"
-      fill="#fff"
-      stroke="#000"
+      fill="var(--sign-face)"
+      stroke="var(--sign-ink)"
       strokeOpacity=".3"
       strokeWidth=".8"
     />
-    <path d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5z" fill="#e5483d" stroke="none" />
+    <path d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5z" fill="var(--sign-stop)" stroke="none" />
     <path
       d="M4.8 6.7H2.9V8h1.9v1.3H2.7M5.6 6.7h2.1M6.65 6.7v2.6M8.6 6.7h1.9v2.6H8.6zM11.5 9.3V6.7H13V8h-1.5"
-      stroke="#fff"
+      stroke="var(--sign-face)"
       strokeWidth=".75"
     />
   </g>,
@@ -53,15 +53,15 @@ export const StopSign = icon(
 /** A coloured square inside a sign's white rim, its glyph drawn in white on a 16-unit grid. */
 const tile = (fill: string, glyph: ReactNode) =>
   icon(
-    <g transform="scale(1.5)" stroke="#fff" fill="none">
+    <g transform="scale(1.5)" stroke="var(--sign-face)" fill="none">
       <rect
         x=".6"
         y=".6"
         width="14.8"
         height="14.8"
         rx="3"
-        fill="#fff"
-        stroke="#000"
+        fill="var(--sign-face)"
+        stroke="var(--sign-ink)"
         strokeOpacity=".3"
         strokeWidth=".8"
       />
@@ -72,6 +72,6 @@ const tile = (fill: string, glyph: ReactNode) =>
 
 /** Parked, the trip over: the blue square with a white P. */
 export const ParkSign = tile(
-  '#2f6fd6',
+  'var(--sign-park)',
   <path d="M6.3 11.4V4.6h2.4a2 2 0 0 1 0 4H6.3" strokeWidth="1.9" />,
 );

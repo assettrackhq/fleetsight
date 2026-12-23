@@ -10,6 +10,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useMeasurement } from '@/app/measurement';
 import type { Tone } from '@/components/ui/tone';
+import { tokenHex } from '@/styles/tokens';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
 export type { Theme };
@@ -20,25 +21,22 @@ maplibregl.setWorkerUrl(mapWorker);
 
 /**
  * MapLibre parses paint colours itself and does not understand oklch, so a layer gets the
- * same tone as a plain hex. These mirror styles/theme.css — change them together.
+ * theme's own token resolved to plain hex at module load; styles/tokens.ts reads styles/theme.css.
  */
+function layerColors(theme: Theme): Record<Tone, string> {
+  return {
+    neutral: tokenHex(theme, 'muted-foreground'),
+    info: tokenHex(theme, 'info'),
+    success: tokenHex(theme, 'success'),
+    warning: tokenHex(theme, 'warning'),
+    danger: tokenHex(theme, 'danger'),
+    accent: tokenHex(theme, 'accent'),
+  };
+}
+
 export const LAYER_COLOR: Record<Theme, Record<Tone, string>> = {
-  light: {
-    neutral: '#737373',
-    info: '#226fb3',
-    success: '#007f35',
-    warning: '#9a6500',
-    danger: '#cd171e',
-    accent: '#3177dc',
-  },
-  dark: {
-    neutral: '#a1a1a1',
-    info: '#59aaf8',
-    success: '#3cc96a',
-    warning: '#fcb442',
-    danger: '#ff534b',
-    accent: '#5598f9',
-  },
+  light: layerColors('light'),
+  dark: layerColors('dark'),
 };
 
 /** The theme lives on <html> as an attribute, so the map watches the attribute, not React state. */
@@ -182,9 +180,10 @@ export function useRedraw(map: GlMap | null, draw: () => void, deps: unknown[]) 
 
 /**
  * The edge every mark on a track wears: a white ring, then a dark hairline and a soft shadow, so
- * it stays crisp on a light street map, a dark one and the satellite alike.
+ * it stays crisp on a light street map, a dark one and the satellite alike. `--edge` is in
+ * styles/theme.css.
  */
-export const EDGE = '0 0 0 2px #fff, 0 0 0 2.5px rgb(0 0 0 / 0.22), 0 1px 3px rgb(0 0 0 / 0.35)';
+export const EDGE = 'var(--edge)';
 
 /** The moment's dot: small, solid, ringed. */
 function cursorDot(): HTMLElement {

@@ -210,16 +210,16 @@ export function LiveTile({
                 </Tool>
               </span>
             }
-            className={cn('w-full bg-black', fill ? 'h-full' : 'aspect-video')}
+            className={cn('w-full bg-media-backdrop', fill ? 'h-full' : 'aspect-video')}
           />
         </div>
       )}
       {compact ? (
-        <span className="pointer-events-none absolute top-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-caption font-medium text-white">
+        <span className="pointer-events-none absolute top-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1.5 rounded-md bg-media-scrim/55 px-1.5 py-0.5 text-caption font-medium text-media-ink">
           <TileState paused={paused || held} playing={playing} recording={recording} />
           <span className="truncate">{label ?? channelName(unit, tile.channel)}</span>
           {got > 0 ? (
-            <span className="tabular-nums shrink-0 text-white/60">{size(got)}</span>
+            <span className="tabular-nums shrink-0 text-media-ink/60">{size(got)}</span>
           ) : null}
         </span>
       ) : null}
@@ -323,7 +323,7 @@ function TileState({
 }) {
   if (paused || !playing)
     return (
-      <span className="shrink-0 text-white/70">
+      <span className="shrink-0 text-media-ink/70">
         {paused ? m.parts_badge_paused() : m.parts_badge_connecting_now()}
       </span>
     );

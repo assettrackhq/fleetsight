@@ -46,8 +46,8 @@ export function MediaCard({
       overlay={
         <>
           {pending ? (
-            <span className="absolute inset-0 flex items-center justify-center bg-black/50">
-              <span className="rounded-md bg-black/70 px-2 py-0.5 text-caption font-medium text-white">
+            <span className="absolute inset-0 flex items-center justify-center bg-media-scrim/50">
+              <span className="rounded-md bg-media-scrim/70 px-2 py-0.5 text-caption font-medium text-media-ink">
                 {STORY_STATE.pending.label}
               </span>
             </span>
@@ -55,7 +55,7 @@ export function MediaCard({
           {item.kind !== 'photo' ? (
             // White text with a dark stroke drawn behind it: readable on a bright or a dark frame,
             // with no box, fade or blur over the picture.
-            <span className="tabular-nums absolute right-2 bottom-1.5 text-caption leading-4 font-medium text-white [-webkit-text-stroke:2.5px_rgb(0_0_0/0.7)] [paint-order:stroke_fill]">
+            <span className="tabular-nums absolute right-2 bottom-1.5 text-caption leading-4 font-medium text-media-ink [-webkit-text-stroke:2.5px_var(--media-shadow)] [paint-order:stroke_fill]">
               {seconds(length(item))}
             </span>
           ) : null}

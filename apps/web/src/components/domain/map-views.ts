@@ -4,6 +4,7 @@
 import type { Map as GlMap } from 'maplibre-gl';
 import { useSyncExternalStore } from 'react';
 import { readLocal, writeLocal } from '@/lib/persist';
+import { tokenHex } from '@/styles/tokens';
 
 export type Theme = 'light' | 'dark';
 export type View = 'plain' | 'roads';
@@ -20,7 +21,10 @@ const ROADS = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
 /** OpenFreeMap carries building heights with no key and no limit; CARTO's tiles carry none. */
 const BUILDINGS_TILES = 'https://tiles.openfreemap.org/planet';
 const BUILDINGS = 'buildings-3d';
-const BUILDING_COLOR: Record<Theme, string> = { light: '#d4d4d4', dark: '#2e2e2e' };
+export const BUILDING_COLOR: Record<Theme, string> = {
+  light: tokenHex('light', 'building'),
+  dark: tokenHex('dark', 'building'),
+};
 /** How far a flat map tips when its buildings stand up, so their height can be seen at all. */
 const TIP = 50;
 
