@@ -5,6 +5,7 @@ import type { IngestBatch } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
 import {
   feed,
+  identLane,
   requestReplay,
   serially,
   toVehicleMessages,
@@ -248,22 +249,38 @@ async function feedEngine(
   return sensed;
 }
 
-/// The lanes of the units a batch names and of the units that asked its pulls. An unknown ident or
-/// request belongs to no unit, so it names none.
-async function batchLanes(batch: IngestBatch): Promise<string[]> {
+/// The lanes of the units a batch names and of the units that asked its pulls, plus the idents no
+/// unit holds yet: those get the claim lane instead, so a claim cannot slip a unit in beside it.
+/// An unknown request belongs to no unit, so it names none.
+async function batchLanes(batch: IngestBatch): Promise<{ lanes: string[]; unknown: string[] }> {
   const idents = unitsOf(batch);
   const requests = (batch.uploads ?? [])
     .map((upload) => (upload as { requestId?: unknown }).requestId)
     .filter((id): id is string => typeof id === 'string');
   const lanes: string[] = [];
+  const found = new Set<string>();
   if (idents.length)
     for (const row of await db
-      .select({ id: vehicle.id })
+      .select({ id: vehicle.id, ident: vehicle.ident })
       .from(vehicle)
-      .where(inArray(vehicle.ident, idents)))
+      .where(inArray(vehicle.ident, idents))) {
+      found.add(row.ident);
       lanes.push(unitLane(row.id));
+    }
   for (const row of await requestsOn(requests)) lanes.push(unitLane(row.id));
-  return lanes;
+  const unknown = idents.filter((ident) => !found.has(ident));
+  for (const ident of unknown) lanes.push(identLane(ident));
+  return { lanes, unknown };
+}
+
+/// Whether any of these idents names a unit now: a claim that landed before the lanes were taken.
+async function claimed(idents: string[]): Promise<boolean> {
+  if (!idents.length) return false;
+  const rows = await db
+    .select({ id: vehicle.id })
+    .from(vehicle)
+    .where(inArray(vehicle.ident, idents));
+  return rows.length > 0;
 }
 
 async function requestsOn(requests: string[]): Promise<{ id: string }[]> {
@@ -294,19 +311,26 @@ async function owedLanes(owed: Owed): Promise<string[]> {
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
   const batch = await toUtc(sanitize(sent));
-  /// The write and the feed are one turn of every unit the batch touches: a sweep between them would
-  /// recompute the unit from fixes the feed is about to hand over again, and two batches of one unit
-  /// writing at once would each read the same last fix and reach the engine in the order they arrived.
-  const ingested = await serially(await batchLanes(batch), async () => {
-    const written = await apply(batch, seq);
-    await settle(written.owed);
-    /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
-    /// in its owed moments, and the repay fires them.
-    await fireMoments(await feedEngine(written, seq), new Date(), stateAt, undefined, false);
-    return written;
-  });
-  const { positions, events, media, unknownIdents } = ingested;
-  return { positions, events, media, unknownIdents };
+  for (;;) {
+    const { lanes, unknown } = await batchLanes(batch);
+    /// The write and the feed are one turn of every unit the batch touches: a sweep between them
+    /// would recompute the unit from fixes the feed is about to hand over again, and two batches of
+    /// one unit writing at once would each read the same last fix and reach the engine in the order
+    /// they arrived. A claim holds the ident's lane, so none lands while this turn holds it; one that
+    /// landed before the lanes were taken shows here and the batch asks again under the unit's lane.
+    const ingested = await serially(lanes, async () => {
+      if (await claimed(unknown)) return undefined;
+      const written = await apply(batch, seq);
+      await settle(written.owed);
+      /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
+      /// in its owed moments, and the repay fires them.
+      await fireMoments(await feedEngine(written, seq), new Date(), stateAt, undefined, false);
+      return written;
+    });
+    if (!ingested) continue;
+    const { positions, events, media, unknownIdents } = ingested;
+    return { positions, events, media, unknownIdents };
+  }
 }
 
 /**

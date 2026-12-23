@@ -15,6 +15,11 @@ export type Lane = string;
 
 export const unitLane = (vehicleId: string): Lane => `unit:${vehicleId}`;
 
+/// The lane on an ident no unit holds yet: an ingest of an unknown ident and the claim that would
+/// give it a unit hold the same lane, so the two cannot cross between reading the owners and
+/// feeding the engine.
+export const identLane = (ident: string): Lane => `ident:${ident}`;
+
 type Waiting = {
   keys: string[];
   work: () => Promise<unknown>;

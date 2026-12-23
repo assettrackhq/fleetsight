@@ -14,6 +14,7 @@ import {
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   forgetSpans,
+  identLane,
   requestReplay,
   serially,
   tripSettingsOf,
@@ -146,16 +147,20 @@ export async function usageByDay(ident: string): Promise<{ day: string; bytes: n
 
 /// The new unit, or null when another unit already has the ident. What the camera sent before
 /// anyone claimed it is stored under its ident, so those events and clips are handed to the unit.
+/// The claim holds the ident's lane, which an ingest of that unknown ident also holds, so a unit is
+/// never created between a batch reading its owners and that batch feeding the engine.
 export async function addUnit(input: NewUnit): Promise<Vehicle | null> {
-  return db.transaction(async (tx) => {
-    // Two requests for one ident would both pass the check before either inserts.
-    await lockKey(`unit-ident:${input.ident}`);
-    const taken = await tx
-      .select({ id: vehicle.id })
-      .from(vehicle)
-      .where(eq(vehicle.ident, input.ident));
-    return taken[0] ? null : await claimIdent(tx, input);
-  });
+  return serially(identLane(input.ident), () =>
+    db.transaction(async (tx) => {
+      // Two requests for one ident would both pass the check before either inserts.
+      await lockKey(`unit-ident:${input.ident}`);
+      const taken = await tx
+        .select({ id: vehicle.id })
+        .from(vehicle)
+        .where(eq(vehicle.ident, input.ident));
+      return taken[0] ? null : await claimIdent(tx, input);
+    }),
+  );
 }
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
