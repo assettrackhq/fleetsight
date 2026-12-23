@@ -5,7 +5,7 @@
 // fresh on the live path; one that goes through a recompute still has its old `received_at` and
 // gets no clip. Event moments have other writers besides ingest, so their callers say which check
 // applies.
-import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, gte, inArray, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
@@ -43,23 +43,19 @@ export async function freshLate(
   );
 }
 
-/// Which swept ends were heard live and only waited behind a recompute: an episode with a fired
-/// start, or a last message received within `latest` of its own time (or missing). Others are old
-/// uploads and stay late. The starts are bounded to the ends' earliest beginning and latest end;
-/// each read is one query per batch.
-export async function waitedSweeps(
-  ends: Firing[],
-  units: Map<string, { ident: string }>,
-): Promise<Set<Firing>> {
+/// Which swept ends may have been held behind a recompute: an end whose episode has a fired start
+/// with no end firing (any status) of the same alert, unit and zone written at or after that start.
+/// One bounded read covers both edges, from the earliest beginning to now; the end being written
+/// in this batch is not in the table yet and does not disqualify its own start.
+export async function waitedSweeps(ends: Firing[], now: Date): Promise<Set<Firing>> {
   if (ends.length === 0) return new Set();
-  const [from, to] = [
-    new Date(Math.min(...ends.map((f) => (beganAt(f) ?? f.t.timestamp).getTime()))),
-    new Date(Math.max(...ends.map((f) => f.t.timestamp.getTime()))),
-  ];
-  const starts = await db
+  const from = new Date(Math.min(...ends.map((f) => (beganAt(f) ?? f.t.timestamp).getTime())));
+  const rows = await db
     .select({
       alertId: alertFiring.alertId,
       vehicleId: alertFiring.vehicleId,
+      edge: alertFiring.edge,
+      status: alertFiring.status,
       at: alertFiring.at,
       zoneId: sql<string | null>`${alertFiring.trigger} ->> 'zoneId'`,
     })
@@ -68,51 +64,29 @@ export async function waitedSweeps(
       and(
         inArray(alertFiring.alertId, [...new Set(ends.map((f) => f.alertId))]),
         inArray(alertFiring.vehicleId, [...new Set(ends.map((f) => f.t.vehicleId))]),
-        eq(alertFiring.edge, 'start'),
-        eq(alertFiring.status, 'fired'),
+        inArray(alertFiring.edge, ['start', 'end']),
         gte(alertFiring.at, from),
-        lte(alertFiring.at, to),
+        lte(alertFiring.at, now),
       ),
     );
-  const waited = new Set(
+  return new Set(
     ends.filter((f) => {
       const began = beganAt(f)?.getTime() ?? 0;
-      return starts.some(
+      const mine = (r: (typeof rows)[number]) =>
+        r.alertId === f.alertId &&
+        r.vehicleId === f.t.vehicleId &&
+        (!f.place?.zoneId || r.zoneId === f.place.zoneId);
+      return rows.some(
         (s) =>
-          s.alertId === f.alertId &&
-          s.vehicleId === f.t.vehicleId &&
+          mine(s) &&
+          s.edge === 'start' &&
+          s.status === 'fired' &&
           s.at.getTime() >= began &&
           s.at.getTime() <= f.t.timestamp.getTime() &&
-          (!f.place?.zoneId || s.zoneId === f.place.zoneId),
+          !rows.some((e) => mine(e) && e.edge === 'end' && e.at.getTime() >= s.at.getTime()),
       );
     }),
   );
-  const rest = ends.filter((f) => !waited.has(f));
-  if (rest.length === 0) return waited;
-  const identOf = (f: Firing) => units.get(f.t.vehicleId)?.ident;
-  const idents = [...new Set(rest.flatMap((f) => identOf(f) ?? []))];
-  const rows = idents.length
-    ? await db
-        .select({ ident: telemetry.ident, at: telemetry.at, receivedAt: telemetry.receivedAt })
-        .from(telemetry)
-        .where(
-          and(
-            inArray(telemetry.ident, idents),
-            inArray(telemetry.at, [...new Set(rest.map((f) => f.t.timestamp))]),
-          ),
-        )
-    : [];
-  const heard = new Map(rows.map((r) => [`${r.ident}\u0000${r.at.getTime()}`, r.receivedAt]));
-  for (const f of rest) {
-    const key = `${identOf(f)}\u0000${f.t.timestamp.getTime()}`;
-    const received = heard.get(key);
-    if (
-      !heard.has(key) ||
-      (received && received.getTime() - f.t.timestamp.getTime() <= limits.firings.latest)
-    )
-      waited.add(f);
-  }
-  return waited;
 }
 
 async function freshArrivals(

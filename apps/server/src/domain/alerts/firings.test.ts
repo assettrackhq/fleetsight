@@ -1362,7 +1362,7 @@ it('fires a real end delayed by a pending recompute for over an hour', async () 
   expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
 });
 
-it('sends an end-only end behind a long recompute while an old-upload end in the same batch stays late', async () => {
+it('keeps an end-only end behind a long recompute late because it has no fired start, with an old-upload end in the same batch', async () => {
   const pendingId = 'end-pending-batch';
   await unit(pendingId);
   const pendingAlert = await made({
@@ -1415,9 +1415,9 @@ it('sends an end-only end behind a long recompute while an old-upload end in the
 
     const pendingRows = await firings(pendingAlert);
     expect(pendingRows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
-      ['end', 200, 'fired'],
+      ['end', 200, 'late'],
     ]);
-    expect(await actionsOf(pendingRows[0]?.id ?? '')).toHaveLength(1);
+    expect(await actionsOf(pendingRows[0]?.id ?? '')).toEqual([]);
     const oldRows = await firings(oldAlert);
     expect(oldRows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
       ['end', oldSecond, 'late'],
@@ -1462,4 +1462,89 @@ it('does not count an earlier episode fired start for a late swept end', async (
   ]);
   for (const row of rows.filter((f) => f.at.getTime() >= START + startAt * S))
     expect(await actionsOf(row.id)).toEqual([]);
+});
+
+it('records an old batch held by the gateway with its original on-time receivedAt late', async () => {
+  const DAY = 86_400;
+  const now = at(3 * DAY + 200);
+  await unit('held-batch');
+  const scope = { unitIds: ['held-batch'], groupIds: [] };
+  const both = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: scope,
+  });
+  const ends = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: scope,
+    edges: ['end'],
+  });
+  vi.setSystemTime(now);
+  await runSweeps(now);
+  await apply({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    positions: fixes('held-batch', 0, 300, () => 100).map((p) => ({
+      ...p,
+      receivedAt: p.timestamp,
+    })),
+  });
+  await requestReplay('held-batch', new Date(0));
+  while ((await pendingReplays(['held-batch'])).has('held-batch')) await runReplays(now);
+  vi.setSystemTime(now);
+  await runSweeps(now);
+
+  const bothRows = await firings(both);
+  expect(bothRows.map((f) => [f.edge, f.status])).toEqual([
+    ['start', 'late'],
+    ['end', 'late'],
+  ]);
+  for (const row of bothRows) expect(await actionsOf(row.id)).toEqual([]);
+  const endRows = await firings(ends);
+  expect(endRows.map((f) => [f.edge, f.status])).toEqual([['end', 'late']]);
+  expect(await actionsOf(endRows[0]?.id ?? '')).toEqual([]);
+});
+
+it('does not send an end again when an upload moves the episode beginning back', async () => {
+  await unit('twice');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['twice'], groupIds: [] },
+  });
+  await send(fixes('twice', 0, 300, () => 100));
+  vi.setSystemTime(at(1_300));
+  await runSweeps(at(1_300));
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 300, 'fired'],
+  ]);
+
+  const now = at(3 * 86_400 + 200);
+  vi.setSystemTime(at(3 * 86_400 - 100));
+  await runSweeps(at(3 * 86_400 - 100));
+  await uploadAndRecompute(
+    'twice',
+    fixes('twice', -100, -10, () => 100),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+
+  const rows = await firings(id);
+  const starts = rows
+    .filter((f) => f.edge === 'start')
+    .map((f) => [(f.at.getTime() - START) / S, f.status])
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  expect(starts).toEqual([
+    [-100, 'late'],
+    [0, 'fired'],
+  ]);
+  const ends = rows.filter((f) => f.edge === 'end');
+  expect(ends.map((f) => f.status).sort()).toEqual(['fired', 'late']);
+  expect(ends.map((f) => (f.at.getTime() - START) / S)).toEqual([300, 300]);
+  for (const end of ends) {
+    const actions = await actionsOf(end.id);
+    expect(actions).toHaveLength(end.status === 'fired' ? 1 : 0);
+  }
+  for (const start of rows.filter((f) => f.edge === 'start' && f.status === 'late'))
+    expect(await actionsOf(start.id)).toEqual([]);
 });
