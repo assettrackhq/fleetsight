@@ -146,8 +146,7 @@ async function pulledAhead(row: AlertRow, f: Firing, end: Date | undefined) {
  * a late pull counts earlier fired rows and late ones that pulled too. One that pulls nothing
  * returns early as before. A late start whose same episode already pulled later pulls nothing.
  * An episode counts by its start, or by its end when the alert acts on the end only, and an end
- * goes as its start went: one whose start was late and pulled nothing is late too, while one whose
- * late start pulled goes on; for an inside zone trigger only those of the firing's own zone.
+ * goes as its start went; for an inside zone trigger only those of the firing's own zone.
  */
 export async function statusOf(
   row: AlertRow,
@@ -176,9 +175,6 @@ export async function statusOf(
   }
   /// A recompute over fixes the live feed judged: what it finds again there is written, not acted.
   if (judged && (await judgedLive(row, f, start, judged))) return done('late');
-  /// An end whose start was late and pulled nothing is late too, as `judgedLive` does for judged
-  /// ones; one whose late start pulled goes on to write its clip too.
-  if (f.edge === 'end' && start?.status === 'late' && !start.pulled) return done('late');
   const old = now.getTime() - heard.getTime() > limits.firings.latest;
   const pull = old && fresh && (f.edge !== 'start' || !(await pulledAhead(row, f, episodeEnd)));
   if (old && !pull) return done('late');

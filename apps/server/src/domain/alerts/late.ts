@@ -5,12 +5,13 @@
 // fresh on the live path; one that goes through a recompute still has its old `received_at` and
 // gets no clip. Event moments have other writers besides ingest, so their callers say which check
 // applies.
-import { and, gte, inArray, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
-import { event, telemetry } from '../../db/schema.js';
+import { alertFiring, event, telemetry } from '../../db/schema.js';
 import type { Firing } from './fire.js';
+import { beganAt } from './status.js';
 
 /// The late firings of this batch allowed to pull footage: all of them on the live path, or those
 /// whose source row arrived within the latest window, read in one query per source table.
@@ -40,6 +41,78 @@ export async function freshLate(
     new Map([...units].map(([id, unit]) => [id, unit.ident])),
     now,
   );
+}
+
+/// Which swept ends were heard live and only waited behind a recompute: an episode with a fired
+/// start, or a last message received within `latest` of its own time (or missing). Others are old
+/// uploads and stay late. The starts are bounded to the ends' earliest beginning and latest end;
+/// each read is one query per batch.
+export async function waitedSweeps(
+  ends: Firing[],
+  units: Map<string, { ident: string }>,
+): Promise<Set<Firing>> {
+  if (ends.length === 0) return new Set();
+  const [from, to] = [
+    new Date(Math.min(...ends.map((f) => (beganAt(f) ?? f.t.timestamp).getTime()))),
+    new Date(Math.max(...ends.map((f) => f.t.timestamp.getTime()))),
+  ];
+  const starts = await db
+    .select({
+      alertId: alertFiring.alertId,
+      vehicleId: alertFiring.vehicleId,
+      at: alertFiring.at,
+      zoneId: sql<string | null>`${alertFiring.trigger} ->> 'zoneId'`,
+    })
+    .from(alertFiring)
+    .where(
+      and(
+        inArray(alertFiring.alertId, [...new Set(ends.map((f) => f.alertId))]),
+        inArray(alertFiring.vehicleId, [...new Set(ends.map((f) => f.t.vehicleId))]),
+        eq(alertFiring.edge, 'start'),
+        eq(alertFiring.status, 'fired'),
+        gte(alertFiring.at, from),
+        lte(alertFiring.at, to),
+      ),
+    );
+  const waited = new Set(
+    ends.filter((f) => {
+      const began = beganAt(f)?.getTime() ?? 0;
+      return starts.some(
+        (s) =>
+          s.alertId === f.alertId &&
+          s.vehicleId === f.t.vehicleId &&
+          s.at.getTime() >= began &&
+          s.at.getTime() <= f.t.timestamp.getTime() &&
+          (!f.place?.zoneId || s.zoneId === f.place.zoneId),
+      );
+    }),
+  );
+  const rest = ends.filter((f) => !waited.has(f));
+  if (rest.length === 0) return waited;
+  const identOf = (f: Firing) => units.get(f.t.vehicleId)?.ident;
+  const idents = [...new Set(rest.flatMap((f) => identOf(f) ?? []))];
+  const rows = idents.length
+    ? await db
+        .select({ ident: telemetry.ident, at: telemetry.at, receivedAt: telemetry.receivedAt })
+        .from(telemetry)
+        .where(
+          and(
+            inArray(telemetry.ident, idents),
+            inArray(telemetry.at, [...new Set(rest.map((f) => f.t.timestamp))]),
+          ),
+        )
+    : [];
+  const heard = new Map(rows.map((r) => [`${r.ident}\u0000${r.at.getTime()}`, r.receivedAt]));
+  for (const f of rest) {
+    const key = `${identOf(f)}\u0000${f.t.timestamp.getTime()}`;
+    const received = heard.get(key);
+    if (
+      !heard.has(key) ||
+      (received && received.getTime() - f.t.timestamp.getTime() <= limits.firings.latest)
+    )
+      waited.add(f);
+  }
+  return waited;
 }
 
 async function freshArrivals(
