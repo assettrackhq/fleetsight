@@ -8,15 +8,18 @@ import {
   alertsFor,
   alertTransition,
   engineContext,
+  gapMs,
   type Judged,
   type Transition,
+  tripSettingsOf,
 } from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
-import { freshLate } from './late.js';
+import { freshLate, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
 import { beganAt, num, statusOf } from './status.js';
@@ -87,14 +90,12 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  * gone or off, does not act on its edge, or its episode began outside the alert's dates or before
  * what it holds on last changed.
  *
- * Each is late by when the server could first have heard it: a start at its moment, an end only
- * once its calculator stopped bridging the break, which a long `ignoreUnderS` makes an hour after
- * the episode's last moment. `closedSince` says the server's clock closed these, in a sweep that
- * looked back to then: a moment before it was found by this sweep, not heard when it happened, and
- * a server that was down finds days-old ones late. `judged` says a recompute made these over fixes
- * the live feed judged while it waited (`judgedLive`). `checkReceivedAt` says the source rows are
- * old history whose own arrival decides freshness, as a recompute reads them; the live ingest path
- * passes false for rows it has just stored.
+ * A start is heard at its moment and an end at its last moment plus its bridge; a sweep closure
+ * adds the unit's gap. Only `closedSince` marks a sweep, and it floors a swept start and a swept
+ * end whose episode has a fired start with no end firing at or after it, so a recompute-held end
+ * is sent while an old upload, an end-only alert with no start row, or an end a returning message
+ * closed stays late. `judged` writes recompute firings over live-judged fixes; `checkReceivedAt`
+ * decides footage freshness from source arrival.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -137,23 +138,47 @@ export async function writeFirings(
       .from(alert)
       .where(inArray(alert.id, [...new Set(sorted.map((f) => f.alertId))])),
     db
-      .select({ id: vehicle.id, name: vehicle.name, ident: vehicle.ident })
+      .select({
+        id: vehicle.id,
+        name: vehicle.name,
+        ident: vehicle.ident,
+        trip: vehicle.trip,
+      })
       .from(vehicle)
       .where(inArray(vehicle.id, [...new Set(sorted.map((f) => f.t.vehicleId))])),
   ]);
   const mine = await placeFirings(sorted, alerts);
   const byId = new Map(alerts.map((row) => [row.id, row]));
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));
+  const gaps = new Map(units.map((unit) => [unit.id, gapMs(tripSettingsOf(unit))]));
+  const defaultGap = gapMs(tripSettingsOf({ trip: {} }));
   const zone = await installZone();
   const bridge = await bridging(mine);
-  const heardOf = (f: Firing) =>
-    f.heard ??
-    new Date(
-      Math.max(
-        f.t.timestamp.getTime() + (f.edge === 'end' ? bridge(f) * SECOND_MS : 0),
-        closedSince?.getTime() ?? 0,
-      ),
-    );
+  const floor = closedSince?.getTime() ?? 0;
+  /// Only runSweeps gives closedSince: a sweep may have waited behind a recompute. An end
+  /// closeBefore made when a returning message followed a silence is heard at its own moment.
+  const swept = (f: Firing) =>
+    closedSince !== undefined &&
+    f.edge === 'end' &&
+    alertTransition(f.t.type) &&
+    !('lat' in f.t || 'lon' in f.t);
+  const baseAt = (f: Firing) => {
+    const at = f.t.timestamp.getTime();
+    if (f.edge !== 'end' || !alertTransition(f.t.type)) return at;
+    const bridged = at + bridge(f) * SECOND_MS;
+    return swept(f) ? bridged + (gaps.get(f.t.vehicleId) ?? defaultGap) : bridged;
+  };
+  /// A swept end whose silence completed before the last sweep may still be a real one if a
+  /// recompute held the unit back; only an open fired start of its episode shows that.
+  const delayed = mine.filter(
+    (f) => swept(f) && baseAt(f) < floor && now.getTime() - baseAt(f) > limits.firings.latest,
+  );
+  const waited = await waitedSweeps(delayed, now);
+  const heardOf = (f: Firing) => {
+    if (f.heard) return f.heard;
+    const base = baseAt(f);
+    return new Date(swept(f) && !waited.has(f) ? base : Math.max(base, floor));
+  };
   const fresh = await freshLate(mine, byId, unitsById, heardOf, now, checkReceivedAt);
   /// Each start's end in this batch, so a later late start already pulling the same episode is
   /// not pulled again; an open episode has none.
