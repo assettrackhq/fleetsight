@@ -2,7 +2,7 @@
 // ranked list, the shape of a spread, and the move from an earlier period to this one. A spread is
 // two drawings of one answer, because few enough values are better shown than counted.
 
-import { roundConverted } from '@routly/contract';
+import { roundConverted } from '@routly/contract/plain';
 import { type ReactNode, useId } from 'react';
 import {
   Bar,

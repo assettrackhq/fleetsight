@@ -3,7 +3,7 @@
 // cookie — so there is nothing here but the fan-out and what to do when it comes back.
 
 import type { Shout } from '@routly/contract';
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { useEffect, useRef } from 'react';
 import { sessionLost } from './session';
 

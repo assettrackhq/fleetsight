@@ -1,4 +1,4 @@
-import { PASSWORD_MIN } from '@routly/contract';
+import { PASSWORD_MIN } from '@routly/contract/plain';
 import { useId, useState } from 'react';
 import { api, useSend } from '@/api';
 import { KeyRound, Lock } from '@/components/icons';

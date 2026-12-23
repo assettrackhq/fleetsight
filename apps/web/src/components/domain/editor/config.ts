@@ -1,5 +1,5 @@
-// What a comment may hold, shared by the box it is written in and the thread that shows it. A
-// comment is stored as markdown, so the server, the SDK and an agent read it as plain text.
+// What the box a comment is written in holds: the nodes it takes and the markdown shortcuts it
+// reads and writes. The class names a thread shares are in ./theme, which needs no editor.
 import { AutoLinkNode, LinkNode } from '@lexical/link';
 import { ListItemNode, ListNode } from '@lexical/list';
 import {
@@ -15,7 +15,6 @@ import {
   UNORDERED_LIST,
 } from '@lexical/markdown';
 import { QuoteNode } from '@lexical/rich-text';
-import type { EditorThemeClasses } from 'lexical';
 
 export const NODES = [QuoteNode, ListNode, ListItemNode, LinkNode, AutoLinkNode];
 
@@ -31,21 +30,3 @@ export const MARKDOWN = [
   INLINE_CODE,
   LINK,
 ];
-
-export const THEME: EditorThemeClasses = {
-  paragraph: '[&:not(:first-child)]:mt-1.5',
-  quote: 'border-l-2 border-border pl-3 text-muted-foreground [&:not(:first-child)]:mt-1.5',
-  link: 'text-accent underline underline-offset-2',
-  list: {
-    ul: 'list-disc pl-5 [&:not(:first-child)]:mt-1.5',
-    ol: 'list-decimal pl-5 [&:not(:first-child)]:mt-1.5',
-    listitem: 'my-0.5',
-    nested: { listitem: 'list-none' },
-  },
-  text: {
-    bold: 'font-semibold',
-    italic: 'italic',
-    strikethrough: 'line-through',
-    code: 'rounded bg-muted px-1 font-mono text-label',
-  },
-};

@@ -3,7 +3,8 @@
 // `data-*` attributes on <html> that styles/theme.css answers, and one hook. A screen never reads
 // storage itself, and no part of this asks the server before it paints.
 
-import { type Appearance, PLAIN_APPEARANCE, readAppearanceField } from '@routly/contract';
+import type { Appearance } from '@routly/contract';
+import { PLAIN_APPEARANCE, readAppearanceField } from '@routly/contract/plain';
 import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 import { setThousands } from '@/format';

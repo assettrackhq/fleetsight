@@ -2,7 +2,7 @@
 // rather than in an editor, so a thread of thirty comments is thirty paragraphs and not thirty
 // editors. The marks are the ones the box can write — see MARKDOWN in ./config.
 import { Fragment, type ReactNode } from 'react';
-import { THEME } from './config';
+import { THEME } from './theme';
 
 /** Where a link may point. Anything else is shown as the text it is, never followed. */
 const SAFE = /^(https?:|mailto:)/i;

@@ -1,4 +1,5 @@
-import { DEVICE_KINDS, isDeviceProtocol, UNIT_COLORS, UNIT_ICONS } from '@routly/contract';
+import { DEVICE_KINDS, isDeviceProtocol } from '@routly/contract';
+import { UNIT_COLORS, UNIT_ICONS } from '@routly/contract/plain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {

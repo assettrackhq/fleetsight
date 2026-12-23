@@ -5,7 +5,6 @@ import {
   type Channel,
   DIGITAL_TYPES,
   SENSOR_TYPES,
-  SENSOR_UNIT_MAX,
   SENSOR_VALIDATIONS,
   type SensorBody,
   type SensorDef,
@@ -15,6 +14,7 @@ import {
   SINGLE_TYPES,
   TYPE_ICON,
 } from '@routly/contract';
+import { SENSOR_UNIT_MAX } from '@routly/contract/plain';
 import { sensorGlyph } from '@/components/domain/sensors/look';
 import { IconRow, WordRow } from '@/components/domain/sensors/pickers';
 import { Ban, Blend, Eye, Hash, Ruler, ShieldCheck, Tag, Video } from '@/components/icons';

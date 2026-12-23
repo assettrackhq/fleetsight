@@ -1,7 +1,7 @@
 // Where the fleet's events cluster: the pane beside the units that lists the densest hexagons the
 // map draws, for one event type or all and a span of days. Both are kept in the address.
 
-import { EVENT_TYPES } from '@routly/contract';
+import { EVENT_TYPES } from '@routly/contract/plain';
 import { useRef, useState } from 'react';
 import { api, type EventHotspot, type EventHotspots, type Settings, useLoad } from '@/api';
 import { PeriodField } from '@/components/domain/PeriodField';

@@ -1,7 +1,7 @@
 // How a report's cells and headers read, from the shape the server gives each column. Values stay
 // raw in the result, so sorting and export see numbers; only what is drawn is formatted here.
 
-import { isMeasuredShape, shapeUnit, shownShape } from '@routly/contract';
+import { isMeasuredShape, shapeUnit, shownShape } from '@routly/contract/plain';
 import type { ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
 import {

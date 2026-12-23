@@ -1,7 +1,8 @@
 // What a sensor reading says in the signed-in person's units: the browser converts the number the
 // server stores with the sensor's own unit text, through the contract's one helper.
 
-import { convertSensorValue, type SensorKind } from '@routly/contract';
+import type { SensorKind } from '@routly/contract';
+import { convertSensorValue } from '@routly/contract/plain';
 import { currentMeasurement } from '@/format';
 
 /// A sensor's raw value in the reader's chosen unit, with the unit text that goes beside it.

@@ -1,14 +1,8 @@
 // The two pickers a sensor's look is set with, both setting rows: its icon from a grid of glyphs, and
 // a word with the tone it reads in, picked from swatches as the accent is.
 
-import {
-  SENSOR_ICONS,
-  SENSOR_TONES,
-  SENSOR_WORD_MAX,
-  type SensorIcon,
-  type SensorTone,
-  type SensorWord,
-} from '@routly/contract';
+import type { SensorIcon, SensorTone, SensorWord } from '@routly/contract';
+import { SENSOR_ICONS, SENSOR_TONES, SENSOR_WORD_MAX } from '@routly/contract/plain';
 import { MenuRow, TextEdit } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
