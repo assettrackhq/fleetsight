@@ -25,7 +25,7 @@ agent, with where each kind of change goes.
 
 ## Screenshots of the console
 
-`apps/web/e2e/screens.e2e.ts` compares the main screens, at 1280px and 375px, light and dark, with
+`apps/web/e2e/screens.e2e.ts` compares the main screens, and popups and edit modes named there, at 1280px and 375px, light and dark, with
 the pictures in `apps/web/e2e/baselines/`. It runs on the demo build with the browser's clock
 stopped and an empty basemap. The pictures are the CI runner's: fonts and drawing differ from one
 machine to the next, so the run is skipped outside CI unless `E2E_SCREENS=1` is set, and a picture
