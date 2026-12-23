@@ -239,7 +239,8 @@ be news, how often a letter is tried and how many go out in an hour are settings
 `config/notifyLimits.ts`. An alert's clips and stills have no per-unit daily limit; the alert's own
 cooldown and cap bound what it pulls.
 
-Browser push is `jobs/push.ts`: the push itself carries nothing, and the browser asks the server what to show.
+Browser push lives in `domain/events/push.ts`, `infra/push.ts` and `routes/push.ts`: the push
+itself carries nothing, and the browser asks the server what to show.
 
 ## Licences
 

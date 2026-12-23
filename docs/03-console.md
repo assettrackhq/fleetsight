@@ -11,7 +11,7 @@
 | **Dashboards** | widgets over the report sources, from templates or built by hand, shared by link or printed                                                 |
 | **Reports**    | trips, utilisation and camera health over a window: read on screen, saved to run again, or taken as CSV or Markdown                         |
 | **Objects**    | zones, groups of zones and units, drivers with their cards and assignments, and the tachograph archive                                      |
-| **Settings**   | the install's connection details, brand, units, sensor templates, alerts, people, share links, API keys, the audit log                      |
+| **Settings**   | the install's connection details, units, sensor templates, alerts, people, share links, API keys, the audit log                             |
 
 A unit is any device the gateway takes: a camera, a Howen recorder or a Teltonika tracker. A
 tracker has no video, so Video and the live tile have nothing for it; everything else (the map,

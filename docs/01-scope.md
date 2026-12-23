@@ -32,7 +32,7 @@ A unit is whatever reports to the gateway: a camera over JT/T 808, a Howen recor
 tracker with no video at all. They share one map, one set of parameter names and one report, and a
 screen that needs video simply has nothing to show for a tracker.
 
-Fifty-six Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
+Fifty-nine Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
 
 Three roles (owner, operator, viewer) are answered from one table of twenty-six actions. Video is the
 sensitive thing here, so a viewer watches and takes no copy, an operator works the fleet, and only

@@ -6,7 +6,7 @@ const name = process.env.EXPO_PUBLIC_APP_NAME ?? 'Routly';
 const config: ExpoConfig = {
   name,
   slug: 'routly-mobile',
-  version: '0.1.0',
+  version: '0.2.2',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: 'routly',
