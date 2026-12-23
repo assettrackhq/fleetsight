@@ -165,6 +165,135 @@ it('takes the tracks past a shorter retention and leaves the trips, through a re
   await db.delete(setting);
 });
 
+it('removes every retained kind across bites instead of in one unbounded delete', async () => {
+  const {
+    alertFiring: firings,
+    apiRequest: requests,
+    audit: audits,
+    batchQueue,
+    session: sessions,
+    toolCall: calls,
+    user: people,
+  } = await import('../db/schema.js');
+  const retention = limits.retention as { batch: number };
+  const savedBatch = retention.batch;
+  retention.batch = 2;
+  const now = new Date();
+  const old = new Date(0);
+  const kept = new Date(now.getTime() - 1000);
+  const later = new Date(now.getTime() + DAY_MS);
+  try {
+    await db.insert(people).values({
+      id: 'ret-bite-person',
+      email: 'ret-bite@fleet.test',
+      role: 'viewer',
+      passwordHash: '',
+    });
+    await db.insert(audits).values([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `a-bite-${i}`,
+        at: old,
+        action: 'media.download',
+        actorName: 'An Owner',
+      })),
+      { id: 'a-bite-kept', at: kept, action: 'media.download', actorName: 'An Owner' },
+    ]);
+    await db.insert(calls).values([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `r-bite-${i}`,
+        at: old,
+        tool: 'hold_clips',
+        shape: '{}',
+        answer: {},
+      })),
+      { id: 'r-bite-kept', at: kept, tool: 'hold_clips', shape: '{}', answer: {} },
+    ]);
+    await db.insert(requests).values([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `q-bite-${i}`,
+        at: old,
+        keyId: 'k',
+        name: 'list_units',
+        result: 'ok' as const,
+        ms: 1,
+      })),
+      { id: 'q-bite-kept', at: kept, keyId: 'k', name: 'list_units', result: 'ok' as const, ms: 1 },
+    ]);
+    await db
+      .insert(batchQueue)
+      .values([
+        ...Array.from({ length: 5 }, () => ({ batch: {}, failedAt: old })),
+        { batch: {}, failedAt: kept },
+      ]);
+    await db.insert(sessions).values([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        tokenHash: `bite-session-${i}`,
+        userId: 'ret-bite-person',
+        expiresAt: old,
+      })),
+      { tokenHash: 'bite-session-kept', userId: 'ret-bite-person', expiresAt: later },
+    ]);
+    await db.insert(firings).values([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `f-bite-${i}`,
+        alertId: null,
+        alertName: 'Bites',
+        level: 'high' as const,
+        vehicleId: null,
+        unitName: 'Van 7',
+        key: `ret-bite:${i}`,
+        at: old,
+        edge: 'start' as const,
+        trigger: {},
+        status: 'fired' as const,
+      })),
+      {
+        id: 'f-bite-kept',
+        alertId: null,
+        alertName: 'Bites',
+        level: 'high' as const,
+        vehicleId: null,
+        unitName: 'Van 7',
+        key: 'ret-bite:kept',
+        at: kept,
+        edge: 'start' as const,
+        trigger: {},
+        status: 'fired' as const,
+      },
+    ]);
+
+    const done = await sweep(now);
+    expect(done.auditRows).toBeGreaterThanOrEqual(5);
+    expect(done.receipts).toBeGreaterThanOrEqual(5);
+    expect(done.requests).toBeGreaterThanOrEqual(5);
+    expect(done.batches).toBeGreaterThanOrEqual(5);
+    expect(done.sessions).toBeGreaterThanOrEqual(5);
+    expect(done.firings).toBeGreaterThanOrEqual(5);
+    const keptIds = async <T extends { id: string }>(rows: T[], prefix: string) =>
+      rows.map((row) => row.id).filter((id) => id.startsWith(prefix));
+    expect(await keptIds(await db.select().from(audits), 'a-bite-')).toEqual(['a-bite-kept']);
+    expect(await keptIds(await db.select().from(calls), 'r-bite-')).toEqual(['r-bite-kept']);
+    expect(await keptIds(await db.select().from(requests), 'q-bite-')).toEqual(['q-bite-kept']);
+    const keptBatch = (await db.select().from(batchQueue)).filter(
+      (r) => r.failedAt?.getTime() === kept.getTime(),
+    );
+    expect(keptBatch).toHaveLength(1);
+    expect((await db.select().from(batchQueue)).filter((r) => r.failedAt?.getTime() === 0)).toEqual(
+      [],
+    );
+    expect(
+      (await db.select().from(sessions))
+        .map((r) => r.tokenHash)
+        .filter((hash) => hash.startsWith('bite-session-')),
+    ).toEqual(['bite-session-kept']);
+    expect(
+      (await db.select().from(firings)).map((r) => r.id).filter((id) => id.startsWith('f-bite-')),
+    ).toEqual(['f-bite-kept']);
+  } finally {
+    retention.batch = savedBatch;
+  }
+});
+
 it('drops nothing by the retention when the retention reads as nothing', async () => {
   const { deviceLog, setting } = await import('../db/schema.js');
   await db

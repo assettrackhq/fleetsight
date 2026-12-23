@@ -2,8 +2,9 @@
 // prefixes, an actor or a kind of actor, target ids, a free-text match and a date window. Writing a row is `infra/audit.ts`.
 
 import type { AuditActorKind, AuditSort } from '@routly/contract';
-import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
-import { changed, columns, db } from '../../db/client.js';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
+import { deleteInBites } from '../../db/bites.js';
+import { columns, db } from '../../db/client.js';
 import { audit } from '../../db/schema.js';
 import { periodOf } from './period.js';
 
@@ -76,5 +77,10 @@ export async function listAudit(filter: AuditFilter, zone: string) {
   return { rows, total };
 }
 
-export const dropAuditBefore = async (cut: Date): Promise<number> =>
-  changed(await db.delete(audit).where(lt(audit.at, cut)));
+export const dropAuditBefore = (cut: Date): Promise<number> =>
+  deleteInBites(
+    (bite) => sql`
+      delete from ${audit} where ${audit.id} in (
+        select id from ${audit} where ${lt(audit.at, cut)} limit ${bite}
+      )`,
+  );
