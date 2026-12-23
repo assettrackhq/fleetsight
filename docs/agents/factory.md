@@ -46,7 +46,9 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
 
 - Read the diff as if someone you do not trust wrote it. Verify what the description claims.
 - Always blocking: a correctness or security defect, red CI, a weakened or deleted test, a change to
-  the console without screenshots before and after at 1280px and 375px.
+  the console without screenshots before and after at 1280px and 375px, in light and dark.
+- The screenshots cover every screen and state the change touches, popups and edit modes included.
+  One missing is `revision_needed`, also when the description says so itself.
 - Style and naming block only when the harm is material.
 - What was not checked is reported as not checked. Missing evidence is a failure.
 - `human_decision_needed` goes to the arbiter, who picks the simplest option inside the issue and

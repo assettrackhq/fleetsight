@@ -2,7 +2,7 @@
 // whose fleet lives in the browser: with the browser's clock stopped, nothing on screen depends on
 // when or where the run happens, apart from the renderer, which is why baselines are CI's own.
 import { existsSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const SCREENS = {
   monitoring: '/',
@@ -13,6 +13,26 @@ const SCREENS = {
   dashboard: '/dashboards/d1',
   settings: '/settings/general',
 };
+
+// What only shows after a click: a picture of the screen as it opens says nothing about these.
+const STATES: Record<string, { path: string; open: (page: Page) => Promise<void> }> = {
+  'unit-picker': {
+    path: '/reports',
+    open: (page) => page.getByRole('button', { name: /^Units/ }).click(),
+  },
+  'view-new': {
+    path: '/units/v1',
+    open: async (page) => {
+      await page.getByTitle('Settings', { exact: true }).click();
+      await page.getByRole('button', { name: 'New view', exact: true }).click();
+    },
+  },
+};
+
+const PICTURES = [
+  ...Object.entries(SCREENS).map(([name, path]) => ({ name, path, open: undefined })),
+  ...Object.entries(STATES).map(([name, state]) => ({ name, ...state })),
+];
 
 const WIDTHS = [
   { width: 1280, height: 800 },
@@ -33,7 +53,7 @@ for (const theme of ['light', 'dark']) {
     test.describe(`${theme} at ${viewport.width}px`, () => {
       test.use({ viewport });
 
-      for (const [name, path] of Object.entries(SCREENS)) {
+      for (const { name, path, open } of PICTURES) {
         test(name, async ({ page, baseURL }, testInfo) => {
           // Clip posters are files the demo does not carry.
           await page.route('**/v1/**/file*', (route) => route.abort());
@@ -51,12 +71,19 @@ for (const theme of ['light', 'dark']) {
           // time, and a toast would land in the picture of any run slow enough to reach one.
           await page.clock.install({ time: NOW });
           await page.clock.pauseAt(new Date(NOW.getTime() + 1_000));
-          await page.goto(path);
-          await page.waitForLoadState('networkidle');
           // In steps: a screen's chunk, its data and its map each arrive between two timers.
-          for (let step = 0; step < 10; step++) {
-            await page.clock.runFor(500);
+          const settle = async (steps: number) => {
             await page.waitForLoadState('networkidle');
+            for (let step = 0; step < steps; step++) {
+              await page.clock.runFor(500);
+              await page.waitForLoadState('networkidle');
+            }
+          };
+          await page.goto(path);
+          await settle(10);
+          if (open) {
+            await open(page);
+            await settle(2);
           }
           await expect(page.getByText('Loading map')).toHaveCount(0);
           await page.evaluate(() => document.fonts.ready);
