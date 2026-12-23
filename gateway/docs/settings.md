@@ -32,7 +32,7 @@ the log: batches then go unsigned.
 | `FS_LIVE_SEGMENT_SECONDS`, `FS_LIVE_KEEP` | `1`, `6` | segment length and how many are kept |
 | `FS_FTP_ADDR` | `0.0.0.0:8821` | FTP receiver for card uploads |
 | `FS_FTP_PUBLIC_HOST` / `FS_FTP_PUBLIC_PORT` | — / `8821` | the FTP address told to the camera in `0x9206`; empty turns the receiver off |
-| `FS_FTP_USER` / `FS_FTP_PASS` | `routly` / — | FTP login sent with the command; an empty password accepts anyone and warns at startup |
+| `FS_FTP_USER` / `FS_FTP_PASS` | `routly` / — | FTP login sent with the command; `FS_FTP_PASS` is required when `FS_FTP_PUBLIC_HOST` is set |
 | `FS_FTP_PASSIVE_FROM` / `FS_FTP_PASSIVE_TO` | `0` / `0` | passive data port range; behind NAT, the forwarded ports |
 | `FS_FTP_IDLE_MINUTES` / `FS_FTP_MAX_MB` | `30` / `1024` | an FTP control socket silent this long is closed; the largest file one transfer may carry |
 | `FS_DIALECT_FILE` | — | dialect files, comma-separated; see [`dialects/`](../dialects/) |
@@ -40,7 +40,7 @@ the log: batches then go unsigned.
 | `FS_PROFILE_IDENTS` / `FS_PROFILE_FILE` | — | vendor profile per device: `jimi=358001,358002;streamax-bus=2080229926`; empty turns profiles off |
 | `FS_PROFILE_DEFAULT` | — | profile for every camera no list names |
 | `FS_UPLOAD_ADDR` / `FS_UPLOAD_MAX_MB` | — / `256` | HTTP upload listener (Jimi); empty keeps it closed |
-| `FS_UPLOAD_SPOOLS` | `4` | uploads that may hold a file on disk while waiting for the part naming their device; past it the upload is answered 503 |
+| `FS_UPLOAD_SPOOLS` | `4` | uploads that may hold a file on disk while waiting for the part naming their device; must be a positive integer, and past it the upload is answered 503 |
 | `FS_UPLOAD_READ_TIMEOUT_SECONDS` | `900` | how long one upload may take to arrive; a stalled body is cut at this |
 | `FS_API_READ_TIMEOUT_SECONDS` / `FS_API_WRITE_TIMEOUT_SECONDS` | `30` / `120` | control API request limits; the write side outlasts a still-frame wait |
 | `FS_COMMAND_WAIT_SECONDS` / `FS_FRAME_WAIT_SECONDS` | `5` / `45` | how long a control API call waits for a camera's answer, and for a still |

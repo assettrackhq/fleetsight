@@ -54,6 +54,7 @@ func TestASettingThatCannotBeReadIsAnErrorNamingIt(t *testing.T) {
 		"FS_MEDIA_UDP_PORT":       "70000",
 		"FS_FTP_PASSIVE_FROM":     "x",
 		"FS_SPOOL_MAX_MB":         "-5",
+		"FS_UPLOAD_SPOOLS":        "two",
 		"FS_LIVE_SEGMENT_SECONDS": "1s",
 	}
 	for key, value := range cases {
@@ -154,6 +155,41 @@ func TestTheGatewayDoesNotStartOpen(t *testing.T) {
 			t.Setenv(c.unset, "")
 			if _, err := Load(); err == nil || !strings.Contains(err.Error(), c.says) {
 				t.Fatalf("started with %s unset: %v", c.unset, err)
+			}
+		})
+	}
+}
+
+func TestAnEnabledFTPListenerNeedsAPassword(t *testing.T) {
+	platform(t)
+	t.Setenv("FS_FTP_PUBLIC_HOST", "")
+	t.Setenv("FS_FTP_PASS", "")
+	if _, err := Load(); err != nil {
+		t.Fatalf("the FTP listener is off, so a missing password is not an error: %v", err)
+	}
+	t.Setenv("FS_FTP_PUBLIC_HOST", "ftp.example")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "FS_FTP_PASS") {
+		t.Fatalf("started with the FTP listener and no password: %v", err)
+	}
+	t.Setenv("FS_FTP_PASS", "secret")
+	c, err := Load()
+	if err != nil || c.FTPPublicHost != "ftp.example" || c.FTPPass != "secret" {
+		t.Fatalf("a configured FTP listener did not load: %+v, %v", c, err)
+	}
+}
+
+func TestUploadSpoolsMustBePositive(t *testing.T) {
+	platform(t)
+	t.Setenv("FS_UPLOAD_SPOOLS", "7")
+	if c, err := Load(); err != nil || c.UploadSpools != 7 {
+		t.Fatalf("a positive spool count was not kept: %+v, %v", c, err)
+	}
+	for _, value := range []string{"0", "-1"} {
+		t.Run(value, func(t *testing.T) {
+			platform(t)
+			t.Setenv("FS_UPLOAD_SPOOLS", value)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "FS_UPLOAD_SPOOLS") {
+				t.Fatalf("FS_UPLOAD_SPOOLS=%s started: %v", value, err)
 			}
 		})
 	}
