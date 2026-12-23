@@ -12,11 +12,18 @@ const PALETTE =
 const PALETTE_CLASS = new RegExp(
   `\\b(?:bg|text|border(?:-[trblxyse])?|from|via|to|ring(?:-offset)?|fill|stroke|outline|divide(?:-[xy])?|accent|caret|decoration|placeholder|shadow|drop-shadow|inset-shadow|text-shadow)-${PALETTE}(?:-\\d{1,3})?(?:/\\d+)?\\b`,
 );
-// A colour written as a value rather than read from a token.
+// A colour written as a value rather than read from a token: every hex length a browser accepts
+// (#RGB, #RGBA, #RRGGBB, #RRGGBBAA), and the colour functions in whatever case they are written.
 const RAW_COLOUR =
-  /#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}(?:[0-9a-fA-F]{2})?)?\b|\b(?:rgba?|hsla?|oklch|oklab)\(\s*[\d.]/;
+  /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(?:rgba?|hsla?|oklch|oklab)\(\s*[\d.]/i;
 // A line that must write a fixed colour of its own names the rule in DESIGN.md that lets it.
 const ALLOW = /design-allow-colour:\s*\S/;
+
+/** What the scan reports on one line, or undefined when the line is clean or allow-listed. */
+function colourHit(line: string): string | undefined {
+  if (ALLOW.test(line)) return undefined;
+  return (PALETTE_CLASS.exec(line) ?? RAW_COLOUR.exec(line))?.[0];
+}
 
 /** Every production source file under the console, leaving out fixtures, stories and the tokens. */
 function sources(dir = SRC): string[] {
@@ -45,9 +52,8 @@ describe('the design tokens, held over the console source', () => {
   for (const path of files) {
     const lines = readFileSync(path, 'utf8').split('\n');
     lines.forEach((line, index) => {
-      if (ALLOW.test(line)) return;
-      const hit = PALETTE_CLASS.exec(line) ?? RAW_COLOUR.exec(line);
-      if (hit) hits.push(`${relative(SRC, path)}:${index + 1}: ${hit[0]}`);
+      const hit = colourHit(line);
+      if (hit) hits.push(`${relative(SRC, path)}:${index + 1}: ${hit}`);
     });
   }
 
@@ -65,6 +71,24 @@ describe('the design tokens, held over the console source', () => {
   it('documents the allow-list marker the scan honours', () => {
     const design = readFileSync(join(WEB, 'DESIGN.md'), 'utf8');
     expect(design).toContain('design-allow-colour');
+  });
+});
+
+describe('the raw-colour scan itself', () => {
+  it('flags every valid hex length and colour function whatever its case', () => {
+    expect(colourHit('color: #abc;')).toBe('#abc');
+    expect(colourHit('color: #abcd;')).toBe('#abcd');
+    expect(colourHit('color: #aabbcc;')).toBe('#aabbcc');
+    expect(colourHit('color: #aabbccdd;')).toBe('#aabbccdd');
+    expect(colourHit('color: RGB(0 0 0);')).toMatch(/^RGB\(/);
+    expect(colourHit('color: HSL(0 0% 0%);')).toMatch(/^HSL\(/);
+    expect(colourHit('color: OKLCH(0.5 0.1 20);')).toMatch(/^OKLCH\(/);
+  });
+
+  it('passes an allow-listed colour and text with no colour', () => {
+    expect(colourHit('color: #abcd; /* design-allow-colour: fixed sign paint */')).toBeUndefined();
+    expect(colourHit('className="bg-background text-muted-foreground"')).toBeUndefined();
+    expect(colourHit('// #12345 is not a valid hex colour')).toBeUndefined();
   });
 });
 

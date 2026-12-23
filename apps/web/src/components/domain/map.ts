@@ -21,7 +21,7 @@ maplibregl.setWorkerUrl(mapWorker);
 
 /**
  * MapLibre parses paint colours itself and does not understand oklch, so a layer gets the
- * theme's own token resolved to plain hex at module load; styles/tokens.ts reads styles/theme.css.
+ * token's plain hex from styles/tokens.ts, the mirror tokens.test.ts holds to styles/theme.css.
  */
 function layerColors(theme: Theme): Record<Tone, string> {
   return {

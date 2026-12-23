@@ -20,7 +20,8 @@ const KEY = 'routly-appearance';
 const OLD = { theme: 'routly-theme', chart: 'routly-chart-look' };
 
 // The browser chrome follows --background from styles/theme.css; a meta tag cannot read a token,
-// so the token is resolved from the stylesheet at module load.
+// so it takes the token's plain hex from styles/tokens.ts, the mirror tokens.test.ts holds to
+// theme.css.
 const CHROME = {
   light: tokenHex('light', 'background'),
   dark: tokenHex('dark', 'background'),
