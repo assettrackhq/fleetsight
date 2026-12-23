@@ -59,11 +59,6 @@ export const notifyLimits = {
     /// How long past the moment a clip or a still waits before it is asked of the camera. A camera
     /// writes its card in segments, and the seconds just recorded are not on it yet.
     pullMargin: num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS,
-    /// Clips and stills the alerts of one unit may pull in a local day, late firings included. A
-    /// product threshold: HD over cellular is paid by the megabyte, an alert's own cooldown and cap
-    /// do not bound the sum of a unit's alerts, and 20 covers a busy day of real events on one van.
-    /// A pull past it is skipped with the reason on its action.
-    pullsPerDay: num('FS_ALERT_PULLS_PER_DAY', 20),
     /// Days of one unit's history an alert is tested over at most. Protects the server: a test
     /// feeds every stored fix in the window through the engine while somebody waits, and a month
     /// is the window the trips list reads too. A longer ask is refused.
