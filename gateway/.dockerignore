@@ -3,9 +3,9 @@
 **/.git
 /routly-gateway
 /bin/
-*.exe
-*_test.go
-testdata/
-*.test
-*.prof
-coverage.out
+**/*.exe
+**/*_test.go
+**/testdata/
+**/*.test
+**/*.prof
+**/coverage.out
