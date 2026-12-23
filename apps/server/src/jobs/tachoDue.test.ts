@@ -4,6 +4,7 @@ import { createServer as createSocketServer } from 'node:net';
 import { expect, it } from 'vitest';
 
 const letters: string[] = [];
+let relayTakes = true;
 const relay = createSocketServer((socket) => {
   let body: string | null = null;
   socket.write('220 fake ESMTP\r\n');
@@ -11,9 +12,9 @@ const relay = createSocketServer((socket) => {
     for (const line of chunk.toString().split('\r\n')) {
       if (body !== null) {
         if (line === '.') {
-          letters.push(body);
+          if (relayTakes) letters.push(body);
           body = null;
-          socket.write('250 taken\r\n');
+          socket.write(relayTakes ? '250 taken\r\n' : '550 refused\r\n');
         } else body += `${line}\n`;
         continue;
       }
@@ -61,4 +62,31 @@ it('names an overdue vehicle once, and leaves one not yet due out', async () => 
   expect(letter).not.toContain('Van 2');
   expect(await remindOnce()).toBe(0);
   expect(letters).toHaveLength(2);
+});
+
+it('leaves a row due after the relay refused it, and sends it on the next sweep', async () => {
+  letters.length = 0;
+  await db.insert(vehicle).values({ id: 'v3', ident: 'dev-3', name: 'Truck 9' });
+  await trackUnit('v3', '2026-01-01');
+  relayTakes = false;
+  expect(await remindOnce()).toBe(0);
+  expect(letters).toHaveLength(0);
+  relayTakes = true;
+  expect(await remindOnce()).toBe(1);
+  expect(letters).toHaveLength(2);
+  expect(letters[0]).toContain('Vehicle Truck 9');
+});
+
+it('sends one letter when two sweeps start together', async () => {
+  letters.length = 0;
+  await db.delete(user);
+  await db
+    .insert(user)
+    .values({ id: 'u4', email: 'solo@example.test', role: 'owner', passwordHash: 'x' });
+  await db.insert(vehicle).values({ id: 'v4', ident: 'dev-4', name: 'Truck 10' });
+  await trackUnit('v4', '2026-01-01');
+  const counts = await Promise.all([remindOnce(), remindOnce()]);
+  expect(counts.sort()).toEqual([0, 1]);
+  expect(letters).toHaveLength(1);
+  expect(letters[0]).toContain('Vehicle Truck 10');
 });

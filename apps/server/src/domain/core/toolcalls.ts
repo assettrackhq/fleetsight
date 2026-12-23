@@ -15,8 +15,8 @@ export const recallToolCall = async (id: string) =>
 export const atomically = <T>(work: () => Promise<T>): Promise<T> => db.transaction(() => work());
 
 /**
- * Holds `key` until the surrounding transaction ends, so a second caller with the same idempotency
- * key waits for the first and then finds its receipt. Outside a transaction it would be released at
+ * Holds `key` until the surrounding transaction ends, so a second caller with the same key waits for
+ * the first and then reads what the first wrote. Outside a transaction it would be released at
  * once, so it is only called from inside `atomically`.
  */
 export async function lockKey(key: string): Promise<void> {
