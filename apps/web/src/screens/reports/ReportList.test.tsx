@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SavedReport } from '@/api';
 import { saved } from '@/mock/fixtures/reports';
 import { ReportList } from '../Reports';
 import { sourceLabel } from './spec';
@@ -13,6 +15,8 @@ type Bar = {
 const state = vi.hoisted(() => ({
   params: new URLSearchParams(),
   set: vi.fn(),
+  go: vi.fn(),
+  table: undefined as { onRowClick?: (row: SavedReport) => void } | undefined,
   bar: undefined as Bar | undefined,
   catalog: { sources: [{ source: 'trips' }, { source: 'events' }] } as {
     sources: { source: string }[];
@@ -29,12 +33,41 @@ vi.mock('@/api', () => ({
   useLoad: () => ({ data: state.catalog, error: null }),
 }));
 
-vi.mock('@/components/nav', () => ({ useGo: () => () => {} }));
+vi.mock('@/components/nav', () => ({ useGo: () => state.go }));
 
 vi.mock('@/components/domain/FindBar', () => ({
   FindBar: (props: Bar) => {
     state.bar = props;
     return null;
+  },
+}));
+
+vi.mock('@/components/ui/table', () => ({
+  DataTable: ({
+    rows,
+    columns,
+    onRowClick,
+    empty,
+  }: {
+    rows?: SavedReport[];
+    columns: { key: string; cell: (row: SavedReport) => ReactNode }[];
+    onRowClick?: (row: SavedReport) => void;
+    empty?: ReactNode;
+  }) => {
+    state.table = { onRowClick };
+    return rows?.length ? (
+      <div>
+        {rows.map((row) => (
+          <div key={row.id}>
+            {columns.map((c) => (
+              <span key={c.key}>{c.cell(row)}</span>
+            ))}
+          </div>
+        ))}
+      </div>
+    ) : (
+      empty
+    );
   },
 }));
 
@@ -47,6 +80,8 @@ const show = () => renderToStaticMarkup(<ReportList templates={templates} active
 beforeEach(() => {
   state.params = new URLSearchParams();
   state.bar = undefined;
+  state.table = undefined;
+  state.go.mockReset();
   state.set.mockReset();
   state.set.mockImplementation(
     (next: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams)) => {
@@ -90,5 +125,13 @@ describe('ReportList URL filters', () => {
 
     state.bar?.onText?.('');
     expect(state.params.has('q')).toBe(false);
+  });
+
+  it('keeps the filters when another template is chosen', () => {
+    state.params = new URLSearchParams('q=alar&source=events');
+    show();
+    expect(state.table?.onRowClick).toBeTypeOf('function');
+    state.table?.onRowClick?.(alarms);
+    expect(state.go).toHaveBeenCalledWith(`/reports/${alarms.id}?q=alar&source=events`);
   });
 });

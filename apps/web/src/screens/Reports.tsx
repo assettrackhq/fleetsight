@@ -34,9 +34,9 @@ export function Reports({ me }: { me: Me }) {
     if (type || !templates || (!templates.length && !maySave)) return;
     const last = readLocal(LAST_KEY, '');
     const one = templates.find((t) => t.id === last) ?? templates[0];
-    navigate(`/reports/${one?.id ?? 'new'}`, { replace: true });
-  }, [templates, maySave, navigate, type]);
-  if (type) return <Navigate to={`/reports/${type}`} replace />;
+    navigate(`/reports/${one?.id ?? 'new'}${search}`, { replace: true });
+  }, [templates, maySave, navigate, type, search]);
+  if (type) return <Navigate to={`/reports/${type}${search}`} replace />;
   if (!templates && error)
     return (
       <Page icon={Report} title={m.common_term_reports()}>
@@ -76,6 +76,8 @@ export function ReportList({
   const navigate = useGo();
   const { params, set, setMany } = useUrlFilters();
   const { data: catalog, error: catalogError } = useLoad<FieldCatalog>('/reports/fields');
+  const query = params.toString();
+  const href = (id: string) => `/reports/${id}${query ? `?${query}` : ''}`;
   const q = params.get('q') || null;
   const source = params.get('source') || null;
   const shown = templates?.filter(
@@ -117,7 +119,7 @@ export function ReportList({
           active={active}
           // The table's own active tint is too faint here; the sidebar's selected row is stronger.
           rowClassName={(one) => one.id === active && 'bg-border/80 text-accent'}
-          onRowClick={(one) => navigate(`/reports/${one.id}`)}
+          onRowClick={(one) => navigate(href(one.id))}
           empty={
             q || source ? (
               <EmptyState
