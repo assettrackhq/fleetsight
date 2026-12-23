@@ -8,6 +8,7 @@ import { event, media, recording, sdRequest, vehicle } from '../../db/schema.js'
 import { newId } from '../../infra/id.js';
 import { media as storage } from '../../ports/index.js';
 import { atomically, lockKey } from '../core/index.js';
+import { storedEvent } from '../events/index.js';
 import { putInTrash } from '../trash/index.js';
 import { fixAt } from './fixAt.js';
 import './trash.js';
@@ -54,13 +55,6 @@ export async function endRecording(row: Row): Promise<Row> {
   )[0]!;
 }
 
-/// The gateway's idempotency key and the on-board flag an alert sets stay on the server: a client
-/// that saw either could do nothing with it, and the board's own card never carries them.
-function shown(row: TableRow<typeof event>) {
-  const { key, onBoard, ...rest } = row;
-  return rest;
-}
-
 /**
  * The card for a recording: where the unit was when it began, every camera's clip in its detail.
  * Two saves at once make one card: the second waits for the first and keeps the event it made.
@@ -79,7 +73,7 @@ export function saveAsEvent(row: Row) {
 async function writeEvent(row: Row) {
   if (row.eventId) {
     const kept = (await db.select(columns(event)).from(event).where(eq(event.id, row.eventId)))[0];
-    return kept ? shown(kept) : null;
+    return kept ? storedEvent(kept) : null;
   }
   const ended = await endRecording(row);
   const fix = await fixAt(row.ident, row.startedAt);
@@ -105,7 +99,7 @@ async function writeEvent(row: Row) {
   )[0]!;
   await db.update(recording).set({ eventId: id }).where(eq(recording.id, row.id));
   await db.update(media).set({ eventId: id }).where(eq(media.recordingId, row.id));
-  return shown(made);
+  return storedEvent(made);
 }
 
 /** Throws a recording away: its clips that have arrived go to the trash. */

@@ -70,6 +70,17 @@ clips and tachograph files go to an S3-compatible bucket: nothing here counts ve
 serves them all, because the cameras push and nobody polls. Everything but the gateway, the
 database and Caddy runs in that one Node process: no Redis, no queue.
 
+## Weather on events
+
+An event can keep the temperature and the precipitation of its place and hour, and whether ice was
+likely. It is off until `.env` has `FS_WEATHER_CONTACT`: an email address or an `https://` page where
+the source, MET Norway, can reach you. Setting it accepts
+[their terms](https://api.met.no/doc/TermsOfService) for this install, so somebody who may do that
+should read them first. The box then needs outbound HTTPS to `api.met.no`, which gets the contact and
+the position of a new event to two decimals (about a kilometre), and nothing about the unit or the
+company. An event that arrives more than an hour late keeps no weather, and neither does one from
+before the setting. A value that is not a real contact stops the server at start.
+
 ## Object storage
 
 Clips and tachograph files can live in an S3-compatible bucket instead of on the box's disk. The

@@ -11,6 +11,7 @@ import { columns, db } from '../../db/client.js';
 import { audit, event, eventComment, media, telemetry, vehicle } from '../../db/schema.js';
 import { mapLimit } from '../../infra/mapLimit.js';
 import { media as storage } from '../../ports/index.js';
+import { withWeather } from '../events/index.js';
 import { readSettings } from '../settings/index.js';
 
 export interface Packager {
@@ -125,7 +126,7 @@ export async function incidentPackage(eventId: string, by: Packager) {
     packagedBy: { id: by.id, name: by.name },
     packagedAt: new Date().toISOString(),
     event: {
-      ...row.event,
+      ...withWeather(row.event),
       occurredAt: row.event.occurredAt.toISOString(),
       receivedAt: row.event.receivedAt.toISOString(),
       reviewAt: row.event.reviewAt?.toISOString() ?? null,

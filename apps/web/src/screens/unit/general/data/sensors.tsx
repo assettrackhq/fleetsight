@@ -127,6 +127,7 @@ export function sensorAnswer(series: SensorSeries, widget: Widget): ReportResult
     rows: time ? rows : all.length ? [{ [valueKey]: measured(agg, all) }] : [],
     totals: all.length ? { [valueKey]: measured(agg, all) } : null,
     ranAt: '',
+    credits: [],
   };
 }
 

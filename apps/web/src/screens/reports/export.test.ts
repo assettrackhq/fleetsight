@@ -17,6 +17,7 @@ const result: ReportResult = {
   rows: [{ unit: 'Van 1', distanceKm: 160.9344, maxSpeedKmh: 100 }],
   totals: { unit: 'Total', distanceKm: 160.9344 },
   ranAt: '2026-01-01T00:00:00.000Z',
+  credits: [],
 };
 
 afterEach(() => {
@@ -41,6 +42,24 @@ describe('a report file in the person’s units', () => {
     expect(Number(row[2]!.replaceAll('"', ''))).toBe(62.14);
     const total = lines[2]!.split(',');
     expect(Number(total[1]!.replaceAll('"', ''))).toBeCloseTo(100, 10);
+  });
+
+  it('ends with whose data it holds, and writes a temperature in the reader’s unit', () => {
+    setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'f' });
+    const cold: ReportResult = {
+      ...result,
+      columns: [{ key: 'temperatureC', label: 'Temperature', shape: 'celsius' }],
+      rows: [{ temperatureC: -2 }],
+      totals: null,
+      credits: [{ text: 'Based on data', source: 'https://a.se', licence: 'https://b.se' }],
+    };
+    csv(cold, 'cold');
+    markdown(cold, 'cold');
+    const [sheet, page] = saved.mock.calls.map(([body]) => String(body).trimEnd().split('\n'));
+    expect(sheet?.[0]).toBe('"Temperature (°F)"');
+    expect(sheet?.[1]).toContain('28.4');
+    expect(sheet?.at(-1)).toContain('Based on data: https://a.se (https://b.se)');
+    expect(page?.slice(-2)).toEqual(['', 'Based on data: https://a.se (https://b.se)']);
   });
 
   it('does the same in a Markdown file', () => {

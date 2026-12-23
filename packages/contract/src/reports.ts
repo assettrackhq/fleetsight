@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { answer, apiError, bytes, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
+import { dataCredit } from './weather.js';
 
 /**
  * How a widget or a report shows its answer. Here rather than with the dashboards because the
@@ -38,8 +39,8 @@ export const viewKind = z.enum(VIEW_KINDS).meta({ id: 'ViewKind' });
 
 /**
  * How a column's cells are to be read. The catalogue's own shapes, plus the units a bare `int` or
- * `num1` cannot name: `km`, `kmh`, `hours`, `sec` and `bytes` are numbers in those units; `min` is
- * minutes, `stamp` a time and `text` a word or a percentage already written out.
+ * `num1` cannot name: `km`, `kmh`, `celsius`, `hours`, `sec` and `bytes` are numbers in those units;
+ * `min` is minutes, `stamp` a time and `text` a word or a percentage already written out.
  */
 export const COLUMN_SHAPES = [
   'text',
@@ -49,6 +50,7 @@ export const COLUMN_SHAPES = [
   'stamp',
   'km',
   'kmh',
+  'celsius',
   'hours',
   'sec',
   'bytes',
@@ -75,6 +77,9 @@ export const reportResult = answer({
   rows: z.array(z.record(z.string(), cell)),
   totals: z.record(z.string(), cell).nullable(),
   ranAt: isoDate,
+  credits: z
+    .array(dataCredit)
+    .describe("Whose data the answer holds and has to name; empty when it is all the fleet's own."),
 }).meta({ id: 'ReportResult' });
 export type ReportResult = z.infer<typeof reportResult>;
 

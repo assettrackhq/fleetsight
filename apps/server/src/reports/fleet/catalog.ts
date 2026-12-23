@@ -1,5 +1,6 @@
 // The fleet's catalog: the seven sources a telematics install reports on, every field each one
 // answers with, the columns worked out from their neighbours and the short names for grouping.
+import { WEATHER_CREDITS } from '@routly/contract';
 import { defineCatalog, type FieldDef } from '../catalog.js';
 
 /// Every source carries the unit it is about: the name a person reads, the id a filter names, and
@@ -18,6 +19,9 @@ const SPEED = {
   align: 'right',
   additive: false,
 } as const satisfies FieldDef;
+
+/// Loaded only for a question that reads it, so an answer never holds weather without its credit.
+const WEATHER = { credit: WEATHER_CREDITS['met-norway'] } as const;
 
 const DAY = { label: 'Day', kind: 'dimension', shape: 'text' } as const satisfies FieldDef;
 
@@ -95,6 +99,26 @@ export const FLEET_CATALOG = defineCatalog({
         events: { label: 'Events', kind: 'measure', shape: 'int', align: 'right' },
         /// The hexagon the event fell in, by its street address and centre.
         place: { label: 'Place', kind: 'dimension', shape: 'text' },
+        temperatureC: {
+          label: 'Temperature',
+          kind: 'measure',
+          shape: 'num1',
+          unit: 'celsius',
+          align: 'right',
+          additive: false,
+          ...WEATHER,
+        },
+        /// The amount in the event's hour, which several events of one hour share.
+        precipitationMm: {
+          label: 'Precipitation (mm)',
+          kind: 'measure',
+          shape: 'num1',
+          align: 'right',
+          additive: false,
+          ...WEATHER,
+        },
+        /// Yes or no; empty for an event whose weather is not known.
+        iceRisk: { label: 'Ice risk', kind: 'dimension', shape: 'text', ...WEATHER },
       },
     },
     media: {

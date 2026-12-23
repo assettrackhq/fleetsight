@@ -1,20 +1,16 @@
 // A figure or a table is read as text, so a count of minutes or kilometres is written the way the
 // rest of the console writes it. Charts are not given these: they read the same cells as numbers.
 
-import { roundConverted } from '@routly/contract';
+import {
+  isMeasuredShape,
+  MEASURED_SHAPES,
+  type MeasuredShape,
+  PLAIN_MEASUREMENT,
+  shownShape,
+} from '@routly/contract';
 import type { RanWidget, ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
-import {
-  at,
-  currentMeasurement,
-  dist,
-  hours,
-  showDistance,
-  showSpeed,
-  size,
-  span,
-  speed,
-} from '@/format';
+import { at, currentMeasurement, dist, hours, size, span, speed, temperature } from '@/format';
 
 type Column = ReportResult['columns'][number];
 type Writer = (n: number) => string;
@@ -25,6 +21,7 @@ const BY_SHAPE = {
   min: (n: number) => (n < 1 ? '0m' : span(n * MINUTE_MS)),
   kmh: speed,
   km: dist,
+  celsius: temperature,
   hours,
   sec: (n: number) => span(n * SECOND_MS),
   bytes: size,
@@ -49,21 +46,20 @@ const writerFor = (column: Column): Writer | undefined => {
   return found ? BY_SHAPE[found[1]] : undefined;
 };
 
-const unitShapeOf = (column: Column): 'km' | 'kmh' | null => {
-  if (column.shape === 'km' || column.shape === 'kmh') return column.shape;
+const unitShapeOf = (column: Column): MeasuredShape | null => {
+  if (isMeasuredShape(column.shape)) return column.shape;
   if (column.shape) return null;
   if (/Kmh$/.test(column.key)) return 'kmh';
   if (/Km$/.test(column.key)) return 'km';
   return null;
 };
 
-/** Whether a distance or speed column was converted into the reader's unit. */
+/** Whether a distance, speed or temperature column was converted into the reader's unit. */
 export function columnConverted(column: ReportResult['columns'][number] | undefined): boolean {
   const shape = column ? unitShapeOf(column) : null;
-  const measurement = currentMeasurement();
-  if (shape === 'km') return measurement.distance !== 'km';
-  if (shape === 'kmh') return measurement.speed !== 'kmh';
-  return false;
+  if (!shape) return false;
+  const quantity = MEASURED_SHAPES[shape];
+  return currentMeasurement()[quantity] !== PLAIN_MEASUREMENT[quantity];
 }
 
 /** A numeric cell of a report answer in the reader's units, for charts before scales and ticks. */
@@ -81,9 +77,7 @@ export function inUserUnits(result: ReportResult): ReportResult {
       Object.entries(row).map(([key, cell]) => {
         const shape = shapes.get(key);
         if (shape === undefined || typeof cell !== 'number') return [key, cell];
-        if (shape === 'km')
-          return [key, roundConverted(showDistance(cell), measurement.distance !== 'km')];
-        return [key, roundConverted(showSpeed(cell), measurement.speed !== 'kmh')];
+        return [key, shownShape(shape, cell, measurement)];
       }),
     );
   return {

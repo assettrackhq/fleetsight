@@ -2,7 +2,7 @@
 // then the sections the person chose, in their order: video, sensors and the thread. The pane
 // beside the board and the full page are both this.
 
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { can } from '@/access';
 import {
   api,
@@ -43,8 +43,10 @@ import { clock, coords, day, speed, spotOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { Assignee } from './assignee';
 import { EventFootage } from './footage';
+import { PlaceChip } from './place';
 import { SectionLayout, type Shown } from './sections';
 import { CardTabs, mark, rich } from './tabs';
+import { WeatherLine } from './weather';
 import { endedAtOf, useEventClock } from './window';
 
 export function EventTitle({ data }: { data: EventDetails }) {
@@ -324,27 +326,7 @@ function Chips({
         ) : null}
         {names.length > 0 ? <CameraChip names={names} /> : null}
       </div>
+      <WeatherLine weather={event.weather} />
     </>
-  );
-}
-
-/** Shows the place on the card's own map; with none, it is only a label. */
-function PlaceChip({
-  title,
-  onClick,
-  children,
-}: {
-  title: string;
-  onClick?: () => void;
-  children: ReactNode;
-}) {
-  return onClick ? (
-    <ChipButton title={title} onClick={onClick} className="max-w-full min-w-0">
-      {children}
-    </ChipButton>
-  ) : (
-    <InfoChip title={title} className="max-w-full min-w-0">
-      {children}
-    </InfoChip>
   );
 }

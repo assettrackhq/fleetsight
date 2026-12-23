@@ -26,6 +26,7 @@ describe('the number card', () => {
       ],
       totals: { rows: 5 },
       ranAt: '',
+      credits: [],
     };
     const period = {
       from: new Date(2026, 11, 1).toISOString(),

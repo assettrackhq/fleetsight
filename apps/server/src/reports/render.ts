@@ -1,12 +1,12 @@
 // One finished report answer written three ways — the JSON a script reads, the CSV a
 // spreadsheet opens, the Markdown a person pastes — so the route and the CLI never drift.
 import {
+  isMeasuredShape,
+  type MeasuredShape,
   type Measurement,
   PLAIN_MEASUREMENT,
-  roundConverted,
-  toDistance,
-  toSpeed,
-  UNIT_TEXT,
+  shapeUnit,
+  shownShape,
 } from '@routly/contract';
 import { localAt } from './day.js';
 import { type Answer, type Column, type Row, stamp } from './spec.js';
@@ -42,15 +42,11 @@ export function render(
 /// A CSV or Markdown file names the unit in the header and carries the cells in the reader's units;
 /// JSON stays the metric answer a script reads.
 function inUnits(answer: Answer, measurement: Measurement): Answer {
-  const units = new Map<string, 'km' | 'kmh'>();
+  const units = new Map<string, MeasuredShape>();
   const columns = answer.columns.map((column): Column => {
-    if (column.shape !== 'km' && column.shape !== 'kmh') return column;
+    if (!isMeasuredShape(column.shape)) return column;
     units.set(column.key, column.shape);
-    const text =
-      column.shape === 'km'
-        ? UNIT_TEXT.distance[measurement.distance]
-        : UNIT_TEXT.speed[measurement.speed];
-    return { ...column, label: `${column.label} (${text})` };
+    return { ...column, label: `${column.label} (${shapeUnit(column.shape, measurement)})` };
   });
   if (units.size === 0) return answer;
   const row = (one: Row): Row =>
@@ -58,13 +54,7 @@ function inUnits(answer: Answer, measurement: Measurement): Answer {
       Object.entries(one).map(([key, value]) => {
         const unit = units.get(key);
         if (unit === undefined || typeof value !== 'number') return [key, value];
-        const converted =
-          unit === 'km' ? measurement.distance !== 'km' : measurement.speed !== 'kmh';
-        const shown =
-          unit === 'km'
-            ? toDistance(value, measurement.distance)
-            : toSpeed(value, measurement.speed);
-        return [key, roundConverted(shown, converted)];
+        return [key, shownShape(unit, value, measurement)];
       }),
     );
   return {
@@ -106,6 +96,10 @@ function inZone(answer: Answer, zone: string): Answer {
   };
 }
 
+/// The last line of a file whose rows hold somebody else's data, as its licence asks.
+const creditLine = ({ text, source, licence }: Answer['credits'][number]): string =>
+  `${text}: ${source} (${licence})`;
+
 /// A key a row does not carry is an empty cell, never the text "undefined".
 function cell(row: Row, key: string): string {
   const value = row[key];
@@ -145,6 +139,7 @@ function toCsv(answer: Answer): string {
   const lines = [header, ...answer.rows.map((row) => csvRow(answer, row))];
   const totals = totalsOf(answer);
   if (totals !== null) lines.push(csvRow(answer, totals));
+  for (const credit of answer.credits) lines.push(quoted(creditLine(credit)));
   /// RFC 4180 ends every line, the last one included, with CRLF.
   return lines.map((line) => `${line}\r\n`).join('');
 }
@@ -181,5 +176,7 @@ function toMarkdown(answer: Answer): string {
     lines.push(mdRow(cells));
   }
 
+  /// Apart from the table by an empty line, or it would be read as one more row of it.
+  for (const credit of answer.credits) lines.push('', creditLine(credit));
   return lines.join('\n');
 }

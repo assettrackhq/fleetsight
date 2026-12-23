@@ -72,21 +72,31 @@ export async function eventRows(
   const rows = await query(
     `select vehicle_id as "unitId", type, review_status as status, on_board as "onBoard",
         ${ms('occurred_at')} as at, speed_kmh as "speedKmh", lat, lon,
-        case when detail @> '{"byAlert": true}' then severity end as severity
+        case when detail @> '{"byAlert": true}' then severity end as severity,
+        temperature_c as "temperatureC", precipitation_mm as "precipitationMm",
+        ice_risk as "iceRisk"
       from event where vehicle_id in (${marks})
         and occurred_at >= ${at(ids.length + 1)} and occurred_at < ${at(ids.length + 2)}
       order by occurred_at, lat, lon`,
     [...ids, start, end],
   );
-  const known = rows.map(({ lat: _lat, lon: _lon, ...one }): Raw => {
+  const wants = (field: string) => onDemand?.includes(field);
+  const known = rows.map((row): Raw => {
+    const { lat: _lat, lon: _lon, temperatureC, precipitationMm, iceRisk, ...one } = row;
     return {
       ...one,
+      /// A missing value is left out: kept as null, a filter would read it as 0.
+      ...(wants('temperatureC') && temperatureC !== null ? { temperatureC } : {}),
+      ...(wants('precipitationMm') && precipitationMm !== null ? { precipitationMm } : {}),
+      ...(wants('iceRisk') && typeof iceRisk === 'boolean'
+        ? { iceRisk: iceRisk ? 'yes' : 'no' }
+        : {}),
       day: dayIn(Number(one.at), zone),
       onBoard: one.onBoard ? 'yes' : 'no',
       events: 1,
     };
   });
-  if (!onDemand?.includes('place')) return known;
+  if (!wants('place')) return known;
   const places = [
     ...placesOf(
       rows.map(({ lat, lon }) => ({ lat, lon, events: 1 })),

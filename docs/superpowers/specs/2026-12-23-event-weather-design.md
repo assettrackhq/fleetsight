@@ -29,18 +29,18 @@ Read on 2026-12-23: [terms](https://api.met.no/doc/TermsOfService) (revision of 
 [status codes](https://api.met.no/doc/StatusCodes) and
 [Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation).
 
-| Term           | What it asks                                                                   |
-| -------------- | ------------------------------------------------------------------------------ |
-| Commercial use | allowed, "even for commercial use"                                             |
-| Licence        | NLOD 2.0 and CC BY 4.0: credit, a link to the licence, changes named           |
-| Rate           | below 20 requests a second for the application, all installs together          |
+| Term           | What it asks                                                                     |
+| -------------- | -------------------------------------------------------------------------------- |
+| Commercial use | allowed, "even for commercial use"                                               |
+| Licence        | NLOD 2.0 and CC BY 4.0: credit, a link to the licence, changes named             |
+| Rate           | below 20 requests a second for the application, all installs together            |
 | Repeats        | never before `Expires`; every 30 minutes in the Nordics, every 3 hours elsewhere |
-| Refresh        | `If-Modified-Since` with the previous `Last-Modified`                          |
-| 429            | "limit traffic immediately"                                                    |
-| 403            | a missing or prohibited User-Agent, or a blocked client                        |
-| User-Agent     | the application, its version and a contact; a fake one is abuse                |
-| Position       | at most four decimals                                                          |
-| Schedule       | spread evenly, never on the hour                                               |
+| Refresh        | `If-Modified-Since` with the previous `Last-Modified`                            |
+| 429            | "limit traffic immediately"                                                      |
+| 403            | a missing or prohibited User-Agent, or a blocked client                          |
+| User-Agent     | the application, its version and a contact; a fake one is abuse                  |
+| Position       | at most four decimals                                                            |
+| Schedule       | spread evenly, never on the hour                                                 |
 
 ## Behaviour
 
@@ -76,9 +76,10 @@ is no peak on the hour. Every number below is a limit in `config/`.
   not hold up the others for long.
 - A request ends after 10 seconds. A stopping server ends the run between requests.
 
-One install therefore stays at or under half a request a second. **An install cannot see the
-others**, so the shared limit of 20 a second is not guaranteed by this: about 40 installs would have
-to run at their full rate at the same moment to reach it. Before that is realistic, the maintainer
+One install therefore stays at or under half a request a second at the default gap, and at or under
+one a second at the smallest. **An install cannot see the others**, so the shared limit of 20 a second
+is not guaranteed by this: about 40 installs at the default gap, or 20 at the smallest, would have to
+run at their full rate at the same moment to reach it. Before that is realistic, the maintainer
 has to ask MET Norway for the special agreement its terms describe.
 
 ### Queue
@@ -93,12 +94,12 @@ empty, and the log says how many were left waiting.
 
 - A reply is kept for a square of two decimals, about a kilometre, and serves every event in it. It
   holds nothing about an organisation, so all of them share it.
-- **Lifetime:** until `Expires`, but never less than `FS_WEATHER_KEEP_MINUTES`: 180 by default, which
-  meets the rule outside the Nordics everywhere, and at least 30. A missing, unreadable or past
+- **Lifetime:** until `Expires`, but never less than `FS_WEATHER_KEEP_MINUTES`: 180 by default and
+  at least 180, so no setting breaks the three-hour rule outside the Nordics. A missing, unreadable or past
   `Expires` gives that minimum. One more than 24 hours ahead counts as 24 hours.
 - **Refresh:** after its lifetime a reply is asked for again with `If-Modified-Since`, and only when
-  an event needs it. A 304 renews it by the same rule. A reply is dropped 24 hours after it was
-  downloaded in full.
+  an event needs it. A 304 renews it by the same rule. Once 24 hours have passed since it was
+  downloaded in full, the next request asks for the whole reply again.
 - **Size:** at most `FS_WEATHER_SQUARES` squares (2,000), each cut to the steps of its first 48
   hours. Expired ones go first. When all are still live, no new square is asked for until one
   expires: dropping a live one would lead to a repeat before `Expires`.
@@ -111,12 +112,13 @@ empty, and the log says how many were left waiting.
 
 A failure pauses the source for the whole install, not only for the event that met it:
 
-| Answer                              | Pause                                             |
-| ----------------------------------- | ------------------------------------------------- |
-| 429                                 | 15 minutes, doubled each time in a row            |
+| Answer                              | Pause                                                 |
+| ----------------------------------- | ----------------------------------------------------- |
+| 429                                 | 15 minutes, doubled each time in a row                |
 | 403                                 | 6 hours at once: the contact or the client is refused |
-| 5xx, a timeout, an unreadable reply | 5 minutes, doubled each time in a row             |
+| 5xx, a timeout, an unreadable reply | 5 minutes, doubled each time in a row                 |
 
+Failures in a row are counted together, whatever their kind.
 No pause is longer than 6 hours, except that a longer `Retry-After` is honoured. The first request
 after a pause is a single one, and only a success returns to the normal rate. Events that pass the
 cutoff during a pause stay empty. A 203 means the product version is deprecated: its values are
@@ -169,7 +171,8 @@ from a recording, and the incident package.
   credit is inside the manifest, so the digest covers it.
 - **Reports.** The events source gains temperature, precipitation and ice risk (yes, no, blank), so
   a report can be grouped by ice risk. Temperature is not additive and gets a column shape of its
-  own, `celsius`.
+  own, `celsius`. These fields are loaded only for a report that names one, so no answer holds the
+  values without the credit.
 - **MCP.** The event tools return the same object, with the temperature in the key owner's unit.
   `mcp/measureReport.ts` converts only `km` and `kmh` today, so it learns `celsius` for cells,
   headings and filter values in both directions, as do the console's report cells and filters.
@@ -180,14 +183,14 @@ The text is "Based on data from MET Norway", with links to the source and to CC 
 says that the values were processed. It is an object of `text`, `source` and `licence`, written once
 in the contract, and it travels with the data:
 
-| Where                                       | How                                             |
-| ------------------------------------------- | ----------------------------------------------- |
-| event card                                  | under the weather, with both links              |
-| event answers over HTTP and MCP             | `weather.credit`                                |
-| incident package                            | `event.weather.credit` in `report.json`         |
-| report answers over HTTP and MCP            | `credits`, a list, empty without weather        |
-| report and dashboard pages, shared ones too | under the report, from `credits`                |
-| CSV and Markdown exports                    | a last line with the text and both addresses    |
+| Where                                       | How                                          |
+| ------------------------------------------- | -------------------------------------------- |
+| event card                                  | under the weather, with both links           |
+| event answers over HTTP and MCP             | `weather.credit`                             |
+| incident package                            | `event.weather.credit` in `report.json`      |
+| report answers over HTTP and MCP            | `credits`, a list, empty without weather     |
+| report and dashboard pages, shared ones too | under the report, from `credits`             |
+| CSV and Markdown exports                    | a last line with the text and both addresses |
 
 A report has the credit when its spec names a weather field anywhere: a column, a group, a metric or
 a filter.

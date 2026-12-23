@@ -29,7 +29,7 @@ const query: Sql = async (text, params) => (await rawQuery(text, params)).rows a
 const engine = createReports({
   catalog: FLEET_CATALOG,
   loaders: fleetLoaders(query, addressesAt, limits.hotspots.resolution),
-  onDemand: { events: ['place'] },
+  onDemand: { events: ['place', 'temperatureC', 'precipitationMm', 'iceRisk'] },
   units: fleetUnits(query),
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,

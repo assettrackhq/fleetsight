@@ -2,6 +2,7 @@
 // Nothing run yet, nothing in the window and a table are three different states, not one.
 
 import type { ReportResult, ReportTemplate } from '@/api';
+import { Credits } from '@/components/domain/Credits';
 import { Loader2, Report } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -113,6 +114,7 @@ export function ResultTable({
           ) : null}
           <div className="tabular-nums border-t border-border px-4 py-2 text-label text-muted-foreground">
             {m.reports_text_rows({ count })}
+            <Credits credits={result.credits} />
           </div>
         </>
       )}
