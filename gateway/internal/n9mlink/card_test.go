@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/n9m"
+	"github.com/assettrackhq/n9m/annexb"
 
 	"github.com/assettrackhq/routly/gateway/internal/admit"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
@@ -1051,5 +1052,60 @@ func TestN9MLiveStopLeavesCardPlaybackRunning(t *testing.T) {
 		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
 	if err := <-stopDone; err != nil {
 		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func playbackFPSServer(t *testing.T, main, sub map[int]float64) *Server {
+	t.Helper()
+	ln := &link{ident: liveIdent, session: "s1"}
+	ln.setFPS(main, sub)
+	return &Server{
+		links:            map[string]*link{liveIdent: ln},
+		playbackSessions: map[playbackKey]*playbackSession{},
+	}
+}
+
+func TestN9MPlaybackFPSUsesRequestedStream(t *testing.T) {
+	srv := playbackFPSServer(t, map[int]float64{1: 25}, map[int]float64{1: 10})
+	sub := &playbackSession{ident: liveIdent, channel: 1, stream: n9m.StreamSub}
+	main := &playbackSession{ident: liveIdent, channel: 1, stream: n9m.StreamMain}
+	if got := srv.playbackFPS(sub); got != 10 {
+		t.Fatalf("sub playback uses %v fps, want 10", got)
+	}
+	if got := srv.playbackFPS(main); got != 25 {
+		t.Fatalf("main playback uses %v fps, want 25", got)
+	}
+}
+
+func TestN9MPlaybackFPSFallsBackToMainOrDefault(t *testing.T) {
+	srv := playbackFPSServer(t, map[int]float64{1: 25}, nil)
+	sub := &playbackSession{ident: liveIdent, channel: 1, stream: n9m.StreamSub}
+	if got := srv.playbackFPS(sub); got != 25 {
+		t.Fatalf("sub playback without a sub rate uses %v fps, want the main 25", got)
+	}
+	srv = playbackFPSServer(t, nil, nil)
+	for _, stream := range []n9m.StreamType{n9m.StreamSub, n9m.StreamMain} {
+		sess := &playbackSession{ident: liveIdent, channel: 1, stream: stream}
+		if got := srv.playbackFPS(sess); got != annexb.DefaultFPS {
+			t.Fatalf("stream %v playback without rates uses %v fps, want %v", stream, got, annexb.DefaultFPS)
+		}
+	}
+}
+
+func TestN9MPlaybackFrameClockUsesRequestedStream(t *testing.T) {
+	srv := playbackFPSServer(t, map[int]float64{1: 25}, map[int]float64{1: 10})
+	sess := &playbackSession{ident: liveIdent, channel: 1, stream: n9m.StreamSub}
+	if sess.clock.FPS != 0 {
+		t.Fatalf("session starts with clock fps %v, want unknown", sess.clock.FPS)
+	}
+	if !srv.feedPlaybackFrame(sess, nil, []byte{0, 0, 0, 1, 0x65}, true) {
+		t.Fatal("feedPlaybackFrame rejected the key frame")
+	}
+	if sess.clock.FPS != 10 {
+		t.Fatalf("sub playback clock uses %v fps, want 10", sess.clock.FPS)
+	}
+	other := &playbackSession{ident: liveIdent, channel: 1, stream: n9m.StreamSub}
+	if got := srv.playbackFPS(other); got != sess.clock.FPS {
+		t.Fatalf("playback clock uses %v fps but playbackFPS uses %v", sess.clock.FPS, got)
 	}
 }

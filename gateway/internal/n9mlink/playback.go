@@ -726,8 +726,9 @@ func (s *Server) playbackFPS(sess *playbackSession) float64 {
 	ln := s.links[sess.ident]
 	s.liveMu.Unlock()
 	if ln != nil {
-		// Playback is the main stream (STREAMTYPE 1), so its clock uses the MAIN rate.
-		if fps := ln.fpsForStream(sess.channel, false); fps > 0 {
+		// The session's requested stream picks its rate; the sub stream falls back to
+		// the main rate inside fpsForStream when the recorder did not report one.
+		if fps := ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub); fps > 0 {
 			sess.clock.FPS = fps
 			return fps
 		}
@@ -798,7 +799,7 @@ func (s *Server) feedPlaybackFrame(sess *playbackSession, c net.Conn, frame []by
 	}
 	if sess.clock.FPS <= 0 {
 		if ln := s.links[sess.ident]; ln != nil {
-			if fps := ln.fpsForStream(sess.channel, false); fps > 0 {
+			if fps := ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub); fps > 0 {
 				sess.clock.FPS = fps
 			}
 		}
