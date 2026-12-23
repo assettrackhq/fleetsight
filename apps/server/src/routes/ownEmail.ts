@@ -16,6 +16,7 @@ import { sendMail } from '../infra/mail.js';
 import { noteFailure } from '../infra/throttle.js';
 import {
   asPerson,
+  audited,
   bodyOf,
   CHANGED,
   mailsLinks,
@@ -62,6 +63,7 @@ ownEmail.post('/', signedIn, async (c) => {
         if (!token) {
           return c.json({ error: CHANGED }, 409);
         }
+        await audited(c, 'users.email.request', me.id, { to: email });
         if (!(await mailLink(me, email, token))) {
           return c.json({ error: LETTER_UNSENT }, 502);
         }

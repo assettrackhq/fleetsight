@@ -16,6 +16,7 @@ import { limits } from '../config/limits.js';
 import { DAY_MS, MINUTE_MS } from '../config/time.js';
 import type { User } from '../db/schema.js';
 import { markSeen } from '../domain/people/index.js';
+import { callerIp, writeAudit } from '../infra/audit.js';
 import { mailsLinks, type Vars } from './kit.js';
 import { readerZones } from './readerZone.js';
 
@@ -56,12 +57,19 @@ export const asMe = async (c: Context<Vars>, row: User) => ({
   },
 });
 
-/// Hands the browser the session just opened, and answers who it is for.
+/// Hands the browser the session just opened, and answers who it is for. The sign-in row is written
+/// before the cookie is set, so a log that cannot be written never looks like a sign-in that worked.
 export async function letIn(
   c: Context<Vars>,
   row: User,
   { token, expiresAt }: { token: string; expiresAt: Date },
 ) {
+  await writeAudit({
+    actorId: row.id,
+    actorName: row.name,
+    action: 'auth.sign-in',
+    ip: callerIp(c),
+  });
   setCookie(c, COOKIE, token, {
     path: '/',
     httpOnly: true,
