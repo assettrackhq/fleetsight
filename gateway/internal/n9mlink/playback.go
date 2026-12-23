@@ -716,11 +716,15 @@ func (s *Server) servePlaybackMedia(req *playbackRequest, c net.Conn, br *bufio.
 	_ = c.Close()
 }
 
-// configuredFPS returns the frame rate of the session's requested stream. The sub
-// stream falls back to the main rate inside fpsForStream when the recorder did not
-// report one.
-func (sess *playbackSession) configuredFPS(ln *link) float64 {
-	return ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub)
+// takeRate sets the session clock to the requested stream's rate when it is not
+// known yet. The caller holds sess.feedMu.
+func (sess *playbackSession) takeRate(ln *link) {
+	if ln == nil || sess.clock.FPS > 0 {
+		return
+	}
+	if fps := ln.fpsForStream(sess.channel, sess.stream == n9m.StreamSub); fps > 0 {
+		sess.clock.FPS = fps
+	}
 }
 
 func (s *Server) playbackFPS(sess *playbackSession) float64 {
@@ -732,11 +736,9 @@ func (s *Server) playbackFPS(sess *playbackSession) float64 {
 	s.liveMu.Lock()
 	ln := s.links[sess.ident]
 	s.liveMu.Unlock()
-	if ln != nil {
-		if fps := sess.configuredFPS(ln); fps > 0 {
-			sess.clock.FPS = fps
-			return fps
-		}
+	sess.takeRate(ln)
+	if sess.clock.FPS > 0 {
+		return sess.clock.FPS
 	}
 	return annexb.DefaultFPS
 }
@@ -785,15 +787,6 @@ func (s *Server) feedPlaybackFrame(sess *playbackSession, c net.Conn, frame []by
 		s.liveMu.Unlock()
 		return false
 	}
-	// Only a frame that passes the codec check below reaches the timestamp, so only
-	// it needs the clock rate; an unknown codec on a non-key frame returns early.
-	if (sess.codec != 0 || keyFrame) && sess.clock.FPS <= 0 {
-		if ln := s.links[sess.ident]; ln != nil {
-			if fps := sess.configuredFPS(ln); fps > 0 {
-				sess.clock.FPS = fps
-			}
-		}
-	}
 	codec := sess.codec
 	fallback := false
 	if codec == 0 {
@@ -811,6 +804,7 @@ func (s *Server) feedPlaybackFrame(sess *playbackSession, c net.Conn, frame []by
 			fallback = true
 		}
 	}
+	sess.takeRate(s.links[sess.ident])
 	at := uint64(sess.clock.Next() / time.Millisecond)
 	s.liveMu.Unlock()
 	if fallback {
