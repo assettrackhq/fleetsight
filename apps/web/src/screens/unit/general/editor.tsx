@@ -19,13 +19,23 @@ import { m } from '@/paraglide/messages.js';
 import { UnitPeriod } from '../period';
 import { builtIn } from './cards';
 import { scopeOf } from './data/model';
+import { DeletedViews } from './deleted-views';
 import { ViewGrid } from './grid';
 import type { Spot } from './layout';
 import { AddList, CardPanel } from './panel';
-import { TargetField, targetName } from './target';
+import { deleteMessage, scopeLabel, TargetField } from './target';
 import { ends, viewMenu } from './view-menu';
 import { ViewPanel } from './view-panel';
-import { BUILT_IN, type Card, moved, newViewId, useFleetViews, type View, viewsOf } from './views';
+import {
+  BUILT_IN,
+  type Card,
+  deletedOf,
+  moved,
+  newViewId,
+  useFleetViews,
+  type View,
+  viewsOf,
+} from './views';
 
 type AsideProps = {
   view: View;
@@ -102,9 +112,9 @@ export function ViewsEditor({
   /** What picks the unit the cards read, where the page does not already name one. */
   picker?: ReactNode;
 }) {
-  const { views: saved, error: loadError, reload, save } = useFleetViews();
+  const { views: saved, deleted, error: loadError, reload, save, restore } = useFleetViews();
   const { groups, error: groupsError } = useUnitGroups();
-  const { send, busy, error: sendError } = useSend();
+  const { send, busy, error: sendError, clear } = useSend();
   const [current, setCurrent] = useState<string | null>(null);
   /** Every view as edited, until Save or Cancel. */
   const [draft, setDraft] = useState<View[] | null>(null);
@@ -113,6 +123,7 @@ export function ViewsEditor({
   const [picked, setPicked] = useState<string | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [deletedOpen, setDeletedOpen] = useState(false);
   const pick = (key: string | null) => {
     setPicked(key);
     setSpot(null);
@@ -130,6 +141,8 @@ export function ViewsEditor({
   const mayEdit = can(me, 'settings.write');
   const views = draft ?? saved;
   const shown = fleet ? views : viewsOf(views, unit.id, known);
+  const named = fleet ?? [unit];
+  const gone = deletedOf(deleted ?? [], fleet ? null : unit.id, known);
   const view = shown.find((v) => v.id === current) ?? (shown[0] as View);
   const at = shown.indexOf(view);
   const put = (next: View) => setDraft(views.map((v) => (v.id === view.id ? next : v)));
@@ -180,6 +193,8 @@ export function ViewsEditor({
           void send(() => save(saved, moved(saved, shown, view.id, by)));
         },
         onDelete: () => setDropping(true),
+        deletedCount: gone.length,
+        onDeleted: () => setDeletedOpen(true),
       })
     : [];
 
@@ -194,13 +209,10 @@ export function ViewsEditor({
           }}
           options={shown.map((v) => ({
             value: v.id,
-            label:
-              fleet && v.shownOn
-                ? m.unit_tab_view_for({
-                    name: v.name || '—',
-                    target: targetName(v.shownOn, fleet, known),
-                  })
-                : v.name || '—',
+            label: m.unit_tab_view_for({
+              name: v.name || '—',
+              target: scopeLabel(v.shownOn, fleet ? null : unit.id, named, known),
+            }),
           }))}
         />
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -288,7 +300,7 @@ export function ViewsEditor({
         open={dropping}
         onClose={() => setDropping(false)}
         title={m.common_dialog_delete_name({ name: view.name })}
-        body={sendError ?? undefined}
+        body={sendError ?? deleteMessage(view.shownOn, named, known)}
         verb={m.common_dialog_delete_confirm()}
         danger
         busy={busy}
@@ -302,6 +314,32 @@ export function ViewsEditor({
           })();
         }}
       />
+      {mayEdit ? (
+        <DeletedViews
+          open={deletedOpen}
+          onClose={() => {
+            setDeletedOpen(false);
+            clear();
+          }}
+          items={gone}
+          unitId={fleet ? null : unit.id}
+          units={named}
+          groups={known}
+          busy={busy}
+          error={sendError}
+          onRestore={(one) => {
+            void (async () => {
+              const done = await send(
+                () => restore(one),
+                m.unit_receipt_view_restored({ name: one.name }),
+              );
+              if (!done) return;
+              setDeletedOpen(false);
+              setCurrent(one.id);
+            })();
+          }}
+        />
+      ) : null}
     </>
   );
 }

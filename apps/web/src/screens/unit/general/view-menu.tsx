@@ -1,5 +1,5 @@
 // The ⚙ menu of the views editor: its entries and what the tab arrows do at either end.
-import { ArrowLeft, ArrowRight, Pencil, Plus } from '@/components/icons';
+import { ArrowLeft, ArrowRight, History, Pencil, Plus } from '@/components/icons';
 import { deleteItem, duplicateItem, type MenuItem } from '@/components/ui/menu';
 import { m } from '@/paraglide/messages.js';
 import { BUILT_IN, type View } from './views';
@@ -20,6 +20,9 @@ export type MenuArgs = {
   onDuplicate: () => void;
   onMove: (by: -1 | 1) => void;
   onDelete: () => void;
+  /** How many deleted views this page can bring back; the row shows only when some can. */
+  deletedCount: number;
+  onDeleted: () => void;
 };
 
 /** The ⚙ menu: a view is moved, copied or deleted at once, and Edit opens the grid's editing. */
@@ -50,6 +53,14 @@ export function viewMenu(p: MenuArgs) {
   ];
   if (view.id !== BUILT_IN) {
     items.push({ ...deleteItem(onDelete), disabled: busy });
+  }
+  if (p.deletedCount > 0) {
+    items.push({
+      label: m.unit_menu_deleted_views(),
+      icon: <History />,
+      disabled: busy,
+      onSelect: p.onDeleted,
+    });
   }
   return items;
 }

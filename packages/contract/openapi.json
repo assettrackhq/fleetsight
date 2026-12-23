@@ -3590,7 +3590,7 @@
     },
     "/v1/unit-views": {
       "get": {
-        "summary": "The fleet's views of a unit, in tab order.",
+        "summary": "The fleet's views of a unit in tab order, and the deleted ones until their days are up.",
         "parameters": [],
         "responses": {
           "200": {
@@ -3626,7 +3626,7 @@
         }
       },
       "put": {
-        "summary": "Save the views one person added, changed, moved or deleted; the rest stay as stored.",
+        "summary": "Save the views one person added, changed, moved, deleted or restored; the rest stay as stored.",
         "parameters": [],
         "responses": {
           "200": {
@@ -17775,6 +17775,47 @@
         "required": ["deleted"],
         "additionalProperties": false
       },
+      "DeletedUnitView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shownOn": {
+            "description": "The one group or the one unit whose page shows the view; every unit when absent.",
+            "$ref": "#/components/schemas/UnitViewTarget"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitCard"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "One for a new view, one more on every saved change to it."
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the view was deleted."
+          },
+          "purgeAfter": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the sweep drops it for good."
+          }
+        },
+        "required": ["id", "name", "cards", "version", "deletedAt", "purgeAfter"],
+        "additionalProperties": false
+      },
       "DeviceCode": {
         "type": "object",
         "properties": {
@@ -27376,6 +27417,22 @@
         "required": ["id", "version"],
         "additionalProperties": false
       },
+      "UnitViewRestore": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The version the deleted view was read at."
+          }
+        },
+        "required": ["id", "version"],
+        "additionalProperties": false
+      },
       "UnitViewTarget": {
         "anyOf": [
           {
@@ -27408,9 +27465,15 @@
             "items": {
               "$ref": "#/components/schemas/UnitView"
             }
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletedUnitView"
+            }
           }
         },
-        "required": ["views"],
+        "required": ["views", "deleted"],
         "additionalProperties": false
       },
       "UnitViewsIn": {
@@ -27424,10 +27487,17 @@
             "description": "The views this save adds or changes; the ones absent stay as they are stored. A change over a newer version, or of a view deleted meanwhile, answers 409."
           },
           "removed": {
-            "description": "The views this save deletes; a view deleted meanwhile is no error, and a delete over a newer version answers 409.",
+            "description": "The views this save deletes: each is kept deleted until its purge date rather than dropped at once. A view already deleted is no error, and a delete over a newer version answers 409.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UnitViewRemoval"
+            }
+          },
+          "restored": {
+            "description": "The deleted views this save restores, at the version each was deleted with. A missing deleted view, or a restore over another version, answers 409.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitViewRestore"
             }
           },
           "order": {

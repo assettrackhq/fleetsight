@@ -2,6 +2,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 const root = mkdtempSync(join(tmpdir(), 'routly-'));
@@ -177,4 +178,60 @@ it('drops nothing by the retention when the retention reads as nothing', async (
     'dl-ancient',
     'dl-kept',
   ]);
+});
+
+it('drops deleted unit views only past their purge date and counts them', async () => {
+  const { setting } = await import('../db/schema.js');
+  const now = new Date('2026-06-15T12:00:00Z');
+  const view = { id: 'v', version: 1, name: 'V', cards: [] };
+  await db
+    .insert(setting)
+    .values({
+      key: 'unitViews',
+      value: {
+        views: [view],
+        deleted: [
+          {
+            ...view,
+            id: 'old',
+            deletedAt: new Date(now.getTime() - 40 * DAY_MS).toISOString(),
+            purgeAfter: new Date(now.getTime() - 1000).toISOString(),
+          },
+          {
+            ...view,
+            id: 'kept',
+            deletedAt: new Date(now.getTime() - DAY_MS).toISOString(),
+            purgeAfter: new Date(now.getTime() + DAY_MS).toISOString(),
+          },
+        ],
+      },
+    })
+    .onConflictDoUpdate({
+      target: [setting.orgId, setting.key],
+      set: {
+        value: {
+          views: [view],
+          deleted: [
+            {
+              ...view,
+              id: 'old',
+              deletedAt: new Date(now.getTime() - 40 * DAY_MS).toISOString(),
+              purgeAfter: new Date(now.getTime() - 1000).toISOString(),
+            },
+            {
+              ...view,
+              id: 'kept',
+              deletedAt: new Date(now.getTime() - DAY_MS).toISOString(),
+              purgeAfter: new Date(now.getTime() + DAY_MS).toISOString(),
+            },
+          ],
+        },
+      },
+    });
+  expect((await sweep(now)).unitViews).toBe(1);
+  const [row] = await db.select().from(setting).where(eq(setting.key, 'unitViews'));
+  const stored = row?.value as { views: { id: string }[]; deleted: { id: string }[] };
+  expect(stored.deleted.map((v) => v.id)).toEqual(['kept']);
+  expect(stored.views.map((v) => v.id)).toEqual(['v']);
+  await db.delete(setting).where(eq(setting.key, 'unitViews'));
 });
