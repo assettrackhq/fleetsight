@@ -1,14 +1,9 @@
 // The live feed: a unit's new messages through the placed thread and, when it has heard alerts, the
 // heard thread too, or one recompute for a batch that is late or swept.
 
-import { and, eq } from 'drizzle-orm';
-import type { NormalizedMessage } from 'fleet-telematics-engine';
-import { DAY_MS, SECOND_MS } from '../../config/time.js';
-import { db } from '../../db/client.js';
-import { currentOrg } from '../../db/org.js';
-import { type AlertRow, calcState } from '../../db/schema.js';
+import type { AlertRow } from '../../db/schema.js';
 import { alertSlug, isHeard } from './alerts.js';
-import { requestReplay } from './ask.js';
+import { type HeardAsk, requestReplay } from './ask.js';
 import { tripsOf } from './context.js';
 import {
   DB_FEEDER,
@@ -20,10 +15,10 @@ import {
   runsOf,
   throughEngine,
 } from './feed.js';
-import { alertHears, feedHeard, type HeardHeld, type HeardRow } from './heard.js';
-import { closedAlertEnds } from './jobContext.js';
+import { feedHeard, type HeardHeld, type HeardRow, silenceOf } from './heard.js';
 import { type Fed, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
+import { lastSweepAt, sweptAlertEnds, sweptAsk } from './swept.js';
 import { threadFeeder, unplaceJumps } from './thread.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
@@ -44,74 +39,18 @@ function askFrom(
   return swept ? new Date(before.getTime() - still) : undefined;
 }
 
-/// When the last gap sweep ran, or undefined before one has: the row `runSweeps` keeps.
-export async function lastSweepAt(): Promise<Date | undefined> {
-  const [row] = await db
-    .select({ state: calcState.state })
-    .from(calcState)
-    .where(and(eq(calcState.deviceKey, `sweep:${currentOrg()}`), eq(calcState.name, 'sweep')));
-  const at = (row?.state as { at?: string } | undefined)?.at;
-  return at ? new Date(at) : undefined;
-}
-
-/// Each unit's newest closed alert interval ends, for the units of a batch whose first heard
-/// message is before the last sweep: a later message cannot have been closed by it. One query
-/// for the whole batch, reading only each unit's heard alert types and ends within the longest
-/// threshold before its first heard message, and none for a live batch whose messages are all
-/// after the sweep.
-export async function sweptAlertEnds(
-  vehicleIds: string[],
-  heardById: Map<string, VehicleMessages>,
-  heardRowsById: Map<string, HeardRow[]>,
-  trips: Map<string, TripSettings>,
-  lastSweep: Date | undefined,
-): Promise<Map<string, Map<string, Date>> | undefined> {
-  if (!lastSweep) return undefined;
-  const scopes = vehicleIds.flatMap((vehicleId) => {
-    const first = heardById.get(vehicleId)?.messages[0]?.timestamp;
-    const rows = heardRowsById.get(vehicleId) ?? [];
-    if (!first || rows.length === 0 || first.getTime() >= lastSweep.getTime()) return [];
-    const gap = gapMs(trips.get(vehicleId) ?? TRIP_DEFAULTS);
-    return [
-      {
-        vehicleId,
-        types: rows.map((row) => alertSlug(row.id)),
-        since: new Date(first.getTime() - Math.max(DAY_MS, gap)),
-      },
-    ];
-  });
-  return scopes.length > 0 ? closedAlertEnds(scopes) : undefined;
-}
-
-/// The earliest alert a sweep closed whose first message in the batch that it hears is close
-/// enough after the end to continue the same episode.
-function sweptAsk(
-  rows: HeardRow[] | undefined,
-  ends: Map<string, Date> | undefined,
-  messages: NormalizedMessage[],
-  lastSweep: Date | undefined,
-  now: Date,
-  gap: number,
-): Date | undefined {
-  if (!rows || !ends || !lastSweep || lastSweep.getTime() > now.getTime()) return undefined;
-  let earliest: Date | undefined;
-  for (const row of rows) {
-    const end = ends.get(alertSlug(row.id));
-    if (!end) continue;
-    const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
-    if (lastSweep.getTime() - end.getTime() <= threshold) continue;
-    const heard = messages.find((message) => alertHears(row, message))?.timestamp;
-    if (!heard) continue;
-    if (heard.getTime() <= end.getTime() || heard.getTime() - end.getTime() > threshold) continue;
-    if (!earliest || end.getTime() < earliest.getTime()) earliest = end;
-  }
-  return earliest ? new Date(earliest) : undefined;
-}
-
 export type FeedDecision =
   | { kind: 'none' }
   | { kind: 'feed'; heard: boolean }
-  | { kind: 'replay'; from: Date; notFed: [Date, Date]; threads: 'both' | 'heard' };
+  | {
+      kind: 'replay';
+      from: Date;
+      notFed: [Date, Date];
+      threads: 'both' | 'heard';
+      heardAsk?: HeardAsk;
+    };
+
+const earlier = (a: Date | undefined, b: Date | undefined) => (a && b ? (a < b ? a : b) : (a ?? b));
 
 /**
  * Whether a unit's batch can be fed, has nothing to feed, or must go to a recompute, judged per
@@ -154,27 +93,27 @@ export function decideFeed(
       ? askFrom(firstHeard.timestamp, messageBefore, now, gap, still)
       : undefined;
   const sweptFrom = sweptAsk(swept?.rows, swept?.ends, heardMessages, lastSweep, now, gap);
-  const heardAsk = lateHeard ?? sweptFrom;
-  if (pending?.heardOnly) {
-    if (placedAsk) {
-      const from = heardAsk && heardAsk.getTime() < placedAsk.getTime() ? heardAsk : placedAsk;
-      return { kind: 'replay', from, notFed, threads: 'both' };
-    }
-    if (heardAsk) return { kind: 'replay', from: heardAsk, notFed, threads: 'heard' };
-    return {
-      kind: 'feed',
-      heard: hasHeard && pending.began === undefined && pending.heard?.next === undefined,
-    };
+  const heardFrom = earlier(lateHeard, sweptFrom);
+  if (!pending?.heardOnly && (pending?.began || pending?.next || pending?.heard?.next)) {
+    /// A message without a place is none of the placed thread's, which keeps its cursor.
+    if (!firstPlaced) return { kind: 'replay', from: notFed[0], notFed, threads: 'heard' };
+    const from = firstPlaced.timestamp;
+    return { kind: 'replay', from, notFed, threads: 'both', heardAsk: { from: notFed[0] } };
   }
-  if (pending?.began || pending?.next !== undefined || pending?.heard?.next !== undefined) {
-    return { kind: 'replay', from: notFed[0], notFed, threads: 'both' };
-  }
-  if (placedAsk) {
-    const from = heardAsk && heardAsk.getTime() < placedAsk.getTime() ? heardAsk : placedAsk;
-    return { kind: 'replay', from, notFed, threads: 'both' };
-  }
-  if (heardAsk) return { kind: 'replay', from: heardAsk, notFed, threads: 'heard' };
-  return { kind: 'feed', heard: hasHeard };
+  const waits = pending?.began === undefined && pending?.heard?.next === undefined;
+  const heldUntil = waits ? pending?.heard?.heldUntil : undefined;
+  const held =
+    hasHeard && firstHeard && heldUntil && firstHeard.timestamp <= new Date(heldUntil)
+      ? firstHeard.timestamp
+      : undefined;
+  const silence = Math.max(gap, ...(swept?.rows ?? []).map((row) => silenceOf(row, gap)));
+  const until =
+    (sweptFrom || held) && newestHeard ? new Date(newestHeard.getTime() + silence) : undefined;
+  const heardAsk = { from: earlier(heardFrom, held), heldUntil: until };
+  if (placedAsk) return { kind: 'replay', from: placedAsk, notFed, threads: 'both', heardAsk };
+  if (heardAsk.from)
+    return { kind: 'replay', from: heardAsk.from, notFed, threads: 'heard', heardAsk };
+  return { kind: 'feed', heard: hasHeard && (!pending?.heardOnly || waits) };
 }
 
 /**
@@ -264,7 +203,8 @@ export async function feed(
     if (decision.kind === 'none') continue;
     const sendHeard = decision.kind === 'feed' ? decision.heard : false;
     if (decision.kind === 'replay') {
-      await requestReplay(vehicleId, decision.from, decision.notFed, decision.threads === 'heard');
+      const { from, notFed, threads, heardAsk } = decision;
+      await requestReplay(vehicleId, from, notFed, threads === 'heard', heardAsk);
       if (decision.threads === 'both') continue;
       pending = (await pendingReplays([vehicleId])).get(vehicleId);
     }

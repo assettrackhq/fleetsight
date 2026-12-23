@@ -122,6 +122,8 @@ interface Generated {
   replay?: { chunk: number; turns: number; at: number };
   liveCheck?: { afterBatch: number; type: 'alarm' | 'temp' | 'speed'; at: number };
   expected?: { type: 'alarm' | 'temp' | 'speed'; intervals: [number, number][] };
+  /// The only starts the alert may have fired.
+  starts?: { type: 'alarm' | 'temp' | 'speed'; at: number[] };
   timings?: AlertTimings;
   trip?: Record<string, unknown>;
 }
@@ -419,10 +421,29 @@ function sweptReadingScenario(seed: number, ident: string): Generated {
   };
 }
 
+/// The swept reading's stream, with the alarm still on in a reading sent before the next sweep: one
+/// episode and one start, since the live feed leaves that reading to the recompute.
+function sweptThenLiveScenario(seed: number, ident: string): Generated {
+  const base = sweptReadingScenario(seed, ident);
+  const offset = base.end - 950;
+  const last = {
+    at: 962 + offset,
+    positions: [arrived(looseAt(ident, 960 + offset, { 'io.alarm': true }), 962 + offset)],
+  };
+  return {
+    ...base,
+    positions: [...base.positions, ...last.positions],
+    batches: [...base.batches, last],
+    end: last.at,
+    expected: { type: 'alarm', intervals: [[offset, 960 + offset]] },
+    starts: { type: 'alarm', at: [offset] },
+  };
+}
+
 /// Small streams with fixes, placeless messages with and without sensors, silences either side of
 /// the one-minute trip gap, delays from seconds to minutes and batches of one to five. In every
-/// sixteen streams seven carry the silence, live-wait, pending-start, late-alarm, late-cursor,
-/// pending-sweep or swept-reading repair scenario.
+/// sixteen streams eight carry the silence, live-wait, pending-start, late-alarm, late-cursor,
+/// pending-sweep, swept-reading or swept-then-live repair scenario.
 function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 0) return silenceScenario(seed, ident);
   if (index % 16 === 1) return waitingSensorScenario(seed, ident);
@@ -431,6 +452,7 @@ function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 4) return lateFixScenario(seed, ident);
   if (index % 16 === 5) return pendingSweepScenario(seed, ident);
   if (index % 16 === 6) return sweptReadingScenario(seed, ident);
+  if (index % 16 === 7) return sweptThenLiveScenario(seed, ident);
   const next = rng(seed);
   const count = 8 + Math.floor(next() * 8);
   const logical: { at: number; arrival: number; position: IngestPosition }[] = [];
@@ -549,6 +571,9 @@ type FiringRow = {
   type: string;
   edge: string;
   at: number;
+  /// When its episode began, which ends the firing's key: an end is written once per episode, at the
+  /// moment first found, which a late reading can move in the interval afterwards.
+  began: string;
   status: string;
   actions: number;
 };
@@ -579,10 +604,13 @@ async function firingsOf(labels: Labels): Promise<FiringRow[]> {
     type: names.get(row.alertId ?? '') as string,
     edge: row.edge,
     at: row.at.getTime(),
+    began: row.key.slice(-iso(0).length),
     status: row.status,
     actions: actions.filter((action) => action.firingId === row.id).length,
   }));
 }
+
+const edgeOf = (row: FiringRow) => `${row.type}:${row.edge}:${row.began}`;
 
 type SeenInterval = Awaited<ReturnType<typeof intervalsOf>>[number];
 
@@ -600,7 +628,13 @@ function knownSensorSplit(actual: SeenInterval[], expected: SeenInterval[]): boo
       left.splice(exact, 1);
       continue;
     }
-    const sameType = left.flatMap((row, i) => (row.type === want.type ? [i] : []));
+    const sameType = left.flatMap((row, i) =>
+      row.type === want.type &&
+      row.severity === want.severity &&
+      row.partitionKey === want.partitionKey
+        ? [i]
+        : [],
+    );
     let paired = false;
     for (let a = 0; a < sameType.length && !paired; a += 1)
       for (let b = a + 1; b < sameType.length && !paired; b += 1) {
@@ -793,6 +827,7 @@ it(
       vi.setSystemTime(at(closeAt));
       await runSweeps(at(closeAt));
       const expected = await intervalsOf(refId, ref);
+      const expectedFirings = await firingsOf(ref);
       const expectedSensors = expected.filter((row) => row.type === 'alarm' || row.type === 'temp');
       const expectedPlaced = expected.filter((row) => row.type === 'trip' || row.type === 'speed');
       const placed = !hasLateFix(stream);
@@ -807,6 +842,22 @@ it(
               .filter((row) => row.type === stream.expected?.type)
               .map((row) => [(row.begin - START) / S, (row.end - START) / S]),
           ).toEqual(stream.expected.intervals);
+        if (stream.starts)
+          expect(
+            actualFirings
+              .filter((row) => row.type === stream.starts?.type && row.edge === 'start')
+              .map((row) => (row.at - START) / S),
+          ).toEqual(stream.starts.at);
+        /// Every edge the single recompute fires was fired here too, so one missing with its action
+        /// does not pass for want of a row to look at.
+        if (!known) {
+          const fired = new Set(actualFirings.map(edgeOf));
+          const wanted = expectedFirings.filter((r) => r.type === 'alarm' || r.type === 'temp');
+          expect(
+            wanted.map(edgeOf).filter((edge) => !fired.has(edge)),
+            'sensor edges never fired',
+          ).toEqual([]);
+        }
         /// Compare firings: a start row is written once and a fired start acts once; a sensor
         /// start may be `late` with no action only when the live feed had judged its message, or
         /// a span noted before that late firing was written covered its message for that alert.

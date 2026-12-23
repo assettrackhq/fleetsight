@@ -41,8 +41,10 @@ export interface Owed {
   pulls: { requestId: string; mediaIds: string[]; sizeBytes: number }[];
   /// The camera's verdicts on card pulls (0x1206): 0 done, 1 failed, 2 cancelled.
   verdicts: { requestId: string; result: number }[];
-  /// Each unit's earliest new fix: where a recompute starts when the feed itself was lost.
-  replays: { vehicleId: string; from: string }[];
+  /// Where a recompute of each unit starts when the feed itself was lost: `from` its earliest new
+  /// fix, `heardFrom` the earliest new message its heard alerts take. A queue row written before the
+  /// two were apart holds the earlier of them as `from`.
+  replays: { vehicleId: string; from?: string; heardFrom?: string }[];
   /// The events stored and the camera reasons begun or cleared, for the alerts to match. Absent on
   /// a queue row written before alerts heard moments.
   moments?: Moment[];
@@ -159,8 +161,10 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     const replays: Owed['replays'] = [];
     for (const vehicleId of unitIds) {
       const heard = (covering.get(vehicleId) ?? []).some(isHeard);
-      const from = heard ? heardFirst.get(vehicleId) : fixedFirst.get(vehicleId);
-      if (from) replays.push({ vehicleId, from: from.toISOString() });
+      const from = fixedFirst.get(vehicleId)?.toISOString();
+      const heardFrom = heard ? heardFirst.get(vehicleId)?.toISOString() : undefined;
+      if (from || heardFrom)
+        replays.push({ vehicleId, ...(from ? { from } : {}), ...(heardFrom ? { heardFrom } : {}) });
     }
     const alarms = await writeEvents(tx, batch.events ?? [], known);
     const clips = await writeMedia(tx, batch.media ?? [], known, retentionDays);

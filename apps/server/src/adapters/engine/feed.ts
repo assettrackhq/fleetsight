@@ -38,6 +38,11 @@ export type HeardState = {
   liveFrom?: string;
   givenUp?: boolean;
   unheard?: Unheard;
+  /// Where the heard thread starts over on its own, before it has a cursor there.
+  from?: string;
+  /// Until the recompute begins, a heard message up to this moment may continue an episode a sweep
+  /// closed: the live feed leaves it to the recompute, or the episode would notify twice.
+  heldUntil?: string;
 };
 
 /**
@@ -53,7 +58,8 @@ export type HeardState = {
  * `began` is when a recompute dropped the unit's states, so the live feed leaves the unit to it even
  * after an ask rewrites the row. `live`/`liveFrom` are the placed thread's judged messages, `unheard`
  * the batches it did not feed at or before `live`, and `heard` the heard thread's own cursor and
- * pair. `givenUp` says that thread's failures ended it. `heardOnly` says the placed thread has
+ * pair; `from` is the placed thread's start, and the heard one's unless `heard` has its own.
+ * `givenUp` says that thread's failures ended it. `heardOnly` says the placed thread has
  * nothing to do: only the heard thread is recomputed, so the placed thread keeps feeding live and
  * `dropSince` drops only the heard alerts' intervals and states. A row without it is a full one.
  */

@@ -18,6 +18,7 @@ import {
   statesOf,
   turnedAt,
 } from './feed.js';
+import { quietAt } from './heard.js';
 import { storedFixes, storedMessages } from './jobContext.js';
 import { heardPair } from './judged.js';
 import { forgetReplaySpans, forgetSpans } from './spans.js';
@@ -26,16 +27,20 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
 /// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
-/// while the batches inside it were still on their way rejoins them. With `heardIds`, only the heard
-/// alerts' intervals and states are read.
+/// while the batches inside it were still on their way rejoins them. Only one thread's intervals and
+/// states are read: the heard alerts' in `silences`, each with its silence, or all but those. A heard
+/// alert's start still pending, but quiet for longer than its silence, holds nothing: the feed drops
+/// it at the next message, and reaching for it would read the unit's history since.
 export async function reachBack(
   vehicleId: string,
   at: Date,
   still: number,
-  heardIds?: string[],
+  thread: 'placed' | 'heard',
+  silences: ReadonlyMap<string, number>,
 ): Promise<Date> {
-  if (heardIds?.length === 0) return at;
-  const heardStates = heardIds?.map((id) => `interval:${id}`);
+  const heardIds = [...silences.keys()];
+  if (thread === 'heard' && heardIds.length === 0) return at;
+  const among = thread === 'heard' ? inArray : notInArray;
   let from = at;
   for (;;) {
     const spans = (
@@ -46,7 +51,7 @@ export async function reachBack(
           and(
             eq(interval.vehicleId, vehicleId),
             ne(interval.type, MONITOR_TYPE),
-            heardIds ? inArray(interval.type, heardIds) : undefined,
+            heardIds.length > 0 ? among(interval.type, heardIds) : undefined,
             lt(interval.begin, from),
             gte(interval.end, new Date(from.getTime() - still)),
           ),
@@ -57,11 +62,19 @@ export async function reachBack(
       .select(columns(calcState))
       .from(calcState)
       .where(
-        heardStates
-          ? and(statesOf(vehicleId), inArray(calcState.name, heardStates))
-          : statesOf(vehicleId),
+        and(
+          statesOf(vehicleId),
+          heardIds.length > 0
+            ? among(
+                calcState.name,
+                heardIds.map((id) => `interval:${id}`),
+              )
+            : undefined,
+        ),
       )) {
+      const silence = silences.get(row.name.slice('interval:'.length));
       for (const part of Object.values(row.state as Partitioned)) {
+        if (silence !== undefined && !part.openedAt && quietAt(part, from, silence)) continue;
         const began = part.openedAt ?? part.pendingSince;
         if (began) earliest = Math.min(earliest, Date.parse(began));
       }
@@ -78,12 +91,16 @@ export async function recomputeStart(
   asked: string,
   floor: Date,
   still: number,
-  heardIds?: string[],
+  thread: 'placed' | 'heard',
+  silences: ReadonlyMap<string, number>,
 ): Promise<Date> {
   const parsed = Date.parse(asked);
   const from = new Date(Math.max(Number.isNaN(parsed) ? 0 : parsed, floor.getTime()));
   return new Date(
-    Math.max((await reachBack(vehicleId, from, still, heardIds)).getTime(), floor.getTime()),
+    Math.max(
+      (await reachBack(vehicleId, from, still, thread, silences)).getTime(),
+      floor.getTime(),
+    ),
   );
 }
 
@@ -192,16 +209,11 @@ async function morePlaced(pending: Pending, ident: string): Promise<boolean> {
 }
 
 async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<boolean> {
-  if (heard.givenUp || heard.next === undefined) return false;
+  const next = heard.next ?? heard.from;
+  if (heard.givenUp || next === undefined) return false;
   const clock = new Date(Math.max(now.getTime(), Date.now()));
   const until = new Date(clock.getTime() + limits.units.fixAhead);
-  const rows = await storedMessages.chunk(
-    ident,
-    new Date(heard.next),
-    heard.after ?? false,
-    1,
-    until,
-  );
+  const rows = await storedMessages.chunk(ident, new Date(next), heard.after ?? false, 1, until);
   return rows.length > 0;
 }
 
@@ -229,8 +241,9 @@ export async function failedTurn(
     thread === 'heard' || (thread === undefined && pending.heardOnly) ? 'heard' : 'placed';
   /// A begun row without a heard cursor has the heard thread at the row's own, whichever thread
   /// failed: dropping it here would end the row with messages unheard.
+  const heardOwn = pending.heard?.next !== undefined || pending.heard?.from !== undefined;
   const heardNow: HeardState | undefined =
-    pending.heard?.next !== undefined || (which === 'placed' && pending.next === undefined)
+    heardOwn || (which === 'placed' && pending.next === undefined)
       ? pending.heard
       : { ...heardPair(pending), next: pending.next, after: pending.after ?? false };
   const failures = (which === 'heard' ? (heardNow?.failures ?? 0) : (pending.failures ?? 0)) + 1;
@@ -259,18 +272,23 @@ export async function failedTurn(
           : false;
   /// Without a cursor nothing was dropped for this ask, so no interval is: `began` is an earlier
   /// ask's, and the intervals since are not written again.
-  const from = which === 'heard' ? (heardNow?.next ?? pending.next) : pending.next;
+  const from = which === 'heard' ? heardNow?.next : pending.next;
   const cut = from ? new Date(from) : null;
   await db.transaction(async (tx) => {
-    if (cut || (pending.heardOnly && which === 'heard'))
-      await dropThread(tx, vehicleId, cut, heardIds, which);
+    /// A heard thread with a start of its own outlives the placed one, and so do its states.
+    if (cut || which === 'heard' || heardOwn) await dropThread(tx, vehicleId, cut, heardIds, which);
     else await dropSince(tx, vehicleId, null);
     if (otherActive) {
       const next: Pending =
         which === 'heard'
           ? {
               ...pending,
-              heard: { ...(heardNow ?? {}), failures: undefined, givenUp: true },
+              heard: {
+                ...(heardNow ?? {}),
+                from: undefined,
+                failures: undefined,
+                givenUp: true,
+              },
             }
           : { ...pending, heard: heardNow, failures: undefined, givenUp: true };
       await tx

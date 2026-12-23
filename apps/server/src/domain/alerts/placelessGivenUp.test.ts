@@ -3,12 +3,14 @@ import type { IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, calcState, interval, telemetry, vehicle } = await import('../../db/schema.js');
+const { alert, calcState, deviceLog, interval, telemetry, vehicle } = await import(
+  '../../db/schema.js'
+);
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { limits } = await import('../../config/limits.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { pendingReplays, requestReplay, runReplays, storedMessages } = await import(
+const { pendingReplays, requestReplay, runReplays, storedFixes, storedMessages } = await import(
   '../../adapters/engine/index.js'
 );
 const { failedTurn } = await import('../../adapters/engine/replayStore.js');
@@ -56,6 +58,7 @@ async function watched(id: string) {
     .update(alert)
     .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
     .where(eq(alert.id, saved.id));
+  return saved.id;
 }
 
 const row = async (id: string) => (await pendingReplays([id])).get(id);
@@ -157,6 +160,60 @@ it('keeps the trips of a restarted recompute that is given up before its first c
   expect(await row('restarted')).toBeUndefined();
   const left = await db.select().from(interval).where(eq(interval.vehicleId, 'restarted'));
   expect(left.map((one) => one.type)).toEqual(['trip']);
+});
+
+it('hears on when the placed thread of a widened recompute fails before its first chunk', async () => {
+  await watched('widened');
+  await send(
+    Array.from({ length: 12 }, (_, i) => message('widened', i * 10, i === 11, i > 1 && i < 9)),
+    115,
+  );
+  Object.assign(units, { replayChunk: 3, replayChunksPerSweep: 1 });
+  await requestReplay('widened', new Date(0), undefined, true);
+  await runReplays(at(115));
+  await send([message('widened', 45, true, true)], 116);
+  expect(await row('widened')).toMatchObject({
+    from: iso(45),
+    heard: { from: expect.any(String) },
+  });
+  for (let n = 0; n < limits.units.replayMostFailures; n += 1)
+    await failedTurn(
+      'widened',
+      (await row('widened'))?.ask,
+      new Error('trips broke'),
+      at(116),
+      'placed',
+    );
+  expect(await row('widened')).toMatchObject({ givenUp: true });
+
+  /// The placed thread stays given up: its fixes are not read again.
+  const placed = vi.spyOn(storedFixes, 'chunk').mockRejectedValue(new Error('trips broke'));
+  Object.assign(units, kept);
+  await runReplays(at(117));
+  expect(placed.mock.calls.filter(([ident]) => ident === 'widened')).toEqual([]);
+  expect(await row('widened')).toBeUndefined();
+  const failures = await db.select().from(deviceLog).where(eq(deviceLog.vehicleId, 'widened'));
+  expect(failures.filter((one) => one.event === 'recompute.failed')).toHaveLength(1);
+  const spans = (await db.select().from(interval).where(eq(interval.vehicleId, 'widened'))).filter(
+    (one) => one.type.startsWith('alert-'),
+  );
+  expect(spans.map((one) => [one.begin, one.end])).toEqual([[at(20), at(80)]]);
+});
+
+it('keeps the heard state of a row whose placed thread never got a cursor', async () => {
+  const slug = `interval:alert-${await watched('mixed')}`;
+  await send([message('mixed', 0, false), message('mixed', 60, false)], 65);
+  await put('mixed', { from: iso(0), ask: 'mix', heard: { next: iso(30), after: true } });
+  await db.insert(calcState).values({
+    deviceKey: 'mixed',
+    name: slug,
+    state: { all: { openedAt: iso(10), lastActiveAt: iso(30) } },
+  });
+  for (let n = 0; n < limits.units.replayMostFailures; n += 1)
+    await failedTurn('mixed', 'mix', new Error('trips broke'), at(70), 'placed');
+  expect(await row('mixed')).toMatchObject({ givenUp: true, heard: { next: iso(30) } });
+  const left = await db.select().from(calcState).where(eq(calcState.deviceKey, 'mixed'));
+  expect(left.map((one) => one.name)).toContain(slug);
 });
 
 it('hears stored messages that have no received time', async () => {

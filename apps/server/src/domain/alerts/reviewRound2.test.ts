@@ -271,5 +271,6 @@ it('asks a begun replay from the earliest message of either thread', () => {
     from: at(900),
     notFed: [at(900), at(930)],
     threads: 'both',
+    heardAsk: { from: at(900) },
   });
 });

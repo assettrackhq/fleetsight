@@ -16,6 +16,11 @@ type HeardGroup = {
   threshold: number;
 };
 
+/// How long an alert's episode outlives the last message it heard: the unit's gap, or the alert's own
+/// `ignoreUnderS` when that is longer.
+export const silenceOf = (row: Pick<HeardRow, 'timing'>, gap: number): number =>
+  Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
+
 type HeardPart = { openedAt?: string; pendingSince?: string; lastActiveAt?: string };
 
 /// Whether a heard alert takes this message: a placed message is heard, a placeless one only
@@ -38,7 +43,7 @@ function heardGroups(messages: NormalizedMessage[], rows: HeardRow[], gap: numbe
   const groups = new Map<string, { rows: HeardRow[]; keep: boolean[]; threshold: number }>();
   for (const row of rows) {
     const keep = messages.map((m) => alertHears(row, m));
-    const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
+    const threshold = silenceOf(row, gap);
     const key = `${keep.map((yes) => (yes ? '1' : '0')).join('')}|${threshold}`;
     const found = groups.get(key);
     if (found) found.rows.push(row);
@@ -68,6 +73,13 @@ function heardRuns(messages: NormalizedMessage[], threshold: number): Normalized
   return runs;
 }
 
+/// Whether what an alert holds open or pending was last active longer than its silence before `at`.
+export function quietAt(part: HeardPart, at: Date, silence: number): boolean {
+  if (!part.openedAt && !part.pendingSince) return false;
+  const last = Date.parse(part.lastActiveAt ?? part.pendingSince ?? part.openedAt ?? '');
+  return !Number.isNaN(last) && at.getTime() - last > silence;
+}
+
 /// The alert slugs whose engine state is open or pending and whose own last message is older
 /// than its threshold at `at`.
 export function staleHeardSlugs(
@@ -80,17 +92,8 @@ export function staleHeardSlugs(
   for (const row of rows) {
     const slug = alertSlug(row.id);
     const state = states?.get(`interval:${slug}`) as Record<string, HeardPart> | undefined;
-    const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
-    for (const part of Object.values(state ?? {})) {
-      if (!part.openedAt && !part.pendingSince) continue;
-      const stamp = part.lastActiveAt ?? part.pendingSince ?? part.openedAt;
-      if (!stamp) continue;
-      const last = Date.parse(stamp);
-      if (!Number.isNaN(last) && at.getTime() - last > threshold) {
-        stale.add(slug);
-        break;
-      }
-    }
+    if (Object.values(state ?? {}).some((part) => quietAt(part, at, silenceOf(row, gap))))
+      stale.add(slug);
   }
   return stale;
 }

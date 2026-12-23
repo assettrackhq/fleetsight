@@ -202,9 +202,15 @@ it('moves both threads on together, so a late message never sends a recompute ba
   Object.assign(units, { replayChunk: 5, replayChunksPerSweep: 20 });
   try {
     await runReplays(new Date());
+    const before = (await pendingReplays(['together'])).get('together');
     await send([placeless('together', 305)]);
     const row = (await pendingReplays(['together'])).get('together');
-    expect(Date.parse(row?.from ?? '')).toBeGreaterThanOrEqual(at(250).getTime());
+    expect(row?.heard?.from ?? row?.heard?.next).toBeDefined();
+    expect(Date.parse(row?.heard?.from ?? row?.heard?.next ?? '')).toBeGreaterThanOrEqual(
+      at(250).getTime(),
+    );
+    expect(before?.next).toBeDefined();
+    expect(row?.next).toBe(before?.next);
   } finally {
     Object.assign(units, { replayChunk, replayChunksPerSweep });
   }

@@ -1,5 +1,5 @@
 // The fifth review round: pending starts survive the sweep's clock until their messages arrive,
-// a swept episode is found by each alert, and a heard list compares against heard.live.
+// a swept episode is found by each alert, and each thread of a recompute keeps its own start.
 import type { AlertBody, IngestPosition } from '@routly/contract';
 import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import type { NormalizedMessage } from 'fleet-telematics-engine';
@@ -9,12 +9,12 @@ const { db } = await import('../../db/client.js');
 const { alert, alertAction, alertFiring, calcState, interval, vehicle } = await import(
   '../../db/schema.js'
 );
-const { apply, ingestBatch } = await import('../ingest/ingest.js');
+const { apply, ingestBatch, settleOwed } = await import('../ingest/ingest.js');
+const { limits } = await import('../../config/limits.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { alertsFor, closedAlertEnds, feed, pendingReplays, REPLAY, requestReplay } = await import(
-  '../../adapters/engine/index.js'
-);
+const { alertsFor, closedAlertEnds, feed, pendingReplays, REPLAY, requestReplay, runReplays } =
+  await import('../../adapters/engine/index.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { asc, eq, inArray } = await import('drizzle-orm');
 
@@ -117,9 +117,44 @@ const actionsFor = async (firingId: string) =>
 
 async function finish(id: string, now: number) {
   for (let n = 0; n < 100 && (await pendingReplays([id])).has(id); n += 1) await runSweeps(at(now));
+  expect((await pendingReplays([id])).has(id), `the recompute of ${id} finished`).toBe(false);
   vi.setSystemTime(at(now));
   await runSweeps(at(now));
 }
+
+const placed = (
+  ident: string,
+  second: number,
+  params: Record<string, number | string | boolean> = {},
+): IngestPosition => ({
+  ...placeless(ident, second),
+  'position.latitude': 59.33 + second / 100_000,
+  'position.longitude': 18.06,
+  'position.speed': 50,
+  params: { 'position.valid': true, 'jt808.status': 1, ...params },
+});
+
+/// The statements `work` sends to the database.
+async function statementsOf(work: () => Promise<unknown>): Promise<string[]> {
+  const queries: string[] = [];
+  const execute = PglitePreparedQuery.prototype.execute;
+  PglitePreparedQuery.prototype.execute = function (
+    this: unknown,
+    ...args: Parameters<typeof execute>
+  ) {
+    queries.push((this as { queryString?: string }).queryString ?? '');
+    return execute.apply(this as never, args);
+  } as typeof execute;
+  try {
+    await work();
+  } finally {
+    PglitePreparedQuery.prototype.execute = execute;
+  }
+  return queries;
+}
+
+const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+const chunks = { ...units };
 
 const message = (id: string, second: number): NormalizedMessage => ({
   deviceId: id,
@@ -145,7 +180,10 @@ const message = (id: string, second: number): NormalizedMessage => ({
 });
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  Object.assign(units, chunks);
+  vi.useRealTimers();
+});
 
 it('keeps a pending start through a sweep until its delayed upload arrives', async () => {
   const id = 'pending-upload';
@@ -198,6 +236,7 @@ it('finds a swept episode by the alert own last reading', async () => {
   );
   vi.setSystemTime(at(930));
   await runSweeps(at(930));
+  expect(await intervalsOf(id, alarm)).toEqual([[0, 0]]);
   await send([placeless(id, 890, { 'io.alarm': true })], 950);
   await finish(id, 2_000);
   expect(await intervalsOf(id, alarm)).toEqual([[0, 890]]);
@@ -293,26 +332,19 @@ it('adds no interval read for a live batch of 20 units', async () => {
   }
   vi.setSystemTime(at(30));
   await runSweeps(at(30));
-  const queries: string[] = [];
-  const execute = PglitePreparedQuery.prototype.execute;
-  PglitePreparedQuery.prototype.execute = function (
-    this: unknown,
-    ...args: Parameters<typeof execute>
-  ) {
-    queries.push((this as { queryString?: string }).queryString ?? '');
-    return execute.apply(this as never, args);
-  } as typeof execute;
-  try {
-    await send(
+  const queries = await statementsOf(() =>
+    send(
       ids.map((id) => placeless(id, 40, { 'io.alarm': true })),
       50,
-    );
-  } finally {
-    PglitePreparedQuery.prototype.execute = execute;
-  }
-  const intervalReads = queries.filter(
-    (query) => /from\s+"interval"/i.test(query) && /max\(/i.test(query),
+    ),
   );
+  const readsEnds = (query: string) =>
+    /\b(from|join)\s+"interval"/i.test(query) && /max\(/i.test(query);
+  const ends = await statementsOf(() =>
+    closedAlertEnds([{ vehicleId: 'live-query-0', types: ['alert-one'], since: at(0) }]),
+  );
+  expect(ends.filter(readsEnds)).toHaveLength(1);
+  const intervalReads = queries.filter(readsEnds);
   expect(intervalReads).toEqual([]);
   expect(queries.length).toBeGreaterThan(0);
 });
@@ -397,4 +429,178 @@ it('does not read an alert interval end older than the bound', async () => {
   });
   const found = await closedAlertEnds([{ vehicleId: id, types: [`alert-${id}`], since }]);
   expect(found.get(id)?.get(`alert-${id}`)).toEqual(first);
+});
+
+const startsOf = async (alertId: string) =>
+  (await firings(alertId))
+    .filter((f) => f.edge === 'start')
+    .map((f) => [(f.at.getTime() - START) / S, f.status]);
+
+async function alarmed(id: string, trip: Record<string, unknown>, timing: AlertBody['timing']) {
+  await unit(id, trip);
+  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+  return made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, timing, ['start']);
+}
+
+const quiet = (id: string, from: number, to: number) =>
+  Array.from({ length: Math.floor((to - from) / 60) + 1 }, (_, i) =>
+    placeless(id, from + i * 60, { 'io.temperature': 5 }),
+  );
+
+it('joins a swept episode the alert ignores longer than the unit gap', async () => {
+  const id = 'swept-long-ignore';
+  const alarm = await alarmed(id, { ...TRIP, gapMinutes: 5 }, { ignoreUnderS: 1_800 });
+  await send([placeless(id, 0, { 'io.alarm': true })], 5);
+  await send(quiet(id, 60, 1_440), 1_445);
+  await runSweeps(at(1_860));
+  expect(await intervalsOf(id, alarm)).toEqual([[0, 0]]);
+  await send([placeless(id, 1_500, { 'io.alarm': true })], 1_865);
+  await finish(id, 6_000);
+  expect(await intervalsOf(id, alarm)).toEqual([[0, 1_500]]);
+  expect(await startsOf(alarm)).toEqual([[0, 'fired']]);
+});
+
+it.each([false, true])(
+  'notifies once when a reading follows a swept episode before its recompute, late fix: %s',
+  async (withFix) => {
+    const id = `swept-then-live-${withFix}`;
+    const alarm = await alarmed(id, TRIP, { ignoreUnderS: 0 });
+    if (withFix) await send([placed(id, -30), placed(id, -10)], -5);
+    await send([placeless(id, 0, { 'io.alarm': true })], 5);
+    await send(quiet(id, 60, 840), 845);
+    await runSweeps(at(930));
+    expect(await intervalsOf(id, alarm)).toEqual([[0, 0]]);
+    await send(
+      [...(withFix ? [placed(id, -20)] : []), placeless(id, 890, { 'io.alarm': true })],
+      950,
+    );
+    await send([placeless(id, 960, { 'io.alarm': true })], 962);
+    await send([placeless(id, 1_020, { 'io.alarm': true })], 1_022);
+    expect(await startsOf(alarm)).toEqual([[0, 'fired']]);
+    await finish(id, 4_000);
+    expect(await intervalsOf(id, alarm)).toEqual([[0, 1_020]]);
+    expect(await startsOf(alarm)).toEqual([[0, 'fired']]);
+  },
+);
+
+it('fires a new episode that began while the heard messages waited', async () => {
+  const id = 'swept-then-new';
+  const alarm = await alarmed(id, TRIP, { ignoreUnderS: 0 });
+  await send([placeless(id, 0, { 'io.alarm': true })], 5);
+  await send(quiet(id, 60, 840), 845);
+  await runSweeps(at(930));
+  await send([placeless(id, 890, { 'io.alarm': true })], 950);
+  await send([placeless(id, 955, { 'io.alarm': false })], 956);
+  await send([placeless(id, 960, { 'io.alarm': true })], 962);
+  await finish(id, 4_000);
+  expect(await intervalsOf(id, alarm)).toEqual([
+    [0, 890],
+    [960, 960],
+  ]);
+  expect(await startsOf(alarm)).toEqual([
+    [0, 'fired'],
+    [960, 'fired'],
+  ]);
+});
+
+it('does not start a recompute at a pending start its alert would drop', async () => {
+  const id = 'spent-pending';
+  const alarm = await alarmed(id, TRIP, { forAtLeastS: 600, ignoreUnderS: 0 });
+  const day = 86_400;
+  await send([placeless(id, 0, { 'io.alarm': true })], 5);
+  await runSweeps(at(2_000));
+  await send(quiet(id, 20 * day, 20 * day + 120), 20 * day + 125);
+  Object.assign(units, { replayChunk: 1, replayChunksPerSweep: 1 });
+  await send([placeless(id, 20 * day + 80, { 'io.temperature': 5 })], 20 * day + 126);
+  await runReplays(at(20 * day + 130));
+  const began = Date.parse((await pendingReplays([id])).get(id)?.began ?? '');
+  expect((began - START) / S).toBeGreaterThanOrEqual(20 * day);
+  Object.assign(units, chunks);
+  await finish(id, 20 * day + 200);
+  expect(await startsOf(alarm)).toEqual([]);
+});
+
+it('rewinds only the heard thread for a late message without a place', async () => {
+  const id = 'heard-rewinds';
+  const alarm = await alarmed(id, TRIP, { ignoreUnderS: 0 });
+  await send(
+    Array.from({ length: 12 }, (_, i) => placed(id, i * 10, { 'io.alarm': false })),
+    115,
+  );
+  await requestReplay(id, new Date(0));
+  Object.assign(units, { replayChunk: 3, replayChunksPerSweep: 5 });
+  await runReplays(at(115));
+  const before = (await pendingReplays([id])).get(id);
+  expect(Date.parse(before?.next ?? '')).toBeGreaterThan(at(45).getTime());
+  const trips = async () =>
+    (await db.select().from(interval).where(eq(interval.vehicleId, id))).filter(
+      (row) => row.type === 'trip',
+    ).length;
+  const states = async () =>
+    (await db.select().from(calcState).where(eq(calcState.deviceKey, id)))
+      .filter((row) => row.name !== REPLAY && row.name !== `interval:alert-${alarm}`)
+      .map((row) => row.name)
+      .sort();
+  const kept = [await trips(), await states()];
+  await send([placeless(id, 15, { 'io.alarm': true })], 116);
+  const after = (await pendingReplays([id])).get(id);
+  expect(after).toMatchObject({ next: before?.next, from: before?.from, heard: { from: iso(15) } });
+  Object.assign(units, { replayChunk: 1, replayChunksPerSweep: 1 });
+  await runReplays(at(116));
+  expect((await pendingReplays([id])).get(id)?.next).toBe(before?.next);
+  expect([await trips(), await states()]).toEqual(kept);
+  Object.assign(units, chunks);
+  await finish(id, 4_000);
+  expect(await intervalsOf(id, alarm)).toEqual([[15, 15]]);
+  expect(await startsOf(alarm)).toEqual([[15, 'fired']]);
+});
+
+it('owes each thread its own start after an interrupted batch', async () => {
+  const id = 'owed-apart';
+  const alarm = await alarmed(id, TRIP, { ignoreUnderS: 0 });
+  vi.setSystemTime(at(5_000));
+  await db.insert(interval).values({
+    id: `trip-${id}`,
+    vehicleId: id,
+    type: 'trip',
+    begin: at(1_000),
+    end: at(1_100),
+    partitionKey: '2026-05',
+    metrics: {},
+  });
+  const { owed } = await apply({
+    gateway: 't',
+    sentAt: iso(5_000),
+    positions: [placeless(id, 500, { 'io.alarm': true }), placed(id, 4_000)].map((p) => ({
+      ...p,
+      receivedAt: iso(5_000),
+    })),
+  });
+  await settleOwed(owed);
+  expect((await pendingReplays([id])).get(id)).toMatchObject({
+    from: iso(4_000),
+    heard: { from: iso(500) },
+  });
+  await finish(id, 5_001);
+  const trips = await db
+    .select()
+    .from(interval)
+    .where(eq(interval.id, `trip-${id}`));
+  expect(trips).toHaveLength(1);
+  expect(await intervalsOf(id, alarm)).toEqual([[500, 500]]);
+});
+
+it('owes only the heard thread for an interrupted batch without a place', async () => {
+  const id = 'owed-heard';
+  const alarm = await alarmed(id, TRIP, { ignoreUnderS: 0 });
+  vi.setSystemTime(at(600));
+  const { owed } = await apply({
+    gateway: 't',
+    sentAt: iso(600),
+    positions: [{ ...placeless(id, 500, { 'io.alarm': true }), receivedAt: iso(600) }],
+  });
+  await settleOwed(owed);
+  expect((await pendingReplays([id])).get(id)).toMatchObject({ from: iso(500), heardOnly: true });
+  await finish(id, 4_000);
+  expect(await intervalsOf(id, alarm)).toEqual([[500, 500]]);
 });

@@ -23,9 +23,14 @@ import { engineInputs } from './engineInputs.js';
 import type { Ingested } from './ingest.js';
 import { keepReadings } from './keptReadings.js';
 
-/// Pays the recomputes a lost feed still owes, from the first message that batch added.
+/// Pays the recomputes a lost feed still owes, each thread from the first message of its own that
+/// batch added.
 export async function replayOwed(owed: Pick<Ingested['owed'], 'replays'>): Promise<void> {
-  for (const unit of owed.replays) await requestReplay(unit.vehicleId, new Date(unit.from));
+  for (const { vehicleId, from, heardFrom } of owed.replays) {
+    const heard = heardFrom ? new Date(heardFrom) : undefined;
+    if (from) await requestReplay(vehicleId, new Date(from), undefined, false, { from: heard });
+    else if (heard) await requestReplay(vehicleId, heard, undefined, true);
+  }
 }
 
 /**
@@ -99,8 +104,9 @@ export async function feedEngine(
         },
       );
       if (decision.kind === 'replay') {
-        await requestReplay(id, decision.from, decision.notFed, decision.threads === 'heard');
-        if (decision.threads === 'both') skipped.add(id);
+        const { from, notFed, threads, heardAsk } = decision;
+        await requestReplay(id, from, notFed, threads === 'heard', heardAsk);
+        if (threads === 'both') skipped.add(id);
         else heardHeld.add(id);
       } else if (decision.kind === 'feed' && !decision.heard) {
         heardHeld.add(id);

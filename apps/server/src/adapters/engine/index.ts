@@ -15,6 +15,7 @@ export * from './memory.js';
 export * from './message.js';
 export * from './replay.js';
 export * from './spans.js';
+export * from './swept.js';
 export * from './thread.js';
 export * from './tripSettings.js';
 export * from './zones.js';

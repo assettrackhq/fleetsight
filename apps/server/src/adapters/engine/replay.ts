@@ -20,6 +20,7 @@ import {
   REPLAY,
   serially,
 } from './feed.js';
+import { silenceOf } from './heard.js';
 import { heardOnlyState, stepHeard } from './heardTurn.js';
 import { storedFixes } from './jobContext.js';
 import { heardPair, judgedOf } from './judged.js';
@@ -69,6 +70,21 @@ async function step(
   const heardRowsOf = (covering.get(vehicleId) ?? []).filter(isHeard);
   const hasHeard = heardRowsOf.length > 0;
   const heardSlugs = heardRowsOf.map((row) => alertSlug(row.id));
+  const silences = new Map(
+    heardRowsOf.map((row) => [alertSlug(row.id), silenceOf(row, gapMs(settings))]),
+  );
+  const still = Math.max(stillMs(settings), gapMs(settings));
+  const heardStartFrom = (asked: string) =>
+    recomputeStart(vehicleId, asked, floor, still, 'heard', silences);
+  let heard: HeardState | undefined = hasHeard ? { ...heardPair(pending) } : undefined;
+  const heardAt = (start: Date): HeardState => ({
+    ...heard,
+    next: start.toISOString(),
+    after: false,
+    givenUp: false,
+    from: undefined,
+    heldUntil: undefined,
+  });
   const heardOnly = pending.heardOnly === true;
   if (heardOnly && !hasHeard) {
     await saved(vehicleId, null);
@@ -92,41 +108,32 @@ async function step(
   } = pending;
   const { live, liveFrom, unheard } = pending;
   const wasBegun = next !== undefined;
-  let heard: HeardState | undefined = hasHeard ? { ...heardPair(pending) } : undefined;
   if (heardOnly && heard?.next === undefined) {
-    const start = await recomputeStart(
-      vehicleId,
-      pending.from,
-      floor,
-      Math.max(stillMs(settings), gapMs(settings)),
-      heardSlugs,
-    );
+    const start = await heardStartFrom(pending.from);
     began = start.toISOString();
-    heard = { ...(heard ?? {}), next: start.toISOString(), after: false, givenUp: false };
+    heard = heardAt(start);
     const state = heardOnlyState(pending, { began, live, liveFrom, unheard, heard });
     await db.transaction(async (tx) => {
       await dropThread(tx, vehicleId, start, heardSlugs, 'heard');
       await saved(vehicleId, state, tx);
     });
-  } else if (!heardOnly && next === undefined) {
-    const still = Math.max(stillMs(settings), gapMs(settings));
-    const start = await recomputeStart(vehicleId, pending.from, floor, stillMs(settings));
-    const heardStart = hasHeard
-      ? new Date(
-          Math.min(
-            start.getTime(),
-            (await recomputeStart(vehicleId, pending.from, floor, still, heardSlugs)).getTime(),
-          ),
-        )
-      : start;
+  } else if (!heardOnly && next === undefined && !placedGone) {
+    const start = await recomputeStart(
+      vehicleId,
+      pending.from,
+      floor,
+      stillMs(settings),
+      'placed',
+      silences,
+    );
+    const heardFrom = hasHeard ? await heardStartFrom(heard?.from ?? pending.from) : start;
+    const heardStart = new Date(Math.min(heardFrom.getTime(), start.getTime()));
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
     began = start.toISOString();
-    placedGone = false;
-    if (hasHeard)
-      heard = { ...(heard ?? {}), next: heardStart.toISOString(), after: false, givenUp: false };
+    if (hasHeard) heard = heardAt(heardStart);
     const state = {
       from: pending.from,
       ask,
@@ -147,6 +154,16 @@ async function step(
         await dropThread(tx, vehicleId, heardStart, heardSlugs, 'heard');
       await saved(vehicleId, state, tx);
     });
+  } else if (heard?.from !== undefined && !heard.givenUp) {
+    turn.thread = 'heard';
+    const start = await heardStartFrom(heard.from);
+    began ??= start.toISOString();
+    heard = heardAt(start);
+    const state = { ...pending, began, heard };
+    await db.transaction(async (tx) => {
+      await dropThread(tx, vehicleId, start, heardSlugs, 'heard');
+      await saved(vehicleId, state, tx);
+    });
   }
   if (!heardOnly && hasHeard && heard?.next === undefined) {
     /// A row written before the heard cursor: it continues from the row's own cursor when the
@@ -157,8 +174,8 @@ async function step(
       after: wasBegun ? (pending.after ?? false) : false,
     };
   }
-  /// The thread that is behind goes first, so the two stay a chunk apart: a late message restarts
-  /// both from the earlier cursor, and one left at the start would send the other back there.
+  /// The thread that is behind goes first, so the two stay a chunk apart: a late fix restarts both,
+  /// and one left at the start would have the other wait for it there.
   const heardBehind =
     heard?.next !== undefined && next !== undefined && Date.parse(heard.next) < Date.parse(next);
   const order = heardBehind ? (['heard', 'placed'] as const) : (['placed', 'heard'] as const);

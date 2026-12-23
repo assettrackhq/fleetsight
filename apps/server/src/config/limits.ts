@@ -11,6 +11,7 @@ import { keepLimits } from './keepLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
 import { shapeLimits } from './shapeLimits.js';
+import { streamLimits } from './streamLimits.js';
 import { tachoLimits } from './tachoLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 import { weatherLimits } from './weatherLimits.js';
@@ -285,25 +286,7 @@ export const limits = {
     trustedProxies: num('FS_TRUSTED_PROXIES', 0),
   },
 
-  /// The stream the console listens on, and what it is allowed to say over it.
-  stream: {
-    /// A comment down the wire this often. A proxy with an idle timeout closes a stream that says
-    /// nothing, and the console cannot tell that from a server that went away.
-    heartbeat: num('FS_STREAM_HEARTBEAT_SECONDS', 25) * SECOND_MS,
-    /// Positions arrive by the batch and several batches a second; a screen redrawn that often is
-    /// the jitter this stream exists to remove. Every signal but an alarm waits out this window and
-    /// goes once.
-    coalesce: num('FS_STREAM_COALESCE_SECONDS', 2) * SECOND_MS,
-    /// Alarms go one by one, because each is its own notification — until this many in one window.
-    /// Past that a camera is uploading its card, and that is one thing to look at, not thirty.
-    mostAlarms: num('FS_STREAM_MOST_ALARMS', 5),
-    /// Open streams at once. One console tab holds one, so this is a ceiling on tabs, not on
-    /// people, and it is here so a client reconnecting in a loop cannot take the process down.
-    mostListeners: num('FS_STREAM_MOST_LISTENERS', 200),
-    /// And how many of those one person may hold, so that one signed-in account cannot spend the
-    /// whole ceiling and leave the rest of the install without a stream.
-    mostPerPerson: num('FS_STREAM_MOST_PER_PERSON', 8),
-  },
+  ...streamLimits,
 
   /// The console's own shapes.
   console: {

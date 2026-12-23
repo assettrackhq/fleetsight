@@ -2,144 +2,129 @@
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { type Pending, pendingReplays, REPLAY, turnedAt } from './feed.js';
+import { type HeardState, type Pending, pendingReplays, REPLAY, turnedAt } from './feed.js';
 import { savePendingState, withHeardUnheard, withUnheard } from './judged.js';
 
-/// Whether a cursor at `next` (or `fallback` before it starts) still has a moment at `at` to read.
-const aheadOf = (
-  next: string | undefined,
-  after: boolean | undefined,
-  fallback: string,
-  at: Date,
-) => {
-  const edge = Date.parse(next ?? fallback);
-  return after ? at.getTime() > edge : at.getTime() >= edge;
-};
+/// Whether a cursor at `next` still has a moment at `at` to read.
+const aheadOf = (next: string, after: boolean | undefined, at: Date) =>
+  after ? at.getTime() > Date.parse(next) : at.getTime() >= Date.parse(next);
 
-/// Whether a moment is still ahead of both cursors.
-const ahead = (pending: Pending, at: Date) =>
-  aheadOf(pending.next, pending.after, pending.from, at) &&
-  aheadOf(
-    pending.heard?.next ?? pending.next,
-    pending.heard?.next !== undefined ? pending.heard.after : pending.after,
-    pending.from,
-    at,
-  );
+const placedAhead = (row: Pending, at: Date) => aheadOf(row.next ?? row.from, row.after, at);
+
+/// Where the heard thread stands: its cursor, the start it waits to begin from, or, on a row written
+/// before it had either, the row's own.
+const heardEdge = ({ heard, next, from }: Pending) => heard?.next ?? heard?.from ?? next ?? from;
+
+const heardAhead = (row: Pending, at: Date) =>
+  aheadOf(heardEdge(row), row.heard?.next !== undefined ? row.heard.after : row.after, at);
+
+/// The earliest of ISO moments, as `toISOString` writes them.
+const earliest = (...stamps: (string | undefined)[]) =>
+  stamps.filter((one): one is string => one !== undefined).sort()[0];
+
+/// What an ask says of the heard thread alone: an earlier start than the placed one's, and how long
+/// the live feed leaves its messages to the recompute.
+export type HeardAsk = { from?: Date; heldUntil?: Date };
 
 /**
  * Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment. A
- * recompute under way reads every fix from its next chunk on, so a fix there joins it by itself. One
- * behind that was never fed, and the states have moved past it, so the recompute starts again from
- * it: from what was open then, which keeps what the chunks before it wrote. A thread that was given up
- * goes on from the new message, past the chunk that failed, as a unit with no row does.
+ * recompute under way reads every message from its next chunk on, so one there joins it by itself.
+ * One behind was never fed, and the states have moved past it, so the thread starts again from it:
+ * from what was open then, which keeps what the chunks before it wrote. A message only the heard
+ * thread reads restarts that thread alone, and the placed one keeps its cursor and what it wrote. A
+ * thread that was given up goes on from the new message, past the chunk that failed, as a unit with
+ * no row does.
  */
 export async function requestReplay(
   vehicleId: string,
   from: Date,
   notFed?: [Date, Date],
   onlyHeard = false,
+  heardAsk: HeardAsk = {},
 ): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
-  const heardOnlyRow = onlyHeard && (!waiting || waiting.heardOnly);
   const unheard = notFed && !onlyHeard ? withUnheard(waiting, ...notFed) : waiting?.unheard;
   const heardUnheard = notFed ? withHeardUnheard(waiting, ...notFed) : waiting?.heard?.unheard;
-  /// A full ask on a heard-only row turns it into a full row from the earlier of the two starts.
-  if (!onlyHeard && waiting?.heardOnly) {
-    const prior = Date.parse(waiting.from);
-    const cursor = waiting.heard && !waiting.heard.givenUp ? waiting.heard.next : undefined;
-    const cursorAt = cursor !== undefined ? Date.parse(cursor) : Number.NaN;
-    const start = new Date(
-      Math.min(
-        from.getTime(),
-        Number.isFinite(prior) ? prior : from.getTime(),
-        Number.isFinite(cursorAt) ? cursorAt : from.getTime(),
-      ),
-    );
-    const heard = {
-      ...(waiting.heard ?? { live: waiting.live, liveFrom: waiting.liveFrom }),
-      ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
-    };
-    const state: Pending = {
-      from: start.toISOString(),
-      ask: newId(),
-      ...(waiting.began ? { began: waiting.began } : {}),
-      live: waiting.live,
-      liveFrom: waiting.liveFrom,
-      unheard,
-      heard,
-    };
-    await writeReplay(vehicleId, state);
-    return;
-  }
-  if (waiting && ahead(waiting, from)) {
-    const resumed = { next: from.toISOString(), after: false, givenUp: false };
-    const heard =
-      waiting.heard || heardUnheard !== undefined
-        ? {
-            ...(waiting.heard ?? { live: waiting.live, liveFrom: waiting.liveFrom }),
-            ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
-            ...(waiting.heard?.givenUp ? resumed : {}),
-          }
-        : undefined;
-    if (
-      unheard !== waiting.unheard ||
-      heardUnheard !== waiting.heard?.unheard ||
-      waiting.givenUp ||
-      waiting.heard?.givenUp
-    )
-      await savePendingState(vehicleId, {
-        ...waiting,
-        ...(waiting.givenUp ? { ...resumed, held: false, prior: null } : {}),
-        ...(heard ? { heard } : {}),
-        unheard,
-      });
-    return;
-  }
-  const cursors = [
-    waiting?.givenUp ? undefined : waiting?.next,
-    waiting?.heard?.givenUp ? undefined : waiting?.heard?.next,
-  ]
-    .filter((one): one is string => one !== undefined)
-    .map((one) => Date.parse(one))
-    .filter(Number.isFinite);
-  const restartAt = new Date(Math.min(from.getTime(), ...cursors));
+  const start = from.toISOString();
+  const heardStart = earliest(start, heardAsk.from?.toISOString()) ?? start;
+  const heldUntil = [waiting?.heard?.heldUntil, heardAsk.heldUntil?.toISOString()]
+    .filter((one) => one !== undefined)
+    .sort()
+    .at(-1);
+  const noted: HeardState = {
+    ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
+    ...(heldUntil !== undefined ? { heldUntil } : {}),
+  };
   const { reached, failures, began, live, liveFrom } = waiting ?? {};
-  const heard = waiting?.heard
-    ? {
-        reached: waiting.heard.reached,
-        failures: waiting.heard.failures,
-        live: waiting.heard.live,
-        liveFrom: waiting.heard.liveFrom,
-        ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
-      }
-    : heardUnheard !== undefined
+  const heardBase: HeardState = waiting?.heard ?? (waiting ? { live, liveFrom } : {});
+  const hasNote = waiting?.heard !== undefined || Object.keys(noted).length > 0;
+  /// The heard thread as it stands before it begins again.
+  const heardAnew: HeardState = {
+    ...heardBase,
+    ...noted,
+    next: undefined,
+    after: undefined,
+    givenUp: undefined,
+    from: undefined,
+  };
+  const heardAt = new Date(heardStart);
+
+  if (waiting && !waiting.heardOnly && (onlyHeard || placedAhead(waiting, from))) {
+    const stays = heardAhead(waiting, heardAt);
+    const resumesPlaced = waiting.givenUp === true && !onlyHeard;
+    const resumesHeard = stays && waiting.heard?.givenUp === true;
+    if (
+      stays &&
+      !resumesPlaced &&
+      !resumesHeard &&
+      unheard === waiting.unheard &&
+      heardUnheard === waiting.heard?.unheard &&
+      heldUntil === waiting.heard?.heldUntil
+    )
+      return;
+    const heard: HeardState = stays
       ? {
-          ...(waiting ? { live: waiting.live, liveFrom: waiting.liveFrom } : {}),
-          unheard: heardUnheard,
+          ...heardBase,
+          ...noted,
+          ...(resumesHeard ? { next: heardStart, after: false, givenUp: false } : {}),
         }
-      : undefined;
-  const asked = { from: restartAt.toISOString(), ask: newId() };
-  const state: Pending = heardOnlyRow
-    ? {
-        ...asked,
-        heardOnly: true,
-        ...(began ? { began } : {}),
-        live,
-        liveFrom,
-        unheard,
-        heard: heard ?? {},
-      }
-    : {
-        ...asked,
-        reached,
-        failures,
-        began,
-        live,
-        liveFrom,
-        ...(heard ? { heard } : {}),
-        unheard,
-      };
-  await writeReplay(vehicleId, state);
+      : { ...heardAnew, from: heardStart };
+    const state: Pending = {
+      ...waiting,
+      ...(stays ? {} : { ask: newId() }),
+      ...(resumesPlaced
+        ? { next: start, after: false, givenUp: false, held: false, prior: null }
+        : {}),
+      ...(hasNote || !stays ? { heard } : {}),
+      unheard,
+    };
+    /// A row that only takes a note keeps its place in the order the sweep takes them.
+    if (stays) await savePendingState(vehicleId, state);
+    else await writeReplay(vehicleId, state);
+    return;
+  }
+
+  if (waiting?.heardOnly && onlyHeard && heardAhead(waiting, heardAt)) {
+    if (heardUnheard !== waiting.heard?.unheard || heldUntil !== waiting.heard?.heldUntil)
+      await savePendingState(vehicleId, { ...waiting, heard: { ...heardBase, ...noted } });
+    return;
+  }
+
+  const asked = { from: start, ask: newId(), began, live, liveFrom, unheard };
+  if (onlyHeard) {
+    await writeReplay(vehicleId, { ...asked, heardOnly: true, heard: heardAnew });
+    return;
+  }
+  /// What the heard thread had not read yet stays ahead of it, also when that is before `from`.
+  const unread = waiting && !waiting.heard?.givenUp ? heardEdge(waiting) : undefined;
+  const heardFrom = earliest(heardStart, unread);
+  const own = heardFrom !== undefined && heardFrom < start ? { from: heardFrom } : {};
+  const placed = waiting?.heardOnly ? {} : { reached, failures };
+  await writeReplay(vehicleId, {
+    ...asked,
+    ...placed,
+    ...(hasNote || own.from ? { heard: { ...heardAnew, ...own } } : {}),
+  });
 }
 
 async function writeReplay(vehicleId: string, state: Pending): Promise<void> {
