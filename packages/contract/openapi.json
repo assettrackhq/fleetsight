@@ -14274,6 +14274,16 @@
               }
             }
           },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "A refusal.",
             "content": {
@@ -17566,6 +17576,12 @@
           "definition": {
             "$ref": "#/components/schemas/DashboardDefinition"
           },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "One for a new screen, and one more on each save."
+          },
           "createdBy": {
             "type": ["string", "null"]
           },
@@ -17588,6 +17604,7 @@
           "name",
           "visibility",
           "definition",
+          "version",
           "createdBy",
           "createdByName",
           "updatedAt",
@@ -17645,8 +17662,15 @@
           "visibility": {
             "type": "string",
             "enum": ["install", "private"]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The version read; a save over a newer one answers 409."
           }
         },
+        "required": ["version"],
         "additionalProperties": false
       },
       "Dashboards": {

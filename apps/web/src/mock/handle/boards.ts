@@ -12,7 +12,7 @@ import { page } from '../query';
 import { runReport } from '../reports';
 import { catalogue, templates } from '../templates';
 import type { Body } from './index.js';
-import { settings } from './settings.js';
+import { refusal, settings } from './settings.js';
 
 export function handleBoards(
   root: string | undefined,
@@ -125,6 +125,7 @@ export function handleBoards(
         name: found.name,
         visibility: 'install',
         definition,
+        version: 1,
         createdBy: me.id,
         createdByName: me.name,
         updatedAt: new Date().toISOString(),
@@ -139,6 +140,7 @@ export function handleBoards(
         name: String(body.name ?? 'Screen'),
         visibility: body.visibility === 'private' ? 'private' : 'install',
         definition: readIn(body.definition as DashboardDefinitionIn),
+        version: 1,
         createdBy: me.id,
         createdByName: me.name,
         updatedAt: new Date().toISOString(),
@@ -154,6 +156,11 @@ export function handleBoards(
     if (!found) return undefined;
     if (two === 'run' && method === 'POST') return runScreen(found.definition, over, found.name);
     if (method === 'PATCH') {
+      if (body.version !== found.version)
+        return refusal(
+          `the dashboard "${found.name}" changed since you opened it: reload and try again`,
+          409,
+        );
       const next: Dashboard = {
         ...found,
         ...(body.name === undefined ? {} : { name: String(body.name) }),
@@ -163,6 +170,7 @@ export function handleBoards(
         ...(body.definition === undefined
           ? {}
           : { definition: readIn(body.definition as DashboardDefinitionIn) }),
+        version: found.version + 1,
         updatedAt: new Date().toISOString(),
       };
       screens[at] = next;

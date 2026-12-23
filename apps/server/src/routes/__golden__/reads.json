@@ -936,6 +936,7 @@
           "id": "id000075",
           "name": "Safety this week",
           "updatedAt": "2026-06-15T15:30:00.000Z",
+          "version": 1,
           "visibility": "install"
         },
         {
@@ -1440,6 +1441,7 @@
           "id": "id000077",
           "name": "Driving this week",
           "updatedAt": "2026-06-15T15:30:00.000Z",
+          "version": 1,
           "visibility": "install"
         }
       ]
@@ -2490,6 +2492,7 @@
       "id": "id000075",
       "name": "Safety this week",
       "updatedAt": "2026-06-15T15:30:00.000Z",
+      "version": 1,
       "visibility": "install"
     },
     "status": 200

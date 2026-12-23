@@ -400,6 +400,13 @@
       "when": 1798043582339,
       "tag": "0056_interval_partition",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798047021365,
+      "tag": "0057_dashboard_version",
+      "breakpoints": true
     }
   ]
 }

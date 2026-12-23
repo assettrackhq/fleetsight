@@ -56,11 +56,15 @@ export const dashboardDefinitionIn = z
   .meta({ id: 'DashboardDefinitionIn' });
 export type DashboardDefinitionIn = z.infer<typeof dashboardDefinitionIn>;
 
+/// A screen starts at one and moves on each save; a save names the one it read.
+const screenVersion = z.number().int().min(1);
+
 export const dashboard = answer({
   id: z.string(),
   name: z.string(),
   visibility: z.enum(['install', 'private']).describe('Private means its author alone.'),
   definition: dashboardDefinition,
+  version: screenVersion.describe('One for a new screen, and one more on each save.'),
   createdBy: z.string().nullable(),
   createdByName: z.string().nullable(),
   updatedAt: isoDate,
@@ -155,10 +159,11 @@ export const newDashboard = z
   .meta({ id: 'NewDashboard' });
 
 export const dashboardPatch = z
-  .object({
+  .strictObject({
     name: z.string().optional(),
     definition: dashboardDefinitionIn.optional(),
     visibility: z.enum(['install', 'private']).optional(),
+    version: screenVersion.describe('The version read; a save over a newer one answers 409.'),
   })
   .meta({ id: 'DashboardPatch' });
 
@@ -299,7 +304,7 @@ export const DASHBOARD_ROUTES: Route[] = [
     summary: 'Rename a screen, replace its cards, or change who may read it.',
     action: 'report.save',
     body: dashboardPatch,
-    answers: { 200: dashboard, 400: apiError, 404: apiError, ...refusals },
+    answers: { 200: dashboard, 400: apiError, 404: apiError, 409: apiError, ...refusals },
   },
   {
     method: 'delete',

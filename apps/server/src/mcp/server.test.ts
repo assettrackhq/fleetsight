@@ -215,7 +215,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   comment_on_event: { eventId: 'evt-1', text: 'nope' },
   comment_on_trip: { unitId: 'veh-1', begin: '2026-01-01T00:00:00.000Z', text: 'nope' },
   delete_saved_report: { reportId: 'rep-1' },
-  update_dashboard: { dashboardId: 'dash-1', name: 'nope' },
+  update_dashboard: { dashboardId: 'dash-1', version: 1, name: 'nope' },
   delete_dashboard: { dashboardId: 'dash-1' },
   add_unit: { name: 'nope', ident: 'nope' },
   import_units: { rows: [{ ident: 'nope' }] },

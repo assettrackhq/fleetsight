@@ -509,6 +509,7 @@ it('round-trips a dashboard definition through mile filters without converting t
 
   const changed = await call(mi, 'update_dashboard', {
     dashboardId: id,
+    version: data(read).version,
     definition: data(read).definition,
   });
   expect(changed.isError).toBeUndefined();

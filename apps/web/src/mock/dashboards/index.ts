@@ -121,6 +121,7 @@ const made = (
   name,
   visibility,
   definition: readIn(definition),
+  version: 1,
   createdBy: 'u1',
   createdByName: 'Alex Berg',
   updatedAt: back(2 * DAY),

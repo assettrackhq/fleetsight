@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { say, useReceipt } from '@/api';
 import { Check, Loader2, RotateCcw } from '@/components/icons';
 import { SECOND_MS } from '@/domain/time';
@@ -8,12 +8,13 @@ import { Button } from './button';
 import { Progress } from './feedback';
 
 // The one way a screen reports a failure: the same red line everywhere, or nothing at all.
-export function Problem({ error }: { error: string | null }) {
+export function Problem({ error, action }: { error: string | null; action?: ReactNode }) {
   if (!error) return null;
   return (
-    <p role="alert" className="text-body text-danger">
-      {error}
-    </p>
+    <div role="alert" className="flex flex-wrap items-center gap-2 text-body text-danger">
+      <span>{error}</span>
+      {action}
+    </div>
   );
 }
 
