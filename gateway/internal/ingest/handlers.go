@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
 
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 	"github.com/assettrackhq/routly/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/zone"
 )
 
 // ErrNotConnected is what a command gets when the camera has no session.
@@ -32,12 +32,8 @@ type state struct {
 	loc       jt808.Location
 	batch     jt808.Batch
 	file      jt808.Multimedia
-	// zoneUntil is when the wait for the camera's 0x6006 answer ends; zero once the
-	// connection is no longer holding reports. held are the reports waiting for it, and
-	// timer releases them if the answer does not arrive.
-	zoneUntil time.Time
-	held      []*jt808.Message
-	timer     *time.Timer
+	// hold keeps time-bearing reports while the camera's 0x6006 answer is awaited.
+	hold zone.Hold[*jt808.Message]
 }
 
 func (s *Server) message(sess *server.Session, m *jt808.Message) {

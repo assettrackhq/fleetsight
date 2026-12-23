@@ -35,6 +35,10 @@ export const ingestPosition = z
       .describe(
         'The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. Streamax N9M uses standard parameter names as sent: `engine.ignition.status`, `gsm.signal.level`. A value no fixed-width integer holds is hex (`jt808.0xe1`).',
       ),
+    utc: z
+      .boolean()
+      .optional()
+      .describe('True when the gateway already converted this row’s time to UTC.'),
   })
   .meta({ id: 'IngestPosition' });
 export type IngestPosition = z.infer<typeof ingestPosition>;
@@ -59,6 +63,10 @@ export const ingestEvent = z
     alarmNo: z.string().optional().describe('The T/JSATL12 alarm number that ties attachments.'),
     source: z.string().describe("The wire construct it came from, e.g. 'jsatl12/0x65'."),
     detail: z.record(z.string(), z.unknown()).optional(),
+    utc: z
+      .boolean()
+      .optional()
+      .describe('True when the gateway already converted this row’s time to UTC.'),
   })
   .meta({ id: 'IngestEvent' });
 export type IngestEvent = z.infer<typeof ingestEvent>;
@@ -85,6 +93,10 @@ export const ingestMedia = z
     filmedAt: wireTime
       .optional()
       .describe('When a recording made of a card was filmed, by the camera clock.'),
+    utc: z
+      .boolean()
+      .optional()
+      .describe('True when the gateway already converted this row’s time to UTC.'),
   })
   .meta({ id: 'IngestMedia' });
 export type IngestMedia = z.infer<typeof ingestMedia>;

@@ -214,13 +214,13 @@ func (s *Server) online(sess *server.Session) {
 	}
 	s.gate.Admit(sess.RemoteAddr().String())
 	s.conns.Name(sess.RemoteAddr().String(), sess.Ident())
-	st := &state{ident: sess.Ident(), zoneUntil: s.opts.Now().Add(zoneWait)}
+	st := &state{ident: sess.Ident()}
 	st.mu.Lock()
-	st.timer = time.AfterFunc(zoneWait, func() {
+	st.hold.Start(zoneWait, func() {
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		s.release(sess, st)
-	})
+	}, 0, 0)
 	st.mu.Unlock()
 	sess.Data = st
 	s.door.Opened(sess, sess.Ident(), sess.RemoteAddr().String(), sess.Version().String(), contract.Health{})

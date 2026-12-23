@@ -3,7 +3,7 @@ package live
 // feedWriter marks the writer fed by a protocol listener that reads its own media
 // connection instead of JT/T 1078. One marker serves every such recorder: the channel
 // is still the map key, and a new media session for it continues the same HLS output.
-var feedWriter = new(struct{})
+var feedWriter = &struct{ marker byte }{}
 
 // Feed writes one Annex-B access unit from a recorder whose media connection this
 // package did not read. The caller splits the NAL units, supplies the codec the

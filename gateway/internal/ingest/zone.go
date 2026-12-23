@@ -70,28 +70,17 @@ func (s *Server) systemInfo(sess *server.Session, m *jt808.Message) {
 // hold keeps a time-bearing report while the connection waits for the camera's zone. It
 // reports whether the message was held. The caller holds st.mu.
 func (s *Server) hold(sess *server.Session, st *state, m *jt808.Message) bool {
-	if st.zoneUntil.IsZero() || !timeBearing[m.Header.ID] {
+	if !st.hold.Active() || !timeBearing[m.Header.ID] {
 		return false
 	}
-	st.held = append(st.held, m.Clone())
-	return true
+	return st.hold.Add(m.Clone(), 0)
 }
 
 // release handles the held reports in arrival order, then stops waiting and its timer. The
 // wait, timer and slice are cleared first so a handler that panics cannot replay the same
 // reports or leave the wait armed. The caller holds st.mu.
 func (s *Server) release(sess *server.Session, st *state) {
-	if st.timer != nil {
-		st.timer.Stop()
-		st.timer = nil
-	}
-	if st.zoneUntil.IsZero() {
-		return
-	}
-	held := st.held
-	st.held = nil
-	st.zoneUntil = time.Time{}
-	for _, m := range held {
+	for _, m := range st.hold.Release() {
 		s.handle(sess, st, m)
 	}
 }

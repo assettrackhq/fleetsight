@@ -5,12 +5,13 @@
 // fresh on the live path; one that goes through a recompute still has its old `received_at` and
 // gets no clip. Event moments have other writers besides ingest, so their callers say which check
 // applies.
-import { and, gte, inArray, lte } from 'drizzle-orm';
+import { and, gte, inArray, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
-import { event, telemetry } from '../../db/schema.js';
+import { alertFiring, event, telemetry } from '../../db/schema.js';
 import type { Firing } from './fire.js';
+import { beganAt } from './status.js';
 
 /// The late firings of this batch allowed to pull footage: all of them on the live path, or those
 /// whose source row arrived within the latest window, read in one query per source table.
@@ -39,6 +40,52 @@ export async function freshLate(
     needed,
     new Map([...units].map(([id, unit]) => [id, unit.ident])),
     now,
+  );
+}
+
+/// Which ends a sweep closed may have been held behind a recompute: an end whose episode has a fired start
+/// with no end firing (any status) of the same alert, unit and zone written at or after that start.
+/// One bounded read covers both edges, from the earliest beginning to now; the end being written
+/// in this batch is not in the table yet and does not disqualify its own start.
+export async function waitedSweeps(ends: Firing[], now: Date): Promise<Set<Firing>> {
+  if (ends.length === 0) return new Set();
+  const from = new Date(Math.min(...ends.map((f) => (beganAt(f) ?? f.t.timestamp).getTime())));
+  const rows = await db
+    .select({
+      alertId: alertFiring.alertId,
+      vehicleId: alertFiring.vehicleId,
+      edge: alertFiring.edge,
+      status: alertFiring.status,
+      at: alertFiring.at,
+      zoneId: sql<string | null>`${alertFiring.trigger} ->> 'zoneId'`,
+    })
+    .from(alertFiring)
+    .where(
+      and(
+        inArray(alertFiring.alertId, [...new Set(ends.map((f) => f.alertId))]),
+        inArray(alertFiring.vehicleId, [...new Set(ends.map((f) => f.t.vehicleId))]),
+        inArray(alertFiring.edge, ['start', 'end']),
+        gte(alertFiring.at, from),
+        lte(alertFiring.at, now),
+      ),
+    );
+  return new Set(
+    ends.filter((f) => {
+      const began = beganAt(f)?.getTime() ?? 0;
+      const mine = (r: (typeof rows)[number]) =>
+        r.alertId === f.alertId &&
+        r.vehicleId === f.t.vehicleId &&
+        (!f.place?.zoneId || r.zoneId === f.place.zoneId);
+      return rows.some(
+        (s) =>
+          mine(s) &&
+          s.edge === 'start' &&
+          s.status === 'fired' &&
+          s.at.getTime() >= began &&
+          s.at.getTime() <= f.t.timestamp.getTime() &&
+          !rows.some((e) => mine(e) && e.edge === 'end' && e.at.getTime() >= s.at.getTime()),
+      );
+    }),
   );
 }
 
