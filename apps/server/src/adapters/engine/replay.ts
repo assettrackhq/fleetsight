@@ -1,6 +1,6 @@
 // A recompute: a unit's intervals and engine states dropped from a moment on and its stored fixes
 // fed again, a chunk per turn of the engine's queue so every other unit's batches go between them.
-import { and, asc, eq, gte, inArray, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, ne, or, sql } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -25,7 +25,7 @@ import { dropJumps, fixOf } from './fixJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { serially, unitLane } from './lanes.js';
-import { replayStartOf } from './replayStart.js';
+import { type Cuts, madeFrom, planStart, writingFrom, ZONE_MEMORY } from './replayStart.js';
 import { forgetSpans } from './spans.js';
 import { gapMs, tripSettingsOf } from './tripSettings.js';
 
@@ -40,9 +40,9 @@ const saved = (vehicleId: string, state: Pending | null) =>
         .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
 
 /**
- * One chunk of a unit's recompute, and whether there is more. The first drops the intervals that
- * began since the start of whatever was still open at `from`, with every state the engine holds;
- * each feeds the next `replayChunk` stored fixes and leaves in the REPLAY row where the next begins.
+ * One chunk of a unit's recompute, and whether there is more. The first drops the intervals the
+ * recompute rewrites (`planStart`), with every state the engine holds; each feeds the next
+ * `replayChunk` stored fixes and leaves in the REPLAY row where the next begins.
  * The engine keeps its states in calc_state, so a chunk resumes from what the one before left there.
  * The recompute ends at a chunk that finds no fix: it runs up to the newest one stored, including
  * fixes that arrived while it ran, since `feed` leaves a unit with a REPLAY row to it.
@@ -57,21 +57,28 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
 /// moment, so a recompute that kept them would read every fix as older than what they remember.
-const ENGINE_MEMORIES = ['gps-harsh-fallback', 'geofence-memory'];
+const ENGINE_MEMORIES = ['gps-harsh-fallback', ZONE_MEMORY];
 
-/// The intervals that began at `start` or later and every state and memory the engine holds for the
-/// unit.
-async function dropSince(tx: Tx, vehicleId: string, start: Date | null): Promise<void> {
+/// The intervals that began at `start` or later and not before their calculator's cut, and every
+/// state and memory the engine holds for the unit.
+async function dropSince(
+  tx: Tx,
+  vehicleId: string,
+  start: Date | null,
+  cuts: Cuts | undefined,
+): Promise<void> {
   if (start)
-    await tx
-      .delete(interval)
-      .where(
-        and(
-          eq(interval.vehicleId, vehicleId),
-          ne(interval.type, MONITOR_TYPE),
-          gte(interval.begin, start),
-        ),
-      );
+    await tx.delete(interval).where(
+      and(
+        eq(interval.vehicleId, vehicleId),
+        ne(interval.type, MONITOR_TYPE),
+        gte(interval.begin, start),
+        cuts &&
+          sql`${interval.begin} >= coalesce(
+              ${JSON.stringify(cuts.open)}::jsonb ->> (${interval.type} || ':' || ${interval.partitionKey}),
+              ${cuts.from})::timestamptz`,
+      ),
+    );
   await tx
     .delete(calcState)
     .where(
@@ -109,13 +116,21 @@ async function step(
     return stored && fixOf(stored);
   };
 
-  let { next, after = false, held = false, prior: priorAt = null, began } = pending;
+  let { next, after = false, held = false, prior: priorAt = null, began, cuts } = pending;
   const { live, liveFrom, unheard } = pending;
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const start = await replayStartOf(vehicleId, ident, from, floor, settings, run);
-    await db.transaction((tx) => dropSince(tx, vehicleId, start));
+    const plan = await planStart({ id: vehicleId, ident, settings }, from, floor, cuts, run);
+    const start = plan.start;
+    cuts = plan.cuts;
+    await db.transaction(async (tx) => {
+      await dropSince(tx, vehicleId, start, plan.cuts);
+      if (plan.memory.last)
+        await tx
+          .insert(calcState)
+          .values({ deviceKey: vehicleId, name: ZONE_MEMORY, state: plan.memory });
+    });
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
@@ -123,7 +138,7 @@ async function step(
     began = start.toISOString();
     await saved(vehicleId, {
       ...{ from: pending.from, ask, askedAt, next, prior: priorAt, reached, failures },
-      ...{ began, live, liveFrom, unheard },
+      ...{ began, cuts, live, liveFrom, unheard },
     });
   }
   const prior = priorAt ? await fixAt(priorAt) : undefined;
@@ -155,9 +170,11 @@ async function step(
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
   /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
+  const feeder = cuts ? writingFrom(feederIn(run), cuts) : feederIn(run);
   await db.transaction(async () => {
+    const made = await feedVehicle({ ...entry, messages }, prior, settings, feeder);
     await fireTransitions(
-      await feedVehicle({ ...entry, messages }, prior, settings, feederIn(run)),
+      cuts ? madeFrom(made, cuts) : made,
       now,
       undefined,
       judgedOf({ ...pending, began }),
@@ -176,6 +193,7 @@ async function step(
       reached: further ? cursor : pending.reached,
       failures: further ? undefined : pending.failures,
       began,
+      cuts,
       live,
       liveFrom,
       unheard,
@@ -208,7 +226,7 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
   );
   const cut = pending.next;
   await db.transaction(async (tx) => {
-    await dropSince(tx, vehicleId, cut ? new Date(cut) : null);
+    await dropSince(tx, vehicleId, cut ? new Date(cut) : null, pending.cuts);
     await tx
       .delete(calcState)
       .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));

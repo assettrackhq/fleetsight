@@ -717,6 +717,7 @@ it('leaves a failure out of the count of an ask made after the turn began', asyn
     ask: expect.any(String),
     askedAt: expect.any(String),
     began: expect.any(String),
+    cuts: { from: at(5).toISOString(), open: expect.any(Object) },
   });
   vi.restoreAllMocks();
   await finish();

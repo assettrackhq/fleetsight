@@ -11,7 +11,7 @@ export const fixOf = (m: NormalizedMessage): Fix | undefined =>
 
 /// A silence as long as the unit's gap excuses any distance: it may have been carried, or driven
 /// with no fix.
-function plausible(a: Fix, b: Fix, gap: number): boolean {
+export function plausible(a: Fix, b: Fix, gap: number): boolean {
   const ms = b.at.getTime() - a.at.getTime();
   if (ms >= gap) return true;
   const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / METRES_PER_KM;

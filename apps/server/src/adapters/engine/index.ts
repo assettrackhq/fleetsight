@@ -13,6 +13,7 @@ export * from './lanes.js';
 export * from './memory.js';
 export * from './message.js';
 export * from './replay.js';
+export * from './replayStart.js';
 export * from './spans.js';
 export * from './tripSettings.js';
 export * from './zones.js';

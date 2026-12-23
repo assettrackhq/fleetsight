@@ -1,6 +1,6 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { and, desc, eq, gte, inArray, like, lt, min, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
   IntervalEngine,
   IntervalSweeper,
@@ -8,7 +8,7 @@ import {
   type NormalizedMessage,
 } from 'fleet-telematics-engine';
 import { columns, db } from '../../db/client.js';
-import { calcState, interval, telemetry } from '../../db/schema.js';
+import { calcState, telemetry } from '../../db/schema.js';
 import type { RunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { TENANT, tripsOf } from './context.js';
@@ -16,11 +16,12 @@ import { dropJumps, type Fix } from './fixJumps.js';
 import { jobContext, jobContextIn } from './jobContext.js';
 import { savePending, withUnheard } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
+import type { Cuts } from './replayStart.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
 /// The engine's names for what it keeps per unit. The connectivity monitor keeps its own state under
 /// the same prefix and writes intervals of its own, and neither is recomputed from fixes.
-const STATES = 'interval:%';
+export const STATES = 'interval:';
 export const MONITOR_STATE = 'interval:connectivity-monitor';
 export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
@@ -36,7 +37,8 @@ export const REPLAY = 'replay';
  * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
  * in and one that gets further clears the count. Both live as long as the row.
  * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
- * unit to it from then on, even after an ask rewrites the row to start over. `live` is the newest
+ * unit to it from then on, even after an ask rewrites the row to start over. `cuts` is what it
+ * rewrites (`replayStart.ts`), kept as long to tell which states it made whole. `live` is the newest
  * fix the live feed judged while the row waited to begin and `liveFrom` the first, and `unheard`
  * the batches it did not feed that lie at or before `live`: the recompute acts only on fixes the
  * live feed did not judge (`judged.ts`). All live as long as the row.
@@ -52,6 +54,7 @@ export type Pending = {
   reached?: string;
   failures?: number;
   began?: string;
+  cuts?: Cuts;
   live?: string;
   liveFrom?: string;
   unheard?: [string, string][];
@@ -75,46 +78,15 @@ const throughEngine = async (batch: VehicleMessages[], feeder = DB_FEEDER): Prom
 export function statesOf(vehicleId: string) {
   return and(
     eq(calcState.deviceKey, vehicleId),
-    like(calcState.name, STATES),
+    like(calcState.name, `${STATES}%`),
     ne(calcState.name, MONITOR_STATE),
   );
 }
 
-export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
-
-/// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
-/// closed shortly before it that a fix at `at` would have kept going: a trip a silence closed while
-/// the batches inside it were still on their way rejoins them.
-export async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
-  let from = at;
-  for (;;) {
-    const spans = (
-      await db
-        .select({ begin: min(interval.begin) })
-        .from(interval)
-        .where(
-          and(
-            eq(interval.vehicleId, vehicleId),
-            ne(interval.type, MONITOR_TYPE),
-            lt(interval.begin, from),
-            gte(interval.end, new Date(from.getTime() - still)),
-          ),
-        )
-    )[0]?.begin;
-    let earliest = spans ? spans.getTime() : from.getTime();
-    for (const row of await db
-      .select(columns(calcState))
-      .from(calcState)
-      .where(statesOf(vehicleId))) {
-      for (const part of Object.values(row.state as Partitioned)) {
-        const began = part.openedAt ?? part.pendingSince;
-        if (began) earliest = Math.min(earliest, Date.parse(began));
-      }
-    }
-    if (earliest >= from.getTime()) return from;
-    from = new Date(earliest);
-  }
-}
+export type Partitioned = Record<
+  string,
+  { openedAt?: string; pendingSince?: string; lastActiveAt?: string }
+>;
 
 /// Where the engine keeps what it reads and writes while fixes are fed, and how what a silence
 /// left pending is dropped from it.
@@ -256,10 +228,10 @@ export async function requestReplay(
     if (unheard !== waiting.unheard) await savePending([[vehicleId, { ...waiting, unheard }]]);
     return;
   }
-  const { reached, failures, began, live, liveFrom } = waiting ?? {};
+  const { reached, failures, began, cuts, live, liveFrom } = waiting ?? {};
   const askedAt = waiting?.askedAt ?? new Date().toISOString();
   const asked = { from: from.toISOString(), ask: newId(), askedAt };
-  const state: Pending = { ...asked, reached, failures, began, live, liveFrom, unheard };
+  const state: Pending = { ...asked, reached, failures, began, cuts, live, liveFrom, unheard };
   await db
     .insert(calcState)
     .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })
