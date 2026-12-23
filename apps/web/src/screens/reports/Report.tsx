@@ -31,7 +31,7 @@ import { EmptyState, FailedState, Skeletons } from '@/components/ui/feedback';
 import { deleteItem, duplicateItem, GearMenu, type MenuItem } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
-import { type Period, type PresetKey, resolve } from '@/domain/period';
+import { type Period, type PresetKey, recut, resolve } from '@/domain/period';
 import { useReportTemplates } from '@/domain/reports';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { day, timeZone } from '@/format';
@@ -131,8 +131,18 @@ function ReportBody({
     }
   }, [fresh, catalog, spec]);
 
+  /// Settings opens over the report, so the zone can change under it: the same days are cut again and
+  /// run again, and an answer cut in the old zone never stands under the new one's name.
+  const zone = timeZone();
+  const [cutIn, setCutIn] = useState(zone);
+  if (cutIn !== zone) {
+    setCutIn(zone);
+    setSpan({ key: span.key, period: recut(span.key, span.period, cutIn) });
+    setResult(null);
+  }
+
   /// Read, a kept report runs by its id, which stamps its last run; a draft runs as it stands.
-  const asked = spec && JSON.stringify([editing ? spec : id, span.period, pick]);
+  const asked = spec && JSON.stringify([editing ? spec : id, span.period, pick, zone]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked stands for the run's inputs
   useEffect(() => {
     if (!mayRun || !spec) return;
@@ -252,9 +262,7 @@ function ReportBody({
           onSpan={(key, period) => setSpan({ key, period })}
           onUnits={setPick}
         />
-        <span className="text-label text-muted-foreground">
-          {m.reports_text_zone({ zone: timeZone() })}
-        </span>
+        <span className="text-label text-muted-foreground">{m.reports_text_zone({ zone })}</span>
         <div className="ml-auto flex items-center gap-2">
           {editing ? (
             <>
@@ -309,7 +317,7 @@ function ReportBody({
             <div data-print className="h-full overflow-y-auto">
               <h2 className="hidden pb-3 text-title font-semibold print:block">
                 {name} · {day(new Date(span.period.from))} – {day(new Date(span.period.to))} ·{' '}
-                {m.reports_text_zone({ zone: timeZone() })}
+                {m.reports_text_zone({ zone })}
               </h2>
               <ResultTable
                 result={result}

@@ -21,7 +21,7 @@ import { ROLE_META, ROLES } from '@/domain/meta';
 import { date, fieldNumber } from '@/format';
 import { numberOf } from '@/lib/number';
 import { m } from '@/paraglide/messages.js';
-import { organizationZone } from '@/readerZone';
+import { knowsOrganizationZone, organizationZone } from '@/readerZone';
 
 /**
  * A typed number, undefined when the text is not a number and the saved bound stands. A bound
@@ -249,7 +249,8 @@ export function DayRow({
       icon={icon}
       label={label}
       value={shown ? date(shown) : m.common_text_not_set()}
-      disabled={disabled}
+      // The day is saved as an instant, which a stand-in zone would put at the wrong midnight.
+      disabled={disabled || !knowsOrganizationZone()}
       className="p-2"
       look="editor"
     >

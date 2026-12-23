@@ -76,8 +76,9 @@ function Console() {
   const [asked, setAsked] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const asking = useRef(false);
+  const again = useRef(false);
 
-  const refresh = useCallback(() => {
+  const ask = useCallback(() => {
     // A burst of calls that all met a 401 asks once.
     if (asking.current) return;
     asking.current = true;
@@ -112,11 +113,20 @@ function Console() {
       )
       .finally(() => {
         asking.current = false;
+        if (!again.current) return;
+        again.current = false;
+        ask();
       });
   }, []);
 
-  useEffect(() => refresh(), [refresh]);
-  useEffect(() => onSessionLost(refresh), [refresh]);
+  /// After a write that changed `me`: an answer already on its way may predate it, so one more follows.
+  const refresh = useCallback(() => {
+    if (asking.current) again.current = true;
+    else ask();
+  }, [ask]);
+
+  useEffect(() => ask(), [ask]);
+  useEffect(() => onSessionLost(ask), [ask]);
 
   // Nothing is drawn until the session answers, or the console flashes its own door at
   // somebody who is already signed in.

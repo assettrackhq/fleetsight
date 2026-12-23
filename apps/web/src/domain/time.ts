@@ -35,8 +35,12 @@ export function lastDays(days: number, zone = timeZone()): { from: string; to: s
 /** What a datetime-local field reads and writes: the reader's own day and minute. */
 export const toLocalInput = (iso: string): string => fileStamp(Date.parse(iso)).replace(' ', 'T');
 
-/** The instant a datetime-local field names, or null while it is empty or unfinished. */
-export const fromLocalInput = (value: string): string | null => {
+/**
+ * The instant a datetime-local field names, or null while it is empty or unfinished. A field that still
+ * shows `was` means that very moment: its text drops the seconds, and which pass of an hour shown twice.
+ */
+export const fromLocalInput = (value: string, was?: string | null): string | null => {
+  if (was && toLocalInput(was) === value) return was;
   const wall = Date.parse(`${value}Z`);
   return Number.isNaN(wall) ? null : iso(instantOf(wall, timeZone()));
 };

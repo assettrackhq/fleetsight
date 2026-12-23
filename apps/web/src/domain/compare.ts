@@ -16,16 +16,35 @@ export const COMPARE_LABEL: Record<CompareKey, string> = {
   month: m.labels_select_compare_month(),
 };
 
-/** `iso` moved back on the reader's clock, so a day's bounds stay its bounds across a clock change. */
-function back(iso: string, days: number, months: number): string {
-  const t = new Date(wallAt(Date.parse(iso), timeZone()));
+/** A wall clock moved back by days and calendar months. */
+function wallBack(wall: number, days: number, months: number): number {
+  const t = new Date(wall);
   const day = t.getUTCDate();
   t.setUTCDate(1);
   t.setUTCMonth(t.getUTCMonth() - months);
   // 31 March a month back is the last of February, not 3 March.
   const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
   t.setUTCDate(Math.min(day, last) - days);
-  return new Date(instantOf(t.getTime(), timeZone())).toISOString();
+  return t.getTime();
+}
+
+/**
+ * `period` moved back on the reader's clock. Whole days are cut again where they land, since a day
+ * the clocks change in need not begin at midnight or last 24 hours; any other span keeps its times.
+ */
+function back(period: Period, days: number, months: number): Period {
+  if (wholeDays(period) !== null) {
+    const day = (iso: string) => {
+      const ymd = ymdOf(new Date(iso));
+      return new Date(wallBack(Date.parse(ymd), days, months)).toISOString().slice(0, 10);
+    };
+    return { from: ofDay(day(period.from)).from, to: ofDay(day(period.to)).to };
+  }
+  const moment = (iso: string) => {
+    const wall = wallBack(wallAt(Date.parse(iso), timeZone()), days, months);
+    return new Date(instantOf(wall, timeZone())).toISOString();
+  };
+  return { from: moment(period.from), to: moment(period.to) };
 }
 
 /** Whole days a day-bounded period covers, or null when its ends are not whole days. */
@@ -47,14 +66,14 @@ export function earlierOf(period: Period, compare: CompareKey | undefined): Peri
   if (compare === 'previous') {
     // A whole-day span shifts by its calendar days so a clock change stays at local midnight.
     const days = wholeDays(period);
-    if (days !== null) return { from: back(period.from, days, 0), to: back(period.to, days, 0) };
+    if (days !== null) return back(period, days, 0);
     return {
       from: new Date(from - 1 - (to - from)).toISOString(),
       to: new Date(from - 1).toISOString(),
     };
   }
   const [days, months] = compare === 'week' ? [7, 0] : [0, 1];
-  return { from: back(period.from, days, months), to: back(period.to, days, months) };
+  return back(period, days, months);
 }
 
 const valid = (iso: string | null): iso is string => !!iso && !Number.isNaN(Date.parse(iso));

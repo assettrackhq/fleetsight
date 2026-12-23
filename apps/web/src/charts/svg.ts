@@ -1,6 +1,6 @@
 // What the charts that draw their own svg share: the point under the pointer, a value scale and a
 // path through the values. Recharts draws the report views; these are for the timelines beside them.
-import { instantOf, wallAt } from '@routly/contract';
+import { instantOf, instantsOf, wallAt } from '@routly/contract';
 import { DAY_MS, SECOND_MS } from '@/domain/time';
 import { timeZone } from '@/format';
 
@@ -90,12 +90,15 @@ export function timeTicks(from: number, to: number, count = 5): { at: number; st
   // Stepping the reader's wall clock keeps a day a calendar day across a DST change rather than a
   // fixed count of hours.
   const zone = timeZone();
+  const lead = [from, to].map((ms) => wallAt(ms, zone) - ms);
+  const end = to + Math.max(...lead);
   const out: { at: number; step: number }[] = [];
-  const end = wallAt(to, zone);
-  let next = (Math.floor(wallAt(from, zone) / step) + 1) * step;
+  let next = Math.floor((from + Math.min(...lead)) / step) * step;
   for (; next <= end; next += step) {
-    const at = instantOf(next, zone);
-    if (at > from && at < to && at !== out.at(-1)?.at) out.push({ at, step });
+    // An hour the clocks show twice has its ticks in both passes and one they skip has none; a day
+    // whose midnight is skipped still begins.
+    const instants = step < DAY_MS ? instantsOf(next, zone) : [instantOf(next, zone)];
+    for (const at of instants) if (at > from && at < to) out.push({ at, step });
   }
-  return out;
+  return out.sort((a, b) => a.at - b.at);
 }

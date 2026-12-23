@@ -40,6 +40,8 @@ export async function exportAudit(query: URLSearchParams, names: Names) {
   const lines: Cell[][] = [
     [
       `${m.common_term_time()} (${timeZone()})`,
+      // An hour shown twice and a dropped fraction leave the reader's time short of one exact moment.
+      `${m.common_term_time()} (UTC)`,
       m.common_term_user(),
       m.settings_term_action(),
       m.settings_table_target(),
@@ -47,6 +49,7 @@ export async function exportAudit(query: URLSearchParams, names: Names) {
     ],
     ...entries.map((e) => [
       fileStampExact(Date.parse(e.at)),
+      e.at,
       e.actor,
       actionLabel(e.action),
       targetLabel(e, names),

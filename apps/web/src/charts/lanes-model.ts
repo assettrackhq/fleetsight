@@ -64,11 +64,14 @@ const evenFloor = (ms: number) => {
   return instantOf(wall - (wall % TWO_HOURS), timeZone());
 };
 
-/// The even hour of the reader's clock at or after `ms`.
+/// The even hour of the reader's clock at or after `ms`. In the second pass of an hour shown twice the
+/// clock's own answer is the first pass, already behind, so the hour is counted on from `ms`.
 const evenCeil = (ms: number) => {
   const wall = wallAt(ms, timeZone());
   const past = wall % TWO_HOURS;
-  return past === 0 ? ms : instantOf(wall - past + TWO_HOURS, timeZone());
+  if (past === 0) return ms;
+  const next = instantOf(wall - past + TWO_HOURS, timeZone());
+  return next > ms ? next : ms + TWO_HOURS - past;
 };
 
 /**

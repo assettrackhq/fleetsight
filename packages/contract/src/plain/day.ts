@@ -93,17 +93,39 @@ export function localAt(ms: number, zone: string): Local {
 
 export const dayIn = (ms: number, zone: string): string => localAt(ms, zone).day;
 
+/** The wall clock in `zone` at `ms`, as the epoch millisecond UTC reads the same day and time at. */
+export const wallAt = (ms: number, zone: string): number => ms + localAt(ms, zone).offset;
+
+/// What `wall` is under the offset in force before any change of the clocks near it, and after.
+const readings = (wall: number, zone: string): [number, number] => [
+  wall - localAt(wall - DAY_MS, zone).offset,
+  wall - localAt(wall + DAY_MS, zone).offset,
+];
+
 /**
- * The first instant of `day` in `zone`. The offset at UTC midnight is a guess that is wrong when
- * the clocks change that night, so the offset at the guess is tried too; of the two, the earlier
- * one that still reads as `day` wins, which is the first moment after a midnight a zone skips.
+ * Every instant a wall clock in `zone` reads `wall`, which is written as `wallAt` writes it, earliest
+ * first: one, two for a time the clocks show twice, none for one they skip.
+ */
+export const instantsOf = (wall: number, zone: string): number[] =>
+  [...new Set(readings(wall, zone))]
+    .filter((at) => wallAt(at, zone) === wall)
+    .sort((a, b) => a - b);
+
+/**
+ * The instant a wall clock in `zone` reads `wall`: the first of two, and for a time the clocks skip, as
+ * far past the change as it is past the gap's start.
+ */
+export const instantOf = (wall: number, zone: string): number =>
+  instantsOf(wall, zone)[0] ?? readings(wall, zone)[0];
+
+/**
+ * The first instant of `day` in `zone`: the first of two midnights where the clocks go back over one,
+ * and the first moment after a midnight the zone skips.
  */
 export function dayStart(day: string, zone: string): number {
-  const midnight = Date.parse(`${day}T00:00:00.000Z`);
-  const first = midnight - localAt(midnight, zone).offset;
-  const second = midnight - localAt(first, zone).offset;
-  const fits = [first, second].filter((at) => dayIn(at, zone) === day);
-  return fits.length > 0 ? Math.min(...fits) : first;
+  const both = readings(Date.parse(`${day}T00:00:00.000Z`), zone);
+  const fits = both.filter((at) => dayIn(at, zone) === day);
+  return fits.length > 0 ? Math.min(...fits) : both[0];
 }
 
 /** `day` in `zone` as a half-open span. A day the clocks change in is 23 or 25 hours long. */
@@ -111,18 +133,3 @@ export const daySpan = (day: string, zone: string): { start: number; end: number
   start: dayStart(day, zone),
   end: dayStart(shiftDay(day, 1), zone),
 });
-
-/** The wall clock in `zone` at `ms`, as the epoch millisecond UTC reads the same day and time at. */
-export const wallAt = (ms: number, zone: string): number => ms + localAt(ms, zone).offset;
-
-/**
- * The instant a wall clock in `zone` reads `wall`, which is written as `wallAt` writes it. The offsets
- * a day either side are the ones in force before and after any change near it. A time the clocks show
- * twice is the first of the two; one they skip is as far past the change as it is past the gap's start.
- */
-export function instantOf(wall: number, zone: string): number {
-  const before = wall - localAt(wall - DAY_MS, zone).offset;
-  const after = wall - localAt(wall + DAY_MS, zone).offset;
-  const fits = [before, after].filter((at) => wallAt(at, zone) === wall);
-  return fits.length > 0 ? Math.min(...fits) : before;
-}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dayIn, daySpan, instantOf, isZone, wallAt } from './day.js';
+import { dayIn, daySpan, dayStart, instantOf, instantsOf, isZone, wallAt } from './day.js';
 import { HOUR_MS } from './units.js';
 
 it('starts a Warsaw day an hour before UTC midnight in winter and two in summer', () => {
@@ -45,4 +45,21 @@ it('reads a wall clock back to its instant, on the days the clocks change too', 
   expect(instant('2026-10-25T12:00')).toBe('2026-10-25T11:00');
   const at = Date.parse('2026-07-15T08:09:10.123Z');
   expect(instantOf(wallAt(at, 'America/New_York'), 'America/New_York')).toBe(at);
+});
+
+it('starts a day at the first of two midnights, and after a midnight the zone skips', () => {
+  const start = (day: string, zone: string) => new Date(dayStart(day, zone)).toISOString();
+  expect(start('2020-10-24', 'Asia/Gaza')).toBe('2020-10-23T21:00:00.000Z');
+  expect(start('2026-03-08', 'America/Havana')).toBe('2026-03-08T05:00:00.000Z');
+  expect(start('2026-03-09', 'America/Havana')).toBe('2026-03-09T04:00:00.000Z');
+});
+
+it('names both instants of a time shown twice and none of one skipped', () => {
+  const all = (wall: string) =>
+    instantsOf(Date.parse(`${wall}:00.000Z`), 'Europe/Warsaw').map((at) =>
+      new Date(at).toISOString().slice(0, 16),
+    );
+  expect(all('2026-10-25T02:30')).toEqual(['2026-10-25T00:30', '2026-10-25T01:30']);
+  expect(all('2026-03-29T02:30')).toEqual([]);
+  expect(all('2026-07-15T02:30')).toEqual(['2026-07-15T00:30']);
 });

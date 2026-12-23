@@ -20,17 +20,23 @@ import { windowOf } from '@/charts/lanes-model';
 import { timeTicks } from '@/charts/svg';
 import { DayStrip } from '@/components/domain/DayStrip';
 import { periodText } from '@/components/domain/PeriodField';
-import { MomentField } from '@/components/domain/video/footage/time';
+import { MomentField, typedMoment } from '@/components/domain/video/footage/time';
 import { calendarDayOf, formatDay } from '@/components/ui/field/typed';
 import { earlierOf } from '@/domain/compare';
-import { addDays, ofDay, resolve } from '@/domain/period';
+import { addDays, ofDay, recut, resolve } from '@/domain/period';
 import { runDays } from '@/domain/reports';
 import { fromLocalInput, lastDays, todayYmd, toLocalInput } from '@/domain/time';
 import { at, bucket, clock, date, day, dayHeading, fileStamp, month, timeZone } from '@/format';
 import { exportAudit } from '@/screens/log/auditExport';
 import { csv } from '@/screens/reports/export';
 import { neighbourSpans } from '@/screens/unit/series-days';
-import { adoptZones, BROWSER_ZONE, forgetZones, organizationZone } from './readerZone';
+import {
+  adoptZones,
+  BROWSER_ZONE,
+  forgetZones,
+  knowsOrganizationZone,
+  organizationZone,
+} from './readerZone';
 
 const NOW = '2026-12-09T20:30:00.000Z';
 const read = (readerTimezone: string, organizationTimezone: string | null = null) =>
@@ -161,6 +167,7 @@ describe('a reader in another zone than the browser', () => {
     const [text, name] = saved.mock.calls[0] ?? [];
     expect(text).toContain('Time (Asia/Tokyo)');
     expect(text).toContain('2026-12-10 05:30:00');
+    expect(text).toContain(NOW);
     expect(name).toBe('audit-2026-12-10.csv');
   });
 });
@@ -177,6 +184,7 @@ describe('the zone itself', () => {
     read('Mars/Olympus', 'Mars/Olympus');
     expect(timeZone()).toBe(BROWSER_ZONE);
     expect(organizationZone()).toBe('UTC');
+    expect(knowsOrganizationZone()).toBe(false);
   });
 
   it('is the browser’s again once nobody is signed in', () => {
@@ -248,4 +256,67 @@ describe('the days the clocks change on', () => {
       Array(4).fill('00:00'),
     );
   });
+
+  const utc = (iso: string) => Date.parse(`2026-${iso}:00.000Z`);
+  const ticks = (from: string, to: string, count = 5) =>
+    timeTicks(utc(from), utc(to), count).map((t) => new Date(t.at).toISOString().slice(5, 16));
+
+  it('tick both passes of an hour shown twice and none of one skipped', () => {
+    expect(ticks('10-25T01:10', '10-25T01:50')).toEqual([
+      '10-25T01:20',
+      '10-25T01:30',
+      '10-25T01:40',
+    ]);
+    expect(ticks('10-25T00:40', '10-25T01:20')).toEqual([
+      '10-25T00:50',
+      '10-25T01:00',
+      '10-25T01:10',
+    ]);
+    expect(ticks('03-29T00:30', '03-29T02:30', 4)).toEqual([
+      '03-29T01:00',
+      '03-29T01:30',
+      '03-29T02:00',
+    ]);
+  });
+
+  it('keep a trip in the second pass inside the lane chart', () => {
+    read('Antarctica/Troll');
+    const span = { from: utc('10-25T01:10'), to: utc('10-25T01:30'), kind: 'trip' };
+    const { start, end } = windowOf(
+      [{ unit: 'Van', spans: [span], driving: 1, parked: () => [] }],
+      Date.parse(NOW),
+    );
+    expect(start).toBeLessThanOrEqual(span.from);
+    expect(end).toBeGreaterThanOrEqual(span.to);
+  });
+
+  it('take a typed hour as the clock reads it', () => {
+    const shown = clock(new Date(typedMoment(utc('03-29T00:30'), 3 * HOUR_MS)).toISOString());
+    expect(shown).toBe('04:30');
+    expect(typedMoment(utc('10-25T01:30'), 60_000)).toBe(utc('10-25T01:31'));
+  });
+
+  it('leave a moment nobody retyped as it was', () => {
+    const second = '2026-10-25T01:30:20.000Z';
+    expect(fromLocalInput(toLocalInput(second), second)).toBe(second);
+    expect(fromLocalInput('2026-10-25T04:00', second)).toBe('2026-10-25T03:00:00.000Z');
+  });
+
+  it('compare whole days as whole days where midnight is skipped', () => {
+    read('America/Havana');
+    expect(earlierOf(ofDay('2026-03-08'), 'previous')).toEqual(ofDay('2026-03-07'));
+    expect(earlierOf(ofDay('2026-03-15'), 'week')).toEqual(ofDay('2026-03-08'));
+  });
+});
+
+it('cuts the same days again when the zone changes under them', () => {
+  read('Asia/Tokyo');
+  const picked = { from: ofDay('2026-12-01').from, to: ofDay('2026-12-03').to };
+  read('America/New_York');
+  expect(recut(null, picked, 'Asia/Tokyo')).toEqual({
+    from: ofDay('2026-12-01').from,
+    to: ofDay('2026-12-03').to,
+  });
+  expect(recut('today', picked, 'Asia/Tokyo')).toEqual(ofDay('2026-12-09'));
+  expect(recut(null, { from: '', to: '' }, 'Asia/Tokyo')).toEqual({ from: '', to: '' });
 });

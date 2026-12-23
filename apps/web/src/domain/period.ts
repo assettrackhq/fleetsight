@@ -1,7 +1,7 @@
 // Time as the screens ask for it. A unit's screens look at one day, picked off a strip of days;
 // a fleet-wide list looks at a named span ("Last 7 days") or a stretch of days on a calendar.
 
-import { daySpan, shiftDay } from '@routly/contract';
+import { dayIn, daySpan, shiftDay } from '@routly/contract';
 import { createContext, useContext } from 'react';
 import { limits } from '@/app/limits';
 import { timeZone, day as ymdOf } from '@/format';
@@ -28,6 +28,16 @@ export const LIST_PRESETS: PresetKey[] = PRESETS.map((p) => p.key);
 export function ofDay(ymd: string): Period {
   const { start, end } = daySpan(ymd, timeZone());
   return { from: new Date(start).toISOString(), to: new Date(end - 1).toISOString() };
+}
+
+/** `period` as it was picked in `zone`, cut again for the reader's zone now: the same days by name. */
+export function recut(key: PresetKey | null, period: Period, zone: string): Period {
+  if (key) return resolve(key);
+  const named = (iso: string) => ofDay(dayIn(Date.parse(iso), zone));
+  return {
+    from: period.from && named(period.from).from,
+    to: period.to && named(period.to).to,
+  };
 }
 
 /** The day `n` days after a "YYYY-MM-DD" day. */
