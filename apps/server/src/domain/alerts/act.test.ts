@@ -1069,6 +1069,29 @@ it("does not hold one alert's webhook behind an older pending webhook of another
   expect((await actionsOf(other))[0]).toMatchObject({ tries: 1 });
 });
 
+it('sends another alert though one webhook hangs, instead of letting it stall the queue', async () => {
+  const hang: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/hang' };
+  const live: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/live' };
+  const hanging = await fired(await made([hang], { name: 'Hanging' }), {}, NOW, later(-120_000));
+  const other = await fired(await made([live], { name: 'Other alert' }), {}, NOW, later(-60_000));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  outbound.postSigned.mockImplementation(async (url: string) => {
+    if (url === hang.url) {
+      await gate;
+      return { status: 204 };
+    }
+    release();
+    return { status: 204 };
+  });
+
+  await runFirings(NOW);
+  expect((await actionsOf(hanging))[0]).toMatchObject({ status: 'done' });
+  expect((await actionsOf(other))[0]).toMatchObject({ status: 'done' });
+});
+
 it('keeps a webhook waiting past the latest a firing is news, where other actions are skipped', async () => {
   const id = await made([{ kind: 'popup', to: { ...nobody, userIds: ['olga'] } }, HOOK]);
   const firing = await fired(id, {}, new Date(NOW.getTime() - limits.firings.latest - 60_000));

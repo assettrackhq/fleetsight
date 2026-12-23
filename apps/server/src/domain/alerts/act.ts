@@ -19,8 +19,11 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
+import { deleteInBites } from '../../db/bites.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
+import { inTurn } from '../../infra/inTurn.js';
+import { mapLimit } from '../../infra/mapLimit.js';
 import { perform, sceneOf } from './deeds.js';
 import { Hopeless, Skipped, Unfinished } from './tries.js';
 
@@ -195,18 +198,16 @@ async function runOne(id: string, now: Date): Promise<boolean> {
   return true;
 }
 
-/**
- * Runs every action that is due, live firings before late ones, oldest firing first and each
- * firing's actions in their order; answers how many tries were made. Once a run has lasted
- * `FS_FIRINGS_EVERY_SECONDS` it stops starting late actions, so the next tick takes new live ones
- * first. A failed try waits twice as long as the one before, up to
- * `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` (`FS_WEBHOOK_TRIES` for a webhook)
- * the action is recorded failed.
- */
-export async function runFirings(now = new Date()): Promise<number> {
-  await settleUnwanted(now);
-  const ids = await db
-    .select({ id: alertAction.id, status: alertFiring.status })
+type Group = { status: string; actions: { id: string; kind: string }[] };
+
+const groupsByFiring = async (now: Date): Promise<Group[]> => {
+  const rows = await db
+    .select({
+      id: alertAction.id,
+      firingId: alertAction.firingId,
+      kind: alertAction.kind,
+      status: alertFiring.status,
+    })
     .from(alertAction)
     .innerJoin(alertFiring, eq(alertFiring.id, alertAction.firingId))
     .where(due(now))
@@ -216,13 +217,66 @@ export async function runFirings(now = new Date()): Promise<number> {
       asc(alertFiring.id),
       asc(alertAction.index),
     );
+  const groups: Group[] = [];
+  const byFiring = new Map<string, Group>();
+  for (const { id, firingId, kind, status } of rows) {
+    let group = byFiring.get(firingId);
+    if (!group) {
+      group = { status, actions: [] };
+      byFiring.set(firingId, group);
+      groups.push(group);
+    }
+    group.actions.push({ id, kind });
+  }
+  return groups;
+};
+
+/** The hour's letter cap is counted from rows this run has written, so letters go in turn. */
+const lettersTurn = inTurn();
+
+/**
+ * Runs every action that is due, live firings before late ones, oldest firing first and each
+ * firing's actions in their order; answers how many tries were made. Distinct firings run
+ * concurrently, up to `FS_FIRINGS_AT_ONCE`, so a slow action holds only its own firing's place in
+ * the queue. Once a run has lasted `FS_FIRINGS_EVERY_SECONDS` it stops starting late actions, so
+ * the next tick takes new live ones first. A failed try waits twice as long as the one before, up
+ * to `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` (`FS_WEBHOOK_TRIES` for a
+ * webhook) the action is recorded failed.
+ */
+export async function runFirings(now = new Date()): Promise<number> {
+  await settleUnwanted(now);
   const started = Date.now();
   let ran = 0;
-  for (const { id, status } of ids) {
-    if (status === 'late' && Date.now() - started >= limits.firings.every) break;
-    if (await runOne(id, now)) ran += 1;
+  /// An action the claim refused waits for what held it: another run's try, or an older webhook
+  /// of the same alert this pass has not finished. The next pass takes it once that is done; one
+  /// that claims nothing is held by a run that is not this one and ends the loop.
+  for (;;) {
+    const groups = await groupsByFiring(now);
+    if (groups.length === 0) return ran;
+    let claimed = 0;
+    const take = async ({ id, kind }: { id: string; kind: string }) => {
+      const one = () => runOne(id, now);
+      if (await (kind === 'email' ? lettersTurn(one) : one())) claimed += 1;
+    };
+    const pass = async (group: Group, late: boolean) => {
+      for (const action of group.actions) {
+        if (late && Date.now() - started >= limits.firings.every) return;
+        await take(action);
+      }
+    };
+    await mapLimit(
+      groups.filter((group) => group.status !== 'late'),
+      limits.firings.atOnce,
+      (group) => pass(group, false),
+    );
+    await mapLimit(
+      groups.filter((group) => group.status === 'late'),
+      limits.firings.atOnce,
+      (group) => pass(group, true),
+    );
+    if (claimed === 0) return ran;
+    ran += claimed;
   }
-  return ran;
 }
 
 /**
@@ -257,8 +311,11 @@ export async function latestAlertAlarm(
 }
 
 /** Drops firings that happened before `cut`, their actions with them; answers how many. */
-export async function dropFiringsBefore(cut: Date): Promise<number> {
-  return (
-    await db.delete(alertFiring).where(lt(alertFiring.at, cut)).returning({ id: alertFiring.id })
-  ).length;
+export function dropFiringsBefore(cut: Date): Promise<number> {
+  return deleteInBites(
+    (bite) => sql`
+      delete from ${alertFiring} where ${alertFiring.id} in (
+        select id from ${alertFiring} where ${lt(alertFiring.at, cut)} limit ${bite}
+      )`,
+  );
 }
