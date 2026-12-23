@@ -25,7 +25,7 @@ type Schema = typeof schema;
 export type Db = PgDatabase<PgQueryResultHKT, Schema>;
 export type Tx = PgTransaction<PgQueryResultHKT, Schema, ExtractTablesWithRelations<Schema>>;
 
-const migrationsFolder = join(fileURLToPath(new URL('../../', import.meta.url)), 'drizzle');
+export const migrationsFolder = join(fileURLToPath(new URL('../../', import.meta.url)), 'drizzle');
 
 /// What the raw reads (the reports engine, the health probe) go through: text with $1 markers.
 type Raw = (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -49,9 +49,10 @@ export interface Where {
   url: string;
   /// PGlite's folder, or `memory://`.
   dir: string;
-  /// A PGlite dump to start from instead of an empty folder. It already carries the migrations, so
-  /// opening it skips the migrator: the test suite migrates one database and opens each file's from
-  /// it, which is several times cheaper than migrating each.
+  /// A PGlite dump to start from instead of an empty folder. Passing it says the dump already carries
+  /// the migrations, so opening it skips the migrator; a caller that cannot be sure calls `migrate()`
+  /// on what opening returns. The test suite migrates one database, opens each file's from it, and
+  /// migrates on when the dump's stamp no longer matches the migrations folder.
   from?: Blob;
   /// Told when the pool loses an idle connection, which would otherwise end the process.
   onError: (err: unknown) => void;
