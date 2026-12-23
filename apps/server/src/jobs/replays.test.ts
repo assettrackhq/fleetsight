@@ -78,15 +78,18 @@ it('recomputes different units side by side, so one slow chunk does not hold the
   const chunk = storedFixes.chunk;
   const spy = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (ident, ...rest) => {
     order.push(`${ident}:begin`);
-    /// The good chunk opens the gate only once the gated chunk is running inside its turn: a
-    /// runner doing one unit after another never starts the good one while the bad one waits.
+    /// The bad chunk waits for the good chunk to finish its whole call, so the serial runner can
+    /// never see bad:end before good:end; a parallel runner starts the good one regardless.
     if (ident === 'rp-bad') {
       badBegun();
       await badGate;
     }
     if (ident === 'rp-good') {
       await badStarted;
+      const out = await chunk(ident, ...rest);
+      order.push(`${ident}:end`);
       releaseBad();
+      return out;
     }
     const out = await chunk(ident, ...rest);
     order.push(`${ident}:end`);

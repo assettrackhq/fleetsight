@@ -132,6 +132,10 @@ export interface ToolShape {
     idempotentHint: boolean;
     openWorldHint: boolean;
   };
+  /// True when the write reaches a process-wide (`ALL`) turn of its own: on every database it takes
+  /// that lane before its transaction opens, so a pooled write cannot hold a row lock while queued
+  /// for the lane another write needs.
+  processLane?: boolean;
   run: Handler;
 }
 

@@ -73,12 +73,15 @@ async function rehearse(shape: ToolShape, asked: Record<string, unknown>, caller
  * paths. A write runs in one transaction with its own audit row, so the refusal's "nothing was
  * changed" holds whichever of the two threw. A dry run leaves the row a read leaves.
  *
- * On a single-connection database (PGlite) a write takes the process-wide lane before its
+ * On a single-connection database (PGlite) every write takes the process-wide lane before its
  * transaction opens: a transaction holds the one connection to its end, so a lane waited for from
  * inside it could never be freed by the turn holding the lane, which needs that connection to
  * finish; waiting first, with no connection open, cannot cross. A pooled PostgreSQL database has
- * no such constraint, so there the write opens straight away and its domain helpers wait only on
- * the unit lanes it touches; taking `ALL` there would freeze every ingest for an unrelated save.
+ * no such constraint for the narrower unit lanes, so there other writes open straight away and
+ * wait only on the unit lanes they touch; taking `ALL` there would freeze every ingest for an
+ * unrelated save. A write declared `processLane` reaches `ALL` itself, and on a pooled database a
+ * transaction holding a row lock while queueing for `ALL` can deadlock against a write holding
+ * that row's unit lane, so those wait for `ALL` before opening their transaction everywhere.
  */
 async function attempt(
   spec: (typeof SERVED)[number],
@@ -101,8 +104,9 @@ async function attempt(
         dry
           ? rehearse(shape, converted, caller)
           : atomically(async () => await shape.run(converted, caller));
+      const everywhere = deps().database.singleConnection || shape.processLane === true;
       const raw = await (spec.writes
-        ? deps().database.singleConnection
+        ? everywhere
           ? serially(ALL, write)
           : write()
         : shape.run(converted, caller));

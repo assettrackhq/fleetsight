@@ -43,8 +43,8 @@ export async function batchLanes(batch: IngestBatch): Promise<{ lanes: string[];
   const owners = await ownersNow(unitsOf(batch));
   const lanes: string[] = [];
   for (const [ident, id] of owners) lanes.push(id ? unitLane(id) : identLane(ident));
-  const requests = (batch.uploads ?? [])
-    .map((upload) => (upload as { requestId?: unknown }).requestId)
+  const requests = [...(batch.uploads ?? []), ...(batch.media ?? [])]
+    .map((row) => (row as { requestId?: unknown }).requestId)
     .filter((id): id is string => typeof id === 'string');
   for (const row of await requestsOn(requests)) lanes.push(unitLane(row.id));
   return { lanes, owners };

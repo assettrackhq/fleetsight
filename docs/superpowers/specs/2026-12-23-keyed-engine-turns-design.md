@@ -95,10 +95,11 @@ whichever context released the lane. A turn runs under a lease: the keys it owns
 marked dead when the turn releases them. A `serially` called inside a live lease is a nested turn
 of the same chain: it borrows the lease's keys (counted again, so a nested turn that outlives its
 parent keeps them held) and still counts as running. It may not take new keys: asking for any key
-outside the lease (including `*`) rejects at once instead of waiting, because a nested turn waiting
-for a key its parent holds is a deadlock (two crossed nested turns, or a keyed turn asking for
-`*`). A callback resumed from a released turn's async context still sees that lease, but it is
-dead, so the call queues as a root turn instead of borrowing keys nobody holds. The scheduler
+outside the lease (including `*`) rejects at once instead of waiting, because a nested turn asking
+for a new key while its parent keeps its existing lanes is a deadlock (two parents each nesting for
+the key the other holds, or a keyed parent nesting for `*`). A callback resumed from a released
+turn's async context still sees that lease, but it is dead, so the call queues as a root turn
+instead of borrowing keys nobody holds. The scheduler
 counts running turns apart from held keys, so a turn on no keys still holds `*` back until it
 completes.
 The change is in-process only; a second server process needs database locks and is out of scope.

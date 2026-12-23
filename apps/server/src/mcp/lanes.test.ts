@@ -76,74 +76,120 @@ function holdingLane(id: string) {
   return { release: () => release(), turn, read: () => read };
 }
 
-it('runs a unit change beside a turn holding that unit, both completing', async () => {
-  await db
-    .insert(vehicle)
-    .values({ id: 'lane-change', ident: 'lane-change-ident', name: 'Before' });
-  const client = await connect();
-  const holder = holdingLane('lane-change');
-  const write = client.callTool({
-    name: 'update_unit',
-    arguments: { unitId: 'lane-change', name: 'After' },
+/// Holds the process-wide lane until released, resolving `began` once it is held.
+async function holdingAll() {
+  let release = () => {};
+  const parked = new Promise<void>((done) => (release = done));
+  let began = () => {};
+  const started = new Promise<void>((done) => (began = done));
+  const turn = serially(ALL, async () => {
+    began();
+    await parked;
   });
-  await askedTheProcessLane();
-  holder.release();
-  const answer = (await within(write, 'update_unit deadlocked with the engine turn')) as {
-    isError?: boolean;
-  };
-  await within(holder.turn, 'the engine turn could not read the database while the write waited');
-  expect(answer.isError).toBeFalsy();
-  expect(holder.read()).toBe(1);
-  const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'lane-change'));
-  expect(row?.name).toBe('After');
-});
+  await started;
+  return { release: () => release(), turn };
+}
 
-it('runs a unit removal beside a turn holding that unit, both completing', async () => {
-  await db.insert(vehicle).values({ id: 'lane-remove', ident: 'lane-remove-ident', name: 'Gone' });
-  const client = await connect();
-  const holder = holdingLane('lane-remove');
-  const write = client.callTool({
-    name: 'remove_unit',
-    arguments: { unitId: 'lane-remove' },
-  });
-  await askedTheProcessLane();
-  holder.release();
-  const answer = (await within(write, 'remove_unit deadlocked with the engine turn')) as {
-    isError?: boolean;
-  };
-  await within(holder.turn, 'the engine turn could not read the database while the write waited');
-  expect(answer.isError).toBeFalsy();
-  expect(holder.read()).toBe(1);
-  expect(await db.select().from(vehicle).where(eq(vehicle.id, 'lane-remove'))).toEqual([]);
-});
+it.skipIf(!deps().database.singleConnection)(
+  'runs a unit change beside a turn holding that unit, both completing',
+  async () => {
+    await db
+      .insert(vehicle)
+      .values({ id: 'lane-change', ident: 'lane-change-ident', name: 'Before' });
+    const client = await connect();
+    const holder = holdingLane('lane-change');
+    try {
+      const write = client.callTool({
+        name: 'update_unit',
+        arguments: { unitId: 'lane-change', name: 'After' },
+      });
+      await askedTheProcessLane();
+      holder.release();
+      const answer = (await within(write, 'update_unit deadlocked with the engine turn')) as {
+        isError?: boolean;
+      };
+      await within(
+        holder.turn,
+        'the engine turn could not read the database while the write waited',
+      );
+      expect(answer.isError).toBeFalsy();
+      expect(holder.read()).toBe(1);
+      const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'lane-change'));
+      expect(row?.name).toBe('After');
+    } finally {
+      holder.release();
+    }
+  },
+);
 
-it('queues two concurrent writes for the process lane on PGlite and runs both', async () => {
-  await db.insert(vehicle).values({ id: 'lane-two', ident: 'lane-two-ident', name: 'Start' });
-  const first = await connect();
-  const second = await connect();
-  const holder = holdingLane('lane-two');
-  const one = first.callTool({
-    name: 'update_unit',
-    arguments: { unitId: 'lane-two', name: 'One' },
-  });
-  await askedTheProcessLane(1);
-  const two = second.callTool({
-    name: 'update_unit',
-    arguments: { unitId: 'lane-two', name: 'Two' },
-  });
-  await askedTheProcessLane(2);
-  holder.release();
-  const answers = (await within(
-    Promise.all([one, two]),
-    'two MCP writes deadlocked with the engine turn',
-    5_000,
-  )) as { isError?: boolean }[];
-  await within(holder.turn, 'the engine turn could not read the database while the writes waited');
-  expect(answers.map((answer) => answer.isError)).toEqual([undefined, undefined]);
-  expect(holder.read()).toBe(1);
-  const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'lane-two'));
-  expect(row?.name).toBe('Two');
-});
+it.skipIf(!deps().database.singleConnection)(
+  'runs a unit removal beside a turn holding that unit, both completing',
+  async () => {
+    await db
+      .insert(vehicle)
+      .values({ id: 'lane-remove', ident: 'lane-remove-ident', name: 'Gone' });
+    const client = await connect();
+    const holder = holdingLane('lane-remove');
+    try {
+      const write = client.callTool({
+        name: 'remove_unit',
+        arguments: { unitId: 'lane-remove' },
+      });
+      await askedTheProcessLane();
+      holder.release();
+      const answer = (await within(write, 'remove_unit deadlocked with the engine turn')) as {
+        isError?: boolean;
+      };
+      await within(
+        holder.turn,
+        'the engine turn could not read the database while the write waited',
+      );
+      expect(answer.isError).toBeFalsy();
+      expect(holder.read()).toBe(1);
+      expect(await db.select().from(vehicle).where(eq(vehicle.id, 'lane-remove'))).toEqual([]);
+    } finally {
+      holder.release();
+    }
+  },
+);
+
+it.skipIf(!deps().database.singleConnection)(
+  'queues two concurrent writes for the process lane on PGlite and runs both',
+  async () => {
+    await db.insert(vehicle).values({ id: 'lane-two', ident: 'lane-two-ident', name: 'Start' });
+    const first = await connect();
+    const second = await connect();
+    const holder = holdingLane('lane-two');
+    try {
+      const one = first.callTool({
+        name: 'update_unit',
+        arguments: { unitId: 'lane-two', name: 'One' },
+      });
+      await askedTheProcessLane(1);
+      const two = second.callTool({
+        name: 'update_unit',
+        arguments: { unitId: 'lane-two', name: 'Two' },
+      });
+      await askedTheProcessLane(2);
+      holder.release();
+      const answers = (await within(
+        Promise.all([one, two]),
+        'two MCP writes deadlocked with the engine turn',
+        5_000,
+      )) as { isError?: boolean }[];
+      await within(
+        holder.turn,
+        'the engine turn could not read the database while the writes waited',
+      );
+      expect(answers.map((answer) => answer.isError)).toEqual([undefined, undefined]);
+      expect(holder.read()).toBe(1);
+      const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'lane-two'));
+      expect(row?.name).toBe('Two');
+    } finally {
+      holder.release();
+    }
+  },
+);
 
 it('does not take the process lane on a pooled database, so another unit turn runs beside it', async () => {
   const saved = deps();
@@ -155,29 +201,74 @@ it('does not take the process lane on a pooled database, so another unit turn ru
     ]);
     const client = await connect();
     const holder = holdingLane('mc-held');
-    const write = client.callTool({
-      name: 'update_unit',
-      arguments: { unitId: 'mc-write', name: 'After' },
-    });
-    let read = '';
-    const ingest = serially(unitLane('mc-ingest'), async () => {
-      const [found] = await db
-        .select({ id: vehicle.id })
-        .from(vehicle)
-        .where(eq(vehicle.id, 'mc-other'));
-      read = found?.id ?? '';
-    });
-    const [answer] = (await within(
-      Promise.all([write, ingest]),
-      'an MCP write on a pooled database waited for the held unit lane',
-      2_000,
-    )) as [{ isError?: boolean }, undefined];
-    expect(answer.isError).toBeFalsy();
-    expect(read).toBe('mc-other');
-    holder.release();
-    await within(holder.turn, 'the held unit turn did not finish');
-    const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'mc-write'));
-    expect(row?.name).toBe('After');
+    try {
+      const write = client.callTool({
+        name: 'update_unit',
+        arguments: { unitId: 'mc-write', name: 'After' },
+      });
+      let read = '';
+      const ingest = serially(unitLane('mc-ingest'), async () => {
+        const [found] = await db
+          .select({ id: vehicle.id })
+          .from(vehicle)
+          .where(eq(vehicle.id, 'mc-other'));
+        read = found?.id ?? '';
+      });
+      const [answer] = (await within(
+        Promise.all([write, ingest]),
+        'an MCP write on a pooled database waited for the held unit lane',
+        2_000,
+      )) as [{ isError?: boolean }, undefined];
+      expect(answer.isError).toBeFalsy();
+      expect(read).toBe('mc-other');
+      holder.release();
+      await within(holder.turn, 'the held unit turn did not finish');
+      const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'mc-write'));
+      expect(row?.name).toBe('After');
+    } finally {
+      holder.release();
+    }
+  } finally {
+    install(saved);
+  }
+});
+
+it('takes the process lane before opening a transaction on a pooled database', async () => {
+  const saved = deps();
+  install({ ...saved, database: { ...saved.database, singleConnection: false } });
+  try {
+    await db
+      .insert(vehicle)
+      .values({ id: 'pooled-remove', ident: 'pooled-remove-ident', name: 'Gone' });
+    const client = await connect();
+    const holder = await holdingAll();
+    try {
+      const write = client.callTool({
+        name: 'remove_unit',
+        arguments: { unitId: 'pooled-remove' },
+      });
+      await askedTheProcessLane();
+      /// While the write waits for the lane it has no transaction open: a query on the one
+      /// connection settles, where a transaction held across the wait would block it.
+      const seen = await within(
+        db
+          .select({ id: vehicle.id })
+          .from(vehicle)
+          .where(eq(vehicle.id, 'pooled-remove'))
+          .then((rows) => rows.length),
+        'the pooled remove_unit opened its transaction before taking the process lane',
+      );
+      expect(seen).toBe(1);
+      holder.release();
+      const answer = (await within(write, 'remove_unit deadlocked with the process lane')) as {
+        isError?: boolean;
+      };
+      expect(answer.isError).toBeFalsy();
+      expect(await db.select().from(vehicle).where(eq(vehicle.id, 'pooled-remove'))).toEqual([]);
+    } finally {
+      holder.release();
+      await within(holder.turn, 'the process-lane holder did not finish');
+    }
   } finally {
     install(saved);
   }

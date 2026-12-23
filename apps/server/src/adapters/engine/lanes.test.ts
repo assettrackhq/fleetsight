@@ -139,41 +139,47 @@ it('takes a lane its own chain already holds without waiting for it', async () =
   expect(order).toEqual(['inner', 'outer']);
 });
 
-it('queues a callback that outlived an ALL turn behind the lane it now asks for', async () => {
+it('queues a continuation that outlived an ALL turn behind the lane it now asks for', async () => {
   const order: string[] = [];
-  let deferred = () => Promise.resolve();
+  let resume = () => {};
+  const gate = new Promise<void>((done) => (resume = done));
+  let late = Promise.resolve();
   await serially(ALL, async () => {
-    deferred = () =>
+    /// Created inside the turn, so its continuation keeps that turn's async context after it ends.
+    late = gate.then(() =>
       serially(unitLane('late'), async () => {
         order.push('late');
-      });
+      }),
+    );
   });
   const holder = held(unitLane('late'));
-  const ran = deferred();
-  expect(waitingKeys()).toEqual([unitLane('late')]);
-  await Promise.resolve();
+  resume();
+  await until(() => waitingKeys().includes(unitLane('late')), 'the late turn never queued');
   expect(order).toEqual([]);
   holder.release();
-  await Promise.all([holder.done, ran]);
+  await within(Promise.all([holder.done, late]), 'the late turn deadlocked behind its holder');
   expect(order).toEqual(['late']);
 });
 
-it('queues a callback that outlived a unit turn behind an ALL turn', async () => {
+it('queues a continuation that outlived a unit turn behind an ALL turn', async () => {
   const order: string[] = [];
-  let deferred = () => Promise.resolve();
+  let resume = () => {};
+  const gate = new Promise<void>((done) => (resume = done));
+  let late = Promise.resolve();
   await serially(unitLane('gone'), async () => {
-    deferred = () =>
+    /// Created inside the turn, so its continuation keeps that turn's async context after it ends.
+    late = gate.then(() =>
       serially(unitLane('gone'), async () => {
         order.push('deferred');
-      });
+      }),
+    );
   });
   const everywhere = held(ALL);
-  const ran = deferred();
-  expect(waitingKeys()).toEqual([unitLane('gone')]);
-  await Promise.resolve();
+  resume();
+  await until(() => waitingKeys().includes(unitLane('gone')), 'the late turn never queued');
   expect(order).toEqual([]);
   everywhere.release();
-  await Promise.all([everywhere.done, ran]);
+  await within(Promise.all([everywhere.done, late]), 'the late turn deadlocked behind ALL');
   expect(order).toEqual(['deferred']);
 });
 

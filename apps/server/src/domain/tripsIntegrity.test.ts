@@ -468,17 +468,29 @@ it('resumes a recompute a failure stopped, past a sweep that leaves the unit alo
 
   const order: string[] = [];
   let chunks = 0;
+  let enteredFirst = () => {};
+  const firstChunk = new Promise<void>((done) => (enteredFirst = done));
+  let releaseFirst = () => {};
+  const firstGate = new Promise<void>((done) => (releaseFirst = done));
   const failing = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
     if (args[3] > 1) {
       chunks += 1;
       order.push('chunk');
-      if (chunks === 1) await serially(unitLane('other'), async () => order.push('other unit'));
+      if (chunks === 1) {
+        enteredFirst();
+        await firstGate;
+      }
       if (chunks > 1) throw new Error('the database went away');
     }
     return read(...args);
   });
   await requestReplay('resumed', at(0));
-  expect(await runReplays(at(90))).toBe(0);
+  const run = runReplays(at(90));
+  await firstChunk;
+  /// The other unit's turn is a root turn, not a nested one: it runs while the resumed chunk waits.
+  await serially(unitLane('other'), async () => order.push('other unit'));
+  releaseFirst();
+  expect(await run).toBe(0);
   expect(order).toEqual(['chunk', 'other unit', 'chunk']);
   const engineSide = () => engineSideOf('resumed');
   const halfway = await engineSide();

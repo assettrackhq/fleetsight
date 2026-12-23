@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const { eq, sql } = await import('drizzle-orm');
 const { db, rowsOf } = await import('../../db/client.js');
+const { asOwner } = await import('../../db/org.js');
 const { layout, trash, user, vehicle, event } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
@@ -155,6 +156,31 @@ it('ends a purge after a batch of instant refusals or its time budget, keeping t
     retention.batch = savedBatch;
     retention.failedDeleteBudget = savedBudget;
   }
+});
+
+it('rejects a drop whose delete fails, leaving the purge date and row alone', async () => {
+  await aLayout('l-drop-fail', 'Drop Fail');
+  const item = await putInTrash('layout', 'l-drop-fail', by);
+  const due = new Date(Date.now() + 60_000);
+  await db.update(trash).set({ purgeAfter: due }).where(eq(trash.id, item!.id));
+  await asOwner(() =>
+    db.execute(sql`create function trash_delete_fails() returns trigger language plpgsql as $$
+      begin raise exception 'delete refused'; end $$`),
+  );
+  await asOwner(() =>
+    db.execute(sql`create trigger trash_delete_fails before delete on trash
+      for each row execute function trash_delete_fails()`),
+  );
+  try {
+    await expect(dropFromTrash(item!.id)).rejects.toMatchObject({
+      cause: { message: 'delete refused' },
+    });
+  } finally {
+    await asOwner(() => db.execute(sql`drop function trash_delete_fails() cascade`));
+  }
+  const left = (await trashPage()).items.find((one) => one.id === item!.id);
+  expect(left?.purgeAfter.getTime()).toBe(due.getTime());
+  expect(purged).toHaveBeenCalledTimes(1);
 });
 
 it('returns null for a missing record and throws for an unregistered kind', async () => {

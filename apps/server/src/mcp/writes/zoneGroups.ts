@@ -53,6 +53,7 @@ export const ZONE_GROUP_WRITES: Record<string, ToolShape> = {
 
   delete_zone_group: {
     title: 'Drop a zone group',
+    processLane: true,
     /// The zones stay, and so do their visits.
     annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     input: {
