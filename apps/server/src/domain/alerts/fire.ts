@@ -7,7 +7,7 @@ import {
   alertSlug,
   alertsFor,
   alertTransition,
-  engineContext,
+  engineContextIn,
   gapMs,
   type Judged,
   type Transition,
@@ -18,7 +18,7 @@ import { SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { installZone } from '../settings/index.js';
+import { installZone, type RunSettings } from '../settings/index.js';
 import { freshLate, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
@@ -70,10 +70,10 @@ export function triggerOf({ t, edge, trigger, place }: Firing): Record<string, u
 }
 
 /// How long each alert calculator on each unit bridges a break, as the unit resolves it.
-async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
+async function bridging(mine: Firing[], run?: RunSettings): Promise<(f: Firing) => number> {
   const ends = mine.filter((f) => f.edge === 'end' && alertTransition(f.t.type));
   if (ends.length === 0) return () => 0;
-  const profiles = await engineContext.profiles('calculators', [
+  const profiles = await engineContextIn(run).profiles('calculators', [
     ...new Set(ends.map((f) => f.t.vehicleId)),
   ]);
   return (f) => {
@@ -105,6 +105,7 @@ export async function fireTransitions(
   judged?: Judged,
   checkReceivedAt = true,
   askedAt?: Map<string, Date>,
+  run?: RunSettings,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -118,7 +119,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt, askedAt);
+  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt, askedAt, run);
 }
 
 /**
@@ -132,6 +133,7 @@ export async function writeFirings(
   judged?: Judged,
   checkReceivedAt = true,
   askedAt?: Map<string, Date>,
+  run?: RunSettings,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;
@@ -155,8 +157,8 @@ export async function writeFirings(
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));
   const gaps = new Map(units.map((unit) => [unit.id, gapMs(tripSettingsOf(unit))]));
   const defaultGap = gapMs(tripSettingsOf({ trip: {} }));
-  const zone = await installZone();
-  const bridge = await bridging(mine);
+  const zone = run?.timezone ?? (await installZone());
+  const bridge = await bridging(mine, run);
   const floor = closedSince?.getTime() ?? 0;
   /// Only runSweeps gives closedSince: a sweep may have waited behind a recompute. An end
   /// closeBefore made when a returning message followed a silence is heard at its own moment.

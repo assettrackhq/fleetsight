@@ -1,72 +1,43 @@
 // A recompute: a unit's intervals and engine states dropped from a moment on and its stored fixes
 // fed again, a chunk per turn of the engine's queue so every other unit's batches go between them.
-import { and, asc, eq, gte, inArray, lt, min, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, ne, or } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { DAY_MS, SECOND_MS } from '../../config/time.js';
-import { columns, db } from '../../db/client.js';
+import { db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
-import { readSettings } from '../../domain/settings/index.js';
+import { type SensorDefs, sensorsOf } from '../../domain/sensors/index.js';
+import { type RunSettings, readRunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
-import { engineContext } from './context.js';
+import { engineContextIn } from './context.js';
 import {
-  dropJumps,
+  feederIn,
   feedVehicle,
-  fixOf,
   lastFixBefore,
   MONITOR_TYPE,
-  type Partitioned,
   type Pending,
   pendingReplays,
   REPLAY,
+  reachBack,
   serially,
   statesOf,
   turnedAt,
 } from './feed.js';
+import { dropJumps, fixOf } from './fixJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { forgetSpans } from './spans.js';
 import { gapMs, stillMs, type TripSettings, tripSettingsOf } from './tripSettings.js';
 
-/// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
-/// closed shortly before it that a fix at `at` would have kept going: a trip a silence closed while
-/// the batches inside it were still on their way rejoins them.
-async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
-  let from = at;
-  for (;;) {
-    const spans = (
-      await db
-        .select({ begin: min(interval.begin) })
-        .from(interval)
-        .where(
-          and(
-            eq(interval.vehicleId, vehicleId),
-            ne(interval.type, MONITOR_TYPE),
-            lt(interval.begin, from),
-            gte(interval.end, new Date(from.getTime() - still)),
-          ),
-        )
-    )[0]?.begin;
-    let earliest = spans ? spans.getTime() : from.getTime();
-    for (const row of await db
-      .select(columns(calcState))
-      .from(calcState)
-      .where(statesOf(vehicleId))) {
-      for (const part of Object.values(row.state as Partitioned)) {
-        const began = part.openedAt ?? part.pendingSince;
-        if (began) earliest = Math.min(earliest, Date.parse(began));
-      }
-    }
-    if (earliest >= from.getTime()) return from;
-    from = new Date(earliest);
-  }
-}
-
 /// The longest any calculator of the unit keeps an episode alive across a break, in ms: the trip's
 /// still time or an alert's ignore-under window, the latter read off the unit's resolved profile.
-async function horizonMs(vehicleId: string, settings: TripSettings): Promise<number> {
-  const profile = (await engineContext.profiles('calculators', [vehicleId])).get(vehicleId);
+async function horizonMs(
+  vehicleId: string,
+  settings: TripSettings,
+  run?: RunSettings,
+): Promise<number> {
+  const profile = (await engineContextIn(run).profiles('calculators', [vehicleId])).get(vehicleId);
   if (!profile) return stillMs(settings);
   let most = 0;
   for (const calculator of Object.values(profile.config))
@@ -181,6 +152,8 @@ async function step(
   floor: Date,
   turn: { ask?: string },
   now: Date,
+  run: RunSettings,
+  sensors: SensorDefs,
 ): Promise<boolean> {
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
@@ -207,7 +180,7 @@ async function step(
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const horizon = await horizonMs(vehicleId, settings);
+    const horizon = await horizonMs(vehicleId, settings, run);
     const start = await startOf(vehicleId, ident, from, floor, settings, horizon);
     await db.transaction((tx) => dropSince(tx, vehicleId, start));
     next = start.toISOString();
@@ -238,7 +211,9 @@ async function step(
   // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
   const { engineInputs } = await import('../../domain/ingest/index.js');
   const { fireTransitions } = await import('../../domain/alerts/index.js');
-  const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
+  const messages =
+    (await engineInputs([entry], pending.ask ?? pending.from, undefined, sensors))[0]?.messages ??
+    [];
   const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
   const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
@@ -250,10 +225,13 @@ async function step(
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
   await db.transaction(async () => {
     await fireTransitions(
-      await feedVehicle({ ...entry, messages }, prior, settings),
+      await feedVehicle({ ...entry, messages }, prior, settings, feederIn(run)),
       now,
       undefined,
       judgedOf({ ...pending, began }),
+      undefined,
+      undefined,
+      run,
     );
     await saved(vehicleId, {
       from: pending.from,
@@ -316,17 +294,19 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
 /// a long backlog never holds the others back and the units a sweep did not reach go first in the
 /// next; that sweep resumes each at its cursor, as it does one whose turn failed. Answers how many
 /// units were finished.
-export async function runReplays(now = new Date()): Promise<number> {
+export async function runReplays(now = new Date(), run?: RunSettings): Promise<number> {
   const asked = await db
     .select({ deviceKey: calcState.deviceKey })
     .from(calcState)
     .where(eq(calcState.name, REPLAY))
     .orderBy(asc(calcState.updatedAt), asc(calcState.deviceKey));
   if (asked.length === 0) return 0;
-  const kept = (await readSettings()).retentionDays;
+  const settings = run ?? (await readRunSettings());
+  const kept = settings.retentionDays;
   /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
   /// the retention sweep keeps everything then, and so does the recompute.
   const floor = new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
+  const sensors = await sensorsOf(asked.map((row) => row.deviceKey));
   let done = 0;
   let budget = limits.units.replayChunksPerSweep;
   let round = asked.map((row) => row.deviceKey);
@@ -336,7 +316,8 @@ export async function runReplays(now = new Date()): Promise<number> {
       budget -= 1;
       const turn: { ask?: string } = {};
       try {
-        if (await serially(() => step(vehicleId, floor, turn, now))) more.push(vehicleId);
+        if (await serially(() => step(vehicleId, floor, turn, now, settings, sensors)))
+          more.push(vehicleId);
         else done += 1;
       } catch (err) {
         await serially(() => failedTurn(vehicleId, turn.ask, err, now)).catch((again: unknown) =>
