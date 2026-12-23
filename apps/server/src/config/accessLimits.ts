@@ -26,6 +26,10 @@ export const accessLimits = {
     /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every
     /// call into a write to the same row.
     keyTouch: num('FS_KEY_TOUCH_SECONDS', 60) * SECOND_MS,
+    /// API keys one person may hold live at once. Protects the server: each key is a row read in
+    /// the owner's list, and a script minting in a loop would grow the key table and its audit log
+    /// without limit. A revoked key does not count, so revoking one makes room for the next.
+    keysMost: num('FS_KEYS_MOST', 25),
     /// How long a code `routly login` prints waits for a person to approve it, and how often
     /// the terminal asks whether they have. Long enough to sign in to the console first.
     deviceLife: num('FS_DEVICE_MINUTES', 10) * MINUTE_MS,

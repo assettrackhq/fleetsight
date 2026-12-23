@@ -6,8 +6,9 @@ import type { MiddlewareHandler } from 'hono';
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /// The gateway signs its batches and an agent sends a bearer key: neither carries a cookie to abuse,
-/// and neither is a browser to name an origin.
-const ELSEWHERE = ['/v1/ingest', '/v1/mcp'];
+/// and neither is a browser to name an origin. Only these two exact paths, never a prefix a future
+/// cookie-authenticated route could share with them.
+const ELSEWHERE = new Set(['/v1/ingest', '/v1/mcp']);
 
 /**
  * Whether the browser says this request came from a page of another origin. Sec-Fetch-Site is the
@@ -27,11 +28,7 @@ export function crossOrigin(headers: Headers): boolean {
 }
 
 export const sameOrigin: MiddlewareHandler = async (c, next) => {
-  if (
-    !SAFE.has(c.req.method) &&
-    !ELSEWHERE.some((path) => c.req.path.startsWith(path)) &&
-    crossOrigin(c.req.raw.headers)
-  ) {
+  if (!SAFE.has(c.req.method) && !ELSEWHERE.has(c.req.path) && crossOrigin(c.req.raw.headers)) {
     return c.json({ error: 'a write from another origin' }, 403);
   }
   await next();

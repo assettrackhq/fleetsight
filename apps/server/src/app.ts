@@ -2,10 +2,12 @@
 // Ingest is mounted before the session middleware matters, since the gateway carries no cookie.
 import openapi from '@routly/contract/openapi.json' with { type: 'json' };
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
 import { requestId } from 'hono/request-id';
 import { readApiKey, readApiKeyHeader } from './access/apikey.js';
 import { COOKIE, readSession } from './auth/session.js';
+import { limits } from './config/limits.js';
 import { withOrg } from './db/org.js';
 import { databaseAnswers } from './domain/core/index.js';
 import { overview } from './domain/events/index.js';
@@ -63,6 +65,15 @@ import { zones } from './routes/zones.js';
 const isMcpPath = (path: string) => path === '/v1/mcp' || path.startsWith('/v1/mcp/');
 
 const loggedPath = (path: string) => path.replace(/^(\/v1\/shared?\/)[^/]+/, '$1…');
+
+/// A body over the install's ceiling is refused before a route reads it. The ingest, MCP and
+/// tachograph upload routes carry larger caps of their own and answer in their own shapes;
+/// multipart uploads are bounded at the proxy and out of this ceiling's scope.
+const boundedBody = bodyLimit({
+  maxSize: limits.http.bodyBytes,
+  onError: (c) =>
+    c.json({ error: `a request body is at most ${limits.http.bodyBytes} bytes` }, 413),
+});
 
 /// Calls a client repeats on its own every second or so: a line each would bury the rest. The
 /// live playlist and its segments, as many a second as there are people watching.
@@ -148,6 +159,15 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
       return c.json({ error: 'too many requests' }, 429, { 'retry-after': String(wait) });
     }
     await next();
+  });
+
+  app.use('/v1/*', async (c, next) => {
+    const path = c.req.path;
+    const multipart = /^multipart\//i.test(c.req.header('content-type') ?? '');
+    if (multipart || path === '/v1/ingest' || path === '/v1/tacho/files' || isMcpPath(path)) {
+      return next();
+    }
+    return boundedBody(c, next);
   });
 
   /// Under the suite only: every answer is held to the contract's schemas, so the tests that

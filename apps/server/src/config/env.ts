@@ -55,6 +55,31 @@ export function contact(name: string): string {
   return value;
 }
 
+/// The shortest FS_SECRET_KEY infra/sealed.ts seals under: AES-256 takes a 32-byte key, and the
+/// passphrase is hashed down to it, so a shorter one adds no entropy worth keeping. An install
+/// with no key at all still runs without TachoSync; a set but short one stops the start.
+export const SECRET_KEY_MIN = 32;
+
+const secretKey = process.env.FS_SECRET_KEY ?? '';
+if (secretKey !== '' && secretKey.length < SECRET_KEY_MIN)
+  throw new Error(`FS_SECRET_KEY must be at least ${SECRET_KEY_MIN} characters`);
+
+/// An http(s) origin, or empty. A relative or javascript: value must stop the start rather than
+/// fail later in a letter or a passkey dialog; the value is not repeated in the error.
+function parseConsoleUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  let protocol = '';
+  try {
+    protocol = new URL(value).protocol;
+  } catch {
+    protocol = '';
+  }
+  if (protocol !== 'http:' && protocol !== 'https:')
+    throw new Error('FS_CONSOLE_URL must be an http:// or https:// address');
+  return value;
+}
+
 export const env = {
   port: num('FS_PORT', 5181),
   /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
@@ -124,7 +149,7 @@ export const env = {
 
   /// Seals third-party keys stored in the database (TachoSync's, so far). Any string of 32
   /// characters or more; empty means no such key can be stored. Changing it loses the stored keys.
-  secretKey: process.env.FS_SECRET_KEY ?? '',
+  secretKey,
 
   /// Teltonika TachoSync's REST API, where remote tachograph downloads are pulled from. Empty
   /// switches the import off; off under vitest.
@@ -140,7 +165,7 @@ export const env = {
   mailFrom: process.env.FS_MAIL_FROM ?? '',
   /// Where a link in a letter points. The console's own origin is unknown to a job, which has no
   /// request to read it off; empty means an alert letter names the card without linking it.
-  consoleUrl: process.env.FS_CONSOLE_URL ?? '',
+  consoleUrl: parseConsoleUrl(process.env.FS_CONSOLE_URL ?? ''),
 
   /// pino's levels: `debug` adds every accepted ingest batch, `warn` keeps only refusals and
   /// failures. The suite is silent unless a test run asks otherwise.

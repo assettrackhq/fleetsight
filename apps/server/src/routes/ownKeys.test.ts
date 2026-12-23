@@ -11,6 +11,7 @@ const { audit, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
 const { keyCeiling } = await import('../access/apikey.js');
+const { limits } = await import('../config/limits.js');
 
 const app = buildApp(ports.deps());
 const PASSWORD = 'correct horse battery staple';
@@ -88,6 +89,25 @@ it('answers every list with the owner’s role as it stands now', async () => {
 it('refuses a key with no name, or a name past 120 characters', async () => {
   for (const body of [{ name: '   ' }, {}, null, { name: 'x'.repeat(121) }]) {
     expect((await call(alice, 'POST', undefined, body)).status).toBe(400);
+  }
+});
+
+it('refuses a key once the person holds as many as the install allows, until one is revoked', async () => {
+  const erin = await signIn('erin', 'owner');
+  const access = limits.access as { keysMost: number };
+  const was = access.keysMost;
+  access.keysMost = 2;
+  try {
+    expect((await call(erin, 'POST', undefined, { name: 'one' })).status).toBe(201);
+    const second = (await (await call(erin, 'POST', undefined, { name: 'two' })).json()) as Key;
+    const refused = await call(erin, 'POST', undefined, { name: 'three' });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: 'at most 2 API keys: revoke one first' });
+
+    expect((await call(erin, 'DELETE', `/v1/auth/keys/${second.id}`)).status).toBe(200);
+    expect((await call(erin, 'POST', undefined, { name: 'three' })).status).toBe(201);
+  } finally {
+    access.keysMost = was;
   }
 });
 

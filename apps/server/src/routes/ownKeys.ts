@@ -2,6 +2,7 @@
 // minted it, and nobody reaches another person's here: a key that is not the caller's answers 404.
 import { Hono } from 'hono';
 import { createApiKey, listApiKeys, revokeApiKey } from '../access/apikey.js';
+import { limits } from '../config/limits.js';
 import { countriesNeedCredit } from '../infra/geoip.js';
 import { nameOf, restrict, shown } from './keys.js';
 import { audited, signedIn, type Vars } from './kit.js';
@@ -25,6 +26,10 @@ ownKeys.post('/', signedIn, async (c) => {
   const asked = nameOf(await c.req.json().catch(() => null));
   if ('error' in asked) return c.json(asked, 400);
   const me = c.get('user')!;
+  const live = await listApiKeys({ owner: me.id, live: true });
+  if (live.length >= limits.access.keysMost) {
+    return c.json({ error: `at most ${limits.access.keysMost} API keys: revoke one first` }, 400);
+  }
   const { row, token } = await createApiKey({ name: asked.name, owner: me });
   /// The prefix, never the token: the audit log is read on a screen, and a key on that screen is
   /// a password nobody meant to hand out.
