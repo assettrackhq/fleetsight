@@ -126,7 +126,10 @@ const units = limits.units as {
   replayMostFailures: number;
 };
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();

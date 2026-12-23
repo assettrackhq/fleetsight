@@ -3,6 +3,7 @@ import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { type HeardState, type Pending, pendingReplays, REPLAY, turnedAt } from './feed.js';
+import { mergeHeldUntil } from './heard.js';
 import { savePendingState, withHeardUnheard, withUnheard } from './judged.js';
 
 /// Whether a cursor at `next` still has a moment at `at` to read.
@@ -24,7 +25,7 @@ const earliest = (...stamps: (string | undefined)[]) =>
 
 /// What an ask says of the heard thread alone: an earlier start than the placed one's, and how long
 /// the live feed leaves its messages to the recompute.
-export type HeardAsk = { from?: Date; heldUntil?: Date };
+export type HeardAsk = { from?: Date; heldUntil?: Record<string, string> };
 
 /**
  * Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment. A
@@ -47,10 +48,8 @@ export async function requestReplay(
   const heardUnheard = notFed ? withHeardUnheard(waiting, ...notFed) : waiting?.heard?.unheard;
   const start = from.toISOString();
   const heardStart = earliest(start, heardAsk.from?.toISOString()) ?? start;
-  const heldUntil = [waiting?.heard?.heldUntil, heardAsk.heldUntil?.toISOString()]
-    .filter((one) => one !== undefined)
-    .sort()
-    .at(-1);
+  const heldUntil = mergeHeldUntil(waiting?.heard?.heldUntil, heardAsk.heldUntil);
+  const heldChanged = JSON.stringify(heldUntil) !== JSON.stringify(waiting?.heard?.heldUntil);
   const noted: HeardState = {
     ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
     ...(heldUntil !== undefined ? { heldUntil } : {}),
@@ -79,7 +78,7 @@ export async function requestReplay(
       !resumesHeard &&
       unheard === waiting.unheard &&
       heardUnheard === waiting.heard?.unheard &&
-      heldUntil === waiting.heard?.heldUntil
+      !heldChanged
     )
       return;
     const heard: HeardState = stays
@@ -105,7 +104,7 @@ export async function requestReplay(
   }
 
   if (waiting?.heardOnly && onlyHeard && heardAhead(waiting, heardAt)) {
-    if (heardUnheard !== waiting.heard?.unheard || heldUntil !== waiting.heard?.heldUntil)
+    if (heardUnheard !== waiting.heard?.unheard || heldChanged)
       await savePendingState(vehicleId, { ...waiting, heard: { ...heardBase, ...noted } });
     return;
   }

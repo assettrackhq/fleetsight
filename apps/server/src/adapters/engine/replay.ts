@@ -3,10 +3,8 @@
 import { asc, eq } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
-import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { calcState, vehicle } from '../../db/schema.js';
-import { readSettings } from '../../domain/settings/index.js';
 import { failed } from '../../infra/log.js';
 import { alertSlug, alertsFor, isHeard } from './alerts.js';
 import {
@@ -24,7 +22,7 @@ import { silenceOf } from './heard.js';
 import { heardOnlyState, stepHeard } from './heardTurn.js';
 import { storedFixes } from './jobContext.js';
 import { heardPair, judgedOf } from './judged.js';
-import { dropSince, dropThread, failedTurn, recomputeStart, saved } from './replayStore.js';
+import { dropThread, failedTurn, recomputeStart, retentionFloor, saved } from './replayStore.js';
 import { forgetReplaySpans } from './spans.js';
 import { threadFeeder } from './thread.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
@@ -44,7 +42,7 @@ import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
  * Nothing before `floor` is touched: the fixes older than that may already be gone, and an interval
  * deleted for want of them could not be written again.
  */
-async function step(
+export async function stepReplay(
   vehicleId: string,
   floor: Date,
   turn: { ask?: string; thread?: 'placed' | 'heard' },
@@ -109,7 +107,7 @@ async function step(
   const { live, liveFrom, unheard } = pending;
   const wasBegun = next !== undefined;
   if (heardOnly && heard?.next === undefined) {
-    const start = await heardStartFrom(pending.from);
+    const start = await heardStartFrom(heard?.from ?? pending.from);
     began = start.toISOString();
     heard = heardAt(start);
     const state = heardOnlyState(pending, { began, live, liveFrom, unheard, heard });
@@ -118,6 +116,7 @@ async function step(
       await saved(vehicleId, state, tx);
     });
   } else if (!heardOnly && next === undefined && !placedGone) {
+    const heardGone = heard?.givenUp === true;
     const start = await recomputeStart(
       vehicleId,
       pending.from,
@@ -126,14 +125,15 @@ async function step(
       'placed',
       silences,
     );
-    const heardFrom = hasHeard ? await heardStartFrom(heard?.from ?? pending.from) : start;
-    const heardStart = new Date(Math.min(heardFrom.getTime(), start.getTime()));
+    const heardFrom =
+      hasHeard && !heardGone ? await heardStartFrom(heard?.from ?? pending.from) : start;
+    const heardStart = heardFrom;
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
     began = start.toISOString();
-    if (hasHeard) heard = heardAt(heardStart);
+    if (hasHeard && !heardGone) heard = heardAt(heardStart);
     const state = {
       from: pending.from,
       ask,
@@ -149,9 +149,8 @@ async function step(
       ...(heard ? { heard } : {}),
     };
     await db.transaction(async (tx) => {
-      await dropSince(tx, vehicleId, start);
-      if (heardStart.getTime() < start.getTime())
-        await dropThread(tx, vehicleId, heardStart, heardSlugs, 'heard');
+      await dropThread(tx, vehicleId, start, heardSlugs, 'placed');
+      if (!heardGone) await dropThread(tx, vehicleId, heardStart, heardSlugs, 'heard');
       await saved(vehicleId, state, tx);
     });
   } else if (heard?.from !== undefined && !heard.givenUp) {
@@ -165,7 +164,7 @@ async function step(
       await saved(vehicleId, state, tx);
     });
   }
-  if (!heardOnly && hasHeard && heard?.next === undefined) {
+  if (!heardOnly && hasHeard && !heard?.givenUp && heard?.next === undefined) {
     /// A row written before the heard cursor: it continues from the row's own cursor when the
     /// recompute had begun, otherwise both threads start from the start found above.
     heard = {
@@ -281,10 +280,7 @@ export async function runReplays(now = new Date()): Promise<number> {
     .where(eq(calcState.name, REPLAY))
     .orderBy(asc(calcState.updatedAt), asc(calcState.deviceKey));
   if (asked.length === 0) return 0;
-  const kept = (await readSettings()).retentionDays;
-  /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
-  /// the retention sweep keeps everything then, and so does the recompute.
-  const floor = new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
+  const floor = await retentionFloor(now);
   let done = 0;
   let budget = limits.units.replayChunksPerSweep;
   let round = asked.map((row) => row.deviceKey);
@@ -294,7 +290,7 @@ export async function runReplays(now = new Date()): Promise<number> {
       budget -= 1;
       const turn: { ask?: string; thread?: 'placed' | 'heard' } = {};
       try {
-        if (await serially(() => step(vehicleId, floor, turn, now))) more.push(vehicleId);
+        if (await serially(() => stepReplay(vehicleId, floor, turn, now))) more.push(vehicleId);
         else done += 1;
       } catch (err) {
         await serially(() => failedTurn(vehicleId, turn.ask, err, now, turn.thread)).catch(

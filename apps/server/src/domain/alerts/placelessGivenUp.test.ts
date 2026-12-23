@@ -164,6 +164,8 @@ it('keeps the trips of a restarted recompute that is given up before its first c
 
 it('hears on when the placed thread of a widened recompute fails before its first chunk', async () => {
   await watched('widened');
+  /// Rows another test left in this file's shared database would take the one-chunk sweep.
+  await db.delete(calcState).where(eq(calcState.name, 'replay'));
   await send(
     Array.from({ length: 12 }, (_, i) => message('widened', i * 10, i === 11, i > 1 && i < 9)),
     115,

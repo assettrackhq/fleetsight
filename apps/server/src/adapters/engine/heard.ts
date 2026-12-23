@@ -21,6 +21,17 @@ type HeardGroup = {
 export const silenceOf = (row: Pick<HeardRow, 'timing'>, gap: number): number =>
   Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
 
+/// Each alert's held-until moments, keeping the later moment for an alert that appears in both.
+export function mergeHeldUntil(
+  ...maps: (Record<string, string> | undefined)[]
+): Record<string, string> | undefined {
+  const merged: Record<string, string> = {};
+  for (const map of maps)
+    for (const [slug, until] of Object.entries(map ?? {}))
+      if (merged[slug] === undefined || until > merged[slug]) merged[slug] = until;
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
 type HeardPart = { openedAt?: string; pendingSince?: string; lastActiveAt?: string };
 
 /// Whether a heard alert takes this message: a placed message is heard, a placeless one only

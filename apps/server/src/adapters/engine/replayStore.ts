@@ -3,8 +3,10 @@
 
 import { and, eq, gte, inArray, lt, min, ne, notInArray, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
+import { DAY_MS } from '../../config/time.js';
 import { columns, type Db, db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
+import { readSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { alertSlug, alertsFor, isHeard } from './alerts.js';
@@ -102,6 +104,13 @@ export async function recomputeStart(
       floor.getTime(),
     ),
   );
+}
+
+export async function retentionFloor(now: Date): Promise<Date> {
+  const kept = (await readSettings()).retentionDays;
+  /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
+  /// the retention sweep keeps everything then, and so does the recompute.
+  return new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
 }
 
 /// Writes the row's state, or deletes the row when it is finished.

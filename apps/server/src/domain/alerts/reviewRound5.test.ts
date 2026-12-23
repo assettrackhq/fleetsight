@@ -134,15 +134,20 @@ const placed = (
   params: { 'position.valid': true, 'jt808.status': 1, ...params },
 });
 
-/// The statements `work` sends to the database.
-async function statementsOf(work: () => Promise<unknown>): Promise<string[]> {
-  const queries: string[] = [];
+/// The statements `work` sends to the database, with the values they bind.
+async function statementsOf(
+  work: () => Promise<unknown>,
+): Promise<{ query: string; params: unknown[] }[]> {
+  const queries: { query: string; params: unknown[] }[] = [];
   const execute = PglitePreparedQuery.prototype.execute;
   PglitePreparedQuery.prototype.execute = function (
     this: unknown,
     ...args: Parameters<typeof execute>
   ) {
-    queries.push((this as { queryString?: string }).queryString ?? '');
+    queries.push({
+      query: (this as { queryString?: string }).queryString ?? '',
+      params: [...((this as { params?: unknown[] }).params ?? [])],
+    });
     return execute.apply(this as never, args);
   } as typeof execute;
   try {
@@ -338,7 +343,7 @@ it('adds no interval read for a live batch of 20 units', async () => {
       50,
     ),
   );
-  const readsEnds = (query: string) =>
+  const readsEnds = ({ query }: { query: string }) =>
     /\b(from|join)\s+"interval"/i.test(query) && /max\(/i.test(query);
   const ends = await statementsOf(() =>
     closedAlertEnds([{ vehicleId: 'live-query-0', types: ['alert-one'], since: at(0) }]),
@@ -346,6 +351,13 @@ it('adds no interval read for a live batch of 20 units', async () => {
   expect(ends.filter(readsEnds)).toHaveLength(1);
   const intervalReads = queries.filter(readsEnds);
   expect(intervalReads).toEqual([]);
+  const replayReads = queries.filter(
+    ({ query, params }) => /from\s+"calc_state"/i.test(query) && params.includes('replay'),
+  );
+  expect(replayReads.length).toBeGreaterThan(0);
+  expect(
+    replayReads.filter(({ params }) => params.filter((value) => value !== 'replay').length === 1),
+  ).toEqual([]);
   expect(queries.length).toBeGreaterThan(0);
 });
 
@@ -513,8 +525,7 @@ it('does not start a recompute at a pending start its alert would drop', async (
   Object.assign(units, { replayChunk: 1, replayChunksPerSweep: 1 });
   await send([placeless(id, 20 * day + 80, { 'io.temperature': 5 })], 20 * day + 126);
   await runReplays(at(20 * day + 130));
-  const began = Date.parse((await pendingReplays([id])).get(id)?.began ?? '');
-  expect((began - START) / S).toBeGreaterThanOrEqual(20 * day);
+  expect((await pendingReplays([id])).has(id)).toBe(false);
   Object.assign(units, chunks);
   await finish(id, 20 * day + 200);
   expect(await startsOf(alarm)).toEqual([]);

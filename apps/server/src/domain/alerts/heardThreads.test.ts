@@ -17,6 +17,7 @@ const sensors = await import('../sensors/index.js');
 const { pendingReplays, runReplays } = await import('../../adapters/engine/index.js');
 const { and, asc, eq, inArray } = await import('drizzle-orm');
 
+const { limits } = await import('../../config/limits.js');
 const START = Date.UTC(2026, 4, 4, 12, 0, 0);
 const S = 1_000;
 const at = (second: number) => new Date(START + second * S);
@@ -127,7 +128,10 @@ async function sweepsUntilDone(id: string, second = 40) {
     await runReplays(at(second));
 }
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();

@@ -51,8 +51,13 @@ export async function sweptAlertEnds(
   return scopes.length > 0 ? closedAlertEnds(scopes) : undefined;
 }
 
+/// An alert's episode a sweep closed that the batch may continue, and until when that alert's
+/// messages wait for the recompute.
+export type SweptAsk = { from: Date; heldUntil?: Record<string, string> };
+
 /// The earliest end of an alert's episode a sweep closed that the batch may continue: the first
-/// message after it that the alert hears is within its threshold.
+/// message after it that the alert hears is within its threshold. Each swept alert's held-until
+/// covers the messages it heard in that run plus its own silence.
 export function sweptAsk(
   rows: HeardRow[] | undefined,
   ends: Map<string, Date> | undefined,
@@ -60,17 +65,30 @@ export function sweptAsk(
   lastSweep: Date | undefined,
   now: Date,
   gap: number,
-): Date | undefined {
+): SweptAsk | undefined {
   if (!rows || !ends || !lastSweep || lastSweep.getTime() > now.getTime()) return undefined;
   let earliest: Date | undefined;
+  const heldUntil: Record<string, string> = {};
   for (const row of rows) {
-    const end = ends.get(alertSlug(row.id));
+    const slug = alertSlug(row.id);
+    const end = ends.get(slug);
     if (!end) continue;
     const threshold = silenceOf(row, gap);
     if (lastSweep.getTime() - end.getTime() <= threshold) continue;
-    const heard = messages.find((one) => one.timestamp > end && alertHears(row, one))?.timestamp;
-    if (!heard || heard.getTime() - end.getTime() > threshold) continue;
+    const heard = messages
+      .filter((one) => one.timestamp > end && alertHears(row, one))
+      .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+    const first = heard[0];
+    if (!first || first.timestamp.getTime() - end.getTime() > threshold) continue;
     if (!earliest || end.getTime() < earliest.getTime()) earliest = end;
+    let latest = first.timestamp;
+    for (const one of heard.slice(1)) {
+      if (one.timestamp.getTime() - latest.getTime() > threshold) break;
+      latest = one.timestamp;
+    }
+    heldUntil[slug] = new Date(latest.getTime() + threshold).toISOString();
   }
-  return earliest ? new Date(earliest) : undefined;
+  return earliest
+    ? { from: earliest, ...(Object.keys(heldUntil).length > 0 ? { heldUntil } : {}) }
+    : undefined;
 }

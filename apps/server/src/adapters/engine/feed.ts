@@ -40,9 +40,9 @@ export type HeardState = {
   unheard?: Unheard;
   /// Where the heard thread starts over on its own, before it has a cursor there.
   from?: string;
-  /// Until the recompute begins, a heard message up to this moment may continue an episode a sweep
-  /// closed: the live feed leaves it to the recompute, or the episode would notify twice.
-  heldUntil?: string;
+  /// Until the recompute begins, a message each alert hears up to its moment may continue an episode
+  /// a sweep closed: the live feed leaves it to the recompute, or the episode would notify twice.
+  heldUntil?: Record<string, string>;
 };
 
 /**
@@ -155,7 +155,10 @@ export function statesOf(vehicleId: string) {
   );
 }
 
-export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
+export type Partitioned = Record<
+  string,
+  { openedAt?: string; pendingSince?: string; lastActiveAt?: string }
+>;
 
 /// Where the engine keeps what it reads and writes while fixes are fed, and how what a silence
 /// left pending is dropped from it.

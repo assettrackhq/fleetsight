@@ -8,6 +8,7 @@ import {
   lastSweepAt,
   type Pending,
   pendingReplays,
+  replayImmediate,
   requestReplay,
   sweptAlertEnds,
   TRIP_DEFAULTS,
@@ -83,6 +84,7 @@ export async function feedEngine(
     const skipped = new Set<string>();
     const heardHeld = new Set<string>();
     const heldHeard = new Map<string, [Date, Date]>();
+    let immediateBudget = limits.units.replayImmediateBatchMessages;
     for (const id of heardIds) {
       const placedRaw = freshById.get(id);
       const heardRaw = heardById.get(id);
@@ -114,6 +116,27 @@ export async function feedEngine(
         const first = messages[0];
         const last = messages.at(-1);
         if (first && last) heldHeard.set(id, [first.timestamp, last.timestamp]);
+      }
+      if (immediateBudget > 0 && (waiting.has(id) || decision.kind === 'replay')) {
+        const pending = (await pendingReplays([id])).get(id);
+        const unbegun =
+          pending &&
+          !pending.began &&
+          pending.next === undefined &&
+          pending.heard?.next === undefined;
+        /// One attempt for an unbegun row this batch is tied to, one that waited from before or one
+        /// this batch just asked for, after its ask was merged into the row so one recompute covers
+        /// both. A begun row, a long row and any unit past the shared budget stay for the sweep; a
+        /// failed run rolls back whole and stops no other unit.
+        if (unbegun) {
+          const ran = await replayImmediate(id, now, immediateBudget);
+          immediateBudget -= ran.used;
+          if (ran.finished) {
+            waiting.delete(id);
+            if (pending.heardOnly) heardHeld.add(id);
+            else skipped.add(id);
+          }
+        }
       }
     }
     const messageKey = (m: VehicleMessages['messages'][number]) =>

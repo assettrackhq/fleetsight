@@ -15,7 +15,14 @@ import {
   runsOf,
   throughEngine,
 } from './feed.js';
-import { feedHeard, type HeardHeld, type HeardRow, silenceOf } from './heard.js';
+import {
+  alertHears,
+  feedHeard,
+  type HeardHeld,
+  type HeardRow,
+  mergeHeldUntil,
+  silenceOf,
+} from './heard.js';
 import { type Fed, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { lastSweepAt, sweptAlertEnds, sweptAsk } from './swept.js';
@@ -92,7 +99,8 @@ export function decideFeed(
     hasHeard && firstHeard
       ? askFrom(firstHeard.timestamp, messageBefore, now, gap, still)
       : undefined;
-  const sweptFrom = sweptAsk(swept?.rows, swept?.ends, heardMessages, lastSweep, now, gap);
+  const sweptResult = sweptAsk(swept?.rows, swept?.ends, heardMessages, lastSweep, now, gap);
+  const sweptFrom = sweptResult?.from;
   const heardFrom = earlier(lateHeard, sweptFrom);
   if (!pending?.heardOnly && (pending?.began || pending?.next || pending?.heard?.next)) {
     /// A message without a place is none of the placed thread's, which keeps its cursor.
@@ -101,15 +109,32 @@ export function decideFeed(
     return { kind: 'replay', from, notFed, threads: 'both', heardAsk: { from: notFed[0] } };
   }
   const waits = pending?.began === undefined && pending?.heard?.next === undefined;
-  const heldUntil = waits ? pending?.heard?.heldUntil : undefined;
-  const held =
-    hasHeard && firstHeard && heldUntil && firstHeard.timestamp <= new Date(heldUntil)
-      ? firstHeard.timestamp
-      : undefined;
-  const silence = Math.max(gap, ...(swept?.rows ?? []).map((row) => silenceOf(row, gap)));
-  const until =
-    (sweptFrom || held) && newestHeard ? new Date(newestHeard.getTime() + silence) : undefined;
-  const heardAsk = { from: earlier(heardFrom, held), heldUntil: until };
+  const heldMap = waits ? pending?.heard?.heldUntil : undefined;
+  const nextHeld = mergeHeldUntil(waits ? heldMap : undefined, sweptResult?.heldUntil);
+  let held: Date | undefined;
+  if (hasHeard && waits && heldMap) {
+    for (const [slug, until] of Object.entries(heldMap)) {
+      const row = (swept?.rows ?? []).find((one) => alertSlug(one.id) === slug);
+      if (!row) continue;
+      const limit = Date.parse(until);
+      let latest: Date | undefined;
+      for (const message of heardMessages) {
+        const at = message.timestamp;
+        if (at.getTime() > limit || !alertHears(row, message)) continue;
+        if (!latest || at.getTime() > latest.getTime()) latest = at;
+        if (!held || at.getTime() < held.getTime()) held = at;
+      }
+      if (!latest) continue;
+      const extended = new Date(latest.getTime() + silenceOf(row, gap)).toISOString();
+      if (!nextHeld?.[slug] || extended > nextHeld[slug]) {
+        if (nextHeld) nextHeld[slug] = extended;
+      }
+    }
+  }
+  const heardAsk = {
+    from: earlier(heardFrom, held),
+    ...(nextHeld !== undefined ? { heldUntil: nextHeld } : {}),
+  };
   if (placedAsk) return { kind: 'replay', from: placedAsk, notFed, threads: 'both', heardAsk };
   if (heardAsk.from)
     return { kind: 'replay', from: heardAsk.from, notFed, threads: 'heard', heardAsk };

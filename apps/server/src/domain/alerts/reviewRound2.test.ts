@@ -23,6 +23,7 @@ const { saved } = await import('../../adapters/engine/replayStore.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { asc, eq, inArray } = await import('drizzle-orm');
 
+const { limits } = await import('../../config/limits.js');
 const START = Date.UTC(2026, 4, 4, 0, 0, 0);
 const S = 1_000;
 const at = (second: number) => new Date(START + second * S);
@@ -138,6 +139,7 @@ async function sweepUntilDone(id: string, now: number) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
+  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
   vi.mocked(saved).mockClear();
 });
 afterEach(() => {
