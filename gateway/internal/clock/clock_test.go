@@ -605,7 +605,8 @@ func TestPeriodicRightZoneUploadsLogNoContradiction(t *testing.T) {
 	var cases []tc
 	for _, every := range []time.Duration{time.Second, 2 * time.Second, 5 * time.Second,
 		6 * time.Second, 10 * time.Second, 30 * time.Second} {
-		for _, age := range []time.Duration{0, 3 * time.Minute, 8 * time.Minute} {
+		for _, age := range []time.Duration{0, 3 * time.Minute, 8 * time.Minute,
+			15 * time.Minute, 30 * time.Minute} {
 			cases = append(cases, tc{every: every, newestAge: age})
 		}
 	}

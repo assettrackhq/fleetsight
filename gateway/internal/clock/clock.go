@@ -27,6 +27,10 @@ const (
 	agree = 3
 	// Contradicting receipt bursts in a row that are logged once per episode.
 	contradictBursts = agree
+	// An upload can lag its newest report by minutes or more, which makes a right-zone clock
+	// look behind by that lag; a smaller skew cannot be told from upload lag, so only a larger
+	// contradiction, a wrong zone differing by hours, is logged.
+	minContradiction = 2 * time.Hour
 	// A live clock advances its wall clock and receipt together; allow several seconds of
 	// mobile bunching (latency varying 0 to 5 s), with Slack bounding the rest.
 	liveJitter = 5 * time.Second
@@ -132,6 +136,10 @@ func (w *burstWatch) finalize(declared time.Duration) (time.Duration, bool) {
 	}
 	if w.reading == declared {
 		w.count, w.contradict, w.warned = 0, 0, false
+		return 0, false
+	}
+	if skew := w.reading - declared; skew <= minContradiction && skew >= -minContradiction {
+		w.count = 0
 		return 0, false
 	}
 	if w.count == 0 || w.reading != w.contradict {
