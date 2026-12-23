@@ -2594,7 +2594,7 @@
           "clipId": null,
           "clipIds": [],
           "event": {
-            "address": null,
+            "address": "near Targówek, 2 km S",
             "alarmNo": "demo-001-1781481600000-3",
             "assigneeId": null,
             "channel": 4,
@@ -2630,7 +2630,7 @@
             "id000025"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 1 km S",
             "alarmNo": "demo-002-1781481600000-3",
             "assigneeId": null,
             "channel": 1,
@@ -2666,7 +2666,7 @@
             "id000024"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 2 km S",
             "alarmNo": "demo-002-1781481600000-2",
             "assigneeId": null,
             "channel": 2,
@@ -2702,7 +2702,7 @@
             "id000015"
           ],
           "event": {
-            "address": null,
+            "address": "near Targówek",
             "alarmNo": "demo-001-1781481600000-2",
             "assigneeId": null,
             "channel": 3,
@@ -2738,7 +2738,7 @@
             "id000014"
           ],
           "event": {
-            "address": null,
+            "address": "near Żoliborz",
             "alarmNo": "demo-001-1781481600000-1",
             "assigneeId": null,
             "channel": 1,
@@ -2774,7 +2774,7 @@
             "id000023"
           ],
           "event": {
-            "address": null,
+            "address": "near Kraków, 2 km NE",
             "alarmNo": "demo-002-1781481600000-1",
             "assigneeId": null,
             "channel": 1,
@@ -2826,7 +2826,7 @@
       "clipId": null,
       "clipIds": [],
       "event": {
-        "address": null,
+        "address": "near Targówek, 2 km S",
         "alarmNo": "demo-001-1781481600000-3",
         "assigneeId": null,
         "channel": 4,
@@ -5706,7 +5706,7 @@
       "vehicles": [
         {
           "acc": false,
-          "address": null,
+          "address": "near Gdańsk",
           "cameraChannels": 4,
           "cameraHealth": {
             "reasons": [],
@@ -5786,7 +5786,7 @@
         },
         {
           "acc": false,
-          "address": null,
+          "address": "near Zielonki, 4 km SW",
           "cameraChannels": 2,
           "cameraHealth": {
             "reasons": [
@@ -5864,7 +5864,7 @@
         },
         {
           "acc": false,
-          "address": null,
+          "address": "near Targówek",
           "cameraChannels": 4,
           "cameraHealth": {
             "reasons": [],
@@ -5949,7 +5949,7 @@
   "/v1/vehicles/{id}": {
     "body": {
       "acc": false,
-      "address": null,
+      "address": "near Zielonki, 4 km SW",
       "cameraChannels": 2,
       "cameraHealth": {
         "reasons": [
@@ -15326,13 +15326,13 @@
             "name": "Piotr Kowalski"
           },
           "end": "2026-06-15T06:41:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Bieńczyce, 3 km SW",
           "id": "id000033",
           "idleMs": 0,
           "maxSpeedKmh": 68,
           "note": null,
           "purpose": null,
-          "startAddress": "Depot Kraków"
+          "startAddress": "Depot Kraków, near Kraków"
         },
         {
           "avgSpeedKmh": 36.3,
@@ -15344,13 +15344,13 @@
             "name": "Piotr Kowalski"
           },
           "end": "2026-06-15T09:18:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Zielonki, 4 km SW",
           "id": "id000035",
           "idleMs": 0,
           "maxSpeedKmh": 67,
           "note": null,
           "purpose": null,
-          "startAddress": null
+          "startAddress": "near Grzegórzki, 3 km E"
         }
       ]
     },

@@ -161,8 +161,8 @@ it('gives a unit that drives into a zone a visit, open while it is inside and cl
 it('says the zone before the street address where a trip ends inside one', async () => {
   const [trip] =
     (await tripsBetween('z1', at(0).getTime(), at(60).getTime(), { withDrivers: false })) ?? [];
-  expect(trip?.endAddress).toBe('Depot');
-  expect(trip?.startAddress).toBeNull();
+  expect(trip?.endAddress).toBe('Depot, near Stockholm, 1 km NW');
+  expect(trip?.startAddress).toMatch(/^near /);
 });
 
 let yard = '';
@@ -222,7 +222,7 @@ it('reports a parking by the zone it stood in, first by name', async () => {
     zone: 'Depot',
     durationMin: (parked!.end.getTime() - parked!.begin.getTime()) / 60_000,
   });
-  expect(stops[0]?.address ?? null).toBeNull();
+  expect(stops[0]?.address).toBe('near Stockholm, 1 km NW');
 });
 
 it('covers only the units of the groups a zone names, and recomputes the old and the new', async () => {

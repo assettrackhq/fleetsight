@@ -299,7 +299,7 @@ describe('the board', () => {
           "status": "stopped",
         },
         {
-          "address": null,
+          "address": "near Gothenburg",
           "dataMonthBytes": 0,
           "dataTotalBytes": 0,
           "distanceTodayKm": 0,
@@ -338,7 +338,7 @@ describe('the board', () => {
           "status": "offline",
         },
         {
-          "address": null,
+          "address": "near Stockholm, 3 km NW",
           "dataMonthBytes": 0,
           "dataTotalBytes": 0,
           "distanceTodayKm": 11,
@@ -351,7 +351,7 @@ describe('the board', () => {
           "status": "offline",
         },
         {
-          "address": null,
+          "address": "near Bergshamra, 3 km SE",
           "dataMonthBytes": 0,
           "dataTotalBytes": 0,
           "distanceTodayKm": 0,
@@ -364,7 +364,7 @@ describe('the board', () => {
           "status": "stopped",
         },
         {
-          "address": null,
+          "address": "near Bergshamra, 2 km SE",
           "dataMonthBytes": 0,
           "dataTotalBytes": 0,
           "distanceTodayKm": 0,
@@ -586,7 +586,7 @@ describe('trips', () => {
           "distanceKm": 30,
           "driver": null,
           "end": "2026-05-06T08:00:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Stockholm, 5 km SW",
           "id": "trip-u-a-1778050800000",
           "idleMs": 600000,
           "maxSpeedKmh": 80,
@@ -605,7 +605,7 @@ describe('trips', () => {
           "distanceKm": 22.2,
           "driver": null,
           "end": "2026-05-06T09:00:00.000Z",
-          "endAddress": null,
+          "endAddress": "near Stockholm, 5 km SW",
           "id": "trip-u-c-1778054400000",
           "idleMs": 300000,
           "maxSpeedKmh": 80,

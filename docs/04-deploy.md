@@ -152,6 +152,19 @@ be read, every country is unknown. A row keeps the country it was written with.
 An API key limited to countries is refused while the country is unknown, so such a key stops working
 if the file is lost, and a country list cannot be saved without one.
 
+## Place names without a geocoder
+
+A position with no street address reads as the town it is near: "near Kungälv, 3 km N", three
+kilometres north of it. That is every position when `FS_GEOCODER_URL` is empty, and one the geocoder
+has not answered for yet, cannot be reached for or knows no street at. The towns come from
+`apps/server/data/towns.tsv.gz`, and no position leaves the install for them.
+
+The file is cut from [GeoNames](https://www.geonames.org) `cities500`: about 227,000 places of more
+than 500 people or the seat of a local administration, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Parts of a town and abandoned places are
+left out, and only the name and the rounded coordinates are kept. The console's maps carry the link
+the licence asks for. `apps/server/scripts/gen-towns.ts` says how to take a newer one.
+
 ## Health and logs
 
 `GET /health` runs a query rather than reading a flag, and answers 503 only when the database does

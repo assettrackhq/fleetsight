@@ -11,7 +11,7 @@ import type { BodyProps } from './model';
 const NO_POINTS: TrackPoint[] = [];
 const NO_MARKS: Mark[] = [];
 const BADGE =
-  'pointer-events-none absolute top-2 left-2 rounded-md border border-border bg-card/95 px-2 py-1 text-label text-muted-foreground shadow-card';
+  'pointer-events-none rounded-md border border-border bg-card/95 px-2 py-1 text-label text-muted-foreground shadow-card';
 const ERROR_BOX =
   'absolute top-2 right-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-md border border-border bg-card/95 px-2 py-1 shadow-card';
 
@@ -65,18 +65,21 @@ export function MapBody({ scope, config, period, go }: BodyProps) {
         marks={marks}
         zones={zones}
       />
-      {unit.address && picks('address') ? (
-        <button
-          type="button"
-          onClick={toMap}
-          className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] cursor-pointer truncate rounded-md border border-border bg-card/95 px-2 py-1 text-left text-label shadow-card"
-        >
-          {unit.address}
-        </button>
-      ) : null}
-      {picks('track') && trackLoad.loading ? (
-        <span className={BADGE}>{m.unit_text_loading_track()}</span>
-      ) : null}
+      {/* The top corner: the map's credits have the bottom one, and their links have to be read. */}
+      <div className="absolute top-2 left-2 flex max-w-[calc(100%-1rem)] flex-col items-start gap-1">
+        {unit.address && picks('address') ? (
+          <button
+            type="button"
+            onClick={toMap}
+            className="max-w-full cursor-pointer truncate rounded-md border border-border bg-card/95 px-2 py-1 text-left text-label shadow-card"
+          >
+            {unit.address}
+          </button>
+        ) : null}
+        {picks('track') && trackLoad.loading ? (
+          <span className={BADGE}>{m.unit_text_loading_track()}</span>
+        ) : null}
+      </div>
       <RetryProblem error={error} onRetry={reloadAll} className={ERROR_BOX} />
     </div>
   );
