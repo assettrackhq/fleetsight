@@ -56,20 +56,53 @@ func TestFileAndReload(t *testing.T) {
 		t.Fatal("a number in neither must be refused")
 	}
 
-	// Fitting a camera on a Friday must not need a deploy: the file is re-read when it
-	// changes. The modification time is moved on explicitly because a test writes twice
-	// within the same second, which a filesystem may not distinguish.
+	// Fitting a camera on a Friday must not need a deploy: the file is re-read periodically.
 	write("869951030000003\n")
-	later := time.Now().Add(2 * time.Second)
-	if err := os.Chtimes(path, later, later); err != nil {
-		t.Fatal(err)
-	}
 	a.checked = time.Time{}
 	if !a.Allows("869951030000003") {
 		t.Fatal("a number added to the file should be picked up")
 	}
 	if a.Allows("869951030000001") {
 		t.Fatal("a number removed from the file should stop being allowed")
+	}
+}
+
+func TestARewriteWithTheSameModTimeIsSeen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cameras.txt")
+	if err := os.WriteFile(path, []byte("869951030000001\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &Allowlist{Path: path}
+	if !a.Allows("869951030000001") {
+		t.Fatal("the listed number should be allowed")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A rewrite inside the same mtime tick: the removed number must still be refused on
+	// the next refresh, since the throttle and not the mtime bounds the re-reads.
+	if err := os.WriteFile(path, []byte("869951030000002\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(info.ModTime()) {
+		t.Fatalf("the test could not force a same-tick rewrite: mtime moved to %s", after.ModTime())
+	}
+
+	a.checked = time.Time{}
+	if a.Allows("869951030000001") {
+		t.Fatal("a number removed in a same-tick rewrite was never dropped")
+	}
+	if !a.Allows("869951030000002") {
+		t.Fatal("a number added in a same-tick rewrite was never picked up")
 	}
 }
 
