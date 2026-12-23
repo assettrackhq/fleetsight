@@ -1882,3 +1882,105 @@ it('does not count firings from before the trigger last changed', async () => {
   expect(ends.map((f) => f.status)).toEqual(['fired', 'fired']);
   for (const end of ends) expect(await actionsOf(end.id)).toHaveLength(1);
 });
+
+it('fires both edges of an earlier episode revealed after a later one was told', async () => {
+  await unit('earlier-both');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['earlier-both'], groupIds: [] },
+  });
+  await send(fixes('earlier-both', 100, 160, (s) => (s < 160 ? 100 : 40)));
+  expect(await seen(id)).toEqual([
+    ['start', 100, 'fired'],
+    ['end', 150, 'fired'],
+  ]);
+
+  await uploadAndRecompute(
+    'earlier-both',
+    fixes('earlier-both', 0, 60, (s) => (s < 60 ? 100 : 40)),
+    at(170),
+  );
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, atStart(f), f.status])).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 50, 'fired'],
+    ['start', 100, 'fired'],
+    ['end', 150, 'fired'],
+  ]);
+  for (const row of rows) expect(await actionsOf(row.id)).toHaveLength(1);
+});
+
+it('fires both edges of an earlier episode when replay runs in single-fix chunks', async () => {
+  await unit('earlier-chunks');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['earlier-chunks'], groupIds: [] },
+  });
+  await send(fixes('earlier-chunks', 100, 160, (s) => (s < 160 ? 100 : 40)));
+  expect(await seen(id)).toEqual([
+    ['start', 100, 'fired'],
+    ['end', 150, 'fired'],
+  ]);
+
+  const units = limits.units as { replayChunk: number };
+  const chunk = units.replayChunk;
+  try {
+    units.replayChunk = 1;
+    await uploadAndRecompute(
+      'earlier-chunks',
+      fixes('earlier-chunks', 0, 60, (s) => (s < 60 ? 100 : 40)),
+      at(170),
+    );
+  } finally {
+    units.replayChunk = chunk;
+  }
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, atStart(f), f.status])).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 50, 'fired'],
+    ['start', 100, 'fired'],
+    ['end', 150, 'fired'],
+  ]);
+  for (const row of rows) expect(await actionsOf(row.id)).toHaveLength(1);
+});
+
+it('keeps a moved beginning late when replay runs in single-fix chunks', async () => {
+  await unit('moved-chunks');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['moved-chunks'], groupIds: [] },
+  });
+  await send(fixes('moved-chunks', 10, 60, (s) => (s < 60 ? 100 : 40)));
+  expect(await seen(id)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 50, 'fired'],
+  ]);
+
+  const units = limits.units as { replayChunk: number };
+  const chunk = units.replayChunk;
+  try {
+    units.replayChunk = 1;
+    await uploadAndRecompute(
+      'moved-chunks',
+      fixes('moved-chunks', 0, 0, () => 100),
+      at(70),
+    );
+  } finally {
+    units.replayChunk = chunk;
+  }
+
+  const rows = await firings(id);
+  expect(rows.filter((f) => f.edge === 'start').map((f) => [atStart(f), f.status])).toEqual([
+    [0, 'late'],
+    [10, 'fired'],
+  ]);
+  const ends = rows.filter((f) => f.edge === 'end');
+  expect(ends.map(atStart)).toEqual([50, 50]);
+  expect(ends.map((f) => f.status).sort()).toEqual(['fired', 'late']);
+  for (const row of rows) {
+    const actions = await actionsOf(row.id);
+    expect(actions).toHaveLength(row.status === 'fired' ? 1 : 0);
+  }
+});

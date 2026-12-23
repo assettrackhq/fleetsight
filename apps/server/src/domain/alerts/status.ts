@@ -64,6 +64,7 @@ async function startOf(row: AlertRow, f: Firing) {
     sql`${trigger} ->> 'reason' = ${pairs.reason} and ${trigger} -> 'channel' = ${JSON.stringify(pairs.channel)}::jsonb`;
   const [start] = await db
     .select({
+      id: alertFiring.id,
       status: alertFiring.status,
       key: alertFiring.key,
       at: alertFiring.at,
@@ -152,10 +153,15 @@ export async function statusOf(
   const at = f.t.timestamp;
   const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
   let start: Awaited<ReturnType<typeof startOf>>;
-  const done = (status: 'fired' | 'late' | 'cooled' | 'capped', pull = false) => ({
+  const done = (
+    status: 'fired' | 'late' | 'cooled' | 'capped',
+    pull = false,
+    repeated = false,
+  ) => ({
     status,
     start,
     pull,
+    repeated,
   });
   if (f.edge === 'start' || counted === 'end') {
     const began = f.edge === 'start' ? at : (beganAt(f) ?? at);
@@ -167,7 +173,7 @@ export async function statusOf(
   /// A recompute over fixes the live feed judged: what it finds again there is written, not acted.
   if (judged && (await judgedLive(row, f, start, judged))) return done('late');
   /// An edge already told under an earlier episode beginning is recorded, not acted on again.
-  if (await repeatedEdge(row, f, start, batchEnds)) return done('late');
+  if (await repeatedEdge(row, f, start, batchEnds)) return done('late', false, true);
   const old = now.getTime() - heard.getTime() > limits.firings.latest;
   const pull = old && fresh && (f.edge !== 'start' || !(await pulledAhead(row, f, episodeEnd)));
   if (old && !pull) return done('late');

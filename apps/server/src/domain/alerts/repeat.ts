@@ -1,7 +1,7 @@
 // Whether an engine edge repeats one this alert already acted on for the same unit and zone. A
 // recompute can move an episode's beginning, which changes the transition id and so the firing
 // key, though the start or the end was already told.
-import { and, asc, eq, gt, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, or, sql } from 'drizzle-orm';
 import { alertTransition } from '../../adapters/engine/index.js';
 import { SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
@@ -69,10 +69,22 @@ export async function repeatedEdge(
     return ended === undefined;
   }
   const began = start?.at ?? beganAt(f) ?? at;
+  /// An end belongs to this episode when it is this episode's own end: the same moment, or an end
+  /// whose episode began before this one ended. A later distinct episode's end began after it.
   const [ended] = await db
     .select({ id: alertFiring.id })
     .from(alertFiring)
-    .where(and(told(row, f), eq(alertFiring.edge, 'end'), gte(alertFiring.at, began)))
+    .where(
+      and(
+        told(row, f),
+        eq(alertFiring.edge, 'end'),
+        gte(alertFiring.at, began),
+        or(
+          eq(alertFiring.at, at),
+          sql`${alertFiring.trigger} ->> 'duration' is not null and ${alertFiring.at} - ((${alertFiring.trigger} ->> 'duration')::double precision * interval '1 second') < ${at}`,
+        ),
+      ),
+    )
     .limit(1);
   return ended !== undefined;
 }
