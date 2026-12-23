@@ -1,9 +1,8 @@
 // The fleet's events, each filed under the hexagon it fell in. The map's hotspots are cut and named
 // by the same functions, so a report grouped by place and the map say the same thing.
 
-import { NO_PLACE } from '@routly/contract';
+import { dayIn, NO_PLACE } from '@routly/contract';
 import { cellToLatLng, latLngToCell } from 'h3-js';
-import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
 import { at, ms } from './epoch.js';
 import type { Addresses } from './stops.js';
