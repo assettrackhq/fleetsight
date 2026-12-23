@@ -5,6 +5,22 @@ import type { Measurement } from '@/api/schema';
 const KM_PER_MILE = 1.609344;
 const LITRES_PER_GALLON = 3.785411784;
 
+// One formatter per option set: building an Intl.DateTimeFormat costs more than formatting, and
+// these run for every row of every list. The device's locale and zone are read when the formatters
+// are built, as the session's own DEVICE_ZONE is.
+const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const DATE_TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const DAY_FORMAT = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
 const SPEED_TEXT = { kmh: 'km/h', mph: 'mph' } as const;
 const DISTANCE_TEXT = { km: 'km', mi: 'mi' } as const;
 const VOLUME_TEXT = { l: 'L', gal: 'gal' } as const;
@@ -118,25 +134,19 @@ const unitKey = (unit: string): string =>
     .replace(/ ?\/ ?/g, '/')
     .replace(/° ?/g, '°');
 
-export const time = (iso: string): string =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+// `Intl.DateTimeFormat.format` throws on an invalid date where the old `toLocale*` calls returned
+// "Invalid Date"; a malformed timestamp must not take its screen down with it.
+const dateText = (formatter: Intl.DateTimeFormat, when: Date): string =>
+  Number.isNaN(when.getTime()) ? 'Invalid Date' : formatter.format(when);
 
-export const dateTime = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+export const time = (iso: string): string => dateText(TIME_FORMAT, new Date(iso));
+
+export const dateTime = (iso: string): string => dateText(DATE_TIME_FORMAT, new Date(iso));
 
 export const dayLabel = (day: string, today = dayStamp(0)): string => {
   if (day === today) return 'Today';
   if (day === dayStamp(1)) return 'Yesterday';
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+  return dateText(DAY_FORMAT, new Date(`${day}T12:00:00Z`));
 };
 
 /** `YYYY-MM-DD` in the phone's own zone, which is what the day routes take. */
