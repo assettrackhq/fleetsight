@@ -1,146 +1,236 @@
 # The weather an event happened in
 
-Issue: https://github.com/assettrackhq/routly/issues/282, first wave of issue 29. Size M: an
-estimated 700 to 900 changed lines without generated files, in one pull request. It needs one
-database migration.
+Issue: https://github.com/assettrackhq/routly/issues/282, first wave of issue 29, including the
+decision comment of 2026-12-23. Size M: an estimated 900 to 1,100 changed lines without generated
+files. The spec, the code and the one database migration land together in pull request 318.
 
 ## Goal
 
 A person who opens an event sees the temperature and the precipitation at its place and time, and
 whether ice was likely. The values are stored on the event once and never asked for again.
 
-## Two decisions for the maintainer
+## Decisions
 
-### 1. The source
+1. **The source is MET Norway's Locationforecast 2.0.** It is free and a fleet may use it.
+2. **It is off until the owner sets `FS_WEATHER_CONTACT`.** Setting it is how the owner accepts MET
+   Norway's terms, which must be "read, understood and accepted by a human in authority". The deploy
+   guide says so beside a link to them.
+3. **An event that arrives more than an hour late keeps no weather.** The source documents no past
+   hours, so events read later from the SD card stay empty.
+4. **The migration goes in with this issue**, in pull request 318.
 
-No free source found gives past hours and allows commercial use. Events that reach the server late
-need the first; a fleet needs the second.
+Rejected: Open-Meteo. It has past hours, but its free API is for "non-commercial purposes", so each
+install would need a paid key or its own server.
 
-|                      | MET Norway Locationforecast 2.0            | Open-Meteo, free API            | Open-Meteo, paid key       |
-| -------------------- | ------------------------------------------ | ------------------------------- | -------------------------- |
-| Commercial use       | yes, "even for commercial use"             | no, "non-commercial purposes"   | yes                        |
-| Data licence         | NLOD 2.0 and CC BY 4.0                     | CC BY 4.0                       | CC BY 4.0                  |
-| Past hours           | none documented, "current forecasts" only  | yes, `past_days` up to 92       | yes                        |
-| Limit                | 20 requests/s per application, all installs together | 10,000 calls a day    | by plan, from 1M a month   |
-| Identification       | User-Agent with a contact; 403 without one | none stated                     | API key, own host name     |
-| Coverage             | worldwide; finest in the Nordics           | worldwide                       | worldwide                  |
-| Credit               | credit, licence link, changes named; may be on a separate page | a link next to the data | the same     |
+### The source's terms
 
-Read on 2026-12-23: MET Norway's [terms](https://api.met.no/doc/TermsOfService) (revision of
-2026-11-05), [FAQ](https://api.met.no/doc/FAQ), [licence](https://api.met.no/doc/License),
-[crediting](https://www.met.no/en/free-meteorological-data/Licensing-and-crediting) and
-[Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation); Open-Meteo's
-[terms](https://open-meteo.com/en/terms), [licence](https://open-meteo.com/en/licence),
-[pricing](https://open-meteo.com/en/pricing) and [API](https://open-meteo.com/en/docs).
+Read on 2026-12-23: [terms](https://api.met.no/doc/TermsOfService) (revision of 2026-11-05),
+[FAQ](https://api.met.no/doc/FAQ), [licence](https://api.met.no/doc/License),
+[status codes](https://api.met.no/doc/StatusCodes) and
+[Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation).
 
-**Recommended: MET Norway.** It costs nothing and a fleet may use it. The price is the cutoff: an
-event that arrives more than an hour late has no weather, and says so. Events read later from the SD
-card therefore stay empty.
-
-**The alternative: Open-Meteo with the install's own paid key**, or its server self-hosted (AGPLv3).
-Late events get their weather and the cutoff can be days. Installs without a key have no weather at
-all. The table, the contract and the console are the same for both, so this choice changes the
-adapter, the settings and the default cutoff only, and a second source can follow later.
-
-### 2. Who accepts MET Norway's terms
-
-The terms must be "read, understood and accepted by a human in authority", and the FAQ says this
-cannot be delegated to an AI. An agent's reading of them is not acceptance. They also ask for
-contact details in every request and do not say whose, for software many companies install.
-
-**Recommended:** the lookup is off until the owner sets `FS_WEATHER_CONTACT`, an email or a website
-that goes in the User-Agent. The deploy guide links to the terms beside it and says that setting it
-accepts them. No contact is built in, so an install never speaks in this project's name. The limit
-is still counted over all installs of the application, which a person may want to raise with MET
-Norway before wide use.
+| Term           | What it asks                                                                   |
+| -------------- | ------------------------------------------------------------------------------ |
+| Commercial use | allowed, "even for commercial use"                                             |
+| Licence        | NLOD 2.0 and CC BY 4.0: credit, a link to the licence, changes named           |
+| Rate           | below 20 requests a second for the application, all installs together          |
+| Repeats        | never before `Expires`; every 30 minutes in the Nordics, every 3 hours elsewhere |
+| Refresh        | `If-Modified-Since` with the previous `Last-Modified`                          |
+| 429            | "limit traffic immediately"                                                    |
+| 403            | a missing or prohibited User-Agent, or a blocked client                        |
+| User-Agent     | the application, its version and a contact; a fake one is abuse                |
+| Position       | at most four decimals                                                          |
+| Schedule       | spread evenly, never on the hour                                               |
 
 ## Behaviour
 
-- **When.** A job looks every minute for events with a position, no weather and an `occurredAt`
-  inside the cutoff. Ingest does not wait for it: an outside service must not slow or fail a batch.
-  The weather shows on the event soon after it arrives.
-- **Which hour.** The forecast step that contains `occurredAt`. If the reply starts later than that,
-  its first step is used, provided it starts within the cutoff. The step's own time is stored and
-  shown, so the difference is visible. The step is chosen by its timestamp, never by its index.
-- **Cutoff.** `FS_WEATHER_CUTOFF`, in minutes, 60 by default. An event older than that is never
+- **When.** A job looks every minute for events with a usable position, no weather and an
+  `occurredAt` inside the cutoff. Ingest does not wait for it: an outside service must not slow or
+  fail a batch. The weather shows on the event soon after it arrives.
+- **Usable position.** The rule reports already use to place an event: both numbers present, on the
+  globe and not 0, 0. Any other event is never looked up.
+- **Which hour.** The forecast step that contains `occurredAt`, chosen by its timestamp and never by
+  its index. If the reply starts later than that, its first step is used, provided it starts within
+  the cutoff after the event. The step's own time is stored and shown, so the difference is visible.
+  A step without `next_1_hours` gives no weather.
+- **Cutoff.** `FS_WEATHER_CUTOFF_MINUTES`, 60 by default and at most 60. An older event is never
   looked up. Events from before the feature stay empty.
 - **Empty is not "no ice".** An event without weather has `weather: null`. The console says the
   weather is not known, and a report leaves the cells blank.
 - **Ice risk.** Stored with the values: true when the temperature is from `FS_ICE_MIN_C` (-3) to
   `FS_ICE_MAX_C` (1) and precipitation is at least `FS_ICE_PRECIPITATION_MM` (0.1). Changing a
   threshold affects new events only, because the event keeps what was said at the time. These
-  numbers are a judgement, not from a standard. The flag is called a risk everywhere: it is worked
-  out from a forecast model for an area, not measured on the road.
-- **Failure.** A failed request stores nothing and is tried again until the cutoff. A 403 or a 429
-  ends that run and is logged with the host, never with coordinates.
+  numbers are a judgement, not from a standard. It is called a risk everywhere: it is worked out
+  from a forecast model for an area, not measured on the road.
+
+## Traffic
+
+Requests are caused by events, not by a timetable, so nothing is refreshed ahead of need and there
+is no peak on the hour. Every number below is a limit in `config/`.
+
+### Rate
+
+- One request at a time for the whole install, at least `FS_WEATHER_GAP_MS` apart: 2,000 by default,
+  and the server refuses to start below 1,000. The gap is kept across organisations.
+- At most `FS_WEATHER_PER_RUN` requests (30) for an organisation in one run, so a burst in one does
+  not hold up the others for long.
+- A request ends after 10 seconds. A stopping server ends the run between requests.
+
+One install therefore stays at or under half a request a second. **An install cannot see the
+others**, so the shared limit of 20 a second is not guaranteed by this: about 40 installs would have
+to run at their full rate at the same moment to reach it. Before that is realistic, the maintainer
+has to ask MET Norway for the special agreement its terms describe.
+
+### Queue
+
+The events themselves are the queue, so nothing waits in memory. A run reads at most
+`FS_WEATHER_QUEUE` of them (500), oldest first, because those reach the cutoff first. It fills what
+the cache can answer, then makes requests for the rest, one for each square. What is left waits for
+the next run. When a burst is larger than an hour of runs can serve, the events past the cutoff stay
+empty, and the log says how many were left waiting.
+
+### Cache
+
+- A reply is kept for a square of two decimals, about a kilometre, and serves every event in it. It
+  holds nothing about an organisation, so all of them share it.
+- **Lifetime:** until `Expires`, but never less than `FS_WEATHER_KEEP_MINUTES`: 180 by default, which
+  meets the rule outside the Nordics everywhere, and at least 30. A missing, unreadable or past
+  `Expires` gives that minimum. One more than 24 hours ahead counts as 24 hours.
+- **Refresh:** after its lifetime a reply is asked for again with `If-Modified-Since`, and only when
+  an event needs it. A 304 renews it by the same rule. A reply is dropped 24 hours after it was
+  downloaded in full.
+- **Size:** at most `FS_WEATHER_SQUARES` squares (2,000), each cut to the steps of its first 48
+  hours. Expired ones go first. When all are still live, no new square is asked for until one
+  expires: dropping a live one would lead to a repeat before `Expires`.
+- **"Nothing here":** a 400, 404 or 422 is kept for the minimum lifetime too, so that square is not
+  asked again every minute.
+- **Restart:** the cache is in memory, so a restart can repeat a request before `Expires`, only for
+  squares with an event of the last hour. A table for it is not worth a second migration.
+
+### Failure
+
+A failure pauses the source for the whole install, not only for the event that met it:
+
+| Answer                              | Pause                                             |
+| ----------------------------------- | ------------------------------------------------- |
+| 429                                 | 15 minutes, doubled each time in a row            |
+| 403                                 | 6 hours at once: the contact or the client is refused |
+| 5xx, a timeout, an unreadable reply | 5 minutes, doubled each time in a row             |
+
+No pause is longer than 6 hours, except that a longer `Retry-After` is honoured. The first request
+after a pause is a single one, and only a success returns to the normal rate. Events that pass the
+cutoff during a pause stay empty. A 203 means the product version is deprecated: its values are
+used, and a warning is logged.
+
+The log has the host, the status and the length of the pause, never the contact or a position.
 
 ## What is sent out
 
-The position rounded to two decimals, about a kilometre, and the contact. No unit, event or company
-name. The model's grid is 2.5 km at its finest, so rounding costs little and lets events near each
-other share one request. A reply is kept until its `Expires` time and used for every event in that
-square; it holds nothing about an organisation, so all of them share it. Requests go one at a time,
-as the geocoder's do. The list of outgoing calls in `docs/agents/trust.md` gets a row.
+- **The address.** One fixed HTTPS host. Only the server calls it, so MET Norway sees the server's IP
+  address and never a reader's.
+- **The position**, cut to two decimals. No unit, event, company or time.
+- **The User-Agent:** `Routly/<server version> <contact>`.
+- **The contact.** `FS_WEATHER_CONTACT` is trimmed and must be one email address or one `https://`
+  address, printable ASCII with no spaces or line breaks, at most 200 characters, and not at a
+  reserved example domain. Anything else stops the server at start with an error that names the
+  variable and not its value. Nothing is built in, so an install never speaks in this project's name.
+- **The list of outgoing calls** in `docs/agents/trust.md` gets a row: MET Norway, the rounded
+  position of a new event, off while `FS_WEATHER_CONTACT` is empty (the default).
 
 ## Storage: one migration
 
-Five nullable columns on `event`, no default, no backfill, no new table and so no new policy:
+Five nullable columns on `event`, no default and no backfill. The table already has its organisation
+policies, so there is no new one:
 
-| Column              | Type             | Holds                             |
-| ------------------- | ---------------- | --------------------------------- |
-| `weather_at`        | timestamp        | the start of the forecast step    |
-| `temperature_c`     | double precision | air temperature at 2 m            |
-| `precipitation_mm`  | double precision | the amount in the hour from then  |
-| `ice_risk`          | boolean          | the flag as it was worked out     |
-| `weather_source`    | text             | whose data it is, for the credit  |
+| Column             | Type             | Holds                            |
+| ------------------ | ---------------- | -------------------------------- |
+| `weather_at`       | timestamp        | the start of the forecast step   |
+| `temperature_c`    | double precision | air temperature at 2 m           |
+| `precipitation_mm` | double precision | the amount in the hour from then |
+| `ice_risk`         | boolean          | the flag as it was worked out    |
+| `weather_source`   | text             | whose data it is, for the credit |
 
-Columns rather than a key in `detail`: `detail` is what the camera sent, and reports read these in
-SQL. The job uses the existing index on `occurred_at`. The next free number today is 0054; the file
-is generated just before the pull request leaves draft, because issues with a migration run one at a
-time.
+Columns rather than keys in `detail`: `detail` mixes what the camera sent with the server's own
+marks, such as `byAlert`, and has no schema, while reports filter, group and average these values in
+SQL. The job uses the existing index on `occurred_at`. The file is number 0054, the next free one
+today, and is generated again if `main` takes that number first.
 
 ## Where it shows
 
-- **Contract.** `eventRow` gains `weather`: `at`, `temperature`, `precipitation`, `iceRisk` and
-  `source`, or null. No new route and no new MCP tool, so the README's tool count stays.
+The raw columns never leave the server. One function in `domain/events` turns them into the
+`weather` object or null, and every answer that carries an event uses it: the card, the event made
+from a recording, and the incident package.
+
+- **Contract.** `weather` on `eventRow` has `at`, `temperature`, `precipitation`, `iceRisk` and
+  `credit`. No new route and no new MCP tool, so the README's tool count stays.
 - **Event card in the console.** One line with the temperature, the precipitation and the hour, and
   an "Ice risk" badge when the flag is set. Temperature follows the reader's unit.
+- **Incident package.** `report.json` has the same `weather` object with its credit, or null. The
+  credit is inside the manifest, so the digest covers it.
 - **Reports.** The events source gains temperature, precipitation and ice risk (yes, no, blank), so
-  a report can be grouped by ice risk. The temperature needs a column shape of its own to be
-  converted.
+  a report can be grouped by ice risk. Temperature is not additive and gets a column shape of its
+  own, `celsius`.
 - **MCP.** The event tools return the same object, with the temperature in the key owner's unit.
-- **Credit.** "Based on data from MET Norway", with links to the source and to CC BY 4.0, under the
-  weather on the card, under a report that has a weather column, in that report's exports and shared
-  pages, and in the `source` field for MCP. "Based on" states that the values were processed.
+  `mcp/measureReport.ts` converts only `km` and `kmh` today, so it learns `celsius` for cells,
+  headings and filter values in both directions, as do the console's report cells and filters.
+
+### Credit
+
+The text is "Based on data from MET Norway", with links to the source and to CC BY 4.0. "Based on"
+says that the values were processed. It is an object of `text`, `source` and `licence`, written once
+in the contract, and it travels with the data:
+
+| Where                                       | How                                             |
+| ------------------------------------------- | ----------------------------------------------- |
+| event card                                  | under the weather, with both links              |
+| event answers over HTTP and MCP             | `weather.credit`                                |
+| incident package                            | `event.weather.credit` in `report.json`         |
+| report answers over HTTP and MCP            | `credits`, a list, empty without weather        |
+| report and dashboard pages, shared ones too | under the report, from `credits`                |
+| CSV and Markdown exports                    | a last line with the text and both addresses    |
+
+A report has the credit when its spec names a weather field anywhere: a column, a group, a metric or
+a filter.
 
 ## Done when
 
 1. An event received within the cutoff gets the values of the step holding its `occurredAt`, not of
    the time it arrived. Test with a stub server and an event that is 40 minutes late.
-2. An event older than the cutoff stays null and causes no request. Test.
-3. An event that has weather is never looked up again, and reading events, reports or MCP makes no
-   outside request. Test that counts requests.
-4. The flag is true and false on each side of every threshold. Test.
-5. With `FS_WEATHER_CONTACT` empty nothing is requested. Test.
-6. Two events in one square before `Expires` make one request, and its User-Agent has the contact.
+2. An event older than the cutoff, or without a usable position, stays null and causes no request.
    Test.
-7. The event card shows the weather, the badge, the unknown state and the credit. Screenshots before
-   and after at 1280px and 375px, in both themes.
-8. A report shows and groups by the new fields, and its export has the credit. Test.
-9. MCP returns the weather in the key owner's unit. Test.
-10. The commands under "Commands" in `AGENTS.md` pass, and CI is green.
+3. An event that has weather is never looked up again, and reading events, reports, MCP or a package
+   makes no outside request. Test that counts requests.
+4. The flag is true and false on each side of every threshold. Test.
+5. With `FS_WEATHER_CONTACT` empty nothing is requested. A malformed one stops the start, and the
+   error does not repeat it. Test.
+6. Two events in one square make one request, also from two organisations, with the User-Agent
+   above. Test.
+7. Requests keep the gap and the cap per run, across organisations. Test with a fake clock.
+8. The lifetime holds for a normal, missing, past and far `Expires`; a refresh sends
+   `If-Modified-Since`; a full cache of live squares asks for nothing new. Test.
+9. 429, 403, 5xx and a timeout each pause every organisation for the time above, the pause doubles
+   and ends with a success, and the log has neither the contact nor a position. Test.
+10. The event card shows the weather, the badge, the unknown state and the credit. Screenshots before
+    and after at 1280px and 375px, in both themes.
+11. `report.json` has the weather with its credit, its digest can be computed again from the file,
+    and no raw weather column is in it. Test.
+12. A report shows, filters and groups by the new fields, and its answer, page and both exports have
+    the credit. A report without them has none. Test.
+13. MCP returns the weather and a report's temperatures in the key owner's unit, and reads a filter
+    in that unit. Test.
+14. The commands under "Commands" in `AGENTS.md` pass, and CI is green.
 
 ## Out of scope
 
 - Weather for events later than the cutoff, and for events stored before this ships.
 - Ice risk as an alert condition: alerts run at ingest, before the weather is known.
 - The unit pane, map layers and weather warnings (other items of issue 29).
-- The mobile client, which would need the credit too.
+- Showing it in the mobile client. The answers it reads carry the credit for when it does.
 
 ## Not checked
 
-- MET Norway's API was not called: its terms ask for a person's acceptance first. Whether a reply
-  can start before the current hour is not documented. The design holds either way, but the first
-  real reply should be looked at.
-- One request to Open-Meteo's free API, for a city centre, returned the past hours it documents.
-- The prices of Open-Meteo's plans.
+- MET Norway's API was not called: its terms ask for a person's acceptance first. The first real
+  reply should be looked at for three things its documentation does not say: whether it can start
+  before the current hour, how far `next_1_hours` reaches outside the Nordics, and whether a 304
+  carries a new `Expires`. The design holds either way.
+- MET Norway documents no `Retry-After` and no length for a pause, so the pauses are a judgement.
