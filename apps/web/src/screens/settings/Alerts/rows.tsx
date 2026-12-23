@@ -262,6 +262,7 @@ export function DayRow({
             to={undefined}
             marked={undefined}
             onMonth={undefined}
+            zone={zone}
             onPick={(day) => {
               const first = shiftDay(formatDay(day), end ? 1 : 0);
               onChange(new Date(dayStart(first, zone)).toISOString());

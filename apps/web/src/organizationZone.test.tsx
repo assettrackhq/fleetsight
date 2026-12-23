@@ -6,6 +6,7 @@ import type { TachoCompliance } from '@/api';
 
 const seen = vi.hoisted(() => ({
   days: [] as string[],
+  zones: [] as (string | undefined)[],
   paths: [] as (string | null)[],
   pick: undefined as ((day: Date) => void) | undefined,
   compliance: null as unknown,
@@ -32,15 +33,17 @@ vi.mock('@/components/ui/modal', () => ({
 }));
 vi.mock('@/components/ui/field/date', async (load) => ({
   ...(await load<object>()),
-  DateField: ({ value }: { value: string }) => {
+  DateField: ({ value, zone }: { value: string; zone?: string }) => {
     seen.days.push(value);
+    seen.zones.push(zone);
     return <i>{value}</i>;
   },
 }));
 vi.mock('@/components/ui/field/calendar-lazy', async (load) => ({
   ...(await load<object>()),
-  LazyDayCalendar: ({ onPick }: { onPick: (day: Date) => void }) => {
+  LazyDayCalendar: ({ onPick, zone }: { onPick: (day: Date) => void; zone?: string }) => {
     seen.pick = onPick;
+    seen.zones.push(zone);
     return null;
   },
 }));
@@ -61,6 +64,7 @@ vi.mock('@/components/ui/setting-rows', async (load) => ({
 }));
 
 import { CalendarDays } from '@/components/icons';
+import { DayCalendar } from '@/components/ui/field/calendar';
 import { adoptZones, forgetZones } from './readerZone';
 import { ComplianceDialog } from './screens/objects/Tacho/compliance';
 import { ExportDialog } from './screens/objects/Tacho/export';
@@ -171,6 +175,32 @@ describe('the alert schedule editor', () => {
     expect(draw('2026-12-08T23:00:00.000Z', false)).toContain('9 Dec 2026');
     expect(draw('2026-12-09T23:00:00.000Z', true)).toContain('9 Dec 2026');
   });
+});
+
+it('marks the organization’s today on the calendars its days are picked from', () => {
+  zones('Asia/Tokyo', 'Europe/Warsaw');
+  seen.zones = [];
+  renderToStaticMarkup(<TrackDialog onClose={() => {}} onDone={() => {}} />);
+  renderToStaticMarkup(<ExportDialog driver={driver} onClose={() => {}} />);
+  renderToStaticMarkup(<ComplianceDialog driver={driver} onClose={() => {}} />);
+  renderToStaticMarkup(<DayRow icon={CalendarDays} label="Day" value={null} onChange={() => {}} />);
+  expect(seen.zones.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(seen.zones)).toEqual(new Set(['Europe/Warsaw']));
+
+  const today = (zone?: string) =>
+    renderToStaticMarkup(
+      <DayCalendar
+        picked={undefined}
+        from={undefined}
+        to={undefined}
+        marked={undefined}
+        onPick={() => {}}
+        onMonth={undefined}
+        zone={zone}
+      />,
+    ).match(/<td[^>]*data-today="true"[^>]*>/)?.[0];
+  expect(today()).toContain('2026-12-10');
+  expect(today('Europe/Warsaw')).toContain('2026-12-09');
 });
 
 it('offers quiet hours in the reader’s zone', () => {

@@ -1,4 +1,5 @@
-import { day as dayOf } from '@/format';
+import { dayIn } from '@routly/contract';
+import { timeZone } from '@/format';
 
 // A calendar works in `Date`s of the browser's own zone. Here one stands for a day of the calendar and
 // never for a moment: `calendarDay` makes it from a "YYYY-MM-DD" and `formatDay` reads it back, so the
@@ -46,5 +47,6 @@ export function calendarDay(ymd: string | undefined): Date | undefined {
   return at.getFullYear() === y && at.getMonth() === m - 1 && at.getDate() === d ? at : undefined;
 }
 
-/** The calendar's day a moment falls on for the reader. */
-export const calendarDayOf = (moment: Date): Date => calendarDay(dayOf(moment)) as Date;
+/** The calendar's day a moment falls on for the reader, or in `zone`. */
+export const calendarDayOf = (moment: Date, zone = timeZone()): Date =>
+  calendarDay(dayIn(moment.getTime(), zone)) as Date;

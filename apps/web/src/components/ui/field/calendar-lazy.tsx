@@ -68,7 +68,7 @@ const Hold = ({ month, months }: { month: Date; months: 1 | 2 }) => {
 };
 
 export function LazyDayCalendar(props: DayCalendarProps) {
-  const month = props.picked ?? props.to ?? props.from ?? calendarDayOf(new Date());
+  const month = props.picked ?? props.to ?? props.from ?? calendarDayOf(new Date(), props.zone);
   return (
     <Suspense fallback={<Hold month={month} months={1} />}>
       <Day {...props} />

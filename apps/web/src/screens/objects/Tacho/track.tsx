@@ -59,7 +59,11 @@ export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: 
           </Select>
         </Row>
         <Row label={m.tacho_field_tracked_from()} hint={m.tacho_tip_tracked_from()}>
-          <DateField value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
+          <DateField
+            zone={organizationZone()}
+            value={from}
+            onChange={(e) => setFrom(e.currentTarget.value)}
+          />
         </Row>
         <OrganizationZone />
       </div>

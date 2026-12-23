@@ -66,10 +66,20 @@ export function ExportDialog({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Row label={m.tacho_field_from()}>
-          <DateField value={from} max={to} onChange={(e) => setFrom(e.currentTarget.value)} />
+          <DateField
+            zone={organizationZone()}
+            value={from}
+            max={to}
+            onChange={(e) => setFrom(e.currentTarget.value)}
+          />
         </Row>
         <Row label={m.tacho_field_to()}>
-          <DateField value={to} min={from} onChange={(e) => setTo(e.currentTarget.value)} />
+          <DateField
+            zone={organizationZone()}
+            value={to}
+            min={from}
+            onChange={(e) => setTo(e.currentTarget.value)}
+          />
         </Row>
         <OrganizationZone />
       </div>

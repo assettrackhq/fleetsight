@@ -29,6 +29,7 @@ export function DateField({
   marked,
   onMonth,
   footer,
+  zone,
   'aria-label': ariaLabel,
 }: {
   value: string;
@@ -49,6 +50,8 @@ export function DateField({
   onMonth?: (month: Date) => void;
   /** Under the calendar in the same popup: settings that belong with picking the day. */
   footer?: ReactNode;
+  /** The zone whose today the calendar marks, when the days are not the reader's. */
+  zone?: string;
   'aria-label'?: string;
 }) {
   const layer = useLayer();
@@ -90,6 +93,7 @@ export function DateField({
             marked={marked}
             onPick={(day) => pick(formatDay(day))}
             onMonth={onMonth}
+            zone={zone}
           />
           {footer}
           {clearable && picked ? (
