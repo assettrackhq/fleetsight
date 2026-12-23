@@ -9,6 +9,7 @@ import { Trash2 } from '@/components/icons';
 import { EmptyState } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
+import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { SectionHead } from '../SectionHead';
@@ -21,13 +22,15 @@ export const dropTrash = (item: TrashItem) => api.del(`/trash/${item.id}`);
 
 export function TrashSettings() {
   const me = useMe();
-  const { data, error: loadError, reload } = useLoad<TrashList>('/trash');
+  const { params, set, page, setPage } = useUrlFilters();
+  const q = params.get('q')?.trim() ?? '';
+  const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  if (q) query.set('q', q);
+  const { data, error: loadError, reload } = useLoad<TrashList>(`/trash?${query}`);
   const { send, error } = useSend();
-  const { params, set } = useUrlFilters();
   const [dropping, setDropping] = useState<TrashItem | null>(null);
   const mayDrop = can(me, 'users.write');
-  const q = params.get('q')?.toLowerCase();
-  const shown = data?.items.filter((item) => !q || item.label.toLowerCase().includes(q));
+  const last = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 1)));
 
   async function restore(item: TrashItem) {
     await send(() => restoreTrash(item), m.settings_receipt_trash_restored({ label: item.label }));
@@ -52,10 +55,10 @@ export function TrashSettings() {
           placeholder={m.settings_field_search_trash()}
           chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
           picks={[]}
-          onText={(text) => set('q', text)}
+          onText={(text) => set('q', text || null)}
         />
         <TrashTable
-          items={shown}
+          items={data?.items}
           loading={!data && !loadError}
           mayDrop={mayDrop}
           onRestore={(item) => void restore(item)}
@@ -65,6 +68,16 @@ export function TrashSettings() {
               icon={<Trash2 className="size-5" />}
               title={q ? m.common_empty_nothing_matches() : m.settings_empty_no_trash()}
             />
+          }
+          pager={
+            data ? (
+              <Pager
+                page={page}
+                pages={last}
+                onPage={setPage}
+                className="border-t border-border px-4 py-3"
+              />
+            ) : null
           }
         />
       </div>

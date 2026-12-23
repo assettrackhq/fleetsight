@@ -6,7 +6,7 @@ const { interval, trash, vehicle, zone, zoneGroup, zoneGroupZone } = await impor
   '../../db/schema.js'
 );
 const { deleteZone, deleteZoneGroup, getZone } = await import('./index.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 
 const by = { id: 'u-trash', name: 'Kim' };
 
@@ -49,7 +49,7 @@ it('puts a zone, its group memberships and its visits in the trash and restores 
   );
   expect(await db.select().from(interval).where(eq(interval.partitionKey, 'z-old'))).toEqual([]);
 
-  const item = (await trashOf()).find((one) => one.recordId === 'z-old')!;
+  const item = (await trashPage()).items.find((one) => one.recordId === 'z-old')!;
   expect(item).toMatchObject({
     kind: 'zone',
     label: 'Depot',
@@ -67,11 +67,11 @@ it('puts a zone, its group memberships and its visits in the trash and restores 
   );
 
   await deleteZone('z-old', by);
-  const again = (await trashOf()).find((one) => one.recordId === 'z-old')!;
+  const again = (await trashPage()).items.find((one) => one.recordId === 'z-old')!;
   await seedZone('z-new', 'Depot');
   expect(await restoreFromTrash(again.id)).toEqual({ conflict: 'zone_name' });
   expect(await db.select().from(zone).where(eq(zone.id, 'z-new'))).toHaveLength(1);
-  expect((await trashOf()).map((one) => one.id)).toEqual([again.id]);
+  expect((await trashPage()).items.map((one) => one.id)).toEqual([again.id]);
 });
 
 it('puts a zone group and its memberships in the trash and restores both', async () => {
@@ -87,7 +87,7 @@ it('puts a zone group and its memberships in the trash and restores both', async
   );
   expect(await db.select().from(zone).where(eq(zone.id, 'z-member'))).toHaveLength(1);
 
-  const item = (await trashOf()).find((one) => one.recordId === 'g-trash')!;
+  const item = (await trashPage()).items.find((one) => one.recordId === 'g-trash')!;
   expect(item).toMatchObject({ kind: 'zone_group', label: 'Crew', deletedBy: by.id });
   expect(await restoreFromTrash(item.id)).toMatchObject({ item: { recordId: 'g-trash' } });
   expect(await db.select().from(zoneGroup).where(eq(zoneGroup.id, 'g-trash'))).toHaveLength(1);

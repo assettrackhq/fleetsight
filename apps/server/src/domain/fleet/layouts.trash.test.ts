@@ -5,7 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { layout, trash, user } = await import('../../db/schema.js');
-const { restoreFromTrash, trashKind, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashKind, trashPage } = await import('../trash/index.js');
 const { removeLayout } = await import('./layouts.js');
 
 const OWNER = 'u-layout';
@@ -33,7 +33,7 @@ it('sends a layout to the trash, refuses another person it, and restores it', as
   expect(await removeLayout(OWNER, 'l-trash', by)).toBe(true);
   expect(await db.select().from(layout).where(eq(layout.id, 'l-trash'))).toEqual([]);
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'layout',
     recordId: 'l-trash',
@@ -49,5 +49,5 @@ it('sends a layout to the trash, refuses another person it, and restores it', as
   expect(await db.select().from(layout).where(eq(layout.id, 'l-trash'))).toMatchObject([
     { id: 'l-trash', userId: OWNER, name: 'Ops wall' },
   ]);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });

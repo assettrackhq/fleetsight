@@ -18,7 +18,7 @@ const { setPassword } = await import('../cli/commands.js');
 const { env } = await import('../config/env.js');
 const { limits } = await import('../config/limits.js');
 const { removePerson } = await import('../domain/people/index.js');
-const { restoreFromTrash, trashOf } = await import('../domain/trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../domain/trash/index.js');
 const { codeAt, newTotpSecret } = await import('../infra/totp.js');
 const { deps } = await import('../ports/index.js');
 const { memoryState } = await import('../ports/memory.js');
@@ -382,7 +382,7 @@ it('does not bring passkeys back with a person restored from the trash', async (
   const { device } = await holding(who);
   await removePerson(who.id);
   expect((await signIn(device.get(await ask()))).status).toBe(401);
-  const item = (await trashOf()).find((one) => one.recordId === who.id);
+  const item = (await trashPage()).items.find((one) => one.recordId === who.id);
   expect(await restoreFromTrash(item!.id)).toHaveProperty('item');
   expect((await signIn(device.get(await ask()))).status).toBe(401);
 });

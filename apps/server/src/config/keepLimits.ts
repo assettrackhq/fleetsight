@@ -27,8 +27,6 @@ export const keepLimits = {
   trash: {
     /// How long a deleted record can be restored before the sweep drops it for good.
     days: num('FS_TRASH_DAYS', 30),
-    /// The most items one trash listing returns.
-    listMax: 500,
   },
 
   audit: {

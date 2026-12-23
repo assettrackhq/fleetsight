@@ -4,12 +4,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TrashItem } from '@/api';
+import type { TrashItem, TrashList } from '@/api';
 import { me as owner } from '@/mock/fixtures/people';
 
 const state = vi.hoisted(() => ({
   me: null as typeof owner | null,
-  data: null as { items: TrashItem[] } | null,
+  data: null as TrashList | null,
+  path: '',
   post: vi.fn(),
 }));
 
@@ -18,7 +19,10 @@ vi.mock('@/api', async (original) => {
   return {
     ...real,
     api: { ...real.api, post: state.post },
-    useLoad: () => ({ data: state.data, error: null, loading: false, reload: () => {} }),
+    useLoad: (path: string) => {
+      state.path = path;
+      return { data: state.data, error: null, loading: false, reload: () => {} };
+    },
     useSend: () => ({
       send: (run: () => Promise<unknown>) => run(),
       busy: false,
@@ -55,16 +59,17 @@ const items: TrashItem[] = [
   },
 ];
 
-const html = () =>
+const html = (entry = '/') =>
   renderToStaticMarkup(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <TrashSettings />
     </MemoryRouter>,
   );
 
 beforeEach(() => {
   state.me = owner;
-  state.data = { items };
+  state.data = { items, total: items.length, page: 1, pageSize: 50 };
+  state.path = '';
   state.post.mockReset();
   state.post.mockResolvedValue(items[0]);
 });
@@ -90,5 +95,27 @@ describe('TrashSettings', () => {
   it('restores a record through its trash id', async () => {
     await restoreTrash(items[0]!);
     expect(state.post).toHaveBeenCalledWith('/trash/t1/restore');
+  });
+
+  it('asks the server for the page in the URL and reaches the last one', () => {
+    state.data = { items, total: 120, page: 2, pageSize: 50 };
+    const out = html('/?page=2');
+    expect(state.path).toBe('/trash?page=2&pageSize=50');
+    expect(out).toContain('Page 2 of 3');
+    expect(out).toContain('Previous');
+    expect(out).toContain('Next');
+  });
+
+  it('hides the pager while everything fits on one page', () => {
+    const out = html();
+    expect(state.path).toBe('/trash?page=1&pageSize=50');
+    expect(out).not.toContain('Page 1 of');
+  });
+
+  it('sends the search text to the server so every page is searched', () => {
+    state.data = { items: [], total: 0, page: 1, pageSize: 50 };
+    const out = html('/?q=Depot');
+    expect(state.path).toBe('/trash?page=1&pageSize=50&q=Depot');
+    expect(out).toContain('Depot');
   });
 });
