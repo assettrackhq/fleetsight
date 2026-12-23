@@ -181,7 +181,7 @@ it('refuses a widget the compiler cannot answer, and a viewer who tries to save'
   expect(bad.status).toBe(400);
   expect((await bad.json()) as unknown).toEqual({
     error:
-      'cards[0].config.widget.query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
+      'widgets[0].query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
   });
 
   const wide = await send(asOwner, 'POST', '/dashboards', {

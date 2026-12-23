@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FLEET_CATALOG } from '../fleet/catalog.js';
+import { OPS } from '../spec.js';
 import { createReports } from './index.js';
 
 const names = ['a', 'b', 'c'];
@@ -52,6 +53,58 @@ describe('refusal metadata', () => {
     expect(refused.accepted).toBe('a field of the `events` source');
     expect(refused.schema).toBe('report');
     expect(JSON.parse(JSON.stringify(refused))).toEqual({ error: 'no such field: nope' });
+  });
+});
+
+it('names the submitted index of an unknown column, even after non-strings are dropped', () => {
+  const refused = reports.parseSpec({
+    source: 'events',
+    window: WINDOW,
+    columns: ['unitId', 123, 'nope'],
+  });
+  if (!('error' in refused)) throw new Error('expected a refusal');
+  expect(refused.error).toBe('no such column: nope');
+  expect(refused.path).toEqual(['columns', 2]);
+  expect(refused.accepted).toBe('a column this answer carries');
+});
+
+it('names a filter condition by its submitted index, including inside a metric where', () => {
+  const refused = reports.parseSpec({
+    source: 'events',
+    window: WINDOW,
+    filter: [
+      { field: 'unitId', op: '=', value: 'u1' },
+      { field: 'unitId', value: 'u1' },
+    ],
+  });
+  if (!('error' in refused)) throw new Error('expected a refusal');
+  expect(refused.path).toEqual(['filter', 1, 'op']);
+  expect(refused.accepted).toBe(`one of ${OPS.join(', ')}`);
+
+  const nested = reports.parseSpec({
+    source: 'events',
+    window: WINDOW,
+    metrics: [
+      {
+        field: 'events',
+        agg: 'sum',
+        where: [
+          { field: 'unitId', op: '=', value: 'u1' },
+          { field: 'unitId', value: 'u1' },
+        ],
+      },
+    ],
+  });
+  if (!('error' in nested)) throw new Error('expected a refusal');
+  expect(nested.path).toEqual(['metrics', 0, 'where', 1, 'op']);
+});
+
+it('says a fractional limit rounds down, since it is accepted and floored', () => {
+  const refused = reports.parseSpec({ source: 'events', window: WINDOW, limit: 0 });
+  if (!('error' in refused)) throw new Error('expected a refusal');
+  expect(refused.accepted).toBe('a number of at least 1; fractions round down');
+  expect(reports.parseSpec({ source: 'events', window: WINDOW, limit: 1.5 })).toMatchObject({
+    spec: { limit: 1 },
   });
 });
 

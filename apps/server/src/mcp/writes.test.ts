@@ -463,7 +463,7 @@ it('refuses a screen whose widget asks something the compiler cannot answer', as
   });
   expect(bad.err.code).toBe('invalid');
   expect(bad.err.error).toBe(
-    'cards[0].config.widget.query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
+    'widgets[0].query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
   );
   expect(bad.err.hint).toContain("describe_schema({ of: 'report' })");
   expect(bad.err.hint).toContain("describe_schema({ of: 'dashboard' })");

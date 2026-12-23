@@ -13,6 +13,7 @@ import {
 } from '../spec.js';
 import type { Shapes } from './catalog.js';
 import { asObject, COMPARISONS, NUMBERS, numeric, PLAIN, type Sort } from './pure.js';
+import { totalsIn } from './totals.js';
 import { tooManyBuckets, windowIn } from './window.js';
 
 /// The aggregations whose answers add up across rows: a sum of sums, a count of counts.
@@ -258,37 +259,6 @@ export function specFrom(shapes: Shapes): {
     return sort;
   }
 
-  /// A totals line names the column its label sits in and the columns to add up, so both are held
-  /// to the answer's own columns: a total of something the table does not show is a number from
-  /// nowhere.
-  function totalsIn(
-    value: unknown,
-    source: Source,
-    columns: string[],
-    metrics: Metric[],
-  ): { totals: ReportSpec['totals'] } | Bad {
-    if (value === true) return { totals: totalsLine(source, columns, metrics) };
-    if (value === undefined || value === false) return { totals: undefined };
-    const line = asObject(value);
-    const on = typeof line.on === 'string' ? line.on : '';
-    if (!columns.includes(on)) {
-      return bad(
-        `totals.on must be a column: ${on || '(none)'}`,
-        ['totals', 'on'],
-        'a column this answer carries',
-      );
-    }
-    const of = strings(line.of);
-    const stray = of.find((key) => !columns.includes(key));
-    if (stray !== undefined)
-      return bad(
-        `totals.of: no such column: ${stray}`,
-        ['totals', 'of'],
-        'columns this answer carries',
-      );
-    return { totals: { on, label: typeof line.label === 'string' ? line.label : 'Total', of } };
-  }
-
   /**
    * A spec as it arrived, or the one thing wrong with it. Every field, op, aggregation and column is
    * checked against the catalog, so a model that guesses a column name is told, not quietly given a
@@ -311,11 +281,16 @@ export function specFrom(shapes: Shapes): {
     if ('error' in metrics) return metrics;
 
     const { carried, shown } = carriedOf(source, groupBy, metrics);
+    /// The compiler still reads the filtered string list, but a refusal names the index the caller
+    /// sent, not the index after non-string entries were dropped.
+    const rawColumns = Array.isArray(body.columns) ? body.columns : [];
     const asked = strings(body.columns);
-    const unknown = asked.findIndex((key) => !carried.has(key));
+    const unknown = rawColumns.findIndex(
+      (key): key is string => typeof key === 'string' && !carried.has(key),
+    );
     if (unknown !== -1)
       return bad(
-        `no such column: ${asked[unknown]}`,
+        `no such column: ${rawColumns[unknown]}`,
         ['columns', unknown],
         'a column this answer carries',
       );
@@ -325,8 +300,12 @@ export function specFrom(shapes: Shapes): {
     if ('error' in sort) return sort;
     const limit = body.limit;
     if (limit !== undefined && (typeof limit !== 'number' || !Number.isFinite(limit) || limit < 1))
-      return bad('limit must be a count', ['limit'], 'a whole number of at least 1');
-    const line = totalsIn(body.totals, source, columns, metrics);
+      return bad(
+        'limit must be a count',
+        ['limit'],
+        'a number of at least 1; fractions round down',
+      );
+    const line = totalsIn(body.totals, source, columns, metrics, totalsLine);
     if ('error' in line) return line;
     const { from, to, tz } = window;
 

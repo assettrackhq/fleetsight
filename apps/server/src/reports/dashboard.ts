@@ -18,9 +18,9 @@ import {
   widgetOfCard,
 } from '@routly/contract';
 import { z } from 'zod';
-import { readDefinition } from './definition.js';
+import { listAt, readDefinition, sourceAt } from './definition.js';
 import type { Memo, Reports } from './engine/index.js';
-import { hintFor, issueRefusal, type Refusal, refusalAt, specRefusal } from './refusal.js';
+import { issueRefusal, type Refusal, refusalAt, specRefusal } from './refusal.js';
 import type { Answer } from './spec.js';
 import { typedOf } from './typed.js';
 
@@ -238,32 +238,28 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
     if (!parsed.success) return issueRefusal(parsed.error, definition);
     const read = readDefinition(parsed.data as StoredDefinition, options.newId);
     if (read.cards.length > options.widgets)
-      return refusalAt('cards', `at most ${options.widgets} cards`);
+      return refusalAt(listAt(value), `at most ${options.widgets} cards`);
     const seen = new Set<string>();
     for (const [index, one] of read.cards.entries()) {
-      if (seen.has(one.key)) return refusalAt(`cards[${index}].key`, 'a key no other card has');
+      if (seen.has(one.key))
+        return refusalAt(sourceAt(value, index).key, 'a key no other card has');
       seen.add(one.key);
     }
 
     /// Checked, not run: a named span is as long whichever day it is counted back from.
     const today = options.today('UTC');
+    const screen = read.parameters ?? {};
+    const span = spanOf(screen, {}, today);
+    /// The span comes from the parameter bar, not from the card, so a reversed one is named there.
+    if (span.from && span.to && span.from > span.to)
+      return refusalAt('parameters.to', 'a day on or after parameters.from');
     for (const [index, one] of read.cards.entries()) {
       if ((one.config.title?.length ?? 0) > options.longestName)
-        return refusalAt(
-          `cards[${index}].config.title`,
-          `at most ${options.longestName} characters`,
-        );
+        return refusalAt(sourceAt(value, index).title, `at most ${options.longestName} characters`);
       const query = widgetOfCard(one)?.query;
       if (query === undefined) continue;
-      const screen = read.parameters ?? {};
-      const span = spanOf(screen, {}, today);
       const spec = reports.parseSpec(datedOf(askedOf(query, { ...screen, ...span }, {})));
-      if ('error' in spec)
-        return specRefusal(
-          spec,
-          `cards[${index}].config.widget.query`,
-          hintFor(spec.schema ?? 'report'),
-        );
+      if ('error' in spec) return specRefusal(spec, sourceAt(value, index).query);
     }
     return read;
   }

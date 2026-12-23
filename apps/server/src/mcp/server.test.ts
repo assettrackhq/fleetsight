@@ -476,9 +476,18 @@ it('names the fields the reports really use', async () => {
   expect(Object.keys((data(one).shapes ?? {}) as object)).toEqual(['event']);
 
   const screen = await call(client, 'describe_schema', { of: 'dashboard' });
-  expect(Object.keys((data(screen).shapes ?? {}) as object)).toEqual(['dashboard']);
-  expect(Object.keys(shapes.dashboard?.fields ?? {})).toEqual(
-    expect.arrayContaining(['cards', 'cards[].w', 'widgets[].layout', 'widgets[].view.kind']),
+  const shown = data(screen).shapes as Record<string, { fields: Record<string, unknown> }>;
+  expect(Object.keys(shown)).toEqual(['dashboard']);
+  expect(Object.keys(shown.dashboard?.fields ?? {})).toEqual(
+    expect.arrayContaining([
+      'cards',
+      'cards[].w',
+      'cards[].config.fields',
+      'cards[].config.only',
+      'cards[].config.show',
+      'widgets[].layout',
+      'widgets[].view.kind',
+    ]),
   );
 });
 

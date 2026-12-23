@@ -30,6 +30,34 @@ export const SHOW_OF_VIEW: Record<ViewKind, string> = {
   lanes: 'lanes',
   uptime: 'uptime',
 };
+/// Every way a card may draw its data, as the console names them. `SHOW_OF_VIEW` is the report
+/// subset a widget's view maps onto.
+export const SHOW_OF_CARD = [
+  'list',
+  'map',
+  'table',
+  'live',
+  'library',
+  'requests',
+  'number',
+  'bars',
+  'line',
+  'pie',
+  'stack',
+  'meter',
+  'rank',
+  'spread',
+  'grid',
+  'delta',
+  'text',
+  'column',
+  'area',
+  'spark',
+  'calendar',
+  'lanes',
+  'uptime',
+] as const;
+
 const VIEW_OF_SHOW: Record<string, ViewKind> = Object.fromEntries(
   Object.entries(SHOW_OF_VIEW).map(([kind, show]) => [show, kind as ViewKind]),
 );
