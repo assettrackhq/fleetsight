@@ -60,6 +60,10 @@ import { webhooks } from './routes/webhooks.js';
 import { zoneGroups } from './routes/zoneGroups.js';
 import { zones } from './routes/zones.js';
 
+/// The contract is fixed when the server is built, so its OpenAPI bytes are written once rather
+/// than serialising the whole document on every request.
+const OPENAPI_BODY = new TextEncoder().encode(JSON.stringify(openapi));
+
 /// A share link's token is the whole of its secret, so it never reaches a log line.
 /// The one place a key works: `/v1/mcp` and what is under it, not `/v1/mcpfoo`.
 const isMcpPath = (path: string) => path === '/v1/mcp' || path.startsWith('/v1/mcp/');
@@ -183,7 +187,9 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
 
   /// What this install answers, so a client can generate its own types without the repository.
   /// No session: it describes the API and carries nothing from it.
-  app.get('/v1/openapi.json', (c) => c.json(openapi));
+  app.get('/v1/openapi.json', (c) =>
+    c.body(OPENAPI_BODY, 200, { 'content-type': 'application/json; charset=UTF-8' }),
+  );
 
   app.route('/v1/ingest', ingest);
   app.route('/v1/auth/keys', ownKeys);
