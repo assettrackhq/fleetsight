@@ -7,6 +7,7 @@ package admit
 import (
 	"bufio"
 	"log/slog"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -19,17 +20,16 @@ import (
 // port has to be reachable from any mobile network, so without a list anyone who finds it
 // can report positions and alarms under any device number they like.
 type Allowlist struct {
-	// Path is a file with one device number per line; # starts a comment. Re-read when it
-	// changes, so fitting a camera on a Friday does not need a deploy.
+	// Path is a file with one device number per line; # starts a comment. Re-read
+	// periodically, so fitting a camera on a Friday does not need a deploy.
 	Path string
 	// Fixed is what the environment named directly, which is the small deployment.
 	Fixed []string
 
-	// mu guards what Allows reads; reload keeps two goroutines from stat-ing the file at once.
+	// mu guards what Allows reads; reload keeps two goroutines from reading the file at once.
 	mu      sync.RWMutex
 	reload  sync.Mutex
 	idents  map[deviceKey]bool
-	modTime time.Time
 	checked time.Time
 
 	// knocks is who was turned away, so the console can offer to add a camera that is
@@ -162,55 +162,50 @@ func (a *Allowlist) refresh() {
 	defer a.reload.Unlock()
 
 	a.mu.RLock()
-	idents, modTime, checked := a.idents, a.modTime, a.checked
+	idents, checked := a.idents, a.checked
 	a.mu.RUnlock()
 	now := time.Now()
 	if idents != nil && now.Sub(checked) < recheckEvery {
 		return
 	}
 
-	next, mod := a.read(idents, modTime)
+	next := a.read(idents)
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.checked = now
 	if next != nil {
-		a.idents, a.modTime = next, mod
+		a.idents = next
 	}
 }
 
-// read returns the list to replace the current one with, or nil to keep it.
-func (a *Allowlist) read(current map[deviceKey]bool, modTime time.Time) (map[deviceKey]bool, time.Time) {
+// read returns the list to replace the current one with, or nil to keep it. It re-reads
+// the file on every refresh: recheckEvery already bounds the cost, and a modification time
+// cannot tell a rewrite that landed in the same tick apart from no change.
+func (a *Allowlist) read(current map[deviceKey]bool) map[deviceKey]bool {
 	if a.Path == "" {
 		if current == nil {
-			return listOf(a.Fixed), time.Time{}
+			return listOf(a.Fixed)
 		}
-		return nil, time.Time{}
-	}
-
-	info, err := os.Stat(a.Path)
-	if err != nil {
-		if current == nil {
-			slog.Warn("allowlist file cannot be read: only the fixed list applies",
-				slog.String("path", a.Path), slog.Any("err", err))
-			return listOf(a.Fixed), time.Time{}
-		}
-		return nil, time.Time{}
-	}
-	if current != nil && info.ModTime().Equal(modTime) {
-		return nil, time.Time{}
+		return nil
 	}
 
 	from, err := readIdents(a.Path)
 	if err != nil {
 		if current == nil {
-			return listOf(a.Fixed), time.Time{}
+			slog.Warn("allowlist file cannot be read: only the fixed list applies",
+				slog.String("path", a.Path), slog.Any("err", err))
+			return listOf(a.Fixed)
 		}
-		return nil, time.Time{}
+		return nil
 	}
-	next := listOf(append(append([]string{}, a.Fixed...), from...))
-	slog.Info("allowlist loaded", slog.String("path", a.Path), slog.Int("entries", len(a.Fixed)+len(from)))
-	return next, info.ModTime()
+	listed := append(append([]string{}, a.Fixed...), from...)
+	next := listOf(listed)
+	if current != nil && maps.Equal(current, next) {
+		return nil
+	}
+	slog.Info("allowlist loaded", slog.String("path", a.Path), slog.Int("entries", len(listed)))
+	return next
 }
 
 func readIdents(path string) ([]string, error) {
