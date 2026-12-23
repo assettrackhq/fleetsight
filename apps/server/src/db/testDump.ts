@@ -3,12 +3,12 @@
 // it. Global setup runs once per Vitest process, so during `vitest --watch` a migration added or
 // edited after it started leaves the dump behind; the stamp makes that visible on every open.
 import { createHash } from 'node:crypto';
-import { openAsBlob, readdirSync, readFileSync, statSync } from 'node:fs';
+import { openAsBlob, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type Database, migrationsFolder, openDatabase } from './client.js';
 
-/// Fingerprint of a migrations folder: each file's relative path, size and modification time,
-/// sorted and hashed, so an added, removed or edited migration changes it.
+/// Fingerprint of a migrations folder: each file's relative path and content, sorted and hashed,
+/// so an added, removed or edited migration changes it.
 export function migrationStamp(folder: string): string {
   const lines: string[] = [];
   const walk = (dir: string) => {
@@ -16,8 +16,8 @@ export function migrationStamp(folder: string): string {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) {
-        const { size, mtimeMs } = statSync(full);
-        lines.push(`${relative(folder, full)}:${size}:${mtimeMs}`);
+        const content = createHash('sha256').update(readFileSync(full)).digest('hex');
+        lines.push(`${relative(folder, full)}:${content}`);
       }
     }
   };
@@ -30,22 +30,37 @@ export function migrationStamp(folder: string): string {
 /// Where the stamp sits beside the dump.
 export const dumpStampPath = (dumpPath: string) => `${dumpPath}.stamp`;
 
-/// Opens the suite's database from the dump at `dumpPath`. The dump counts as migrated only when
-/// its stamp matches the migrations folder now; otherwise the migrator applies what it is missing.
+/// The stamp beside the dump, or none when it is missing or unreadable.
+function stampOf(dumpPath: string): string | undefined {
+  try {
+    return readFileSync(dumpStampPath(dumpPath), 'utf8').trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/// Opens the suite's database. The dump is used only when its stamp matches the migrations folder
+/// now. Otherwise a fresh database is migrated from zero, because the migrator does not replay SQL
+/// changed inside a migration the dump already recorded; rebuilding costs more only after a
+/// migration was added or edited, as during a watch run.
 export async function openDumpDatabase({
   url,
   dumpPath,
+  folder = migrationsFolder,
 }: {
   url: string;
   dumpPath: string;
+  folder?: string;
 }): Promise<Database> {
-  const stamp = readFileSync(dumpStampPath(dumpPath), 'utf8').trim();
-  const database = await openDatabase({
-    url,
-    dir: 'memory://',
-    from: await openAsBlob(dumpPath),
-    onError: () => {},
-  });
-  if (stamp !== migrationStamp(migrationsFolder)) await database.migrate();
-  return database;
+  const stamp = stampOf(dumpPath);
+  if (stamp !== undefined && stamp === migrationStamp(folder)) {
+    return await openDatabase({
+      url,
+      dir: 'memory://',
+      migrations: folder,
+      from: await openAsBlob(dumpPath),
+      onError: () => {},
+    });
+  }
+  return await openDatabase({ url, dir: 'memory://', migrations: folder, onError: () => {} });
 }

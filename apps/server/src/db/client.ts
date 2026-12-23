@@ -52,8 +52,11 @@ export interface Where {
   /// A PGlite dump to start from instead of an empty folder. Passing it says the dump already carries
   /// the migrations, so opening it skips the migrator; a caller that cannot be sure calls `migrate()`
   /// on what opening returns. The test suite migrates one database, opens each file's from it, and
-  /// migrates on when the dump's stamp no longer matches the migrations folder.
+  /// opens a fresh database when the dump's stamp no longer matches the migrations folder.
   from?: Blob;
+  /// The SQL migrations to apply; the install's own folder when left out. A test points at a copy
+  /// it edited, to prove the edited SQL reaches a freshly migrated database.
+  migrations?: string;
   /// Told when the pool loses an idle connection, which would otherwise end the process.
   onError: (err: unknown) => void;
   /// The Postgres pools' sizes and patience; PGlite has no pool, and left out each keeps pg's own.
@@ -66,9 +69,11 @@ export async function openDatabase({
   url,
   dir,
   from,
+  migrations,
   onError,
   pool: size,
 }: Where): Promise<Database> {
+  const folder = migrations ?? migrationsFolder;
   if (url) {
     const open = (max: number | undefined) =>
       new pg.Pool({
@@ -79,7 +84,7 @@ export async function openDatabase({
       }).on('error', onError);
     const pool = scopedPool(open(size?.max), open(size?.systemMax));
     const db = overPg(pool, { schema }) as unknown as Db;
-    const migrate = () => asOwner(() => migratePg(db as never, { migrationsFolder }));
+    const migrate = () => asOwner(() => migratePg(db as never, { migrationsFolder: folder }));
     await migrate();
     const parsed = new URL(url);
     return {
@@ -94,7 +99,7 @@ export async function openDatabase({
   const client = new PGlite(dir, { loadDataDir: from });
   const scoped = scopedPglite(client);
   const db = overPglite(scoped, { schema }) as unknown as Db;
-  const migrate = () => asOwner(() => migratePglite(db as never, { migrationsFolder }));
+  const migrate = () => asOwner(() => migratePglite(db as never, { migrationsFolder: folder }));
   if (from) await client.waitReady;
   else await migrate();
   return {
