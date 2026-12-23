@@ -1,7 +1,7 @@
 // The install's report templates as a column of names beside the open one. /reports itself opens
 // the report looked at last, or the first; a template keeps no period and no units.
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { can } from '@/access';
 import { type FieldCatalog, type Me, type SavedReport, useLoad } from '@/api';
@@ -17,6 +17,7 @@ import { type Column, DataTable } from '@/components/ui/table';
 import { useReportTemplates } from '@/domain/reports';
 import { cn } from '@/lib/cn';
 import { readLocal } from '@/lib/persist';
+import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { sourceLabel } from './reports/spec';
 
@@ -73,9 +74,10 @@ export function ReportList({
   className?: string;
 }) {
   const navigate = useGo();
+  const { params, set, setMany } = useUrlFilters();
   const { data: catalog, error: catalogError } = useLoad<FieldCatalog>('/reports/fields');
-  const [q, setQ] = useState<string | null>(null);
-  const [source, setSource] = useState<string | null>(null);
+  const q = params.get('q') || null;
+  const source = params.get('source') || null;
   const shown = templates?.filter(
     (one) =>
       (!q || one.name.toLowerCase().includes(q.toLowerCase())) &&
@@ -94,17 +96,17 @@ export function ReportList({
       <FindBar
         placeholder={m.reports_field_search()}
         chips={[
-          ...(q ? [{ key: 'q', label: q, onRemove: () => setQ(null) }] : []),
+          ...(q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []),
           ...(source
-            ? [{ key: 'source', label: sourceLabel(source), onRemove: () => setSource(null) }]
+            ? [{ key: 'source', label: sourceLabel(source), onRemove: () => set('source', null) }]
             : []),
         ]}
         picks={(catalog?.sources ?? []).map((s) => ({
           group: m.common_term_data(),
           label: sourceLabel(s.source),
-          pick: () => setSource(s.source),
+          pick: () => set('source', s.source),
         }))}
-        onText={setQ}
+        onText={(text) => set('q', text || null)}
       />
       <Card className="min-h-0 flex-1 overflow-hidden p-0">
         <DataTable
@@ -126,10 +128,7 @@ export function ReportList({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      setQ(null);
-                      setSource(null);
-                    }}
+                    onClick={() => setMany({ q: null, source: null })}
                   >
                     {m.common_button_clear_filters()}
                   </Button>
