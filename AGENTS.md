@@ -141,6 +141,13 @@ exists.
 - Comments say what the code cannot: an invariant, a required order, a workaround and its cause.
   No narration of changes, no issue numbers.
 
+## Duplicate code
+
+Before adding a function or component, search for similar code and reuse it where the layer
+rules allow. After editing, run `pnpm duplicates origin/main` with an up-to-date base ref.
+Explain any intentional copy in the pull request. CI warns on new matches only. Existing
+copies on the base branch stay out of the report.
+
 ## Issues
 
 - **One issue is one observable outcome** that one pull request delivers and its "Done when" list

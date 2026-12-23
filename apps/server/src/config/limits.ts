@@ -6,6 +6,7 @@ import { accessLimits } from './accessLimits.js';
 import { apiLimits } from './apiLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
+import { hotspotLimits } from './hotspotLimits.js';
 import { keepLimits } from './keepLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
@@ -28,6 +29,7 @@ export const limits = {
   ...shapeLimits,
   ...tachoLimits,
   ...gatewayLimits,
+  ...hotspotLimits,
   ...keepLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
@@ -222,11 +224,14 @@ export const limits = {
     longestWindow: num('FS_PASSES_WINDOW_HOURS', 24) * HOUR_MS,
   },
 
-  /// Where events cluster, both product thresholds: how many of the densest hexagons the map draws,
-  /// and their size as an H3 resolution. At 9 one is about 200 m a side, a junction and its approaches.
-  hotspots: {
-    places: Math.max(1, Math.trunc(num('FS_HOTSPOT_PLACES', 10))),
-    resolution: within('FS_HOTSPOT_RESOLUTION', 9, { min: 4, max: 12, whole: true }),
+  /// Media in object storage. A clip's body may take as long as the link needs; the wait for
+  /// response headers is bounded per attempt, and a PUT gets extra time for its body at an assumed
+  /// slowest link of 128 KB/s. Twenty seconds is short because a person waits on this, and the
+  /// expiry sweep holds a row lock and a database connection while it deletes.
+  media: {
+    s3HeaderTimeout: num('FS_S3_HEADER_TIMEOUT_SECONDS', 20) * SECOND_MS,
+    /// Files whose size an export or package asks for at once; bounds the burst, keeps the order.
+    sizeAtOnce: Math.max(1, Math.trunc(num('FS_MEDIA_SIZE_AT_ONCE', 16))),
   },
 
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is

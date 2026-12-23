@@ -187,6 +187,13 @@ role `fs_app` with `app.org` set from `currentOrg()`, so a query that forgets it
 nothing of another organisation's, and one run for nobody reads nothing at all. The `organization`
 table is guarded too: `fs_app` reads the rows `app.org_ids()` names.
 
+How a person signs in has a version, `user.sign_in_version`, which only moves forward: a trigger raises
+it with the address, the password or the authenticator, and when a removed person is restored. A
+sign-in, a link to confirm a new email and a change of password or two-step act on what was proved
+earlier, so each goes through `whileUnchanged` (`domain/people/people.ts`): it locks the person and
+refuses when the version has moved. Comparing the values instead would accept a proof again once
+they are back.
+
 The few lookups that find out whose a row is (a session, a key, a sign-in email, a share link, an
 ident in a batch, the list of organisations a job visits) run inside `acrossOrgs`, as the role
 `fs_system`, which has the policy `system` (`USING (true) WITH CHECK (true)`) on every table; inside
@@ -223,6 +230,7 @@ invitation link by hand and an event stays a card on Events.
 
 `infra/mail.ts` is the only place that knows the relay. It never throws, so a relay that is down
 cannot fail the write that wanted to announce itself. It sends invitations, password-reset links,
+the link and the notice of a changed sign-in email,
 tachograph reminders to every owner and operator, and the letters of alert email actions, which
 `jobs/firings.ts` runs: each action has its own recipients, subject and body, and a card on the board
 mails nobody without one. A person named by an action is left out when their own filters or mutes

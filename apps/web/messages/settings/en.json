@@ -311,6 +311,7 @@
   "settings_text_audit_unit_groups_delete": "Group deleted",
   "settings_text_audit_unit_groups_update": "Group changed",
   "settings_text_audit_unit_views_write": "Unit views changed",
+  "settings_text_audit_users_email": "Sign-in email changed",
   "settings_text_audit_users_invite": "Person invited",
   "settings_text_audit_users_invite_relink": "Invitation re-sent",
   "settings_text_audit_users_join": "Invitation accepted",

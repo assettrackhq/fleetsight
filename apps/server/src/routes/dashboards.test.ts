@@ -17,6 +17,7 @@ const owner: User = {
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,
+  signInVersion: 1,
   appearance: null,
   measurement: null,
   notifying: null,

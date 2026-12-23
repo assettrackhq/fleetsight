@@ -25,7 +25,6 @@ import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS, MINUTE_MS } from '../config/time.js';
 import type { User } from '../db/schema.js';
-import { atomically } from '../domain/core/index.js';
 import {
   markSeen,
   personByEmail,
@@ -34,12 +33,23 @@ import {
   setNotifying,
   setPasswordHash,
   setProfile,
+  whileUnchanged,
 } from '../domain/people/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
-import { mailConfigured } from '../infra/mail.js';
 import { clearFailures, noteFailure } from '../infra/throttle.js';
-import { asPerson, audited, bodyOf, oneTry, signedIn, textOf, type Vars } from './kit.js';
+import {
+  asPerson,
+  audited,
+  bodyOf,
+  CHANGED,
+  mailsLinks,
+  oneTry,
+  reproved,
+  signedIn,
+  textOf,
+  type Vars,
+} from './kit.js';
 import { readerZones } from './readerZone.js';
 import { sendResetLetter } from './resetLetter.js';
 
@@ -60,26 +70,6 @@ const proved = async (me: User, body: { password?: unknown; code?: unknown }): P
     (!!code && (await spendAuthenticatorCode(me, code)))
   );
 };
-
-/// Every call that asks a signed-in person to type the password or a code again shares one count
-/// per person: a borrowed session guessing at one of them is guessing at all of them.
-async function reproved(
-  c: Context<Vars>,
-  me: User,
-  check: () => Promise<boolean>,
-  refusal: string,
-  work: () => Promise<Response>,
-) {
-  const key = `proof:${me.id}`;
-  return oneTry(c, key, async () => {
-    if (!(await check())) {
-      await noteFailure(key);
-      return c.json({ error: refusal }, 401);
-    }
-    await clearFailures(key);
-    return work();
-  });
-}
 
 /// Who is signed in, as the contract's `Me`. Sign-in and `/me` answer the same shape, so they
 /// shape it in the same place.
@@ -114,6 +104,7 @@ const asMe = async (c: Context<Vars>, row: User) => ({
     liveTilesMost: limits.console.mostTiles,
     unitSpanDays: Math.min(limits.trips.longestWindow, limits.sensors.longestWindow) / DAY_MS,
     mediaPageMost: limits.pages.media.most,
+    mailsLinks: mailsLinks(),
   },
 });
 
@@ -158,7 +149,9 @@ async function signIn(
     }
     await clearFailures(tries);
 
-    const { token, expiresAt } = await startSession(found.id);
+    const opened = await whileUnchanged(found, () => startSession(found.id));
+    if (opened === 'stale') return c.json({ error: CHANGED }, 401);
+    const { token, expiresAt } = opened;
     setCookie(c, COOKIE, token, {
       path: '/',
       httpOnly: true,
@@ -238,11 +231,12 @@ auth.post('/password', signedIn, async (c) => {
       // A password is changed because somebody else may hold it, so every session but this one goes
       // with it, in the same transaction: a cookie taken before the change would otherwise outlive
       // it by a month.
-      await atomically(async () => {
+      const saved = await whileUnchanged(me, async () => {
         await setPasswordHash(me.id, passwordHash);
         const dropped = await endOtherSessions(me.id, getCookie(c, COOKIE));
         await audited(c, 'users.password', me.id, { sessionsEnded: dropped });
       });
+      if (saved === 'stale') return c.json({ error: CHANGED }, 409);
       return c.json({ ok: true });
     },
   );
@@ -254,7 +248,7 @@ auth.post('/password', signedIn, async (c) => {
  * without mail, there is no letter to send, and the console says to ask an owner.
  */
 auth.post('/forgot', async (c) => {
-  if (!mailConfigured() || !env.consoleUrl) {
+  if (!mailsLinks()) {
     return c.json(
       { error: 'this install sends no mail — ask an owner to set a new password' },
       503,
@@ -308,7 +302,8 @@ auth.post('/2fa/confirm', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
   const body = await bodyOf<{ code?: unknown }>(c);
-  const done = await confirmTwoFactor(me.id, textOf(body.code));
+  const done = await whileUnchanged(me, () => confirmTwoFactor(me.id, textOf(body.code)));
+  if (done === 'stale') return c.json({ error: CHANGED }, 409);
   // One answer for a code that is wrong and for a setup that was left too long: both mean start again.
   if (!done) return c.json({ error: 'that code does not match — start again' }, 400);
   await writeAudit({
@@ -333,7 +328,8 @@ auth.post('/2fa/off', signedIn, async (c) => {
     () => proved(me, body),
     'type your password or a code from the app first',
     async () => {
-      await stopTwoFactor(me.id);
+      const off = await whileUnchanged(me, () => stopTwoFactor(me.id));
+      if (off === 'stale') return c.json({ error: CHANGED }, 409);
       await writeAudit({
         actorId: me.id,
         actorName: me.name,
