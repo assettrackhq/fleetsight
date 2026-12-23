@@ -5,56 +5,75 @@ import { SECOND_MS, TIME_ZONE_HEADER } from '@routly/contract';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { m } from '@/paraglide/messages.js';
 import { BROWSER_ZONE } from '@/readerZone';
+import { withDeadline } from './deadline';
+import { ApiError } from './error';
 import { pollWhileVisible } from './poll';
 import { say } from './receipt';
 import { answersOwn401, sessionLost } from './session';
 import { share } from './share';
 import { useShout } from './stream';
 
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    /** The refusal's own code, where the route has one: a screen draws it rather than the sentence. */
-    readonly fault?: string,
-  ) {
-    super(message);
-  }
-}
+export { ApiError };
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/v1${path}`, {
-    credentials: 'same-origin',
-    ...init,
-    headers: {
-      [TIME_ZONE_HEADER]: BROWSER_ZONE,
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  });
-  if (init?.method && init.method !== 'GET') writeLanded(path);
-  const text = await res.text();
-  let body: unknown = null;
+type CallOptions = { signal?: AbortSignal };
+
+async function call<T>(
+  path: string,
+  init?: RequestInit,
+  options?: CallOptions,
+  raw = false,
+): Promise<T> {
   try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    // A proxy's error page or a plain-text 404: say the status, not a parser's complaint.
-    if (res.ok) throw new ApiError(res.status, m.shell_error_not_json());
+    return await withDeadline(async (signal) => {
+      const res = await fetch(`/v1${path}`, {
+        credentials: 'same-origin',
+        ...init,
+        signal,
+        headers: {
+          [TIME_ZONE_HEADER]: BROWSER_ZONE,
+          ...(init?.body ? { 'content-type': 'application/json' } : {}),
+          ...init?.headers,
+        },
+      });
+      if (init?.method && init.method !== 'GET') writeLanded(path);
+      if (raw && res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return undefined as T;
+      }
+      const text = await res.text();
+      let body: unknown = null;
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        // A proxy's error page or a plain-text 404: say the status, not a parser's complaint.
+        if (res.ok) throw new ApiError(res.status, m.shell_error_not_json());
+      }
+      if (!res.ok) {
+        const said =
+          typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+        const why =
+          'error' in said
+            ? String(said.error)
+            : res.statusText || m.shell_error_http({ status: res.status });
+        if (res.status === 401 && !answersOwn401(path)) sessionLost();
+        throw new ApiError(
+          res.status,
+          why,
+          typeof said.fault === 'string' ? said.fault : undefined,
+        );
+      }
+      return body as T;
+    }, options?.signal);
+  } catch (failed) {
+    if (failed instanceof ApiError) throw failed;
+    // A timeout, a dead network or a cancelled request: the browser's own "Failed to fetch" is
+    // not something a person can read.
+    throw new Error(m.common_error_unreachable());
   }
-  if (!res.ok) {
-    const said = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
-    const why =
-      'error' in said
-        ? String(said.error)
-        : res.statusText || m.shell_error_http({ status: res.status });
-    if (res.status === 401 && !answersOwn401(path)) sessionLost();
-    throw new ApiError(res.status, why, typeof said.fault === 'string' ? said.fault : undefined);
-  }
-  return body as T;
 }
 
 export const api = {
-  get: <T>(path: string) => call<T>(path),
+  get: <T>(path: string, options?: CallOptions) => call<T>(path, undefined, options),
   post: <T>(path: string, body?: unknown) =>
     call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
   patch: <T>(path: string, body: unknown) =>
@@ -68,6 +87,8 @@ export const api = {
       body: file,
       headers: { 'content-type': 'application/octet-stream' },
     }),
+  /** A route that answers a file, such as a still off a card: resolves once it has answered. */
+  file: (path: string, signal?: AbortSignal) => call<void>(path, undefined, { signal }, true),
   del: <T>(path: string, body?: unknown) =>
     call<T>(path, {
       method: 'DELETE',
