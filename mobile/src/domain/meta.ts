@@ -151,6 +151,6 @@ export const FIRING_STATUS: Record<AlertFiring['status'], Meta> = {
 
 export const TACHO_DUE: Record<TachoDue['state'], Meta> = {
   overdue: { label: 'Overdue', tone: 'danger', icon: 'exclamationmark.circle.fill' },
-  soon: { label: 'Due', tone: 'warning', icon: 'clock.fill' },
-  ok: { label: 'Due', tone: 'neutral', icon: 'checkmark.circle' },
+  soon: { label: 'Due soon', tone: 'warning', icon: 'clock.fill' },
+  ok: { label: 'On time', tone: 'neutral', icon: 'checkmark.circle' },
 };

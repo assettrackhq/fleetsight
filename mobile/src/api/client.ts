@@ -1,6 +1,7 @@
 // One fetch for the whole app, against whichever install the phone is signed in to.
 import { LIMITS } from '@/config/limits';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
+import { TIME_ZONE_HEADER } from './schema';
 
 /** The server's one error shape, carried as an exception a screen can print. */
 export class ApiError extends Error {
@@ -30,6 +31,10 @@ let held: string | null = null;
 export const holdCookie = (cookie: string | null): void => {
   held = cookie;
 };
+
+// Read once when the app starts, as the console does: a phone that changes zone keeps one zone for
+// every request of a session, rather than asking for half a screen's days in each.
+const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const bare = (base: string): string => base.replace(/\/+$/, '');
 
@@ -74,7 +79,7 @@ export async function send<P extends Route, M extends Verb<P>>(
   const relay = () => give.abort();
   options.signal?.addEventListener('abort', relay);
   const cookie = options.cookie === undefined ? held : options.cookie;
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { [TIME_ZONE_HEADER]: DEVICE_ZONE };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   try {

@@ -100,7 +100,10 @@ What the generator emits, and nothing else:
   are typed through. A screen that reads `/v1/vehicles` gets `Answer<'/v1/vehicles', 'get'>` and
   cannot name a shape the contract does not have.
 
-Types only: no runtime code, no validation, no fetch wrapper. The server validates its own answers
+Types, plus the one string constant `TIME_ZONE_HEADER`, the name of the reader-zone header every
+call carries. The app cannot import the contract package, and writing a wire name out by hand here
+is what `AGENTS.md` forbids, so the generator reads the header's name from `openapi.json` too. There
+is no other runtime code, no validation and no fetch wrapper. The server validates its own answers
 against the contract on every test run (`routes/drift.ts`), so a second validator here would check
 the same thing twice and ship a zod runtime to a phone to do it.
 
