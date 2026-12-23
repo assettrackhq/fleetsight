@@ -20,6 +20,7 @@ import {
   shiftDay,
   toDistance,
   toSpeed,
+  toTemperature,
   UNIT_TEXT,
   wallAt,
 } from '@routly/contract';
@@ -240,6 +241,12 @@ export const spotOf = (position: { latitude: number | null; longitude: number | 
 export function speed(kmh: number | null): string {
   if (kmh === null) return '—';
   return `${num(toSpeed(kmh, reading.speed))} ${UNIT_TEXT.speed[reading.speed]}`;
+}
+
+/** Temperature in the reader's unit: the server always answers in degrees Celsius. */
+export function temperature(celsius: number): string {
+  const { temperature: unit } = reading;
+  return `${num(toTemperature(celsius, unit), 1)} ${UNIT_TEXT.temperature[unit]}`;
 }
 
 /** The first letters of a name, for the circle that stands in for a face. */

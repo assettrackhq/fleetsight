@@ -1,4 +1,4 @@
-import { CARD_STATUS, EVENT_COMMENT_KINDS } from '@routly/contract';
+import { CARD_STATUS, EVENT_COMMENT_KINDS, WEATHER_SOURCES } from '@routly/contract';
 import {
   boolean,
   doublePrecision,
@@ -57,6 +57,15 @@ export const event = pgTable(
     /// What came of it, in a person's own words: a word with the driver, a repair, a false alarm.
     /// Free text on purpose — a fixed list of outcomes would be wrong by the second install.
     outcome: text('outcome'),
+
+    /// The weather it happened in, all five or none: written once by the weather job and never
+    /// worked out again. `weatherAt` is the start of the hour the values are for, and `iceRisk` the
+    /// flag as the thresholds of that day gave it.
+    weatherAt: stamp('weather_at'),
+    temperatureC: doublePrecision('temperature_c'),
+    precipitationMm: doublePrecision('precipitation_mm'),
+    iceRisk: boolean('ice_risk'),
+    weatherSource: text('weather_source', { enum: WEATHER_SOURCES }),
   },
   (t) => [
     /// Within an organisation: a removed unit's ident taken up by another leaves its keys behind.

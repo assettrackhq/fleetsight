@@ -9,6 +9,8 @@ import {
   commentsOf,
   eventCounts,
   eventDetail,
+  eventExists,
+  hotspots,
   reviewEvent,
   searchEvents,
 } from '../domain/events/index.js';
@@ -22,6 +24,10 @@ export const events = new Hono<Vars>();
 
 events.get('/', signedIn, async (c) =>
   c.json(await searchEvents(withUnits(c), await readerZone(c))),
+);
+
+events.get('/hotspots', signedIn, async (c) =>
+  c.json(await hotspots(c.req.query(), await readerZone(c))),
 );
 
 events.get('/counts', signedIn, async (c) => {
@@ -38,6 +44,10 @@ events.get('/counts', signedIn, async (c) => {
 events.get('/:id/package', may('media.download'), async (c) => {
   const me = c.get('user')!;
   const id = c.req.param('id');
+  if (c.req.method === 'HEAD') {
+    if (!(await eventExists(id))) return c.json({ error: 'no such event' }, 404);
+    return zipResponse([], `incident-${id}.zip`);
+  }
   const made = await incidentPackage(id, { id: me.id, name: me.name });
   if (!made) return c.json({ error: 'no such event' }, 404);
 

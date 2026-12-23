@@ -7,6 +7,7 @@ import { columns, db } from '../../db/client.js';
 import { type Event, event, place, vehicle } from '../../db/schema.js';
 import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
+import { withWeather } from './weather.js';
 
 type Param = (key: string) => string | undefined;
 
@@ -26,7 +27,7 @@ function moment(value: string | undefined, endOfDay: boolean, zone: string): Dat
 }
 
 /// No `from` is no lower bound: the list pages through every card stored up to `to`.
-function window(q: Param, zone: string): { from: Date | null; to: Date } {
+export function cardWindow(q: Param, zone: string): { from: Date | null; to: Date } {
   const to = moment(q('to'), true, zone) ?? new Date();
   return { from: moment(q('from'), false, zone), to };
 }
@@ -34,7 +35,7 @@ function window(q: Param, zone: string): { from: Date | null; to: Date } {
 /// The screen's filters, shared by the list and the counts: everything but `review` and
 /// `assignee`, which the two answer differently.
 export async function cardFilters(q: Param, zone: string) {
-  const { from, to } = window(q, zone);
+  const { from, to } = cardWindow(q, zone);
   const type = q('type');
   const unit = q('unit');
   const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));
@@ -100,15 +101,20 @@ type CardRow = {
   clipIds: string;
 };
 
-/// The console's card: the event plus what it shows that the event row does not carry. `key`,
-/// `onBoard` and `ingestedAt` stay behind — the gateway's idempotency key, whether an alert made it
-/// work, the alert job's clock — and a client could do nothing with them.
+/// The event row as an answer carries it. `key`, `onBoard` and `ingestedAt` stay behind — the
+/// gateway's idempotency key, whether an alert made it work, the alert job's clock — and a client
+/// could do nothing with them.
+export function storedEvent(row: Event) {
+  const { key, onBoard, ingestedAt, lat, lon, speedKmh, ...rest } = withWeather(row);
+  return { ...rest, position: { latitude: lat, longitude: lon, speed: speedKmh } };
+}
+
+/// The console's card: the event plus what it shows that the event row does not carry.
 export async function card(row: CardRow) {
-  const { key, onBoard, ingestedAt, lat, lon, speedKmh, ...event } = row.event;
+  const { lat, lon } = row.event;
   return {
     event: {
-      ...event,
-      position: { latitude: lat, longitude: lon, speed: speedKmh },
+      ...storedEvent(row.event),
       address: lat === null || lon === null ? null : await addressAt(lat, lon),
       comments: row.comments,
     },
@@ -130,14 +136,19 @@ export async function findCard(id: string): Promise<CardRow | undefined> {
   )[0];
 }
 
+/// Whether any event record has this id, whether or not it is on the board.
+export async function eventExists(id: string): Promise<boolean> {
+  const [row] = await db.select({ id: event.id }).from(event).where(eq(event.id, id));
+  return row !== undefined;
+}
+
 /**
  * The console's card: the event plus the things it shows that the event row does not carry.
  * The contract's `EventCard` is this once JSON has turned the dates into strings; the two are held
  * together by the route's contract test, not by this type, because here the dates are still Dates.
  */
 export type EventCard = {
-  event: Omit<Event, 'key' | 'onBoard' | 'ingestedAt' | 'lat' | 'lon' | 'speedKmh'> & {
-    position: { latitude: number | null; longitude: number | null; speed: number | null };
+  event: ReturnType<typeof storedEvent> & {
     address: string | null;
     comments: number;
   };

@@ -1,7 +1,7 @@
 // How a report's cells and headers read, from the shape the server gives each column. Values stay
 // raw in the result, so sorting and export see numbers; only what is drawn is formatted here.
 
-import { roundConverted } from '@routly/contract';
+import { isMeasuredShape, shapeUnit, shownShape } from '@routly/contract';
 import type { ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
 import {
@@ -10,12 +10,10 @@ import {
   dist,
   hours,
   num,
-  readingUnits,
-  showDistance,
-  showSpeed,
   size,
   span,
   speed,
+  temperature,
   timeZone,
 } from '@/format';
 
@@ -24,13 +22,10 @@ import { readerZoneName } from '@/readerZone';
 type Column = ReportResult['columns'][number];
 type Cell = string | number;
 
-/// The person's own distance and speed units.
-const distanceUnit = () => readingUnits().distance;
-const speedUnit = () => readingUnits().speed;
 /// The figure without its unit; a space inside the figure is a no-break one, so it stays whole.
 const figure = (text: string) => text.split(' ')[0] as string;
 
-/// The unit a number is in as the file carries it; the distance and speed columns use the person's.
+/// The unit a number is in as the file carries it; distance, speed and temperature columns use the person's.
 const FILE_UNITS: Partial<Record<NonNullable<Column['shape']>, string>> = {
   hours: 'h',
   min: 'min',
@@ -50,14 +45,12 @@ export function heading(column: Column, forFile = false): string {
     return `${label} (${readerZoneName()})`;
   if (forFile) {
     if (shape === 'stamp') return `${label} (${timeZone()})`;
-    if (shape === 'km') return `${label} (${distanceUnit()})`;
-    if (shape === 'kmh') return `${label} (${speedUnit()})`;
-    const unit = shape && FILE_UNITS[shape];
+    const unit = isMeasuredShape(shape)
+      ? shapeUnit(shape, currentMeasurement())
+      : shape && FILE_UNITS[shape];
     return unit ? `${label} (${unit})` : label;
   }
-  if (shape === 'km') return `${label} (${distanceUnit()})`;
-  if (shape === 'kmh') return `${label} (${speedUnit()})`;
-  return label;
+  return isMeasuredShape(shape) ? `${label} (${shapeUnit(shape, currentMeasurement())})` : label;
 }
 
 export function format(value: Cell, shape: Column['shape']): Cell {
@@ -72,6 +65,8 @@ export function format(value: Cell, shape: Column['shape']): Cell {
       return num(value, 1);
     case 'kmh':
       return figure(speed(value));
+    case 'celsius':
+      return figure(temperature(value));
     case 'int':
       return num(value);
     case 'hours':
@@ -87,17 +82,10 @@ export function format(value: Cell, shape: Column['shape']): Cell {
   }
 }
 
-/// A file cell in the person's units for a distance or speed column, else the value as it stands.
+/// A file cell in the person's units for a distance, speed or temperature column, else the value as it stands.
 export function fileCell(column: Column, value: Cell): Cell {
-  if (typeof value !== 'number') return value;
-  const measurement = currentMeasurement();
-  if (column.shape === 'km') {
-    return roundConverted(showDistance(value), measurement.distance !== 'km');
-  }
-  if (column.shape === 'kmh') {
-    return roundConverted(showSpeed(value), measurement.speed !== 'kmh');
-  }
-  return value;
+  if (typeof value !== 'number' || !isMeasuredShape(column.shape)) return value;
+  return shownShape(column.shape, value, currentMeasurement());
 }
 
 /// A camera that needs somebody to look at it: a failing or missing card, a blocked lens.

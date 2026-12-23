@@ -35,6 +35,9 @@ const labelOf = (template: ReportTemplate, key: string) =>
   fieldOf(template.source, key)?.label ??
   key;
 
+/// Blank, as on an install that asks no weather service.
+const WEATHER = new Set(['temperatureC', 'precipitationMm', 'iceRisk']);
+
 /** A cell the grouped answer did not fill: the unit's own facts, a share, a time, or a number. */
 function cell(template: ReportTemplate, key: string, row: Row, seed: string): string | number {
   const unit = fleet.find((one) => one.name === row.unit || one.name === row.unitId);
@@ -45,6 +48,7 @@ function cell(template: ReportTemplate, key: string, row: Row, seed: string): st
   if (key === 'cameraReason') return unit?.cameraHealth.reasons[0]?.code ?? '';
   if (key === 'obstructed' || key === 'online') return roll(seed) > 0.85 ? 'yes' : 'no';
   if (key.endsWith('Share')) return `${Math.round(roll(seed) * 100)}%`;
+  if (WEATHER.has(key)) return '';
   const field = fieldOf(template.source, key);
   if (field?.shape === 'stamp' || key.endsWith('Move')) {
     const minutes = 6 * 60 + Math.round(roll(seed) * 12 * 60);
@@ -105,6 +109,7 @@ export function runTemplate(
     rows,
     totals: template.totals ? totalsOf(columns, rows) : null,
     ranAt: new Date().toISOString(),
+    credits: [],
   };
 }
 

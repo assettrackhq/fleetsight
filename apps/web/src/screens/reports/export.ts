@@ -18,10 +18,15 @@ const filed = (column: ReportResult['columns'][number], value: string | number |
   return when === null ? fileCell(column, value ?? '') : fileStamp(when);
 };
 
+/// The last line of a file that holds somebody else's data, as its licence asks.
+const creditLines = (result: ReportResult) =>
+  result.credits.map(({ text, source, licence }) => `${text}: ${source} (${licence})`);
+
 export function csv(result: ReportResult, name: string) {
   const lines = [
     result.columns.map((c) => heading(c, true)),
     ...linesOf(result).map((row) => result.columns.map((c) => filed(c, row[c.key]))),
+    ...creditLines(result).map((line) => [line]),
   ];
   save(toCsv(lines), `${name}.csv`, 'text/csv');
 }
@@ -38,6 +43,8 @@ export function markdown(result: ReportResult, name: string) {
     ...linesOf(result).map(
       (row) => `| ${result.columns.map((c) => cell(filed(c, row[c.key]))).join(' | ')} |`,
     ),
+    // Apart from the table by an empty line, or it would be read as one more row of it.
+    ...creditLines(result).flatMap((line) => ['', line]),
   ];
   save(`# ${name}\n\n${lines.join('\n')}\n`, `${name}.md`, 'text/markdown');
 }

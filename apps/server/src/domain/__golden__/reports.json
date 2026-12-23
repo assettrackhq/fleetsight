@@ -111,7 +111,8 @@
       "durationMin": 214,
       "idleMin": 5,
       "events": 3
-    }
+    },
+    "credits": []
   },
   "template trips by unit for b": {
     "columns": [
@@ -197,7 +198,8 @@
       "durationMin": 109,
       "idleMin": 0,
       "events": 1
-    }
+    },
+    "credits": []
   },
   "template trips by day": {
     "columns": [
@@ -311,7 +313,8 @@
       "durationMin": 214,
       "idleMin": 5,
       "events": 3
-    }
+    },
+    "credits": []
   },
   "template trips by day for b": {
     "columns": [
@@ -397,7 +400,8 @@
       "durationMin": 109,
       "idleMin": 0,
       "events": 1
-    }
+    },
+    "credits": []
   },
   "template utilization by unit": {
     "columns": [
@@ -494,7 +498,8 @@
       "drivingMin": 214,
       "idleMin": 60,
       "idleShare": "22%"
-    }
+    },
+    "credits": []
   },
   "template utilization by unit for b": {
     "columns": [
@@ -571,7 +576,8 @@
       "drivingMin": 109,
       "idleMin": 45,
       "idleShare": "29%"
-    }
+    },
+    "credits": []
   },
   "template utilization by day": {
     "columns": [
@@ -740,7 +746,8 @@
       "drivingMin": 214,
       "idleMin": 60,
       "idleShare": "22%"
-    }
+    },
+    "credits": []
   },
   "template utilization by day for b": {
     "columns": [
@@ -845,7 +852,8 @@
       "drivingMin": 109,
       "idleMin": 45,
       "idleShare": "29%"
-    }
+    },
+    "credits": []
   },
   "template camera_health by unit": {
     "columns": [
@@ -951,7 +959,8 @@
       "events": 5,
       "dataBytes": 7800,
       "quietHours": 212
-    }
+    },
+    "credits": []
   },
   "template camera_health by unit for b": {
     "columns": [
@@ -1028,7 +1037,8 @@
       "events": 2,
       "dataBytes": 4300,
       "quietHours": 71
-    }
+    },
+    "credits": []
   },
   "template camera_health by day": {
     "columns": [
@@ -1234,7 +1244,8 @@
       "events": 5,
       "dataBytes": 7800,
       "quietHours": 212
-    }
+    },
+    "credits": []
   },
   "template camera_health by day for b": {
     "columns": [
@@ -1347,7 +1358,8 @@
       "events": 2,
       "dataBytes": 4300,
       "quietHours": 71
-    }
+    },
+    "credits": []
   },
   "spec trips rows": {
     "spec": {
@@ -1461,7 +1473,8 @@
         "events": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec events rows": {
     "spec": {
@@ -1542,7 +1555,8 @@
         "events": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec media rows": {
     "spec": {
@@ -1612,7 +1626,8 @@
         "dataBytes": 300
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec units rows": {
     "spec": {
@@ -1712,7 +1727,8 @@
         "odometerKm": 0
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec health rows": {
     "spec": {
@@ -1912,7 +1928,8 @@
         "quietHours": 24
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec zoneVisits rows": {
     "spec": {
@@ -1933,7 +1950,8 @@
       }
     ],
     "rows": [],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec stops rows": {
     "spec": {
@@ -1960,7 +1978,8 @@
       }
     ],
     "rows": [],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec events by type": {
     "spec": {
@@ -2059,7 +2078,8 @@
         "avgSeverity": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec events dense by unit and day": {
     "spec": {
@@ -2161,7 +2181,8 @@
     "totals": {
       "day": "All",
       "n": 5
-    }
+    },
+    "credits": []
   },
   "spec events by hour, week, month and weekday": {
     "spec": {
@@ -2237,7 +2258,8 @@
         "lastType": "distraction"
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec events by week": {
     "spec": {
@@ -2319,7 +2341,8 @@
         "units": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec events by weekday dense": {
     "spec": {
@@ -2373,7 +2396,8 @@
         "events": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec media by month": {
     "spec": {
@@ -2445,7 +2469,8 @@
         "shortest": 0
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec trips filtered by a tree": {
     "spec": {
@@ -2532,7 +2557,8 @@
         "events": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec trips dense by unit with an attribute filter": {
     "spec": {
@@ -2663,7 +2689,8 @@
       "drivingMin": 105,
       "idleMin": 15,
       "idleShare": "13%"
-    }
+    },
+    "credits": []
   },
   "spec health dense by unit, failing cards only": {
     "spec": {
@@ -2797,7 +2824,8 @@
         "quietHours": 24
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec units by model": {
     "spec": {
@@ -2862,7 +2890,8 @@
         "units": 1
       }
     ],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "spec units, nobody": {
     "spec": {
@@ -2928,7 +2957,8 @@
       }
     ],
     "rows": [],
-    "totals": null
+    "totals": null,
+    "credits": []
   },
   "refused": [
     {
@@ -2994,7 +3024,8 @@
               "units": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3024,7 +3055,8 @@
               "durationMin": 69
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3054,7 +3086,8 @@
               "idleMin": 45
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3084,7 +3117,8 @@
               "events": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3150,7 +3184,8 @@
               "events": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -3201,7 +3236,8 @@
           "totals": {
             "day": "Total",
             "distanceKm": 101.9
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3248,7 +3284,8 @@
           "totals": {
             "day": "Total",
             "trips": 4
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3295,7 +3332,8 @@
           "totals": {
             "day": "Total",
             "durationMin": 214
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3342,7 +3380,8 @@
           "totals": {
             "day": "Total",
             "idleMin": 60
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3386,7 +3425,8 @@
               "distanceKm": 51.3
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3426,7 +3466,8 @@
               "distanceKm": 42.6
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3497,7 +3538,8 @@
               "trips": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -3548,7 +3590,8 @@
           "totals": {
             "day": "Total",
             "idleMin": 60
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3595,7 +3638,8 @@
           "totals": {
             "day": "Total",
             "durationMin": 214
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3642,7 +3686,8 @@
           "totals": {
             "day": "Total",
             "trips": 4
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3704,7 +3749,8 @@
               "durationMin": 69
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3748,7 +3794,8 @@
               "idleMin": 45
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3788,7 +3835,8 @@
               "idleMin": 15
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3849,7 +3897,8 @@
               "distanceKm": 59.4
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -3900,7 +3949,8 @@
           "totals": {
             "day": "Total",
             "events": 5
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -3930,7 +3980,8 @@
               "severity": 3
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -3960,7 +4011,8 @@
               "units": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4017,7 +4069,8 @@
               "events": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4061,7 +4114,8 @@
               "events": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4101,7 +4155,8 @@
               "events": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -4141,7 +4196,8 @@
               "events": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4177,7 +4233,8 @@
               "events": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4213,7 +4270,8 @@
               "events": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4261,7 +4319,8 @@
               "severity": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -4295,7 +4354,8 @@
               "cameras": 3
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4325,7 +4385,8 @@
               "onlineHours": 4
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4355,7 +4416,8 @@
               "clips": 4
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4385,7 +4447,8 @@
               "events": 5
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -4644,7 +4707,8 @@
               "onlineHours": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -4754,7 +4818,8 @@
               "quietHours": 333
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5209,7 +5274,8 @@
               "onlineHours": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -5260,7 +5326,8 @@
           "totals": {
             "day": "Total",
             "clips": 4
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -5307,7 +5374,8 @@
           "totals": {
             "day": "Total",
             "durationSec": 45
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -5354,7 +5422,8 @@
           "totals": {
             "day": "Total",
             "dataBytes": 7800
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -5406,7 +5475,8 @@
               "clips": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5442,7 +5512,8 @@
               "clips": 4
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5497,7 +5568,8 @@
               "dataBytes": 4300
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -5541,7 +5613,8 @@
               "clips": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5581,7 +5654,8 @@
               "dataBytes": 3500
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5625,7 +5699,8 @@
               "dataBytes": 4300
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5679,7 +5754,8 @@
               "dataBytes": 300
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -5730,7 +5806,8 @@
           "totals": {
             "day": "Total",
             "events": 5
-          }
+          },
+          "credits": []
         }
       },
       {
@@ -5761,7 +5838,8 @@
             }
           ],
           "rows": [],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5792,7 +5870,8 @@
             }
           ],
           "rows": [],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5844,7 +5923,8 @@
               "events": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5880,7 +5960,8 @@
               "events": 5
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5920,7 +6001,8 @@
               "events": 2
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -5971,7 +6053,8 @@
               "events": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -6006,7 +6089,8 @@
             }
           ],
           "rows": [],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6034,7 +6118,8 @@
           "rows": [
             {}
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6064,7 +6149,8 @@
               "units": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6095,7 +6181,8 @@
             }
           ],
           "rows": [],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6126,7 +6213,8 @@
             }
           ],
           "rows": [],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6161,7 +6249,8 @@
             }
           ],
           "rows": [],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -6195,7 +6284,8 @@
               "units": 3
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6225,7 +6315,8 @@
               "odometerKm": 12345.7
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6255,7 +6346,8 @@
               "speedKmh": 42
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6299,7 +6391,8 @@
               "units": 1
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6391,7 +6484,8 @@
               "odometerKm": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6491,7 +6585,8 @@
               "speedKmh": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]
@@ -6593,7 +6688,8 @@
               "odometerKm": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       },
       {
@@ -6685,7 +6781,8 @@
               "odometerKm": 0
             }
           ],
-          "totals": null
+          "totals": null,
+          "credits": []
         }
       }
     ]

@@ -1,3 +1,4 @@
+import type { DataCredit } from '@routly/contract';
 import { type Catalog, columnIn, type Field } from '../catalog.js';
 import { COUNTING, type Column, type Metric, type Shape, type Source } from '../spec.js';
 
@@ -16,6 +17,7 @@ export type Shapes = {
   dimField: (name: string) => string;
   shapeOf: (source: Source, metric: Metric) => Shape;
   columnOf: (source: Source, metrics: Metric[], key: string) => Column;
+  creditsOf: (source: Source, read: Set<string>) => DataCredit[];
 };
 
 export function shapesOf(
@@ -30,7 +32,10 @@ export function shapesOf(
   const FIELDS: Record<Source, Field[]> = Object.fromEntries(
     Object.entries(sources).map(([source, def]) => [
       source,
-      Object.entries(def.fields).map(([key, { unit: _unit, ...field }]) => ({ key, ...field })),
+      Object.entries(def.fields).map(([key, { unit: _unit, credit: _credit, ...field }]) => ({
+        key,
+        ...field,
+      })),
     ]),
   );
 
@@ -48,6 +53,13 @@ export function shapesOf(
   const columnOf = (source: Source, metrics: Metric[], key: string): Column =>
     columnIn(catalog, source, metrics, key);
 
+  /// The credits of the fields a question reads, each once however many of its fields it covers.
+  const creditsOf = (source: Source, read: Set<string>): DataCredit[] => {
+    const fields = Object.entries(sources[source]?.fields ?? {});
+    const named = fields.flatMap(([key, { credit }]) => (credit && read.has(key) ? [credit] : []));
+    return [...new Map(named.map((credit) => [credit.source, credit])).values()];
+  };
+
   return {
     sources,
     derived,
@@ -63,5 +75,6 @@ export function shapesOf(
     dimField,
     shapeOf,
     columnOf,
+    creditsOf,
   };
 }

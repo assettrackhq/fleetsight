@@ -36,6 +36,8 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
    in `gateway/`, secrets, migrations, dependencies, Docker or deployment.
 5. **Review.** The verdict is `accepted`, `revision_needed` or `human_decision_needed`, posted on
    the pull request against the head commit.
+   Run `pnpm duplicates origin/main` against the current base and check why each new copy
+   needs to stay separate.
 6. **Merge** with `gh pr merge N --squash`, only with the reviewer's `accepted` on the head commit,
    CI green and every thread resolved. Never `--admin`. CodeRabbit is waited for 15 minutes; when its
    rate limit keeps it from the head commit, the merge goes on without it. Changes it has requested
@@ -46,7 +48,9 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
 
 - Read the diff as if someone you do not trust wrote it. Verify what the description claims.
 - Always blocking: a correctness or security defect, red CI, a weakened or deleted test, a change to
-  the console without screenshots before and after at 1280px and 375px.
+  the console without screenshots before and after at 1280px and 375px, in light and dark.
+- The screenshots cover every screen and state the change touches, popups and edit modes included.
+  One missing is `revision_needed`, also when the description says so itself.
 - Style and naming block only when the harm is material.
 - What was not checked is reported as not checked. Missing evidence is a failure.
 - `human_decision_needed` goes to the arbiter, who picks the simplest option inside the issue and

@@ -37,6 +37,7 @@ import { useUnitGroups } from '@/domain/unitGroups';
 import { day, timeZone } from '@/format';
 import { writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
+import { readerZoneName } from '@/readerZone';
 import { LAST_KEY, ReportList } from '../Reports';
 import { Controls } from './Controls';
 import { csv, markdown } from './export';
@@ -134,15 +135,16 @@ function ReportBody({
   /// Settings opens over the report, so the zone can change under it: the period is cut again and
   /// run again, and an answer cut in the old zone never stands under the new one's name.
   const zone = timeZone();
-  const [cutIn, setCutIn] = useState(zone);
-  if (cutIn !== zone) {
-    setCutIn(zone);
-    setSpan({ key: span.key, period: recut(span.key, span.period, cutIn) });
+  const serverZone = readerZoneName();
+  const [cutIn, setCutIn] = useState({ zone, serverZone });
+  if (cutIn.zone !== zone || cutIn.serverZone !== serverZone) {
+    setCutIn({ zone, serverZone });
+    setSpan({ key: span.key, period: recut(span.key, span.period, cutIn.zone) });
     setResult(null);
   }
 
   /// Read, a kept report runs by its id, which stamps its last run; a draft runs as it stands.
-  const asked = spec && JSON.stringify([editing ? spec : id, span.period, pick, zone]);
+  const asked = spec && JSON.stringify([editing ? spec : id, span.period, pick, zone, serverZone]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked stands for the run's inputs
   useEffect(() => {
     if (!mayRun || !spec) return;

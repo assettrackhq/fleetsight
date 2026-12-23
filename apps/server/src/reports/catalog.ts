@@ -1,5 +1,6 @@
 // What an install can be asked about, as data: its sources and their fields, the columns worked
 // out from other columns, and the short names a grouping may use. The engine computes; this says.
+import { type DataCredit, dataCredit } from '@routly/contract';
 import { z } from 'zod';
 import {
   aliasOf,
@@ -28,6 +29,8 @@ export type FieldDef = {
   align?: 'right';
   /// A measure whose rows do not add up — a top speed, a severity — kept out of a totals line.
   additive?: false;
+  /// Whose data it is when it is not the fleet's own. Carried by the answer, not the field catalogue.
+  credit?: DataCredit;
 };
 export type Field = FieldDef & { key: string };
 
@@ -61,7 +64,7 @@ export type Catalog<S extends string = string> = {
 };
 
 const SHAPES = ['text', 'int', 'num1', 'min', 'stamp'] as const satisfies readonly Shape[];
-const UNITS = ['km', 'kmh', 'hours', 'sec', 'bytes'] as const satisfies readonly Unit[];
+const UNITS = ['km', 'kmh', 'celsius', 'hours', 'sec', 'bytes'] as const satisfies readonly Unit[];
 const KINDS = ['dimension', 'measure', 'attr'] as const satisfies readonly Kind[];
 
 const fieldSchema = z.strictObject({
@@ -71,6 +74,7 @@ const fieldSchema = z.strictObject({
   unit: z.enum(UNITS).optional(),
   align: z.literal('right').optional(),
   additive: z.literal(false).optional(),
+  credit: dataCredit.optional(),
 });
 
 const derivedSchema = z.discriminatedUnion('op', [

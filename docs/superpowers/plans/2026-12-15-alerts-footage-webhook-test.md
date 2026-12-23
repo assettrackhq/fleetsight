@@ -14,7 +14,7 @@
 
 - Contract first (`packages/contract/src`), then `pnpm --filter @routly/contract openapi` (commit `openapi.json`), then server, then console. No wire shape declared twice.
 - Domain modules are imported through their `index.ts`; no `.ts`/`.tsx` source file over 350 lines (`pnpm max-lines`). `config/limits.ts` is already at 347 lines: every new limit goes in `config/notifyLimits.ts`.
-- New limits, each with a comment saying why: `FS_ALERT_PULL_MARGIN_SECONDS` = 30, `FS_ALERT_PULLS_PER_DAY` = 20, `FS_WEBHOOK_DEADLINE_SECONDS` = 10, `FS_ALERT_TEST_DAYS` = 31, `FS_ALERT_TEST_MOST` = 500. New env `FS_WEBHOOK_SECRET` (`env.webhookSecret`, empty by default).
+- New limits, each with a comment saying why: `FS_ALERT_PULL_MARGIN_SECONDS` = 30, `FS_WEBHOOK_DEADLINE_SECONDS` = 10, `FS_ALERT_TEST_DAYS` = 31, `FS_ALERT_TEST_MOST` = 500. New env `FS_WEBHOOK_SECRET` (`env.webhookSecret`, empty by default). There is no per-unit daily limit on an alert's clips and stills.
 - Every write by a person or key is audited (`audited`); the test is a read and is not audited. MCP errors via `fail(code, error, hint)`.
 - Console text in `apps/web/messages/settings/en.json`, keys `settings_<element>_<what>`; no helper text; no `" · "` joins; reuse house controls; settings auto-apply. All visual work goes through the `ux-ui` agent.
 - No dependency is added. In particular no `undici` package: the webhook uses `node:https` with a `lookup` option (see Task 1).
@@ -279,7 +279,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and mcp/a
 - Modify: `apps/server/src/domain/core/schemas.ts:40-49` (`FootageRequest.eventId?: unknown`)
 - Modify: `apps/server/src/domain/media/footage.ts:140-216` (`requestFootage` takes `eventId`)
 - Modify: `apps/server/src/domain/media/frames.ts:17-86` (`frameAt` takes `eventId`, answers `mediaId`)
-- Modify: `apps/server/src/config/notifyLimits.ts` (`firings.pullMargin`, `firings.pullsPerDay`)
+- Modify: `apps/server/src/config/notifyLimits.ts` (`firings.pullMargin`)
 - Test: `apps/server/src/domain/alerts/act.test.ts`, `apps/server/src/domain/alerts/firings.test.ts`
 
 **Deferral decision:** `writeFirings` sets `retryAt` on a video or image action's row to `readyAt(action, at)`; `due()` in `act.ts` already skips rows whose `retryAt` is ahead and `tries` stays 0. No change to `runOne` or the retry count. Longest deferral is `longestPull + margin` (5 min 30 s), well inside `FS_ALERT_LATEST_MINUTES` (60), so `settleUnwanted` never skips a deferred action.
@@ -289,14 +289,13 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and mcp/a
 - Consumes: `each`, `Hopeless`, `Skipped`, `Unfinished` (from `tries.ts`), `Scene` (deeds.ts), `requestFootage`, `frameAt`, `installZone`.
 - Produces:
   - `readyAt(action: AlertAction, at: Date): Date | null` — video: `at + afterS*1000 + limits.firings.pullMargin`; image: `at + pullMargin`; other kinds null.
-  - `video(action: Extract<AlertAction,{kind:'video'}>, scene: Scene, now: Date): Promise<Result>` → `{ requestId, eventId? }`.
-  - `image(action: Extract<AlertAction,{kind:'image'}>, scene: Scene, result: Result, now: Date): Promise<Result>` → `{ done: string[], mediaIds: string[] }`.
-  - `pullsToday(vehicleId: string, now: Date): Promise<number>` — done `video`/`image` actions of firings of this unit whose `updatedAt` falls on `now`'s local day (`installZone()`).
+  - `video(action: Extract<AlertAction,{kind:'video'}>, scene: Scene): Promise<Result>` → `{ requestId, eventId? }`.
+  - `image(action: Extract<AlertAction,{kind:'image'}>, scene: Scene, result: Result): Promise<Result>` → `{ done: string[], mediaIds: string[] }`.
   - `requestFootage(input: FootageRequest, actor)` — with `input.eventId` a string: a new pull is inserted with that `eventId` (no `makeCard`); an open identical pull with `eventId` null is updated to it (`where eventId is null`); one with a card keeps it.
   - `frameAt(vehicleId, channel, at, eventId?: string | null): Promise<{ jpeg: Buffer; mediaId: string } | CameraRefusal>` — `keep` returns the row id and sets `eventId` on insert, `coalesce(media.event_id, excluded.event_id)` on conflict.
-  - `limits.firings.pullMargin = num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS`; `limits.firings.pullsPerDay = num('FS_ALERT_PULLS_PER_DAY', 20)`.
+  - `limits.firings.pullMargin = num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS`.
 
-Rules the tests pin: actor `{ id: null, name: firing.alertName }`; window `[at − beforeS, at + afterS]`; `requestFootage` answering `{ error }` or `null` → `Hopeless(error | 'the unit has no camera')`; a thrown error → retried. Image refusals `unreachable`, `busy`, `offline`, `no_gateway` → the channel is not done (retried by `each`); `not_found`, `refused`, `bad_channel`, `channel_off`, `no_vehicle` → `Hopeless(refusal.error)`. Pull cap checked only when nothing is done yet: `pullsToday >= pullsPerDay` → `Skipped(\`past ${n} pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY\`)`. Image keeps `mediaIds`beside`done`by handing`each`a result whose`mediaIds` array the send closure pushes into.
+Rules the tests pin: actor `{ id: null, name: firing.alertName }`; window `[at − beforeS, at + afterS]`; `requestFootage` answering `{ error }` or `null` → `Hopeless(error | 'the unit has no camera')`; a thrown error → retried. Image refusals `unreachable`, `busy`, `offline`, `no_gateway` → the channel is not done (retried by `each`); `not_found`, `refused`, `bad_channel`, `channel_off`, `no_vehicle` → `Hopeless(refusal.error)`. There is no per-unit daily limit on pulls; the alert's own cooldown and cap bound them. Image keeps `mediaIds`beside`done`by handing`each`a result whose`mediaIds` array the send closure pushes into.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -317,8 +316,8 @@ it('takes a still per channel once, files it on the card, and retries only the c
   // run 1: waiting, result { done:['1'], mediaIds:['m-1'] }; run 2 (after retryAt): frameAt called for ch2 only → done, mediaIds ['m-1','m-2']
   // frameAt calls carry scene.card as eventId
 it('fails a still whose channel is switched off, without more tries', …)   // reason 'channel_off' → failed, tries 1
-it('skips a pull past the unit\'s pulls a day, saying so', …)
-  // limits.firings.pullsPerDay patched to 1, one done video action today → next video 'skipped', error 'past 1 pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY'
+it("pulls every clip and still a unit's day asks for, late firings too", …)
+  // more than 20 clips and stills in a day, late ones included, all pull and finish
 ```
 
 In `firings.test.ts`: `it('writes a video action due after its after-part and the margin, and a task due now', …)` — `writeFirings` for an alert with `[task, video{afterS:20}, image]` at `T` stores `retryAt` null, `T+50s`, `T+30s` and `tries` 0.
@@ -345,7 +344,7 @@ when-online pull that waits a night does not use up the action's tries. Both
 kinds wait until the camera has written the moment to its card, by the action
 row's first due time rather than a spent try. A clip or still lands on the card
 an earlier task made; an identical pull already queued takes that card only if
-it has none. Each unit may pull FS_ALERT_PULLS_PER_DAY times a local day.
+it has none. There is no per-unit daily limit on pulls.
 
 Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts act and firings tests, footage tests"
 ```
@@ -611,6 +610,6 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, web tests, web build, a
 
 ## Self-review notes
 
-- Spec coverage: video (Task 4), image (4), pull cap (4), sd.request on save (3), webhook payload/signing/SSRF/redirect/deadline/classification (1, 5), in-order and settle exemption (5), key URL rule and redaction (3), validation and secret (2), test over history incl. camera refusal, connection, cooldown/cap, total/more, retention floor (6, 7), console (2 for names, 8), docs: SKILL kinds (2), SKILL row, README, scope (7).
+- Spec coverage: video (Task 4), image (4), no daily pull limit (4), sd.request on save (3), webhook payload/signing/SSRF/redirect/deadline/classification (1, 5), in-order and settle exemption (5), key URL rule and redaction (3), validation and secret (2), test over history incl. camera refusal, connection, cooldown/cap, total/more, retention floor (6, 7), console (2 for names, 8), docs: SKILL kinds (2), SKILL row, README, scope (7).
 - Deviations from the spec, each forced by the code: the webhook pins with `node:https` `lookup`, not an undici dispatcher (no undici dependency); `url` is optional in the contract because a redacted answer must still parse against the strict schema; `engineInputs` and `feedVehicle` gain parameters because both read saved alerts and write calc_state today; the test keeps the unit's built-in calculators in its profile instead of only the followed one (same result, less code).
-- Types used across tasks: `readyAt`, `pullsToday`, `video`, `image` (Task 4); `webhook`, `payloadOf` (5); `Feeder`, `memoryFeeder`, `draftProfile`, `momentFirings`, `judge`, `Candidate`, `testAlert` (6); `alertTest`, `alertTestBody`, `testFiring`, `TEST_FIRING_STATUS`, `ALERT_TEST_ROUTES` (7); `linkOf` (8).
+- Types used across tasks: `readyAt`, `video`, `image` (Task 4); `webhook`, `payloadOf` (5); `Feeder`, `memoryFeeder`, `draftProfile`, `momentFirings`, `judge`, `Candidate`, `testAlert` (6); `alertTest`, `alertTestBody`, `testFiring`, `TEST_FIRING_STATUS`, `ALERT_TEST_ROUTES` (7); `linkOf` (8).

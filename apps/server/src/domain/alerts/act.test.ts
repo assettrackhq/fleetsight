@@ -914,105 +914,41 @@ it('fails a still whose channel is switched off, without more tries', async () =
   });
 });
 
-/// An hour and a half before UTC's midnight and half an hour before Stockholm's.
-const EVENING = new Date('2026-12-15T22:30:00Z');
-const PAST_LIMIT = 'past 20 pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY';
-
-it("skips a unit's 21st clip or still of a local day, late firings included, and no other unit's", async () => {
+it("pulls every clip and still a unit's day asks for, late firings too", async () => {
   camera.requestFootage.mockResolvedValue({ id: 'r-day' });
   camera.frameAt.mockResolvedValue({ jpeg: Buffer.from('jpeg'), mediaId: 'm-day' });
-  await db.insert(vehicle).values([
-    { id: 'capped', ident: 'cam-capped', name: 'Capped' },
-    { id: 'free', ident: 'cam-free', name: 'Free' },
-  ]);
-  await updateSettings({ timezone: 'Europe/Stockholm' });
-  try {
-    const clip = await made([VIDEO]);
-    const still = await made([{ kind: 'image', channels: [1, 2] }]);
-    const pull = (
-      alertId: string,
-      now: Date,
-      unit = 'capped',
-      status: 'fired' | 'late' = 'fired',
-    ) => fired(alertId, {}, now, new Date(now.getTime() - 60_000), status, unit);
-
-    for (let i = 0; i < 18; i += 1) await pull(clip, EVENING);
-    await pull(still, EVENING);
-    await pull(clip, EVENING, 'capped', 'late');
-    await runFirings(EVENING);
-    expect(camera.requestFootage).toHaveBeenCalledTimes(19);
-    expect(camera.frameAt).toHaveBeenCalledTimes(2);
-
-    camera.requestFootage.mockClear();
-    camera.frameAt.mockClear();
-    const past = [
-      await pull(clip, EVENING),
-      await pull(still, EVENING),
-      await pull(clip, EVENING, 'capped', 'late'),
-    ];
-    await runFirings(EVENING);
-    for (const firing of past)
-      expect((await actionsOf(firing))[0]).toMatchObject({
-        status: 'skipped',
-        error: PAST_LIMIT,
-        retryAt: null,
-      });
-    expect(camera.requestFootage).not.toHaveBeenCalled();
-    expect(camera.frameAt).not.toHaveBeenCalled();
-
-    const other = await pull(clip, EVENING, 'free');
-    await runFirings(EVENING);
-    expect((await actionsOf(other))[0]?.status).toBe('done');
-
-    /// 22:59 UTC is 23:59 in Stockholm, and a minute later is its next day.
-    const lastMinute = new Date('2026-12-15T22:59:00Z');
-    const same = await pull(clip, lastMinute);
-    await runFirings(lastMinute);
-    expect((await actionsOf(same))[0]?.status).toBe('skipped');
-    const midnight = new Date('2026-12-15T23:00:00Z');
-    const next = await pull(clip, midnight);
-    await runFirings(midnight);
-    expect((await actionsOf(next))[0]?.status).toBe('done');
-  } finally {
-    await updateSettings({ timezone: 'UTC' });
+  const clip = await made([VIDEO]);
+  const still = await made([{ kind: 'image', channels: [1, 2] }]);
+  const at = later(-60_000);
+  const firings: string[] = [];
+  for (let i = 0; i < 21; i += 1) {
+    firings.push(await fired(clip, {}, NOW, at, i % 3 === 0 ? 'late' : 'fired'));
+    firings.push(await fired(still, {}, NOW, at, i % 2 === 0 ? 'late' : 'fired'));
   }
+  await runFirings(NOW);
+  expect(camera.requestFootage).toHaveBeenCalledTimes(21);
+  expect(camera.frameAt).toHaveBeenCalledTimes(42);
+  for (const firing of firings)
+    expect((await actionsOf(firing))[0]).toMatchObject({ status: 'done' });
 });
 
-it('finishes the stills of an action begun before the unit reached its pulls a day', async () => {
-  await db.insert(vehicle).values({ id: 'begun', ident: 'cam-begun', name: 'Begun' });
-  const cap = limits.firings.pullsPerDay;
-  (limits.firings as { pullsPerDay: number }).pullsPerDay = 1;
-  try {
-    const jpeg = Buffer.from('jpeg');
-    camera.frameAt
-      .mockResolvedValueOnce({ jpeg, mediaId: 'm-1' })
-      .mockResolvedValueOnce({ reason: 'busy', error: 'a picture is already coming' })
-      .mockResolvedValueOnce({ jpeg, mediaId: 'm-2' });
-    camera.requestFootage.mockResolvedValue({ id: 'r-between' });
-    const at = later(-60_000);
-    const still = await fired(
-      await made([{ kind: 'image', channels: [1, 2] }]),
-      {},
-      NOW,
-      at,
-      'fired',
-      'begun',
-    );
-    await runFirings(NOW);
-    const clip = await fired(await made([VIDEO]), {}, NOW, at, 'fired', 'begun');
-    await runFirings(NOW);
-    expect((await actionsOf(clip))[0]?.status).toBe('done');
+it('credits the towns under a letter that names one, and under no other', async () => {
+  const letter: AlertAction = {
+    kind: 'email',
+    to: { userIds: ['olga'], roles: [], groupPeople: false },
+    subject: '{unit}',
+    body: 'Seen {address}.',
+  };
+  await fired(await made([letter]));
+  await runFirings(NOW);
+  expect(sent.letters.at(-1)?.text).toMatch(/Seen near .+\n[\s\S]*Place names by GeoNames/);
+  expect(sent.letters.at(-1)?.text).toContain('https://creativecommons.org/licenses/by/4.0/');
 
-    const [begun] = await actionsOf(still);
-    expect(begun?.status).toBe('waiting');
-    await runFirings(begun?.retryAt ?? NOW);
-    expect((await actionsOf(still))[0]).toMatchObject({
-      status: 'done',
-      result: { mediaIds: ['m-1', 'm-2'] },
-    });
-  } finally {
-    (limits.firings as { pullsPerDay: number }).pullsPerDay = cap;
-  }
+  sent.letters.length = 0;
+  await fired(await made([{ ...letter, body: 'Seen.' }]));
+  await runFirings(NOW);
+  expect(sent.letters).toHaveLength(1);
+  expect(sent.letters[0]?.text).not.toContain('GeoNames');
 });
 
 const HOOK: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/fleet' };
@@ -1047,6 +983,10 @@ it('posts the fixed payload signed with the secret, the delivery stable across r
       firing: { id: firing, edge: 'start', status: 'fired' },
       unit: { id: 'van', name: 'Van 7', plate: 'ABC 123' },
       card: null,
+      values: {
+        address: expect.stringMatching(/^near /),
+        addressCredit: expect.stringContaining('GeoNames'),
+      },
     });
     expect(headers['content-type']).toBe('application/json');
     expect(headers['webhook-id']).toBe(`${firing}-a0`);

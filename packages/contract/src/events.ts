@@ -11,6 +11,7 @@ import {
 } from './primitives.js';
 import type { Route } from './route.js';
 import { PURPOSES } from './telemetry.js';
+import { eventWeather } from './weather.js';
 
 /// What a line on a thread is: a card's thread holds the first four, a trip's holds `comment` and
 /// `purpose`.
@@ -53,6 +54,9 @@ export const eventRow = answer({
   reviewAt: isoDate.nullable().describe('When the card last moved; null while it is new.'),
   assigneeId: z.string().nullable(),
   outcome: z.string().nullable().describe("What came of it, in a person's own words."),
+  weather: eventWeather
+    .nullable()
+    .describe('At its place and time. Null when it is not known, which does not mean no ice.'),
   address: z.string().nullable().describe('Null when there are no coordinates to resolve.'),
   comments: z.number().int().describe('Comments only; the moves in the thread are not counted.'),
 }).meta({ id: 'Event' });
@@ -91,6 +95,32 @@ export const boardCounts = answer({
   mine: z.number().int(),
 }).meta({ id: 'BoardCounts' });
 export type BoardCounts = z.infer<typeof boardCounts>;
+
+const spot = answer({ lat: z.number(), lon: z.number() });
+
+/// One hexagon events cluster in.
+export const eventHotspot = answer({
+  cell: z.string().describe('The H3 index of the hexagon.'),
+  events: z.number().int(),
+  name: z
+    .string()
+    .describe('What a report grouped by place calls it: the street address, then the centre.'),
+  address: z.string().nullable().describe('At its busiest spot; null until the install knows it.'),
+  centre: spot,
+  corners: z.array(spot).describe('Its outline, in order; the first is not repeated at the end.'),
+}).meta({ id: 'EventHotspot' });
+export type EventHotspot = z.infer<typeof eventHotspot>;
+
+export const eventHotspots = answer({
+  hotspots: z.array(eventHotspot).describe('Densest first, as many as the install shows.'),
+  events: z
+    .number()
+    .int()
+    .describe(
+      'Every event with a position that was asked about, in a listed hexagon or not. Like a report, it leaves out the events of a unit that was deleted.',
+    ),
+}).meta({ id: 'EventHotspots' });
+export type EventHotspots = z.infer<typeof eventHotspots>;
 
 /// A comment, or a move somebody made: the thread is the history. The author's id and name are
 /// copied in rather than joined, so the thread stays readable after the account is gone. An event's
@@ -183,6 +213,15 @@ export const EVENT_ROUTES: Route[] = [
   },
   {
     method: 'get',
+    path: '/v1/events/hotspots',
+    summary: 'The hexagons most events fell in, on the board or not, densest first.',
+    action: null,
+    readerZone: true,
+    query: cardFilters.pick({ type: true, from: true, to: true }),
+    answers: { 200: eventHotspots, 401: apiError },
+  },
+  {
+    method: 'get',
     path: '/v1/events/{id}',
     summary: 'One card with its clips and its thread.',
     action: null,
@@ -219,6 +258,13 @@ export const EVENT_ROUTES: Route[] = [
     action: 'media.download',
     kind: 'file',
     serves: 'application/zip',
-    answers: { 200: bytes, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+    answers: {
+      200: bytes,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+      500: apiError,
+    },
   },
 ];

@@ -1,11 +1,12 @@
 // A chart's own conditions, row by row, in the menu its Filter row opens.
 
+import { fromShape, type MeasuredShape, toShape } from '@routly/contract';
 import { useRef, useState } from 'react';
 import type { FieldCatalog, SpecCondition, SpecField } from '@/api';
 import { Plus, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/field';
-import { fieldNumber, showDistance, showSpeed, storeDistance, storeSpeed } from '@/format';
+import { currentMeasurement, fieldNumber } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const OP_LABEL: Record<string, () => string> = {
@@ -31,18 +32,18 @@ const listOf = (text: string): string[] =>
     .map((part) => part.trim())
     .filter((part) => part !== '');
 
-type Unit = 'km' | 'kmh';
+type Unit = MeasuredShape;
 const unitOfKey = (key: string | undefined): Unit | null => {
   const name = key ?? '';
   if (/Kmh$/.test(name)) return 'kmh';
   if (/Km$/.test(name)) return 'km';
+  if (/temperatureC$/i.test(name)) return 'celsius';
   return null;
 };
 const unitOf = (field: SpecField | undefined): Unit | null => unitOfKey(field?.key);
 
-const shownNumber = (unit: Unit, n: number) =>
-  fieldNumber(unit === 'kmh' ? showSpeed(n) : showDistance(n));
-const storedNumber = (unit: Unit, n: number) => (unit === 'kmh' ? storeSpeed(n) : storeDistance(n));
+const shownNumber = (unit: Unit, n: number) => fieldNumber(toShape(unit, n, currentMeasurement()));
+const storedNumber = (unit: Unit, n: number) => fromShape(unit, n, currentMeasurement());
 
 function shownWithUnit(unit: Unit | null, value: unknown): unknown {
   if (!unit) return value;
@@ -66,7 +67,7 @@ function shownWithUnit(unit: Unit | null, value: unknown): unknown {
   return value;
 }
 
-/// A stored filter value as the person reads it; a distance or speed comes out in their unit.
+/// A stored filter value as the person reads it; a distance, speed or temperature comes out in their unit.
 export function shownConditionValue(field: SpecField | undefined, value: unknown): unknown {
   return shownWithUnit(unitOf(field), value);
 }
@@ -77,8 +78,8 @@ export const typedConditionValue = (op: string, typed: string): unknown =>
 
 /**
  * On leaving the input, a number on a numeric field is kept as a number; text fields, contains and
- * lists stay text so leading zeros, spaces and decimals are what was typed. A distance or speed is
- * kept in the metric unit the server reads.
+ * lists stay text so leading zeros, spaces and decimals are what was typed. A distance, speed or
+ * temperature is kept in the metric unit the server reads.
  */
 export function committedConditionValue(
   field: SpecField | undefined,

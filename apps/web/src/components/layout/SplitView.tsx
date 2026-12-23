@@ -13,9 +13,11 @@ const EDITOR_PX = 400;
 const OVERLAY_SHARE = 0.382;
 /**
  * On a phone the pane already covers the screen: grown to full screen it keeps that box, instead of
- * the sheet's that full.ts measures (its inline sizes are overridden).
+ * the sheet's that full.ts measures (its inline sizes are overridden). Either way it stops above
+ * the credit under every screen (TownsCredit, `h-6`): a pane names places too.
  */
-const PHONE_FULL = 'max-lg:[&>[data-full]]:inset-0! max-lg:[&>[data-full]]:size-auto!';
+const PHONE_FULL =
+  'max-lg:[&>[data-full]]:inset-0! max-lg:[&>[data-full]]:bottom-6! max-lg:[&>[data-full]]:size-auto!';
 
 /**
  * A list with a pane beside it. On a wide screen a handle between them moves the split and the
@@ -96,7 +98,7 @@ export function SplitView({
           ? createPortal(
               <div
                 className={cn(
-                  'pointer-events-auto absolute inset-y-0 right-0 flex w-full border-l border-border bg-background p-3 shadow-pop max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:p-0 lg:w-[var(--pane)] lg:has-[[data-full]]:w-full lg:has-[[data-full]]:border-l-0 lg:[&:has([data-full])>button]:hidden [&>*]:max-w-none [&>*]:min-w-0 [&>*]:flex-1',
+                  'pointer-events-auto absolute inset-y-0 right-0 flex w-full border-l border-border bg-background p-3 shadow-pop max-lg:fixed max-lg:inset-0 max-lg:bottom-6 max-lg:z-40 max-lg:p-0 lg:w-[var(--pane)] lg:has-[[data-full]]:w-full lg:has-[[data-full]]:border-l-0 lg:[&:has([data-full])>button]:hidden [&>*]:max-w-none [&>*]:min-w-0 [&>*]:flex-1',
                   PHONE_FULL,
                 )}
                 style={{ '--pane': `${share * 100}%` } as React.CSSProperties}
@@ -142,7 +144,7 @@ export function SplitView({
           <div
             className={cn(
               // Sticky makes a stack of its own: a pane grown to full screen inside must lift it over the list.
-              'fixed inset-0 z-40 flex bg-background lg:sticky lg:top-0 lg:z-auto lg:has-[[data-full]]:z-30 lg:h-sheet lg:w-[var(--pane)] lg:shrink-0 lg:bg-transparent [&>*]:max-w-none [&>*]:min-w-0 [&>*]:flex-1',
+              'fixed inset-0 bottom-6 z-40 flex bg-background lg:sticky lg:top-0 lg:bottom-auto lg:z-auto lg:has-[[data-full]]:z-30 lg:h-sheet lg:w-[var(--pane)] lg:shrink-0 lg:bg-transparent [&>*]:max-w-none [&>*]:min-w-0 [&>*]:flex-1',
               PHONE_FULL,
               fill && 'lg:h-auto',
               width.editor && 'lg:ml-3',

@@ -59,6 +59,7 @@ describe('readable', () => {
       rows: [{ distanceKm: 37.1 }],
       totals: { distanceKm: 37.1 },
       ranAt: '',
+      credits: [],
     };
     expect(inUserUnits(chart).rows[0]?.distanceKm).toBe(23.05);
     expect(inUserUnits(chart).totals?.distanceKm).toBe(23.05);

@@ -1,5 +1,15 @@
 import { DAY_MS, dayOf, localAt } from '@routly/contract';
-import type { Agg, Condition, Filter, Granularity, Metric, Op, ReportSpec, Row } from '../spec.js';
+import {
+  type Agg,
+  aliasOf,
+  type Condition,
+  type Filter,
+  type Granularity,
+  type Metric,
+  type Op,
+  type ReportSpec,
+  type Row,
+} from '../spec.js';
 import type { Level, Raw } from './types.js';
 
 export type Sort = NonNullable<ReportSpec['sort']>[number];
@@ -161,24 +171,42 @@ export function compare(left: Row, right: Row, sort: Sort[]): number {
  * a leaf that has to hold narrows anything: a unit named inside an `any` is one of several answers,
  * so a tree like that scopes to the whole fleet and the filter does the rest. Undefined is every
  * unit; an empty list is none, which is what `unitId in []` (a scope of an empty group) asks.
+ *
+ * Several such leaves all hold at once, so only a unit every one of them names is loaded: a report's
+ * own units are narrowed by the scope it is run with, and a source may tell what it loaded, as the
+ * address of a place does.
  */
 export function idsIn(filter: Filter[] | undefined): string[] | undefined {
-  const ids: string[] = [];
-  let narrowed = false;
+  let ids: string[] | undefined;
+  const narrow = (named: unknown[]) => {
+    const units = new Set(named.filter((one) => typeof one === 'string'));
+    ids = ids ? ids.filter((id) => units.has(id)) : [...units];
+  };
   const narrowing = (nodes: Filter[]): Condition[] =>
     nodes.flatMap((node) => ('all' in node ? narrowing(node.all) : 'any' in node ? [] : [node]));
   for (const one of narrowing(filter ?? [])) {
     if (one.field !== 'unitId') continue;
-    if (one.op === '=' && typeof one.value === 'string') {
-      narrowed = true;
-      ids.push(one.value);
-    }
-    if (one.op === 'in' && Array.isArray(one.value)) {
-      narrowed = true;
-      for (const value of one.value) if (typeof value === 'string') ids.push(value);
-    }
+    if (one.op === '=' && typeof one.value === 'string') narrow([one.value]);
+    if (one.op === 'in' && Array.isArray(one.value)) narrow(one.value);
   }
-  return narrowed ? ids : undefined;
+  return ids;
+}
+
+/// Every field a question reads: shown, sorted on, grouped by, measured or filtered on. A column or
+/// an order may name a metric's alias, which reads the metric's field, whatever it is called.
+export function fieldsRead(spec: ReportSpec): Set<string> {
+  const tested = (nodes: Filter[] = []): string[] =>
+    nodes.flatMap((node) =>
+      'all' in node ? tested(node.all) : 'any' in node ? tested(node.any) : [node.field],
+    );
+  const aliases = new Set((spec.metrics ?? []).map(aliasOf));
+  const shown = [...(spec.columns ?? []), ...(spec.sort ?? []).map((one) => one.by)];
+  return new Set([
+    ...shown.filter((key) => !aliases.has(key)),
+    ...(spec.groupBy ?? []).map((level) => (typeof level === 'string' ? level : level.field)),
+    ...(spec.metrics ?? []).flatMap((metric) => [metric.field, ...tested(metric.where)]),
+    ...tested(spec.filter),
+  ]);
 }
 
 export const asObject = (value: unknown): Record<string, unknown> =>

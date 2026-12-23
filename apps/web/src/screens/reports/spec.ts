@@ -2,6 +2,7 @@
 // change of grouping or source does to the columns already picked, and the spec a run is sent.
 // Everything is checked against the field catalogue the server sends, never a list kept here.
 
+import { NO_PLACE } from '@routly/contract';
 import type { ReportTemplate, SpecCondition, SpecField, SpecMetric } from '@/api';
 import { m } from '@/paraglide/messages.js';
 
@@ -23,6 +24,11 @@ const TIME_LABEL: Record<string, string> = {
   week: m.common_term_week(),
   month: m.common_term_month(),
 };
+/** Grouped by place, a report starts as the ten densest places, without the events that have none. */
+const PLACED: SpecCondition = { field: 'place', op: '!=', value: NO_PLACE };
+const DENSEST = 10;
+const isPlaced = (c: SpecCondition) =>
+  c.field === PLACED.field && c.op === PLACED.op && c.value === PLACED.value;
 /** The unit is the scope's, so neither its id nor its groups list is a column of a row. */
 const SCOPE_KEYS = new Set(['unitId', 'unitGroup']);
 /** The column a count of rows takes. */
@@ -143,6 +149,31 @@ export function withAgg(spec: ReportTemplate, column: string, agg: string): Repo
   };
 }
 
+/** The column that says how many events a place has: their sum if it is shown, else the count of rows. */
+const densityOf = (spec: ReportTemplate): string => {
+  const sum = spec.metrics?.find((m) => m.field === 'events' && m.agg === 'sum' && !m.where);
+  return sum ? aliasOf(sum) : COUNT;
+};
+
+/**
+ * The orders grouping by place made. A person may pick the very same one, so what tells them apart is
+ * the object; one read back from a saved report counts as picked.
+ */
+const ranking = new WeakSet<object>();
+
+/** A spec without what grouping by place gave it; a condition a person wrote themselves stays. */
+function unplaced(spec: ReportTemplate): ReportTemplate {
+  if (groupingOf(spec) !== 'place') return spec;
+  const at = spec.filter?.map(isPlaced).lastIndexOf(true) ?? -1;
+  const filter = spec.filter?.filter((_, i) => i !== at);
+  return {
+    ...spec,
+    filter: filter?.length ? filter : undefined,
+    sort: spec.sort?.filter((one) => !ranking.has(one)),
+    limit: spec.limit === DENSEST ? undefined : spec.limit,
+  };
+}
+
 /** The metric behind a grouped column, when it is one a person may re-aggregate. */
 export const metricOf = (spec: ReportTemplate, column: string) =>
   spec.metrics?.find(
@@ -155,10 +186,11 @@ export const metricOf = (spec: ReportTemplate, column: string) =>
  * went goes with it.
  */
 export function withGrouping(
-  spec: ReportTemplate,
+  from: ReportTemplate,
   grouping: string,
   fields: SpecField[],
 ): ReportTemplate {
+  const spec = unplaced(from);
   const { groupBy: _g, metrics: _m, dense: _d, ...rest } = spec;
   const was = spec.columns ?? [];
   const has = (key: string) => fields.some((f) => f.key === key);
@@ -189,6 +221,18 @@ export function withGrouping(
       columns,
       metrics: metricsFor(columns, kept, fields),
       ...(spec.dense ? { dense: true } : {}),
+    };
+  }
+  if (grouping === 'place') {
+    const by = densityOf(next);
+    const columns = next.columns?.includes(by) ? next.columns : [...(next.columns ?? []), by];
+    const densest = { by, dir: 'desc' as const };
+    ranking.add(densest);
+    return {
+      ...withColumns(next, columns, fields),
+      filter: [...(next.filter ?? []), PLACED],
+      sort: [densest],
+      limit: DENSEST,
     };
   }
   const sort = next.sort?.filter((s) => next.columns?.includes(s.by));

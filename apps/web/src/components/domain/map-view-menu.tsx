@@ -1,4 +1,5 @@
-// The layers button: which basemap the maps draw on, whether buildings stand up, and the zones.
+// The layers button: which basemap the maps draw on, whether buildings stand up, the zones and
+// the event hotspots.
 
 import * as Popover from '@radix-ui/react-popover';
 import type { Map as GlMap } from 'maplibre-gl';
@@ -8,6 +9,7 @@ import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import type { Hotspots } from './hotspot-layer';
 import { setBuildings, setView, setZones, useMapLook, VIEWS, type View } from './map-views';
 
 const LABEL: Record<View, () => string> = {
@@ -19,11 +21,14 @@ export function MapViewMenu({
   map,
   trigger,
   zones = false,
+  hotspots,
 }: {
   map: GlMap;
   trigger: ReactNode;
   /** The map draws zones, so the menu offers to hide them. */
   zones?: boolean;
+  /** The screen can draw where events cluster, so the menu offers it. */
+  hotspots?: Pick<Hotspots, 'on' | 'toggle'>;
 }) {
   const layer = useLayer();
   const look = useMapLook();
@@ -62,6 +67,13 @@ export function MapViewMenu({
           />
           {zones ? (
             <MenuCheck checked={look.zones} onChange={setZones} label={m.parts_menu_map_zones()} />
+          ) : null}
+          {hotspots ? (
+            <MenuCheck
+              checked={hotspots.on}
+              onChange={hotspots.toggle}
+              label={m.parts_menu_map_hotspots()}
+            />
           ) : null}
         </Popover.Content>
       </Popover.Portal>

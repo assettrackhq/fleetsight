@@ -20,6 +20,13 @@ const field = (shape: SpecField['shape'], key = 'x'): SpecField => ({
 afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 describe('a filter value', () => {
+  it('shows and stores a temperature filter in the person’s unit, freezing point included', () => {
+    setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'f' });
+    const temperature = field('num1', 'temperatureC');
+    expect(shownConditionValue(temperature, 0)).toBe('32');
+    expect(committedConditionValue(temperature, '<', '32')).toBe(0);
+  });
+
   it('shows and stores a km/h or km filter in the person’s unit', () => {
     setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
     const speed = field('int', 'maxSpeedKmh');

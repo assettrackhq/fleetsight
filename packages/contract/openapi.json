@@ -4618,6 +4618,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4753,6 +4763,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4816,6 +4836,16 @@
             }
           },
           "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4905,6 +4935,16 @@
             }
           },
           "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5494,6 +5534,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9141,6 +9191,71 @@
         }
       }
     },
+    "/v1/events/hotspots": {
+      "get": {
+        "summary": "The hexagons most events fell in, on the board or not, densest first.",
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "An event type, exactly as a card carries it.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "YYYY-MM-DD, an ISO moment, or epoch milliseconds.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The same, inclusive of the whole day when it is a day.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventHotspots"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/{id}": {
       "get": {
         "summary": "One card with its clips and its thread.",
@@ -9437,6 +9552,16 @@
             }
           },
           "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9801,6 +9926,16 @@
           },
           "416": {
             "description": "the stored clip, photo or audio"
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -10155,6 +10290,16 @@
             }
           },
           "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10559,6 +10704,16 @@
           },
           "416": {
             "description": "the shared clip"
+          },
+          "500": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -10740,6 +10895,16 @@
             }
           },
           "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -15094,6 +15259,25 @@
         "required": ["dashboards"],
         "additionalProperties": false
       },
+      "DataCredit": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The address of whose data it is."
+          },
+          "licence": {
+            "type": "string",
+            "description": "The address of the licence the data is under."
+          }
+        },
+        "required": ["text", "source", "licence"],
+        "additionalProperties": false,
+        "description": "Shown, with both links, wherever the data it came with is shown."
+      },
       "DataSeries": {
         "type": "object",
         "properties": {
@@ -15878,6 +16062,17 @@
             "description": "What came of it, in a person's own words.",
             "type": ["string", "null"]
           },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventWeather"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At its place and time. Null when it is not known, which does not mean no ice."
+          },
           "address": {
             "description": "Null when there are no coordinates to resolve.",
             "type": ["string", "null"]
@@ -15907,6 +16102,7 @@
           "reviewAt",
           "assigneeId",
           "outcome",
+          "weather",
           "address",
           "comments"
         ],
@@ -16004,6 +16200,80 @@
         ],
         "additionalProperties": false
       },
+      "EventHotspot": {
+        "type": "object",
+        "properties": {
+          "cell": {
+            "type": "string",
+            "description": "The H3 index of the hexagon."
+          },
+          "events": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "description": "What a report grouped by place calls it: the street address, then the centre."
+          },
+          "address": {
+            "description": "At its busiest spot; null until the install knows it.",
+            "type": ["string", "null"]
+          },
+          "centre": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lon": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lon"],
+            "additionalProperties": false
+          },
+          "corners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lat": {
+                  "type": "number"
+                },
+                "lon": {
+                  "type": "number"
+                }
+              },
+              "required": ["lat", "lon"],
+              "additionalProperties": false
+            },
+            "description": "Its outline, in order; the first is not repeated at the end."
+          }
+        },
+        "required": ["cell", "events", "name", "address", "centre", "corners"],
+        "additionalProperties": false
+      },
+      "EventHotspots": {
+        "type": "object",
+        "properties": {
+          "hotspots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventHotspot"
+            },
+            "description": "Densest first, as many as the install shows."
+          },
+          "events": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Every event with a position that was asked about, in a listed hexagon or not. Like a report, it leaves out the events of a unit that was deleted."
+          }
+        },
+        "required": ["hotspots", "events"],
+        "additionalProperties": false
+      },
       "EventPage": {
         "type": "object",
         "properties": {
@@ -16063,6 +16333,34 @@
             "type": ["string", "null"]
           }
         },
+        "additionalProperties": false
+      },
+      "EventWeather": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "The start of the hour the values are for."
+          },
+          "temperature": {
+            "type": "number",
+            "description": "°C, 2 m above the ground."
+          },
+          "precipitation": {
+            "type": "number",
+            "description": "mm in the hour from `at`."
+          },
+          "iceRisk": {
+            "type": "boolean",
+            "description": "Near 0 °C with precipitation: worked out from a forecast, not measured on the road."
+          },
+          "credit": {
+            "$ref": "#/components/schemas/DataCredit"
+          }
+        },
+        "required": ["at", "temperature", "precipitation", "iceRisk", "credit"],
         "additionalProperties": false
       },
       "FieldCatalog": {
@@ -18696,9 +18994,16 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataCredit"
+            },
+            "description": "Whose data the answer holds and has to name; empty when it is all the fleet's own."
           }
         },
-        "required": ["columns", "rows", "totals", "ranAt"],
+        "required": ["columns", "rows", "totals", "ranAt", "credits"],
         "additionalProperties": false
       },
       "ReportSpec": {
@@ -18837,7 +19142,19 @@
           },
           "shape": {
             "type": "string",
-            "enum": ["text", "int", "num1", "min", "stamp", "km", "kmh", "hours", "sec", "bytes"]
+            "enum": [
+              "text",
+              "int",
+              "num1",
+              "min",
+              "stamp",
+              "km",
+              "kmh",
+              "celsius",
+              "hours",
+              "sec",
+              "bytes"
+            ]
           }
         },
         "required": ["key", "label"],
@@ -21460,6 +21777,17 @@
           "outcome": {
             "description": "What came of it, in a person's own words.",
             "type": ["string", "null"]
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventWeather"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At its place and time. Null when it is not known, which does not mean no ice."
           }
         },
         "required": [
@@ -21479,7 +21807,8 @@
           "reviewStatus",
           "reviewAt",
           "assigneeId",
-          "outcome"
+          "outcome",
+          "weather"
         ],
         "additionalProperties": false
       },

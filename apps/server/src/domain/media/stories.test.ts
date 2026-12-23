@@ -236,11 +236,14 @@ it('indexes a pull for download: camera, times, quality and where, gone files le
     ['Van-Alpha_20261203_093000-093010Z_ch2-Channel-2.mp4', 2, 'hd', 57.7],
   ]);
   expect(found?.lines[0]?.end).toBe('2026-12-03T09:30:10.000Z');
+  expect(found?.lines[0]?.address).toMatch(/^near /);
+  expect(found?.lines[0]?.addressCredit).toContain('GeoNames');
   const csv = indexCsv(found?.lines ?? []);
   expect(csv.split('\n')[0]).toBe(
-    'file,camera,channel,start,end,duration_s,size_bytes,quality,lat,lon,address',
+    'file,camera,channel,start,end,duration_s,size_bytes,quality,lat,lon,address,address_credit',
   );
   expect(csv).toContain('Van-Alpha_20261203_093000-093010Z_ch2-Channel-2.mp4,');
+  expect(csv).toContain('Place names by GeoNames (https://www.geonames.org), CC BY 4.0');
 });
 
 it('keeps one thread per story, the event thread once the story is an event', async () => {

@@ -92,15 +92,20 @@ export async function shareScreen(
   };
 }
 
-export const liveScreenLink = async (token: string) =>
-  usable(
-    (
-      await db
-        .select(columns(dashboardShare))
-        .from(dashboardShare)
-        .where(eq(dashboardShare.token, token))
-    )[0],
+/// A snapshot kept from before answers named their sources holds only the fleet's own data.
+const credited = (widgets: unknown[]): unknown[] =>
+  (widgets as { answer?: object }[]).map((one) =>
+    one.answer ? { ...one, answer: { credits: [], ...one.answer } } : one,
   );
+
+export async function liveScreenLink(token: string) {
+  const [row] = await db
+    .select(columns(dashboardShare))
+    .from(dashboardShare)
+    .where(eq(dashboardShare.token, token));
+  const taken = row?.taken && { ...row.taken, widgets: credited(row.taken.widgets) };
+  return usable(row && { ...row, taken: taken ?? null });
+}
 
 /** Whose link a token is, live or not: the request that opens it runs for that organisation. */
 export const screenLinkOrg = async (token: string): Promise<string | undefined> =>

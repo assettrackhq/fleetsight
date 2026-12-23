@@ -16,6 +16,7 @@ import { Share } from '@/charts/share';
 import { Field, Stack } from '@/charts/stacks';
 import { barRadius, beforePaint, Paint, useStyle } from '@/charts/style';
 import { Uptime } from '@/charts/uptime';
+import { Credits } from '@/components/domain/Credits';
 import { Problem } from '@/components/ui/notice';
 import { measureLabel, num } from '@/format';
 import { cn } from '@/lib/cn';
@@ -124,29 +125,30 @@ function Line({ result, field, before }: Drawn) {
 /**
  * One widget's answer, whatever it turned out to be: a view, a refusal or a window with nothing.
  * `before` is the same question over an earlier period, which bars and a line draw faintly behind.
- * An answer the server cut to what one card holds says how many rows it had.
+ * An answer the server cut to what one card holds says how many rows it had, and one that holds
+ * somebody else's data says whose.
  */
 export function WidgetBody(props: { ran: RanWidget; before?: ReportResult }) {
   const { rowsTotal, answer } = props.ran;
-  if (rowsTotal === undefined || !answer) return <Body {...props} />;
+  if (!answer || (rowsTotal === undefined && answer.credits.length === 0))
+    return <Body {...props} />;
+  /// A table runs to the card's edges, so a line under it takes the inset of its cells.
+  const inset = props.ran.view.kind === 'table' && 'px-3 pb-2';
   return (
     <div className="flex h-full flex-col gap-1">
       <div className="min-h-0 flex-1">
         <Body {...props} />
       </div>
-      <p
-        className={cn(
-          'shrink-0 text-caption text-muted-foreground tabular-nums',
-          // A table runs to the card's edges, so the line takes the inset of its cells.
-          props.ran.view.kind === 'table' && 'px-3 pb-2',
-        )}
-      >
-        {m.dashboards_text_rows_cut({
-          shown: num(answer.rows.length),
-          all: num(rowsTotal),
-          count: rowsTotal,
-        })}
-      </p>
+      {rowsTotal === undefined ? null : (
+        <p className={cn('shrink-0 text-caption text-muted-foreground tabular-nums', inset)}>
+          {m.dashboards_text_rows_cut({
+            shown: num(answer.rows.length),
+            all: num(rowsTotal),
+            count: rowsTotal,
+          })}
+        </p>
+      )}
+      <Credits credits={answer.credits} className={cn('shrink-0', inset)} />
     </div>
   );
 }

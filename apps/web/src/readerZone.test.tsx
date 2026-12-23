@@ -4,6 +4,7 @@ import { HOUR_MS } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditPage, ReportResult } from '@/api';
+import { OrganizationZone } from '@/components/domain/OrganizationZone';
 
 const saved = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/csv', async (load) => ({ ...(await load<object>()), save: saved }));
@@ -143,6 +144,7 @@ describe('a reader in another zone than the browser', () => {
   it('saves a report with their times and names the zone over them', () => {
     read('Asia/Tokyo');
     const result: ReportResult = {
+      credits: [],
       columns: [
         { key: 'day', label: 'Day' },
         { key: 'began', label: 'Began', shape: 'stamp' },
@@ -196,6 +198,9 @@ describe('the zone itself', () => {
     expect(timeZone()).toBe(BROWSER_ZONE);
     expect(organizationZone()).toBe('UTC');
     expect(knowsOrganizationZone()).toBe(false);
+    expect(renderToStaticMarkup(<OrganizationZone />)).toContain('Mars/Olympus');
+    read('UTC', 'UTC');
+    expect(renderToStaticMarkup(<OrganizationZone />)).toBe('');
   });
 
   it('is the browser’s again once nobody is signed in', () => {

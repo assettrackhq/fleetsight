@@ -5,6 +5,7 @@ import {
   type Measurement,
   roundConverted,
   sensorQuantity,
+  shownShape,
   toDistance,
   toSpeed,
 } from '@routly/contract';
@@ -79,6 +80,11 @@ export function eventCardOut(card: unknown, measurement: Measurement, seen: Seen
       note(seen, 'speed');
     }
     event.position = position;
+  }
+  if (isObject(event.weather) && typeof event.weather.temperature === 'number') {
+    const temperature = shownShape('celsius', event.weather.temperature, measurement);
+    event.weather = { ...event.weather, temperature };
+    note(seen, 'temperature');
   }
   return { ...card, event };
 }

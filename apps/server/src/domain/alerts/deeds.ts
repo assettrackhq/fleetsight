@@ -144,11 +144,14 @@ async function email(
   for (const address of to) {
     const values = await valuesFor(byEmail.get(address) ?? PLAIN_MEASUREMENT);
     const subject = fillAlert(action.subject, values).trim();
+    const body = fillAlert(action.body, values).trim();
+    const { address: where, addressCredit } = values;
+    const owesCredit = where && addressCredit && `${subject}\n${body}`.includes(where);
     const { text, html } = dress(
       {
         subject,
         heading: subject,
-        blocks: [{ text: fillAlert(action.body, values).trim() }],
+        blocks: [{ text: body }, ...(owesCredit ? [{ text: addressCredit }] : [])],
         button:
           values.link && letters.singleButton.trim()
             ? { label: letters.singleButton, url: values.link }
@@ -239,9 +242,9 @@ export async function perform(
     case 'popup':
       return await popup(action.to, scene, now);
     case 'video':
-      return await video(action, scene, now);
+      return await video(action, scene);
     case 'image':
-      return await image(action, scene, result, now);
+      return await image(action, scene, result);
     case 'webhook':
       return await webhook(action, scene, id, now);
   }

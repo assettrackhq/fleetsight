@@ -5,6 +5,7 @@ import { and, eq, gte, lte, or, type SQL } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { tachoFile } from '../../db/schema.js';
+import { mapLimit } from '../../infra/mapLimit.js';
 import { media } from '../../ports/index.js';
 import { type Subject, subjects } from './due.js';
 
@@ -136,8 +137,12 @@ export async function tachoExport(
   const taken = new Set<string>();
   const entries: TachoExport['entries'] = [];
   const gone: Row[] = [];
-  for (const row of rows.sort((a, b) => (a.firstDay ?? '').localeCompare(b.firstDay ?? ''))) {
-    const size = media().holds(row.storageKey) ? await media().size(row.storageKey) : null;
+  const ordered = rows.sort((a, b) => (a.firstDay ?? '').localeCompare(b.firstDay ?? ''));
+  const sizes = await mapLimit(ordered, limits.media.sizeAtOnce, async (row) =>
+    media().holds(row.storageKey) ? await media().size(row.storageKey) : null,
+  );
+  for (const [index, row] of ordered.entries()) {
+    const size = sizes[index] ?? null;
     if (size === null) {
       gone.push(row);
       continue;
