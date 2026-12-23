@@ -669,6 +669,139 @@ func TestFarAheadWithoutReadingKeepsSameReceiptOnRepeat(t *testing.T) {
 	}
 }
 
+func TestRepeatedFarAheadPTKeepsFirstTimeWithReportsBetween(t *testing.T) {
+	const zone = 3 * time.Hour
+	const drift = 5 * time.Minute
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	check := func(t *testing.T, b *Book, start time.Time) {
+		t.Helper()
+		wall := start.Add(zone + drift)
+		first := b.Resolve("cam", wall, start)
+		if !first.Equal(start) {
+			t.Fatalf("first stored at %s, want receipt %s", first, start)
+		}
+		// An ordinary position between the sends is far ahead too and used to replace
+		// the one remembered P.T.
+		for _, gap := range []time.Duration{2 * time.Second, 7 * time.Second} {
+			recv := start.Add(gap)
+			b.Resolve("cam", recv.Add(zone+drift), recv)
+			repeat := recv.Add(3 * time.Second)
+			if got := b.Resolve("cam", wall, repeat); !got.Equal(first) {
+				t.Fatalf("repeat at %s stored at %s, want %s as before", repeat, got, first)
+			}
+		}
+		if off, ok := b.Offset("cam"); !ok || off != zone {
+			t.Fatalf("offset changed to %v %v, want %v", off, ok, zone)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		start func(t *testing.T, b *Book) time.Time
+	}{
+		{"declared", func(t *testing.T, b *Book) time.Time {
+			b.Declare("cam", zone)
+			return base
+		}},
+		{"learned", func(t *testing.T, b *Book) time.Time {
+			for i := range 3 {
+				at := base.Add(time.Duration(i) * 30 * time.Second)
+				b.Resolve("cam", at.Add(zone), at)
+			}
+			if off, ok := b.Offset("cam"); !ok || off != zone {
+				t.Fatalf("did not learn %v: %v %v", zone, off, ok)
+			}
+			return base.Add(5 * time.Minute)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, b, tc.start(t, b))
+		})
+	}
+	t.Run("no-zone-near", func(t *testing.T) {
+		b, err := Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wall := base.Add(zone + drift)
+		first := b.Resolve("cam", wall, base)
+		if want := base.Add(Slack); !first.Equal(want) {
+			t.Fatalf("first stored at %s, want %s", first, want)
+		}
+		for _, gap := range []time.Duration{2 * time.Second, 7 * time.Second} {
+			recv := base.Add(gap)
+			b.Resolve("cam", recv.Add(zone+drift), recv)
+			repeat := recv.Add(3 * time.Second)
+			if got := b.Resolve("cam", wall, repeat); !got.Equal(first) {
+				t.Fatalf("repeat at %s stored at %s, want %s as before", repeat, got, first)
+			}
+		}
+		if off, ok := b.Offset("cam"); ok {
+			t.Fatalf("no-zone reports learned %v", off)
+		}
+	})
+	t.Run("no-zone-fallback", func(t *testing.T) {
+		b, err := Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.SetFallback(shanghai)
+		wall := base.Add(15 * time.Hour)
+		first := b.Resolve("cam", wall, base)
+		if want := base.Add(Slack); !first.Equal(want) {
+			t.Fatalf("first stored at %s, want %s", first, want)
+		}
+		for _, gap := range []time.Duration{2 * time.Second, 7 * time.Second} {
+			recv := base.Add(gap)
+			b.Resolve("cam", recv.Add(15*time.Hour), recv)
+			repeat := recv.Add(3 * time.Second)
+			if got := b.Resolve("cam", wall, repeat); !got.Equal(first) {
+				t.Fatalf("repeat at %s stored at %s, want %s as before", repeat, got, first)
+			}
+		}
+	})
+}
+
+func TestRepeatedPTMemoryIsBoundedPerRecorder(t *testing.T) {
+	b, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const zone = 3 * time.Hour
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	b.Declare("a", zone)
+	b.Declare("b", zone)
+	var walls, times []time.Time
+	for i := range repeatMemory + 1 {
+		recv := base.Add(time.Duration(i) * 5 * time.Second)
+		wall := base.Add(zone + 5*time.Minute + time.Duration(i)*15*time.Minute)
+		got := b.Resolve("a", wall, recv)
+		if !got.Equal(recv) {
+			t.Fatalf("report %d stored at %s, want receipt %s", i, got, recv)
+		}
+		walls = append(walls, wall)
+		times = append(times, got)
+	}
+	otherWall := base.Add(zone + 5*time.Minute)
+	other := b.Resolve("b", otherWall, base)
+	if !other.Equal(base) {
+		t.Fatalf("other recorder stored at %s, want %s", other, base)
+	}
+	later := base.Add(2 * time.Minute)
+	if got := b.Resolve("a", walls[0], later); !got.Equal(later) {
+		t.Fatalf("evicted P.T stored at %s, want receipt %s", got, later)
+	}
+	if got := b.Resolve("a", walls[len(walls)-1], later.Add(5*time.Second)); !got.Equal(times[len(times)-1]) {
+		t.Fatalf("newest P.T stored at %s, want %s as before", got, times[len(times)-1])
+	}
+	if got := b.Resolve("b", otherWall, later); !got.Equal(other) {
+		t.Fatalf("other recorder forgot its P.T: stored %s, want %s", got, other)
+	}
+}
+
 func TestNearestQuarterWithoutLearning(t *testing.T) {
 	b, err := Open("")
 	if err != nil {
