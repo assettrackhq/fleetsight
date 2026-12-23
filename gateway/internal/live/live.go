@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
@@ -365,24 +366,35 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 	return w, nil
 }
 
-// write feeds a writer returned by prepare and drops it if the pipe failed. It takes no
-// lock across the write, because ffmpeg being stuck must not hold the server's maps.
+// write queues a frame on a writer returned by prepare. The frame is only queued, so a
+// stalled ffmpeg never holds up the caller.
 func (s *Server) write(w *writer, ident string, channel int, data []byte, keyFrame bool, at uint64) {
 	key := chanKey(ident, channel)
-	if err := w.write(data, keyFrame, at); err != nil {
-		s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
-		s.mu.Lock()
-		held := s.writers[key] == w
-		if held {
-			delete(s.writers, key)
-			delete(s.refused, key)
-			s.kept.Add(1)
-		}
-		s.mu.Unlock()
-		if held {
-			w.stop()
-			s.kept.Done()
-		}
+	// A writer that is already stopping is being torn down by whoever stopped it or by
+	// the pump; waiting on it here would put the reader behind shutdown.
+	if err := w.write(data, keyFrame, at); err != nil && !errors.Is(err, errWriterStopped) {
+		s.writerFailed(key, ident, w, err)
+	}
+}
+
+// errWriterStopped is what a write against a stopping writer answers; the frame is gone
+// and the writer's own teardown removes it from the server.
+var errWriterStopped = errors.New("stream closed")
+
+// writerFailed removes a broken writer from the server's maps and stops it.
+func (s *Server) writerFailed(key, ident string, w *writer, err error) {
+	s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
+	s.mu.Lock()
+	held := s.writers[key] == w
+	if held {
+		delete(s.writers, key)
+		delete(s.refused, key)
+		s.kept.Add(1)
+	}
+	s.mu.Unlock()
+	if held {
+		w.stop()
+		s.kept.Done()
 	}
 }
 
@@ -438,6 +450,7 @@ func (s *Server) start(owner any, ident string, channel uint8, codec uint8) *wri
 		now := s.writers[key]
 		return now != nil && now != w
 	}
+	w.onError = func(err error) { s.writerFailed(key, ident, w, err) }
 	return w
 }
 
@@ -466,6 +479,8 @@ type writer struct {
 	out     []string
 	ident   string
 	channel int
+	// onError reports a failed launch or pipe write to the server that owns the writer.
+	onError func(error)
 
 	mu   sync.Mutex
 	done bool
@@ -477,6 +492,22 @@ type writer struct {
 	// recFrom is the first held frame the recording asked for: the ones before it came
 	// before anybody pressed record.
 	recFrom int
+
+	// qmu guards the frame queue and stopped: the protocol reader takes only this lock,
+	// so a pipe write under mu cannot hold up the camera connection. The pump goroutine
+	// drains the queue and does every write into ffmpeg.
+	qmu       sync.Mutex
+	cond      *sync.Cond
+	queue     []heldFrame
+	stopped   bool
+	dropped   int64
+	dropLogAt time.Time
+	pumpDone  chan struct{}
+	stopOnce  sync.Once
+	// segFile and recFile are the pipe ends interrupt closes when stop cannot wait for
+	// the queue to drain.
+	segFile atomic.Pointer[os.File]
+	recFile atomic.Pointer[os.File]
 }
 
 type heldFrame struct {
@@ -484,6 +515,19 @@ type heldFrame struct {
 	key  bool
 	at   uint64
 }
+
+// queueBound is how many frames may wait for the segmenter or recorder. Past it frames
+// are dropped, protecting the gateway from a stalled sink: memory stays bounded and the
+// camera connection keeps being read.
+const queueBound = 64
+
+// dropLogEvery limits the drop warning to one line per interval with the count since the
+// last one: a stalled sink would otherwise write a line for every frame the camera sends.
+const dropLogEvery = 5 * time.Second
+
+// stopDrain is how long stop lets queued frames drain before closing the pipes under a
+// stalled sink, so shutdown is bounded here instead of by a pipe write's feedWait.
+const stopDrain = 250 * time.Millisecond
 
 // A raw H.264/H.265 pipe carries no timestamps, so ffmpeg needs a frame rate. Arrival time
 // is not one: a modem delivers frames in bursts, and playback from the card arrives faster
@@ -556,12 +600,15 @@ func (w *writer) launch(fps int) error {
 		return err
 	}
 	w.cmd, w.in = cmd, in
+	w.segFile.Store(in.f)
 	w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
 		slog.String("codec", w.demuxer), slog.Int("fps", fps), slog.String("dir", w.dir))
 	if w.rec != nil {
 		if err := w.rec.launch(w.ffmpeg, w.demuxer, fps); err != nil {
 			w.log.Warn("recording did not start", slog.String("file", w.rec.path), slog.Any("err", err))
 			w.rec = nil
+		} else {
+			w.recFile.Store(w.rec.in.f)
 		}
 	}
 	held, from := w.held, w.recFrom
@@ -576,22 +623,148 @@ func (w *writer) launch(fps int) error {
 
 var startCode = []byte{0, 0, 0, 1}
 
+// write queues a frame for the pump goroutine. It never waits on ffmpeg, and a frame
+// past the bound is dropped with a rate-limited warning rather than stalling the camera.
 func (w *writer) write(frame []byte, key bool, at uint64) error {
+	w.qmu.Lock()
+	if w.cond == nil {
+		w.startPumpLocked()
+	}
+	for copied := false; ; {
+		if w.stopped {
+			w.qmu.Unlock()
+			return errWriterStopped
+		}
+		if len(w.queue) < queueBound {
+			if !copied {
+				// The joiner reuses its buffer, so a frame that waits is a copy.
+				w.qmu.Unlock()
+				frame = bytes.Clone(frame)
+				copied = true
+				w.qmu.Lock()
+				continue
+			}
+			w.queue = append(w.queue, heldFrame{data: frame, key: key, at: at})
+			w.cond.Signal()
+			w.qmu.Unlock()
+			return nil
+		}
+		n, logIt := w.noteDropLocked()
+		w.qmu.Unlock()
+		if logIt {
+			w.logDropped(n)
+		}
+		return nil
+	}
+}
+
+// startPumpLocked starts the writer goroutine. Called with qmu held.
+func (w *writer) startPumpLocked() {
+	w.cond = sync.NewCond(&w.qmu)
+	done := make(chan struct{})
+	w.pumpDone = done
+	go w.pump(done)
+}
+
+func (w *writer) pump(done chan struct{}) {
+	defer close(done)
+	for {
+		f, ok := w.nextFrame()
+		if !ok {
+			return
+		}
+		if err := w.deliver(f); err != nil {
+			w.qmu.Lock()
+			wasStopped := w.stopped
+			w.stopped = true
+			if w.cond != nil {
+				w.cond.Broadcast()
+			}
+			w.qmu.Unlock()
+			if wasStopped {
+				return
+			}
+			if w.onError != nil {
+				go w.onError(err)
+			} else {
+				go w.stop()
+			}
+			return
+		}
+	}
+}
+
+func (w *writer) nextFrame() (heldFrame, bool) {
+	w.qmu.Lock()
+	defer w.qmu.Unlock()
+	for len(w.queue) == 0 && !w.stopped {
+		w.cond.Wait()
+	}
+	if len(w.queue) == 0 {
+		return heldFrame{}, false
+	}
+	f := w.queue[0]
+	w.queue[0] = heldFrame{}
+	w.queue = w.queue[1:]
+	if len(w.queue) == 0 {
+		w.queue = nil
+	}
+	return f, true
+}
+
+// deliver hands one queued frame to the writer, holding mu across the pipe write so
+// startRecording, finishRecording and stop see it in the same order.
+func (w *writer) deliver(f heldFrame) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.done {
-		return errors.New("stream closed")
+		return errWriterStopped
 	}
 	if w.fps == 0 {
-		// The joiner reuses its buffer, so a frame that waits is a copy.
-		w.held = append(w.held, heldFrame{data: bytes.Clone(frame), key: key, at: at})
+		w.held = append(w.held, f)
 		first := w.held[0].at
-		if len(w.held) < rateMostHeld && (at < first || at-first < rateWindowMs) {
+		if len(w.held) < rateMostHeld && (f.at < first || f.at-first < rateWindowMs) {
 			return nil
 		}
 		return w.launch(rateOf(w.held))
 	}
-	return w.feed(frame, key, at, true)
+	return w.feed(f.data, f.key, f.at, true)
+}
+
+func (w *writer) noteDropLocked() (int64, bool) {
+	w.dropped++
+	now := time.Now()
+	if w.dropLogAt.IsZero() || now.Sub(w.dropLogAt) >= dropLogEvery {
+		n := w.dropped
+		w.dropped = 0
+		w.dropLogAt = now
+		return n, true
+	}
+	return 0, false
+}
+
+func (w *writer) logDropped(n int64) {
+	if n <= 0 {
+		return
+	}
+	log := w.log
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Warn("live writer queue full, dropping frames",
+		slog.String("camera", w.ident), slog.Int("channel", w.channel),
+		slog.Int64("dropped", n), slog.Int("bound", queueBound))
+}
+
+// interrupt closes the current pipes outside mu so a write blocked on a stalled sink
+// returns and shutdown can finish.
+func (w *writer) interrupt() {
+	if f := w.segFile.Load(); f != nil {
+		_ = f.Close()
+	}
+	if f := w.recFile.Load(); f != nil {
+		_ = f.Close()
+	}
 }
 
 // feed writes one frame to the segmenter and, when toRec, to the recording if there is one.
@@ -631,6 +804,46 @@ func writeAnnexB(out io.Writer, frame []byte) error {
 }
 
 func (w *writer) stop() {
+	w.stopOnce.Do(w.shutdown)
+}
+
+func (w *writer) shutdown() {
+	w.mu.Lock()
+	already := w.done
+	w.mu.Unlock()
+	if already {
+		return
+	}
+
+	w.qmu.Lock()
+	w.stopped = true
+	if w.cond != nil {
+		w.cond.Broadcast()
+	}
+	done := w.pumpDone
+	w.qmu.Unlock()
+
+	// Let the pump finish the frames already queued. If a sink has stalled, close the
+	// pipes instead of waiting for feedWait on the shutdown path.
+	if done != nil {
+		timer := time.NewTimer(stopDrain)
+		defer timer.Stop()
+		for waiting := true; waiting; {
+			select {
+			case <-done:
+				waiting = false
+			case <-timer.C:
+				w.interrupt()
+				timer.Reset(stopDrain)
+			}
+		}
+	}
+	w.qmu.Lock()
+	n := w.dropped
+	w.dropped = 0
+	w.qmu.Unlock()
+	w.logDropped(n)
+
 	w.mu.Lock()
 	if w.done {
 		w.mu.Unlock()
@@ -645,7 +858,8 @@ func (w *writer) stop() {
 	}
 	rec := w.rec
 	w.rec = nil
-	if w.cmd != nil {
+	cmd := w.cmd
+	if cmd != nil {
 		_ = w.in.Close()
 	}
 	w.mu.Unlock()
@@ -657,14 +871,14 @@ func (w *writer) stop() {
 	}
 
 	// Close waits for the segmenter to exit, so nothing writes into dir once it returns.
-	if w.cmd != nil {
+	if cmd != nil {
 		w.kept.Add(1)
 	}
 	go func() {
 		// ffmpeg finishes the segment it is on and writes the playlist out; a process
 		// that will not go gets one kill rather than a stuck goroutine.
-		if w.cmd != nil {
-			if err := reap(w.cmd, segmenterWait); err != nil {
+		if cmd != nil {
+			if err := reap(cmd, segmenterWait); err != nil {
 				w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.Any("err", err), slog.String("said", w.problems.String()))
 			}
 			w.kept.Done()

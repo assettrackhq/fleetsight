@@ -228,6 +228,7 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps); err != nil {
 			return err
 		}
+		w.recFile.Store(rec.in.f)
 	}
 	w.rec, w.recFrom = rec, len(w.held)
 	w.log.Info("recording a live session", slog.String("camera", ident), slog.Int("channel", channel), slog.String("file", path))
