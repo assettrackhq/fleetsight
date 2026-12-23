@@ -38,6 +38,7 @@ const person = (id: string, role: User['role']): User => ({
   passwordHash: HASH,
   totpSecret: null,
   totpBackupHashes: null,
+  signInVersion: 1,
   appearance: null,
   measurement: null,
   notifying: null,

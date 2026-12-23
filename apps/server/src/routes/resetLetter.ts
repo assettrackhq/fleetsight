@@ -28,7 +28,9 @@ async function mailReset(email: string): Promise<void> {
   const found = await personByEmail(email);
   if (!found) return;
   await asPerson(found.id, async () => {
-    const link = `${new URL(env.consoleUrl).origin}/reset/${await makeReset(found.id)}`;
+    const token = await makeReset(found.id, found.email);
+    if (!token) return;
+    const link = `${new URL(env.consoleUrl).origin}/reset/${token}`;
     const fleet = (await readSettings()).fleetName;
     const letter = await accountLetter({
       subject: `Set a new password for ${fleet}`,
