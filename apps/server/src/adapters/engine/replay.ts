@@ -9,6 +9,7 @@ import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { readSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
+import { mapLimit } from '../../infra/mapLimit.js';
 import {
   dropJumps,
   feedVehicle,
@@ -216,7 +217,7 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
 
 /// Every recompute the batches asked for, each reaching back as far as it asked, over every fix the
 /// install's retention keeps, one chunk per turn of the engine's queue. A round's units take their
-/// chunks concurrently, the one whose last turn or ask is oldest first, until
+/// chunks `replaysAtOnce` at a time, the one whose last turn or ask is oldest first, until
 /// `replayChunksPerSweep` is spent, so a slow chunk or a long backlog never holds the other units
 /// back and the units a sweep did not reach go first in the next; that sweep resumes each at its
 /// cursor, as it does one whose turn failed. Answers how many units were finished.
@@ -237,22 +238,18 @@ export async function runReplays(now = new Date()): Promise<number> {
   while (round.length > 0 && budget > 0) {
     const batch = round.slice(0, budget);
     budget -= batch.length;
-    const outcomes = await Promise.all(
-      batch.map(async (vehicleId) => {
-        const turn: { ask?: string } = {};
-        try {
-          const more = await serially(unitLane(vehicleId), () => step(vehicleId, floor, turn, now));
-          return { vehicleId, outcome: more ? 'more' : 'done' };
-        } catch (err) {
-          await serially(unitLane(vehicleId), () =>
-            failedTurn(vehicleId, turn.ask, err, now),
-          ).catch((again: unknown) =>
-            failed('a failed recompute not recorded', again, { vehicleId }),
-          );
-          return { vehicleId, outcome: 'failed' };
-        }
-      }),
-    );
+    const outcomes = await mapLimit(batch, limits.units.replaysAtOnce, async (vehicleId) => {
+      const turn: { ask?: string } = {};
+      try {
+        const more = await serially(unitLane(vehicleId), () => step(vehicleId, floor, turn, now));
+        return { vehicleId, outcome: more ? 'more' : 'done' };
+      } catch (err) {
+        await serially(unitLane(vehicleId), () => failedTurn(vehicleId, turn.ask, err, now)).catch(
+          (again: unknown) => failed('a failed recompute not recorded', again, { vehicleId }),
+        );
+        return { vehicleId, outcome: 'failed' };
+      }
+    });
     const more: string[] = [];
     for (const { vehicleId, outcome } of outcomes) {
       if (outcome === 'more') more.push(vehicleId);
