@@ -147,3 +147,52 @@ it('runs a queued turn in the organisation that asked for it, not the one that r
   await queued;
   expect(seen).toEqual(['org-waiter']);
 });
+
+it("runs a turn queued inside a transaction in that transaction, not the releasing turn's", async () => {
+  const { db } = await import('../../db/client.js');
+  const { currentOrg, transactionOf, withOrg } = await import('../../db/org.js');
+  const holder = held(unitLane('ctx-tx'));
+  let seenTx: unknown;
+  let seenOrg: string | undefined;
+  const queued = withOrg('org-queued', () =>
+    db.transaction(async (tx) => {
+      const turn = serially(unitLane('ctx-tx'), async () => {
+        seenTx = transactionOf.getStore();
+        seenOrg = currentOrg();
+      });
+      await tick();
+      await withOrg('org-releasing', async () => {
+        holder.release();
+        await holder.done;
+      });
+      await turn;
+      return tx;
+    }),
+  );
+  const tx = await queued;
+  expect(seenTx).toBe(tx);
+  expect(seenOrg).toBe('org-queued');
+});
+
+it("keeps each queued caller in its own organisation, not the releasing turn's", async () => {
+  const { currentOrg, withOrg } = await import('../../db/org.js');
+  const holder = held(unitLane('ctx-two'));
+  const seen: string[] = [];
+  const one = withOrg('org-one', () =>
+    serially(unitLane('ctx-two'), async () => {
+      seen.push(currentOrg());
+    }),
+  );
+  const two = withOrg('org-two', () =>
+    serially(unitLane('ctx-two'), async () => {
+      seen.push(currentOrg());
+    }),
+  );
+  await tick();
+  await withOrg('org-releasing', async () => {
+    holder.release();
+    await holder.done;
+  });
+  await Promise.all([one, two]);
+  expect(seen).toEqual(['org-one', 'org-two']);
+});

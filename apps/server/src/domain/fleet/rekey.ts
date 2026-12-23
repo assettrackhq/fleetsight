@@ -38,22 +38,57 @@ const destination = (
   return 'error' in read || !read.ident ? undefined : read.ident;
 };
 
-/// Runs `work` holding the unit's own lane and the lane of the ident it has now, retrying before the
-/// work when its ident changed between the read and the lanes being held. Every path that gives or
-/// takes an ident holds the same lanes, so once held the unit's ident and ownership stay still.
-export async function onUnitLane<T>(id: string, work: () => Promise<T>): Promise<T> {
+type Snapshot = {
+  ident: string;
+  protocol: string | null;
+  expectedProtocol: string | null;
+};
+
+async function unitNow(id: string): Promise<Snapshot | undefined> {
+  const [row] = await db
+    .select({
+      ident: vehicle.ident,
+      protocol: vehicle.protocol,
+      expectedProtocol: vehicle.expectedProtocol,
+    })
+    .from(vehicle)
+    .where(eq(vehicle.id, id));
+  return row;
+}
+
+/// Runs `work` holding the unit's own lane and the lanes of every ident the work can touch: the
+/// ident a unit has now, and the ident a rekey patch would move it to. Every path that gives, moves,
+/// removes or restores an ident holds the same lanes. A unit absent when read is held under its own
+/// lane and read again: a restore that recreated it in between holds its ident's lane, so the loop
+/// retries under those lanes rather than mutating the unit without them. Inside the lanes the row
+/// is read again, and everything the lanes were chosen from — the ident, and for a patch the
+/// detected and expected protocols its destination is derived from — must still hold.
+async function onLanes<T>(
+  id: string,
+  patch: UnitPatch | undefined,
+  work: () => Promise<T>,
+): Promise<T> {
   for (;;) {
-    const [unit] = await db
-      .select({ ident: vehicle.ident })
-      .from(vehicle)
-      .where(eq(vehicle.id, id));
-    if (!unit) return await serially(unitLane(id), work);
-    const got = await serially([unitLane(id), identLane(unit.ident)], async () => {
-      const [now] = await db
-        .select({ ident: vehicle.ident })
-        .from(vehicle)
-        .where(eq(vehicle.id, id));
-      if (!now || now.ident !== unit.ident) return { retry: true as const };
+    const unit = await unitNow(id);
+    if (!unit) {
+      const got = await serially(unitLane(id), async () => {
+        if (await unitNow(id)) return { retry: true as const };
+        return { value: await work() };
+      });
+      if ('retry' in got) continue;
+      return got.value;
+    }
+    const lanes = [unitLane(id), identLane(unit.ident)];
+    const to = patch ? destination(unit, patch) : undefined;
+    if (to && to !== unit.ident) lanes.push(identLane(to));
+    const got = await serially(lanes, async () => {
+      const now = await unitNow(id);
+      const still =
+        now !== undefined &&
+        now.ident === unit.ident &&
+        (!patch ||
+          (now.protocol === unit.protocol && now.expectedProtocol === unit.expectedProtocol));
+      if (!still) return { retry: true as const };
       return { value: await work() };
     });
     if ('retry' in got) continue;
@@ -61,38 +96,14 @@ export async function onUnitLane<T>(id: string, work: () => Promise<T>): Promise
   }
 }
 
+/// Runs `work` holding the unit's own lane and the lane of the ident it has now.
+export const onUnitLane = <T>(id: string, work: () => Promise<T>): Promise<T> =>
+  onLanes(id, undefined, work);
+
 /// Runs `work` holding the unit's own lane, the lane of the ident it has now and the lane of the
-/// ident a patch would move it to, retrying before the work when its ident changed in between.
-export async function onChanged<T>(
-  id: string,
-  patch: UnitPatch,
-  work: () => Promise<T>,
-): Promise<T> {
-  for (;;) {
-    const [unit] = await db
-      .select({
-        ident: vehicle.ident,
-        protocol: vehicle.protocol,
-        expectedProtocol: vehicle.expectedProtocol,
-      })
-      .from(vehicle)
-      .where(eq(vehicle.id, id));
-    if (!unit) return await serially(unitLane(id), work);
-    const lanes = [unitLane(id), identLane(unit.ident)];
-    const to = destination(unit, patch);
-    if (to && to !== unit.ident) lanes.push(identLane(to));
-    const got = await serially(lanes, async () => {
-      const [now] = await db
-        .select({ ident: vehicle.ident })
-        .from(vehicle)
-        .where(eq(vehicle.id, id));
-      if (!now || now.ident !== unit.ident) return { retry: true as const };
-      return { value: await work() };
-    });
-    if ('retry' in got) continue;
-    return got.value;
-  }
-}
+/// ident a patch would move it to.
+export const onChanged = <T>(id: string, patch: UnitPatch, work: () => Promise<T>): Promise<T> =>
+  onLanes(id, patch, work);
 
 export async function rekeyed(tx: Tx, id: string, patch: UnitPatch): Promise<Rekeyed> {
   const [unit] = await tx

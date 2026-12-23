@@ -39,7 +39,12 @@ each resume from what the other is about to replace:
   needs, and `apply` resolves idents to units again inside the turn. Every write that gives, moves,
   removes or restores an ident holds the lanes of the unit and of every ident it touches, so the
   mapping cannot change while a turn that read it runs; a batch whose read changed before its turn
-  took the lanes asks again.
+  took the lanes asks again. A unit read as absent is held under its unit lane and read again:
+  a restore that recreated it in between holds its ident's lane, so the turn retries under those
+  lanes instead of mutating the unit without them. A rekey patch's destination depends on the
+  unit's ident, detected protocol and expected protocol; all three are read again inside the
+  lanes and the turn retries when any has changed, since the gateway can set the protocol while
+  the turn waits.
 - **Organisation-shared read-through caches** — `engineContext.lastRead` (one slot per organisation
   between `profiles` and `geofences` of one engine call), `alertRows` and `zoneRows` (kept per
   organisation under an `xmin`-based mark). They need no lane of their own: a slot overwritten by
@@ -59,7 +64,9 @@ Three kinds of key, all in-process:
   reading its owners and feeding the engine; inside the turn it re-reads every ident the batch
   names and asks again with the lanes of the new owners whenever any of them differs. Claims,
   rekeys (old and new ident), restores and removals hold the same ident lanes beside the unit's own
-  lane, so ownership cannot change under a running turn and the two never cross.
+  lane, so ownership cannot change under a running turn and the two never cross. The lanes a
+  rekey patch needs are derived from the validated snapshot of the unit's ident and protocols,
+  and a unit that appears in its own lane after an absent read is retried under its ident lane.
 - `*`, exported as `ALL` — the process-wide lane. A `*` turn waits for every running unit turn to
   finish and holds later unit turns until it ends, so it is exclusive against every unit. Waiters
   keep FIFO order; once a `*` turn is waiting, later unit turns queue behind it instead of starving
