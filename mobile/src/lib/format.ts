@@ -134,14 +134,19 @@ const unitKey = (unit: string): string =>
     .replace(/ ?\/ ?/g, '/')
     .replace(/° ?/g, '°');
 
-export const time = (iso: string): string => TIME_FORMAT.format(new Date(iso));
+// `Intl.DateTimeFormat.format` throws on an invalid date where the old `toLocale*` calls returned
+// "Invalid Date"; a malformed timestamp must not take its screen down with it.
+const dateText = (formatter: Intl.DateTimeFormat, when: Date): string =>
+  Number.isNaN(when.getTime()) ? 'Invalid Date' : formatter.format(when);
 
-export const dateTime = (iso: string): string => DATE_TIME_FORMAT.format(new Date(iso));
+export const time = (iso: string): string => dateText(TIME_FORMAT, new Date(iso));
+
+export const dateTime = (iso: string): string => dateText(DATE_TIME_FORMAT, new Date(iso));
 
 export const dayLabel = (day: string, today = dayStamp(0)): string => {
   if (day === today) return 'Today';
   if (day === dayStamp(1)) return 'Yesterday';
-  return DAY_FORMAT.format(new Date(`${day}T12:00:00Z`));
+  return dateText(DAY_FORMAT, new Date(`${day}T12:00:00Z`));
 };
 
 /** `YYYY-MM-DD` in the phone's own zone, which is what the day routes take. */
