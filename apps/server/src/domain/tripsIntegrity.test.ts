@@ -631,6 +631,7 @@ it('leaves a failure out of the count of an ask made after the turn began', asyn
   expect(await pendingOf('reasked')).toEqual({
     from: at(-10).toISOString(),
     ask: expect.any(String),
+    askedAt: expect.any(String),
     began: expect.any(String),
   });
   vi.restoreAllMocks();

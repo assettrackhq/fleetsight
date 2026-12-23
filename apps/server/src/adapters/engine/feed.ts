@@ -34,13 +34,11 @@ export const REPLAY = 'replay';
  * starts: at `next`, or just after it with `after`. `held` says the fix at `next` was held back as a
  * possible jump and is read again, with one fix more so the chunk always moves on. `prior` is the
  * last fix kept before the chunk, read back by its time.
- *
- * `ask` names the ask, so a failure recorded late never lands on a newer one.
+ * `ask` names the ask, so late failures stay on it; `askedAt` is its first ask, absent stays late.
  * `reached` is the furthest cursor any recompute of the unit got to, and `failures` counts the turns
  * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
  * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
  * in and one that gets further clears the count. Both live as long as the row.
- *
  * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
  * unit to it from then on, even after an ask rewrites the row to start over. `live` is the newest
  * fix the live feed judged while the row waited to begin and `liveFrom` the first, and `unheard`
@@ -50,6 +48,7 @@ export const REPLAY = 'replay';
 export type Pending = {
   from: string;
   ask?: string;
+  askedAt?: string;
   next?: string;
   after?: boolean;
   held?: boolean;
@@ -278,7 +277,8 @@ export async function requestReplay(
     return;
   }
   const { reached, failures, began, live, liveFrom } = waiting ?? {};
-  const asked = { from: from.toISOString(), ask: newId() };
+  const askedAt = waiting?.askedAt ?? new Date().toISOString();
+  const asked = { from: from.toISOString(), ask: newId(), askedAt };
   const state: Pending = { ...asked, reached, failures, began, live, liveFrom, unheard };
   await db
     .insert(calcState)
