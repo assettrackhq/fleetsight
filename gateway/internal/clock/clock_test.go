@@ -426,12 +426,14 @@ func TestRandomRecorderTimelines(t *testing.T) {
 				}
 			}
 		}
-		// Seeded live traffic in pairs every 20 s and with an old stored report before each live
-		// one every 10 s: a right declaration stays and a clock behind or ahead is followed.
+		// Seeded live traffic in pairs every 20 s, with an old stored report before each live
+		// one every 10 s, and repeating the last position every 30 s with a new one every 3 to
+		// 10 minutes: a right declaration stays and a clock behind or ahead is followed.
 		patZone := zones[rng.Intn(len(zones))]
 		patChoices := []time.Duration{patZone, patZone - time.Hour, patZone + time.Hour}
 		patActual := patChoices[rng.Intn(len(patChoices))]
-		for _, pattern := range []string{"pairs", "old-live"} {
+		repeatEvery := time.Duration(3+rng.Intn(8)) * time.Minute
+		for _, pattern := range []string{"pairs", "old-live", "repeats"} {
 			pb, err := Open("")
 			if err != nil {
 				t.Fatal(err)
@@ -444,11 +446,23 @@ func TestRandomRecorderTimelines(t *testing.T) {
 						pb.Resolve("cam", event.Add(patActual), receipt)
 					}
 				}
-			} else {
+			} else if pattern == "old-live" {
 				for i := range 10 {
 					receipt := start.Add(time.Duration(i) * 10 * time.Second)
 					pb.Resolve("cam", receipt.Add(-7*time.Minute).Add(patActual), receipt)
 					pb.Resolve("cam", receipt.Add(patActual), receipt)
+				}
+			} else {
+				var last time.Time
+				for tick := time.Duration(0); tick <= 3*repeatEvery; tick += 30 * time.Second {
+					receipt := start.Add(tick)
+					event := receipt
+					if tick%repeatEvery != 0 {
+						event = last
+					} else {
+						last = receipt
+					}
+					pb.Resolve("cam", event.Add(patActual), receipt)
 				}
 			}
 			if off, ok := pb.Offset("cam"); !ok || off != patActual {
@@ -930,6 +944,29 @@ func TestLiveClockBehindWithBurstyTrafficIsFollowed(t *testing.T) {
 			t.Fatalf("offset %v %v, want %v", off, ok, actual)
 		}
 	})
+	for _, every := range []time.Duration{3 * time.Minute, 5 * time.Minute, 10 * time.Minute} {
+		t.Run("repeats-every-30s-new-every-"+every.String(), func(t *testing.T) {
+			b, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Declare("r", declared)
+			var last time.Time
+			for tick := time.Duration(0); tick <= 3*every; tick += 30 * time.Second {
+				receipt := base.Add(tick)
+				event := receipt
+				if tick%every != 0 {
+					event = last
+				} else {
+					last = receipt
+				}
+				b.Resolve("r", event.Add(actual), receipt)
+			}
+			if off, ok := b.Offset("r"); !ok || off != actual {
+				t.Fatalf("offset %v %v, want %v", off, ok, actual)
+			}
+		})
+	}
 }
 func TestLiveClockBehindAndAheadOfDeclarationIsFollowed(t *testing.T) {
 	for _, tc := range []struct {

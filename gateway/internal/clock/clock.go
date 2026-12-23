@@ -52,7 +52,7 @@ type Book struct {
 // liveSpan a positive advance outside the jitter starts the count again from this message, while
 // a repeated P.T with no advance never counts. Resolve also compares each report with the
 // count's anchor: a wall clock running more than backlogLead ahead of receipt restarts the count
-// as a backlog, and an unusable report not older than the anchor clears it. A backlog drained at
+// as a backlog, and an unusable report newer than the anchor clears it. A backlog drained at
 // its recorded pace, an upload whose only usable report is delayed, or a short quarter-hour-delayed
 // burst advance P.T and receipt together and cannot be told from a live clock change.
 type liveGate struct {
@@ -284,7 +284,7 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 				}
 			}
 		}
-	} else if backlog || r.seen > 0 && !wall.Before(r.gate.wall) {
+	} else if backlog || r.seen > 0 && wall.After(r.gate.wall) {
 		r.seen = 0
 	}
 	known, hasKnown := r.known()
