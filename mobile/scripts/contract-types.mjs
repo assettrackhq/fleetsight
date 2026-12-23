@@ -196,6 +196,25 @@ function paths(spec) {
   return `export interface Paths {\n${out.join('\n')}\n}`;
 }
 
+/** The contract's reader-zone header, emitted so the client never writes the name out here. */
+function timeZoneHeader(spec) {
+  const names = new Set();
+  for (const item of Object.values(spec.paths)) {
+    for (const op of Object.values(item)) {
+      for (const parameter of op.parameters ?? []) {
+        if (parameter.in === 'header') names.add(parameter.name);
+      }
+    }
+  }
+  if (names.size !== 1) {
+    throw new Error(
+      `the contract names ${names.size} request headers (${[...names].join(', ') || 'none'}); this generator emits one`,
+    );
+  }
+  const [header] = names;
+  return header;
+}
+
 const PREAMBLE = `// Generated from packages/contract/openapi.json by scripts/contract-types.mjs.
 // Not edited by hand and not committed: \`npm run contract:types\` writes it, and npm's postinstall
 // runs that. A wire shape written out by hand anywhere in mobile/ is a bug.
@@ -239,7 +258,16 @@ function build() {
   if (!spec.openapi?.startsWith('3.1')) {
     throw new Error(`the contract is OpenAPI ${spec.openapi}; this generator reads 3.1`);
   }
-  return [PREAMBLE, schemas(spec), '', paths(spec), HELPERS].join('\n');
+  const header = timeZoneHeader(spec);
+  return [
+    PREAMBLE,
+    `/** The request header the contract's reader-zone routes take. */\nexport const TIME_ZONE_HEADER = ${lit(header)};`,
+    '',
+    schemas(spec),
+    '',
+    paths(spec),
+    HELPERS,
+  ].join('\n');
 }
 
 const args = process.argv.slice(2);
