@@ -5,13 +5,16 @@ import type { AlertAction, AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, vehicle, zone } = await import('../../db/schema.js');
+const { alert, alertAction, alertFiring, interval, vehicle, zone } = await import(
+  '../../db/schema.js'
+);
 const { limits } = await import('../../config/limits.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const { pendingReplays, requestReplay, runReplays } = await import(
   '../../adapters/engine/index.js'
 );
+const { runSweeps } = await import('../../jobs/intervals.js');
 const { asc, eq, inArray } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
@@ -72,6 +75,22 @@ const firings = async (alertId: string) =>
     .orderBy(asc(alertFiring.at), asc(alertFiring.edge));
 const seen = async (alertId: string) =>
   (await firings(alertId)).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]);
+const sparse = (ident: string, fixesAt: [number, number][]) => {
+  const out: IngestPosition[] = [];
+  for (const [s, speed] of fixesAt)
+    out.push({
+      ident,
+      timestamp: at(s).toISOString(),
+      receivedAt: at(s).toISOString(),
+      'position.latitude': 59.33 + s / 10_000,
+      'position.longitude': LON,
+      'position.speed': speed,
+      'position.direction': 0,
+      'position.altitude': 20,
+      params: { 'position.valid': true, 'engine.ignition.status': true },
+    });
+  return out;
+};
 const acted = async (alertId: string) => {
   const ids = (await firings(alertId)).map((f) => f.id);
   return ids.length === 0
@@ -291,4 +310,47 @@ it('marks the live feed judged up to the last fix it kept, not a jump it dropped
     ),
   );
   expect((await pendingReplays(['jumpy'])).get('jumpy')?.live).toBe(at(600).toISOString());
+});
+
+/// The issue's late stream for a speed alert whose ignore window is wider than the gap: the late
+/// fix's recompute starts at the kept fix before it, so the alert over 0..49 s is written live as
+/// it is over the whole history.
+it('matches a full recompute for a speed alert over a late stream', async () => {
+  await unit('latespeed');
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 1 } })
+    .where(eq(vehicle.id, 'latespeed'));
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 0, ignoreUnderS: 300 },
+    units: { unitIds: ['latespeed'], groupIds: [] },
+  });
+  await send(sparse('latespeed', [[0, 95]]));
+  await send(
+    sparse('latespeed', [
+      [258, 100],
+      [267, 55],
+    ]),
+  );
+  await send(
+    sparse('latespeed', [
+      [49, 10],
+      [320, 10],
+      [359, 55],
+      [397, 55],
+    ]),
+  );
+  await runSweeps(at(1000));
+  const intervalsOf = async () =>
+    (await db.select().from(interval).where(eq(interval.vehicleId, 'latespeed')))
+      .filter((row) => row.type === `alert-${id}`)
+      .sort((a, b) => a.begin.getTime() - b.begin.getTime())
+      .map((row) => [row.begin.getTime() - START, row.end.getTime() - START]);
+  const live = await intervalsOf();
+  expect(live.length).toBeGreaterThan(0);
+  await requestReplay('latespeed', new Date(0));
+  await finish('latespeed');
+  await runSweeps(at(1000));
+  expect(await intervalsOf()).toEqual(live);
 });

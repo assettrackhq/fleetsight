@@ -1,6 +1,6 @@
 // The engine's job-side port onto this install's database: which units exist, their stored telemetry,
 // and the interval rows a recompute may remove.
-import { and, asc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
 import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
@@ -227,6 +227,19 @@ export const storedFixes = {
           ),
         )
         .orderBy(asc(telemetry.at))
+        .limit(most)
+    ).map(toRow);
+  },
+
+  /// The newest stored fixes before `at`, newest first, at most `most`: one page of the walk back
+  /// over the chain of kept fixes that a recompute's start must cover.
+  async before(ident: string, at: Date, most: number): Promise<TelemetryRow[]> {
+    return (
+      await db
+        .select(columns(telemetry))
+        .from(telemetry)
+        .where(and(eq(telemetry.ident, ident), eq(telemetry.valid, true), lt(telemetry.at, at)))
+        .orderBy(desc(telemetry.at))
         .limit(most)
     ).map(toRow);
   },
