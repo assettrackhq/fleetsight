@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/assettrackhq/routly/gateway/internal/contract"
@@ -23,6 +24,24 @@ type total struct {
 	dirty bool
 }
 
+// dayLabel is the last UTC day formatted for a total, so a counted read or write reuses
+// the string until the UTC date changes.
+type dayLabel struct {
+	year  int
+	month time.Month
+	day   int
+	name  string
+}
+
+// shardCount spreads cameras across independent locks and maps, so one busy camera's
+// counted reads and writes do not serialize every other camera's.
+const shardCount = 32
+
+type shard struct {
+	mu     sync.Mutex
+	totals map[key]*total
+}
+
 // Meter keeps running totals per camera and day. The platform keeps the larger of what it
 // has and what it is sent, so the totals survive a restart in a file next to the spool:
 // starting again from zero would report less than was already counted, and be ignored.
@@ -33,8 +52,9 @@ type Meter struct {
 	path string
 	now  func() time.Time
 
-	mu     sync.Mutex
-	totals map[key]*total
+	// label caches the formatted day so the common case of Add allocates nothing.
+	label  atomic.Pointer[dayLabel]
+	shards [shardCount]shard
 }
 
 // Open reads the totals saved at path. A missing or unreadable file starts from nothing,
@@ -43,7 +63,10 @@ func Open(path string, now func() time.Time) *Meter {
 	if now == nil {
 		now = time.Now
 	}
-	m := &Meter{path: path, now: now, totals: map[key]*total{}}
+	m := &Meter{path: path, now: now}
+	for i := range m.shards {
+		m.shards[i].totals = map[key]*total{}
+	}
 	if path == "" {
 		return m
 	}
@@ -60,7 +83,8 @@ func Open(path string, now func() time.Time) *Meter {
 		return m
 	}
 	for _, u := range saved {
-		m.totals[key{u.Ident, u.Day}] = &total{bytes: u.Bytes}
+		sh := &m.shards[shardIndex(u.Ident)]
+		sh.totals[key{u.Ident, u.Day}] = &total{bytes: u.Bytes}
 	}
 	return m
 }
@@ -70,16 +94,20 @@ func (m *Meter) Add(ident string, n int64) {
 	if m == nil || ident == "" || n <= 0 {
 		return
 	}
-	k := key{ident, day(m.now())}
-	m.mu.Lock()
-	t := m.totals[k]
+	k := key{ident, m.dayOf(m.now())}
+	sh := &m.shards[shardIndex(ident)]
+	sh.mu.Lock()
+	t := sh.totals[k]
 	if t == nil {
+		if sh.totals == nil {
+			sh.totals = map[key]*total{}
+		}
 		t = &total{}
-		m.totals[k] = t
+		sh.totals[k] = t
 	}
 	t.bytes += n
 	t.dirty = true
-	m.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // Flush returns the totals that grew since the last flush and saves what is still counting.
@@ -88,22 +116,25 @@ func (m *Meter) Flush() []contract.Usage {
 	if m == nil {
 		return nil
 	}
-	today := day(m.now())
-	m.mu.Lock()
+	today := m.dayOf(m.now())
 	var out, keep []contract.Usage
-	for k, t := range m.totals {
-		u := contract.Usage{Ident: k.ident, Day: k.day, Bytes: t.bytes}
-		if t.dirty {
-			out = append(out, u)
-			t.dirty = false
+	for i := range m.shards {
+		sh := &m.shards[i]
+		sh.mu.Lock()
+		for k, t := range sh.totals {
+			u := contract.Usage{Ident: k.ident, Day: k.day, Bytes: t.bytes}
+			if t.dirty {
+				out = append(out, u)
+				t.dirty = false
+			}
+			if k.day < today {
+				delete(sh.totals, k)
+				continue
+			}
+			keep = append(keep, u)
 		}
-		if k.day < today {
-			delete(m.totals, k)
-			continue
-		}
-		keep = append(keep, u)
+		sh.mu.Unlock()
 	}
-	m.mu.Unlock()
 	sortUsage(out)
 	sortUsage(keep)
 	m.save(keep)
@@ -155,6 +186,28 @@ func (m *Meter) save(totals []contract.Usage) {
 }
 
 func day(t time.Time) string { return t.UTC().Format(time.DateOnly) }
+
+// shardIndex hashes an ident to a shard without allocating.
+func shardIndex(ident string) int {
+	h := uint32(2166136261)
+	for i := 0; i < len(ident); i++ {
+		h ^= uint32(ident[i])
+		h *= 16777619
+	}
+	return int(h % shardCount)
+}
+
+// dayOf is day with the last formatted date kept, so the common case allocates nothing.
+func (m *Meter) dayOf(t time.Time) string {
+	u := t.UTC()
+	y, mo, d := u.Date()
+	if l := m.label.Load(); l != nil && l.year == y && l.month == mo && l.day == d {
+		return l.name
+	}
+	name := u.Format(time.DateOnly)
+	m.label.Store(&dayLabel{year: y, month: mo, day: d, name: name})
+	return name
+}
 
 func sortUsage(u []contract.Usage) {
 	sort.Slice(u, func(i, j int) bool {

@@ -2,7 +2,8 @@
 // sign-in page, a shared link and the console itself all wear it, and applied to <html> as two
 // custom properties that styles/theme.css answers when a person's accent is `brand`.
 
-import { type Brand, inkOn, type PublicBrand } from '@routly/contract';
+import type { Brand, PublicBrand } from '@routly/contract';
+import { inkOn } from '@routly/contract/plain';
 import { useEffect } from 'react';
 import { useLoad } from '@/api';
 import { useThemeMode } from './appearance';

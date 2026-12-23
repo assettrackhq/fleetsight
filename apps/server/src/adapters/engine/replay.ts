@@ -3,12 +3,13 @@
 import { and, asc, eq, gte, inArray, lt, min, ne, or } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
-import { DAY_MS } from '../../config/time.js';
+import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { readSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
+import { engineContext } from './context.js';
 import {
   dropJumps,
   feedVehicle,
@@ -26,11 +27,11 @@ import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { serially, unitLane } from './lanes.js';
 import { forgetSpans } from './spans.js';
-import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
+import { gapMs, stillMs, type TripSettings, tripSettingsOf } from './tripSettings.js';
 
 /// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
-/// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
-/// while the batches inside it were still on their way rejoins them.
+/// closed shortly before it that a fix at `at` would have kept going: a trip a silence closed while
+/// the batches inside it were still on their way rejoins them.
 async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
   let from = at;
   for (;;) {
@@ -59,6 +60,66 @@ async function reachBack(vehicleId: string, at: Date, still: number): Promise<Da
     }
     if (earliest >= from.getTime()) return from;
     from = new Date(earliest);
+  }
+}
+
+/// The longest any calculator of the unit keeps an episode alive across a break, in ms: the trip's
+/// still time or an alert's ignore-under window, the latter read off the unit's resolved profile.
+async function horizonMs(vehicleId: string, settings: TripSettings): Promise<number> {
+  const profile = (await engineContext.profiles('calculators', [vehicleId])).get(vehicleId);
+  if (!profile) return stillMs(settings);
+  let most = 0;
+  for (const calculator of Object.values(profile.config))
+    most = Math.max(most, calculator.behavior?.maxInactiveS ?? 0);
+  return most * SECOND_MS;
+}
+
+/// The earliest fix of the kept chain reaching `at`: walks back page by page while each gap to the
+/// next fix is shorter than a silence or within the horizon, stopping at a gap boundary or `floor`.
+async function chainStart(
+  ident: string,
+  at: Date,
+  floor: Date,
+  gap: number,
+  horizon: number,
+): Promise<Date> {
+  let start = at;
+  let newer = at.getTime();
+  let cursor = at;
+  for (;;) {
+    const page = await storedFixes.before(ident, cursor, limits.units.replayChunk);
+    if (page.length === 0) return start;
+    for (const row of page) {
+      const when = Date.parse(row.timestamp);
+      const spacing = newer - when;
+      if (spacing >= gap && spacing > horizon) return start;
+      if (when <= floor.getTime()) return floor;
+      start = new Date(when);
+      newer = when;
+    }
+    if (page.length < limits.units.replayChunk) return start;
+    cursor = new Date(Date.parse(page.at(-1)?.timestamp ?? ''));
+  }
+}
+
+/// Where a recompute starts to equal one over the whole history: the kept-fix chain and what the
+/// engine still holds or closed within its horizon, iterated until neither reaches earlier.
+async function startOf(
+  vehicleId: string,
+  ident: string,
+  from: Date,
+  floor: Date,
+  settings: TripSettings,
+  horizon: number,
+): Promise<Date> {
+  const gap = gapMs(settings);
+  let start = from;
+  for (;;) {
+    const back = await reachBack(vehicleId, start, horizon);
+    const chained = await chainStart(ident, back, floor, gap, horizon);
+    const next = new Date(Math.max(Math.min(back.getTime(), chained.getTime()), floor.getTime()));
+    if (next.getTime() >= start.getTime()) return start;
+    start = next;
   }
 }
 
@@ -146,9 +207,8 @@ async function step(
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const start = new Date(
-      Math.max((await reachBack(vehicleId, from, stillMs(settings))).getTime(), floor.getTime()),
-    );
+    const horizon = await horizonMs(vehicleId, settings);
+    const start = await startOf(vehicleId, ident, from, floor, settings, horizon);
     await db.transaction((tx) => dropSince(tx, vehicleId, start));
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;

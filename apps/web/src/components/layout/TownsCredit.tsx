@@ -1,4 +1,4 @@
-import { TOWNS_LICENCE_URL, TOWNS_URL } from '@routly/contract';
+import { TOWNS_LICENCE_URL, TOWNS_URL } from '@routly/contract/plain';
 import { m } from '@/paraglide/messages.js';
 
 const LINK = 'underline-offset-2 hover:underline';

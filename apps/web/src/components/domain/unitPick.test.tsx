@@ -56,4 +56,33 @@ describe('a unit pick', () => {
     expect(html).toContain('aria-label="Remove Night shift"');
     expect(html).toContain('aria-label="Remove Unit 35"');
   });
+
+  it('says when groups failed to load, offers a retry and still lists the units', () => {
+    const html = renderToStaticMarkup(
+      <UnitPicker
+        units={units}
+        groups={[]}
+        groupsError="Unit groups request failed"
+        onRetryGroups={() => {}}
+        value={nothing}
+        onChange={() => {}}
+      />,
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Unit groups could not be loaded.');
+    expect(html).toContain('Try again');
+    expect(html).toContain('Unit 0');
+  });
+
+  it('keeps the failure line without a retry when none is given, and silent without a failure', () => {
+    const failed = renderToStaticMarkup(
+      <UnitPicker units={units} groupsError="failed" value={nothing} onChange={() => {}} />,
+    );
+    expect(failed).toContain('Unit groups could not be loaded.');
+    expect(failed).not.toContain('Try again');
+    const fine = renderToStaticMarkup(
+      <UnitPicker units={units} value={nothing} onChange={() => {}} />,
+    );
+    expect(fine).not.toContain('Unit groups could not be loaded.');
+  });
 });

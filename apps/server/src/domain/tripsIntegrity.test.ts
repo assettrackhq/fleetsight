@@ -36,6 +36,18 @@ const pos = (
   ...patch,
   params: { 'position.valid': true, 'jt808.status': 1, ...patch.params },
 });
+const sec = (s: number) => new Date(START + s * 1_000);
+const secPos = (ident: string, s: number, speed: number): IngestPosition => ({
+  ident,
+  timestamp: sec(s).toISOString(),
+  receivedAt: sec(s).toISOString(),
+  'position.latitude': 59.33 + s / 10_000,
+  'position.longitude': 18.06,
+  'position.speed': speed,
+  'position.direction': 0,
+  'position.altitude': 20,
+  params: { 'position.valid': true, 'jt808.status': 1 },
+});
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const moving = (id: string, a: number, b: number) => range(a, b).map((m) => pos(id, m));
 const parked = (id: string, a: number, b: number) =>
@@ -95,6 +107,63 @@ it('rebuilds the trip when an older batch lands after a newer one', async () => 
   expect(trip?.begin).toBe(at(0).getTime());
   expect(trip?.km).toBeCloseTo(10 * STEP_KM, 2);
   expect(trip?.metrics).not.toHaveProperty('odometerStart', 0);
+});
+
+/// The issue's stream: a fix at 0 s, then a late fix at 49 s that joins it into a trip too short to
+/// keep on its own, with the later fixes on their own schedule. The recompute starts at the kept
+/// fix before the late one, not at the late fix.
+it('keeps the trip a late fix completes by starting its recompute at the kept fix before it', async () => {
+  await unit('late301');
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 1, minMovingSeconds: 10, shortestSeconds: 30 } })
+    .where(eq(vehicle.id, 'late301'));
+  await send([secPos('late301', 0, 95)], sec(96).getTime());
+  await send([secPos('late301', 258, 100), secPos('late301', 267, 55)], sec(282).getTime());
+  await send(
+    [
+      secPos('late301', 49, 10),
+      secPos('late301', 320, 10),
+      secPos('late301', 359, 55),
+      secPos('late301', 397, 55),
+    ],
+    sec(397).getTime(),
+  );
+  await runSweeps(sec(700));
+  const live = await trips('late301');
+  expect(live.map((trip) => [trip.begin, trip.end])).toEqual([
+    [START, sec(49).getTime()],
+    [sec(258).getTime(), sec(397).getTime()],
+  ]);
+
+  await requestReplay('late301', sec(0));
+  await finish(sec(700));
+  await runSweeps(sec(700));
+  expect(await trips('late301')).toEqual(live);
+});
+
+/// Two minutes of fixes one minute apart make a trip too short to keep. A late fix a minute after
+/// them makes it long enough, and the walk back has to cross every kept fix, not just one gap.
+it('walks back across a chain of kept fixes to the trip a late fix lengthens', async () => {
+  await unit('chain301');
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 2, shortestSeconds: 150 } })
+    .where(eq(vehicle.id, 'chain301'));
+  await send(
+    [secPos('chain301', 0, 50), secPos('chain301', 60, 50), secPos('chain301', 120, 50)],
+    sec(125).getTime(),
+  );
+  await send([secPos('chain301', 1200, 50)], sec(1205).getTime());
+  await send([secPos('chain301', 180, 50)], sec(1210).getTime());
+  await runSweeps(sec(2000));
+  const live = await trips('chain301');
+  expect(live.map((trip) => [trip.begin, trip.end])).toEqual([[START, sec(180).getTime()]]);
+
+  await requestReplay('chain301', sec(0));
+  await finish(sec(2000));
+  await runSweeps(sec(2000));
+  expect(await trips('chain301')).toEqual(live);
 });
 
 it('rejoins a trip a silence closed when the batches inside the silence land last', async () => {

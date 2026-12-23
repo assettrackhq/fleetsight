@@ -115,6 +115,24 @@ async function attempt(
  * `initialize` and `tools/list` answer without a key on purpose — a client with no key must see a
  * server that tells it what is missing, not a dead one.
  */
+/// The same tools on every server, with their Zod objects built once instead of once per request.
+const REGISTERED = SERVED.flatMap((spec) => {
+  const shape = HANDLERS[spec.name];
+  if (!shape) return [];
+  return [
+    {
+      spec,
+      shape,
+      config: {
+        title: shape.title,
+        description: spec.does,
+        inputSchema: z.object(spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input),
+        annotations: { title: shape.title, ...shape.annotations },
+      },
+    },
+  ];
+});
+
 export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): McpServer {
   const server = new McpServer(
     { name: 'routly', version: VERSION },
@@ -129,17 +147,10 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
     return client ? { ...caller, client } : caller;
   };
 
-  for (const spec of SERVED) {
-    const shape = HANDLERS[spec.name];
-    if (!shape) continue;
+  for (const { spec, shape, config } of REGISTERED) {
     server.registerTool(
       spec.name,
-      {
-        title: shape.title,
-        description: spec.does,
-        inputSchema: spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input,
-        annotations: { title: shape.title, ...shape.annotations },
-      },
+      config,
       /// The scope check is here and not in a middleware: `initialize` and `tools/list` must stay
       /// open, and this is the only place a call is about to touch the fleet.
       async (input): Promise<Answer> => {

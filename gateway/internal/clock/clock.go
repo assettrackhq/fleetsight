@@ -25,6 +25,15 @@ const (
 	maxOffset = 14 * time.Hour
 	// Readings in a row that must agree before a learned offset is taken or changed.
 	agree = 3
+	// Contradicting receipt bursts in a row that are logged once per episode.
+	contradictBursts = agree
+	// An upload can lag its newest report by minutes or more, which makes a right-zone clock
+	// look behind by that lag. In practice upload lag stays within minutes to about two hours;
+	// an apparent skew within this bound cannot be told from lag, so it is never logged, while
+	// a larger one is logged as an observation once per episode. A right-zone upload delayed
+	// beyond the bound is indistinguishable from a behind clock: the bound is a calibration,
+	// not a correctness guarantee. Stored times are never touched either way.
+	minContradiction = 2 * time.Hour
 	// A live clock advances its wall clock and receipt together; allow several seconds of
 	// mobile bunching (latency varying 0 to 5 s), with Slack bounding the rest.
 	liveJitter = 5 * time.Second
@@ -87,6 +96,67 @@ func (g *liveGate) check(wall, received time.Time) gateVerdict {
 	return gateRestart
 }
 
+// burstWatch notices a declared but unproven recorder whose clock keeps contradicting its
+// declaration in receipt bursts, as a recorder sending grouped uploads does. A burst is every
+// report less than liveSpan of receipt after its head; its head is the newest wall, so a whole
+// upload is judged by the report nearest its receipt. A new burst finalizes the old head, and
+// contradictBursts contradicting heads in a row warn once per episode. It never moves an offset
+// or changes a stored time; it only makes a clock no live gate will prove visible in the log.
+type burstWatch struct {
+	has        bool
+	headWall   time.Time
+	headRecv   time.Time
+	reading    time.Duration
+	readingOK  bool
+	contradict time.Duration
+	count      int
+	warned     bool
+}
+
+// report adds one live report to the burst window and returns the finalized head's reading when
+// a new burst completes an unwarned contradicting episode.
+func (w *burstWatch) report(wall, received time.Time, reading time.Duration, readingOK bool, declared time.Duration) (time.Duration, bool) {
+	if !w.has || received.Sub(w.headRecv) >= liveSpan {
+		var alert time.Duration
+		var alerting bool
+		if w.has {
+			alert, alerting = w.finalize(declared)
+		}
+		w.has = true
+		w.headWall, w.headRecv, w.reading, w.readingOK = wall, received, reading, readingOK
+		return alert, alerting
+	}
+	if wall.After(w.headWall) {
+		w.headWall, w.headRecv, w.reading, w.readingOK = wall, received, reading, readingOK
+	}
+	return 0, false
+}
+
+func (w *burstWatch) finalize(declared time.Duration) (time.Duration, bool) {
+	if !w.readingOK {
+		w.count = 0
+		return 0, false
+	}
+	if w.reading == declared {
+		w.count, w.contradict, w.warned = 0, 0, false
+		return 0, false
+	}
+	if skew := w.reading - declared; skew <= minContradiction && skew >= -minContradiction {
+		w.count = 0
+		return 0, false
+	}
+	if w.count == 0 || w.reading != w.contradict {
+		w.contradict, w.count = w.reading, 1
+	} else {
+		w.count++
+	}
+	if w.count >= contradictBursts && !w.warned {
+		w.warned = true
+		return w.reading, true
+	}
+	return 0, false
+}
+
 type recorder struct {
 	declared    time.Duration
 	hasDeclared bool
@@ -96,6 +166,7 @@ type recorder struct {
 	seen        int
 	gate        liveGate
 	repeats     []keptTime
+	watch       burstWatch
 }
 
 // keptTime is the time one P.T got when it was derived from the receipt, not the clock.
@@ -270,6 +341,8 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	}
 	var logLearn, logAhead, logBehind, logBack bool
 	var was, ahead, behind time.Duration
+	var warnDeclared, warnReading time.Duration
+	warnContradiction := false
 	changed := false
 	backlog := r.seen > 0 && wall.Sub(r.gate.wall)-received.Sub(r.gate.recv) > backlogLead
 	if readingOK {
@@ -315,6 +388,11 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 		}
 	} else if backlog || r.seen > 0 && wall.After(r.gate.wall) {
 		r.seen = 0
+	}
+	if logAhead || logBehind || logBack || r.hasProven || !r.hasDeclared {
+		r.watch = burstWatch{}
+	} else if alert, ok := r.watch.report(wall, received, reading, readingOK, r.declared); ok {
+		warnDeclared, warnReading, warnContradiction = r.declared, alert, true
 	}
 	known, hasKnown := r.known()
 	result := time.Time{}
@@ -377,6 +455,19 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	}
 	if logBack {
 		slog.Info("recorder clock follows declaration", slog.String("ident", ident))
+	}
+	if warnContradiction {
+		attrs := []any{
+			slog.String("ident", ident),
+			slog.String("declared", zone(warnDeclared).String()),
+			slog.String("reading", zone(warnReading).String()),
+		}
+		if warnReading > warnDeclared {
+			attrs = append(attrs, slog.Duration("ahead", warnReading-warnDeclared))
+		} else {
+			attrs = append(attrs, slog.Duration("behind", warnDeclared-warnReading))
+		}
+		slog.Warn("recorder clock keeps contradicting its declaration", attrs...)
 	}
 	if logLearn {
 		attrs := []any{slog.String("ident", ident), slog.String("offset", zone(reading).String())}

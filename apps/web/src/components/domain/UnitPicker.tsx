@@ -6,6 +6,7 @@ import { X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { PRESSABLE_CHIP } from '@/components/ui/chip';
 import { SearchField, Select } from '@/components/ui/field';
+import { RetryProblem } from '@/components/ui/notice';
 import { OptionRows } from '@/components/ui/setting-rows';
 import { scopeIds } from '@/domain/unitGroups';
 import { m } from '@/paraglide/messages.js';
@@ -30,6 +31,8 @@ export function UnitPicker({
   onChange,
   pickGroups = true,
   one = false,
+  groupsError = null,
+  onRetryGroups,
 }: {
   units: PickUnit[];
   groups?: PickGroup[];
@@ -39,6 +42,9 @@ export function UnitPicker({
   pickGroups?: boolean;
   /** Exactly one unit: no "All", no groups and no chips. */
   one?: boolean;
+  /** The groups request failed: the group filter is missing, so say why and offer the retry. */
+  groupsError?: string | null;
+  onRetryGroups?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [model, setModel] = useState('');
@@ -127,6 +133,11 @@ export function UnitPicker({
           </Select>
         ) : null}
       </div>
+      <RetryProblem
+        error={groupsError ? m.parts_error_groups_load() : null}
+        onRetry={onRetryGroups}
+        className="mb-1 space-y-2 px-2.5 py-1"
+      />
       {chips.length && !one ? (
         <div className="mb-1 border-b border-border pb-1">
           <div className="flex items-center justify-between gap-2 pl-2.5">

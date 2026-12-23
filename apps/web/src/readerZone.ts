@@ -2,7 +2,8 @@
 // on `me`, and the organization's, for what runs or is counted for everybody. Before a sign-in and on
 // a public link there is no `me`, so both are the browser's and UTC.
 
-import { isZone, type Me } from '@routly/contract';
+import type { Me } from '@routly/contract';
+import { isZone } from '@routly/contract/plain';
 
 /// Read once, when the page loads: a laptop that changes zone keeps one zone until a reload, rather
 /// than asking for half a screen's days in each.

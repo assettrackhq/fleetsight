@@ -1,6 +1,7 @@
 // The answers an agent's write tools have already given, kept under the caller's idempotency key.
 import { eq, lt, sql } from 'drizzle-orm';
-import { changed, db } from '../../db/client.js';
+import { deleteInBites } from '../../db/bites.js';
+import { db } from '../../db/client.js';
 import { toolCall } from '../../db/schema.js';
 
 export const recallToolCall = async (id: string) =>
@@ -33,5 +34,10 @@ export async function keepToolCall(call: {
   await db.insert(toolCall).values(call).onConflictDoNothing();
 }
 
-export const dropToolCallsBefore = async (cut: Date): Promise<number> =>
-  changed(await db.delete(toolCall).where(lt(toolCall.at, cut)));
+export const dropToolCallsBefore = (cut: Date): Promise<number> =>
+  deleteInBites(
+    (bite) => sql`
+      delete from ${toolCall} where ${toolCall.id} in (
+        select id from ${toolCall} where ${lt(toolCall.at, cut)} limit ${bite}
+      )`,
+  );

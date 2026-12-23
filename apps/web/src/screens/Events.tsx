@@ -1,7 +1,7 @@
 // Events as work, not as a log: a four-column board, and the full list by month.
 // The board is the default, because an event nobody has looked at is the thing that matters.
 
-import { EVENT_TYPES } from '@routly/contract';
+import { EVENT_TYPES } from '@routly/contract/plain';
 import { type BoardCounts, type Me, type People, type Settings, type Units, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { FindBar, Setting } from '@/components/domain/FindBar';
@@ -11,7 +11,8 @@ import { SplitView } from '@/components/layout/SplitView';
 import { useGo } from '@/components/nav';
 import { Switch } from '@/components/ui/field';
 import { Segmented } from '@/components/ui/tabs';
-import { CARD_META, CARD_ORDER, eventName } from '@/domain/meta';
+import { CARD_ORDER } from '@/domain/cardOrder';
+import { CARD_META, eventName } from '@/domain/meta';
 import { useSavedView } from '@/lib/savedView';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';

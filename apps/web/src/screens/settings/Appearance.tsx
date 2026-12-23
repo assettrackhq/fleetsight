@@ -3,14 +3,19 @@
 // button; it is kept for this account, so the next browser they sign in from looks the same. Each
 // option carries a glyph of what it does.
 
-import { ACCENTS, type Appearance as Look, MOTIONS, THEMES, THOUSANDS } from '@routly/contract';
+import type { Appearance as Look } from '@routly/contract';
+import { ACCENTS, MOTIONS, THEMES, THOUSANDS } from '@routly/contract/plain';
+import { lazy, Suspense } from 'react';
 import { setAppearance, useAppearance } from '@/app/appearance';
 import { Activity, Hash, Monitor, Moon, Sun } from '@/components/icons';
 import { PickRow, RowGroup } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
-import { ChartLook } from './Charts.tsx';
 import { AccentDot, withGlyphs } from './look.tsx';
 import { optionsOf } from './options';
+
+// The chart preview draws with the console's chart packages; they come with it, once this screen
+// shows it, so the other Settings sections download no chart code.
+const ChartLook = lazy(() => import('./Charts.tsx').then((m) => ({ default: m.ChartLook })));
 
 /** A choice of many, in a menu. */
 const PICKS = {
@@ -53,7 +58,9 @@ export function AppearanceRows() {
         {pick('motion')}
         {pick('thousands')}
       </RowGroup>
-      <ChartLook />
+      <Suspense fallback={null}>
+        <ChartLook />
+      </Suspense>
     </>
   );
 }
