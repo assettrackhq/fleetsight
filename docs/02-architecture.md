@@ -236,7 +236,8 @@ tachograph reminders to every owner and operator, and the letters of alert email
 mails nobody without one. A person named by an action is left out when their own filters or mutes
 say so, or in their quiet hours, and that letter is not sent later. How old a firing may be and still
 be news, how often a letter is tried and how many go out in an hour are settings in
-`config/notifyLimits.ts`.
+`config/notifyLimits.ts`. An alert's clips and stills have no per-unit daily limit; the alert's own
+cooldown and cap bound what it pulls.
 
 Browser push is `jobs/push.ts`: the push itself carries nothing, and the browser asks the server what to show.
 
