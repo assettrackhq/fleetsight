@@ -47,8 +47,13 @@ func TestFlushSendsRunningTotalsThatGrewAndSurvivesARestart(t *testing.T) {
 	if got := m.Flush(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("next day = %v, want %v", got, want)
 	}
-	if n := len(Open(path, c.now).totals); n != 1 {
-		t.Fatalf("saved %d totals, want only today's", n)
+	restarted := Open(path, c.now)
+	saved := 0
+	for i := range restarted.shards {
+		saved += len(restarted.shards[i].totals)
+	}
+	if saved != 1 {
+		t.Fatalf("saved %d totals, want only today's", saved)
 	}
 }
 
