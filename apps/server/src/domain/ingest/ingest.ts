@@ -5,14 +5,13 @@ import type { IngestBatch } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
 import {
   feed,
-  identLane,
   requestReplay,
   serially,
   toVehicleMessages,
   unitLane,
 } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
-import { batchQueue, media, sdRequest, type Vehicle, vehicle } from '../../db/schema.js';
+import { batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
 import { publish } from '../../infra/stream.js';
 import { media as storage } from '../../ports/index.js';
@@ -30,10 +29,10 @@ import { readSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
 import { engineInputs } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
+import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { keepReadings } from './keptReadings.js';
 import { stateAt } from './momentState.js';
-import { unitsOf } from './owners.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
 
@@ -249,49 +248,6 @@ async function feedEngine(
   return sensed;
 }
 
-/// The lanes of the units a batch names and of the units that asked its pulls, plus the idents no
-/// unit holds yet: those get the claim lane instead, so a claim cannot slip a unit in beside it.
-/// An unknown request belongs to no unit, so it names none.
-async function batchLanes(batch: IngestBatch): Promise<{ lanes: string[]; unknown: string[] }> {
-  const idents = unitsOf(batch);
-  const requests = (batch.uploads ?? [])
-    .map((upload) => (upload as { requestId?: unknown }).requestId)
-    .filter((id): id is string => typeof id === 'string');
-  const lanes: string[] = [];
-  const found = new Set<string>();
-  if (idents.length)
-    for (const row of await db
-      .select({ id: vehicle.id, ident: vehicle.ident })
-      .from(vehicle)
-      .where(inArray(vehicle.ident, idents))) {
-      found.add(row.ident);
-      lanes.push(unitLane(row.id));
-    }
-  for (const row of await requestsOn(requests)) lanes.push(unitLane(row.id));
-  const unknown = idents.filter((ident) => !found.has(ident));
-  for (const ident of unknown) lanes.push(identLane(ident));
-  return { lanes, unknown };
-}
-
-/// Whether any of these idents names a unit now: a claim that landed before the lanes were taken.
-async function claimed(idents: string[]): Promise<boolean> {
-  if (!idents.length) return false;
-  const rows = await db
-    .select({ id: vehicle.id })
-    .from(vehicle)
-    .where(inArray(vehicle.ident, idents));
-  return rows.length > 0;
-}
-
-async function requestsOn(requests: string[]): Promise<{ id: string }[]> {
-  return requests.length
-    ? await db
-        .select({ id: sdRequest.vehicleId })
-        .from(sdRequest)
-        .where(inArray(sdRequest.id, requests))
-    : [];
-}
-
 /// What paying a stored batch touches: its recomputed, learned and heard units, and the units that
 /// asked the pulls it finishes or fails.
 async function owedLanes(owed: Owed): Promise<string[]> {
@@ -312,14 +268,15 @@ async function owedLanes(owed: Owed): Promise<string[]> {
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
   const batch = await toUtc(sanitize(sent));
   for (;;) {
-    const { lanes, unknown } = await batchLanes(batch);
+    const { lanes, owners } = await batchLanes(batch);
     /// The write and the feed are one turn of every unit the batch touches: a sweep between them
     /// would recompute the unit from fixes the feed is about to hand over again, and two batches of
     /// one unit writing at once would each read the same last fix and reach the engine in the order
-    /// they arrived. A claim holds the ident's lane, so none lands while this turn holds it; one that
-    /// landed before the lanes were taken shows here and the batch asks again under the unit's lane.
+    /// they arrived. Claims, rekeys, restores and removals hold the same ident and unit lanes, so
+    /// ownership cannot change while this turn holds them; one that changed before they were taken
+    /// shows here and the batch asks again with the lanes of its new owners.
     const ingested = await serially(lanes, async () => {
-      if (await claimed(unknown)) return undefined;
+      if (!sameOwners(owners, await ownersNow([...owners.keys()]))) return undefined;
       const written = await apply(batch, seq);
       await settle(written.owed);
       /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these

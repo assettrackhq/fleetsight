@@ -533,7 +533,11 @@ it('gives every unit a chunk in turn, the oldest ask first, however long one bac
     return read(...args);
   });
   expect(await runReplays(at(90))).toBe(0);
-  expect(asked).toEqual(['long', 'short', 'long', 'short']);
+  /// A round's units chunk side by side, so each round names both units; only their order within
+  /// the round is the engine's to choose.
+  expect(asked).toHaveLength(4);
+  expect(asked.slice(0, 2).sort()).toEqual(['long', 'short']);
+  expect(asked.slice(2, 4).sort()).toEqual(['long', 'short']);
   const pending = await pendingReplays(['long', 'short']);
   expect(pending.get('long')?.next).toBe(pending.get('short')?.next);
   await finish();
@@ -722,9 +726,11 @@ it('takes first in the next sweep the units the budget did not reach', async () 
   /// The clock moves on between the asks and the sweep, as it does on a live install.
   vi.setSystemTime(at(91));
   await runReplays(at(90));
-  expect(turns).toEqual(['first', 'second']);
+  /// A round's units take their chunks side by side, so only which units ran is fixed, not the
+  /// order their chunk reads landed in.
+  expect([...turns].sort()).toEqual(['first', 'second']);
   await runReplays(at(90));
-  expect(turns).toEqual(['first', 'second', 'third', 'first']);
+  expect([...turns.slice(2)].sort()).toEqual(['first', 'third']);
   await finish();
 });
 

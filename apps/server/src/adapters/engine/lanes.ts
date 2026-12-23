@@ -6,7 +6,10 @@
 // another; a later turn touching a key an earlier waiting turn claimed waits behind it, and a waiting
 // `ALL` turn holds every turn behind it back instead of being starved. Keys live only in `held` while
 // a turn runs and in the waiting list while a turn waits, so nothing grows with the units seen. A
-// turn that throws releases its keys before its caller sees the rejection.
+// turn that throws releases its keys before its caller sees the rejection. A queued turn runs in the
+// async context that asked for it (the caller's organisation, its transaction), whatever context
+// released the lane holds.
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const ALL = '*';
 
@@ -91,10 +94,12 @@ function pump(): void {
  * promise settles.
  */
 export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promise<T> {
+  /// Taken here, at the call, because the queue may start this turn from another caller's context.
+  const context = AsyncLocalStorage.snapshot();
   return new Promise<T>((resolve, reject) => {
     waiting.push({
       keys: lanesOf(lanes),
-      work: work as () => Promise<unknown>,
+      work: () => context(work) as Promise<unknown>,
       resolve: resolve as (value: unknown) => void,
       reject,
     });

@@ -129,3 +129,21 @@ it('drops a unit key once its turn ends, so the held set does not grow with unit
   for (let n = 0; n < 50; n++) await serially(unitLane(`unit-${n}`), async () => {});
   expect(heldKeys()).toEqual([]);
 });
+
+it('runs a queued turn in the organisation that asked for it, not the one that released it', async () => {
+  const { withOrg, currentOrg } = await import('../../db/org.js');
+  const holder = held(unitLane('ctx'));
+  const seen: string[] = [];
+  const queued = withOrg('org-waiter', () =>
+    serially(unitLane('ctx'), async () => {
+      seen.push(currentOrg());
+    }),
+  );
+  await tick();
+  await withOrg('org-holder', async () => {
+    holder.release();
+    await holder.done;
+  });
+  await queued;
+  expect(seen).toEqual(['org-waiter']);
+});

@@ -17,7 +17,8 @@ import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/sche
 import { newId } from '../../infra/id.js';
 import { regroupZones } from '../zones/index.js';
 import { CHANNELS_MAX } from './channels.js';
-import { claimIdent, knockingIdents, type NewUnit } from './vehicles.js';
+import { knockingIdents } from './unclaimed.js';
+import { claimIdent, type NewUnit } from './vehicles.js';
 
 type Fields = Pick<Vehicle, 'name' | 'plate' | 'model' | 'cameraChannels' | 'expectedProtocol'>;
 

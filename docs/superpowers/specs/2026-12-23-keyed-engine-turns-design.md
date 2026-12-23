@@ -34,6 +34,12 @@ each resume from what the other is about to replace:
   in one engine call, and `runSweeps` writes the organisation's `sweep:<org>` row; the connection
   sweep closes quiet connections for every unit and fires their camera moments in one transaction.
   Both keep process-wide exclusivity.
+- **Ident ownership** — which unit holds a device ident (`vehicle.ident`, unique across the
+  install). `ingestBatch` reads it before taking its lanes to pick which unit and claim lanes it
+  needs, and `apply` resolves idents to units again inside the turn. Every write that gives, moves,
+  removes or restores an ident holds the lanes of the unit and of every ident it touches, so the
+  mapping cannot change while a turn that read it runs; a batch whose read changed before its turn
+  took the lanes asks again.
 - **Organisation-shared read-through caches** — `engineContext.lastRead` (one slot per organisation
   between `profiles` and `geofences` of one engine call), `alertRows` and `zoneRows` (kept per
   organisation under an `xmin`-based mark). They need no lane of their own: a slot overwritten by
@@ -48,11 +54,12 @@ Three kinds of key, all in-process:
 - `unit:<vehicleId>`, built by `unitLane(vehicleId)` — the unit whose state the turn reads and
   writes. A turn that spans several units (a gateway batch, or the settlement of what a batch owes)
   takes all of its unit keys at once.
-- `ident:<ident>`, built by `identLane(ident)` — an ident no unit holds yet. A batch naming one takes
-  its claim lane so no claim can create its unit between the batch reading its owners and feeding
-  the engine; inside the turn it re-reads those idents, and if a claim won the race it asks again
-  under the new unit's lane. A claim holds the same lane while it inserts the unit, so the two
-  cannot cross.
+- `ident:<ident>`, built by `identLane(ident)` — the mapping of an ident to a unit. A batch takes
+  the lane of every ident no unit holds yet, so no claim can create its unit between the batch
+  reading its owners and feeding the engine; inside the turn it re-reads every ident the batch
+  names and asks again with the lanes of the new owners whenever any of them differs. Claims,
+  rekeys (old and new ident), restores and removals hold the same ident lanes beside the unit's own
+  lane, so ownership cannot change under a running turn and the two never cross.
 - `*`, exported as `ALL` — the process-wide lane. A `*` turn waits for every running unit turn to
   finish and holds later unit turns until it ends, so it is exclusive against every unit. Waiters
   keep FIFO order; once a `*` turn is waiting, later unit turns queue behind it instead of starving
@@ -67,7 +74,10 @@ turn stops the pass, so nothing behind it starts before it does and it cannot be
 scheduler keeps no per-key state: a key exists in the held set only while a turn is running and in
 the waiting list only while a turn waits, so nothing grows with the number of units seen. A turn's
 keys are released before its promise settles, so a throwing turn rejects its caller with its keys
-already free and leaves the lanes ready for the next turn.
+already free and leaves the lanes ready for the next turn. Each `serially` call captures
+`AsyncLocalStorage.snapshot()` at the call and starts its turn through it, so a queued turn runs
+in the async context that asked for it — its organisation (`withOrg`) and its transaction — not in
+whichever context released the lane.
 The change is in-process only; a second server process needs database locks and is out of scope.
 
 ## Every caller of `serially` and its key
@@ -88,10 +98,12 @@ The change is in-process only; a second server process needs database locks and 
 | `domain/zones/groups.ts` `deleteZoneGroup`              | trashes the zone group and forgets it from alerts in one transaction                             | `*`                                                                                                                                           |
 | `domain/sensors/channels.ts` `afterSensors`             | drops the readings a sensor edit invalidated and asks the unit's recompute when ignition changed | `unit:<vehicleId>`                                                                                                                            |
 | `domain/sensors/trash.ts` `replayUnit`                  | asks a restored sensor's unit to recompute                                                       | `unit:<vehicleId>`                                                                                                                            |
-| `domain/fleet/trash.ts` `restored`                      | asks a restored unit to recompute                                                                | `unit:<id>`                                                                                                                                   |
-| `domain/fleet/vehicles.ts` `changeUnit`                 | asks a unit whose trip detection changed to recompute                                            | `unit:<id>`                                                                                                                                   |
+| `domain/fleet/trash.ts` `restored`                      | asks a restored unit to recompute                                                                | none of its own: runs inside `restoreFromTrash`'s turn holding `unit:<id>` and `ident:<ident>`                                                |
+| `domain/fleet/vehicles.ts` `changeUnit`                 | changes the unit and its trip settings, rekeying when asked, and asks its recompute              | `unit:<id>` and the ident lanes of the ident it has and the ident it moves to                                                                 |
+| `domain/fleet/vehicles.ts` `removeUnit`                 | snapshots the unit into the trash and deletes it                                                 | `unit:<id>` and `ident:<ident>`                                                                                                               |
 | `domain/fleet/vehicles.ts` `addUnit`                    | registers a unit for an ident no unit holds yet                                                  | `ident:<ident>`                                                                                                                               |
 | `domain/fleet/unitImport.ts` `importUnits`              | registers the units its plan adds, in one transaction                                            | `ident:<ident>` for each ident it adds                                                                                                        |
+| `domain/trash/trash.ts` `restoreFromTrash`              | puts a snapshot's rows and links back, then runs the kind's `restored` hook, as one turn         | the kind's `lanes`: for a vehicle, `unit:<id>` and `ident:<ident>` of the snapshotted unit                                                    |
 | `cli/commands.ts` `askRecompute`                        | asks one unit to recompute from the epoch                                                        | `unit:<unit.id>`                                                                                                                              |
 
 `requestReplay` and `feed` have no lane of their own: they are only called from inside one of the
@@ -99,7 +111,9 @@ turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s set
 `settleOwed`, `zones.replay`, and the sensor/vehicle/CLI callers), which already holds the unit's
 key. `domain/alerts/forget.ts` `forgetZone` is not a turn of its own either: it runs inside the
 caller's `*` turn and transaction (`deleteZone`, `deleteZoneGroup`). A caller adding a new
-`requestReplay` or `feed` wraps it in `serially(unitLane(id), …)`.
+`requestReplay` or `feed` wraps it in `serially(unitLane(id), …)`. `runReplays` submits every unit
+of a round as its own `serially(unitLane(id), …)` turn before awaiting any of them, so one unit's
+slow chunk does not hold the rest of the round back.
 
 ## Rejected alternatives
 

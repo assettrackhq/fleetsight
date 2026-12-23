@@ -3,6 +3,7 @@
 // same ids.
 import { and, count, desc, eq, ilike, inArray, lt, notInArray, sql } from 'drizzle-orm';
 import type { Action } from '../../access/rbac.js';
+import { serially } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { db, rowsOf } from '../../db/client.js';
@@ -27,6 +28,9 @@ export interface TrashKind {
   links?: { table: string; column: string }[];
   /// The name the trash lists it under.
   label: (row: Record<string, unknown>) => string;
+  /// The engine lanes the restore holds across the transaction and `restored`: a unit's own lane and
+  /// the lane of the ident it brings back, so no ingest feeds or claims that ident alongside it.
+  lanes?: (recordId: string, rows: TrashRows) => string[];
   /// Runs after the rows are back, outside the transaction.
   restored?: (id: string, rows: TrashRows) => Promise<void>;
   /// Runs before a snapshot is dropped for good: what lives outside the database, such as files.
@@ -164,47 +168,51 @@ export async function restoreFromTrash(
     ),
   ];
   const childColumns = new Map((spec?.children ?? []).map((child) => [child.table, child.column]));
-  try {
-    await db.transaction(async (tx) => {
-      for (const table of tables) {
-        const childColumn = childColumns.get(table);
-        // A trigger on the record's own insert may seed children (a unit's default sensors): the
-        // snapshot's rows replace them.
-        if (childColumn !== undefined && table !== spec?.table)
-          await tx.execute(
-            sql`delete from ${tableOf(table)} t where ${sql.identifier(childColumn)} = ${found.recordId} and ${mine(found.orgId)}`,
+  const run = async () => {
+    try {
+      await db.transaction(async (tx) => {
+        for (const table of tables) {
+          const childColumn = childColumns.get(table);
+          // A trigger on the record's own insert may seed children (a unit's default sensors): the
+          // snapshot's rows replace them.
+          if (childColumn !== undefined && table !== spec?.table)
+            await tx.execute(
+              sql`delete from ${tableOf(table)} t where ${sql.identifier(childColumn)} = ${found.recordId} and ${mine(found.orgId)}`,
+            );
+          for (const row of found.rows[table] ?? []) {
+            // note: a column added after the snapshot comes back null, not its default; a restore across such a migration needs the default filled in.
+            await tx.execute(
+              sql`insert into ${tableOf(table)} select * from jsonb_populate_record(null::${tableOf(table)}, ${JSON.stringify(row)}::jsonb)`,
+            );
+          }
+        }
+        for (const link of spec?.links ?? []) {
+          const ids = (found.rows[`link:${link.table}.${link.column}`] ?? [])
+            .map((row) => row.id)
+            .filter((id): id is string => typeof id === 'string');
+          if (ids.length === 0) continue;
+          const list = sql.join(
+            ids.map((one) => sql`${one}`),
+            sql`, `,
           );
-        for (const row of found.rows[table] ?? []) {
-          // note: a column added after the snapshot comes back null, not its default; a restore across such a migration needs the default filled in.
           await tx.execute(
-            sql`insert into ${tableOf(table)} select * from jsonb_populate_record(null::${tableOf(table)}, ${JSON.stringify(row)}::jsonb)`,
+            sql`update ${tableOf(link.table)} t set ${sql.identifier(link.column)} = ${found.recordId}
+              where t.id = any(array[${list}]::text[])
+                and ${sql.identifier(link.column)} is null and ${mine(found.orgId)}`,
           );
         }
-      }
-      for (const link of spec?.links ?? []) {
-        const ids = (found.rows[`link:${link.table}.${link.column}`] ?? [])
-          .map((row) => row.id)
-          .filter((id): id is string => typeof id === 'string');
-        if (ids.length === 0) continue;
-        const list = sql.join(
-          ids.map((one) => sql`${one}`),
-          sql`, `,
-        );
-        await tx.execute(
-          sql`update ${tableOf(link.table)} t set ${sql.identifier(link.column)} = ${found.recordId}
-            where t.id = any(array[${list}]::text[])
-              and ${sql.identifier(link.column)} is null and ${mine(found.orgId)}`,
-        );
-      }
-      await tx.delete(trash).where(eq(trash.id, trashId));
-    });
-  } catch (err) {
-    const conflict = conflictOf(err);
-    if (conflict !== null) return { conflict };
-    throw err;
-  }
-  await spec?.restored?.(found.recordId, found.rows);
-  return { item: toItem(found) };
+        await tx.delete(trash).where(eq(trash.id, trashId));
+      });
+    } catch (err) {
+      const conflict = conflictOf(err);
+      if (conflict !== null) return { conflict };
+      throw err;
+    }
+    await spec?.restored?.(found.recordId, found.rows);
+    return { item: toItem(found) };
+  };
+  const lanes = spec?.lanes?.(found.recordId, found.rows) ?? [];
+  return lanes.length > 0 ? await serially(lanes, run) : await run();
 }
 
 export async function trashItemOf(trashId: string): Promise<TrashItem | null> {

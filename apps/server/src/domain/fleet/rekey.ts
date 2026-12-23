@@ -3,7 +3,8 @@
 // stay the unit's instead of being left under an ID nothing claims any more.
 import { DEVICE_KINDS, type DeviceProtocol, deviceIdOf, isDeviceProtocol } from '@routly/contract';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { columns, type Tx } from '../../db/client.js';
+import { identLane, serially, unitLane } from '../../adapters/engine/index.js';
+import { columns, db, type Tx } from '../../db/client.js';
 import {
   dataUsage,
   event,
@@ -21,6 +22,78 @@ import type { UnitPatch } from './vehicles.js';
 /// another unit's; or nothing when there is no such unit.
 export type Rekeyed = { set: UnitPatch } | { error: string } | 'taken' | undefined;
 
+const identFor = (protocol: DeviceProtocol | null, typed: string) =>
+  protocol ? deviceIdOf(protocol, typed) : { ident: typed.trim() };
+
+const destination = (
+  unit: { ident: string; protocol?: string | null; expectedProtocol?: string | null },
+  patch: UnitPatch,
+): string | undefined => {
+  if (patch.ident === undefined && patch.expectedProtocol === undefined) return undefined;
+  const protocol = (patch.expectedProtocol ??
+    unit.expectedProtocol ??
+    unit.protocol ??
+    null) as DeviceProtocol | null;
+  const read = identFor(protocol, patch.ident ?? unit.ident);
+  return 'error' in read || !read.ident ? undefined : read.ident;
+};
+
+/// Runs `work` holding the unit's own lane and the lane of the ident it has now, retrying before the
+/// work when its ident changed between the read and the lanes being held. Every path that gives or
+/// takes an ident holds the same lanes, so once held the unit's ident and ownership stay still.
+export async function onUnitLane<T>(id: string, work: () => Promise<T>): Promise<T> {
+  for (;;) {
+    const [unit] = await db
+      .select({ ident: vehicle.ident })
+      .from(vehicle)
+      .where(eq(vehicle.id, id));
+    if (!unit) return await serially(unitLane(id), work);
+    const got = await serially([unitLane(id), identLane(unit.ident)], async () => {
+      const [now] = await db
+        .select({ ident: vehicle.ident })
+        .from(vehicle)
+        .where(eq(vehicle.id, id));
+      if (!now || now.ident !== unit.ident) return { retry: true as const };
+      return { value: await work() };
+    });
+    if ('retry' in got) continue;
+    return got.value;
+  }
+}
+
+/// Runs `work` holding the unit's own lane, the lane of the ident it has now and the lane of the
+/// ident a patch would move it to, retrying before the work when its ident changed in between.
+export async function onChanged<T>(
+  id: string,
+  patch: UnitPatch,
+  work: () => Promise<T>,
+): Promise<T> {
+  for (;;) {
+    const [unit] = await db
+      .select({
+        ident: vehicle.ident,
+        protocol: vehicle.protocol,
+        expectedProtocol: vehicle.expectedProtocol,
+      })
+      .from(vehicle)
+      .where(eq(vehicle.id, id));
+    if (!unit) return await serially(unitLane(id), work);
+    const lanes = [unitLane(id), identLane(unit.ident)];
+    const to = destination(unit, patch);
+    if (to && to !== unit.ident) lanes.push(identLane(to));
+    const got = await serially(lanes, async () => {
+      const [now] = await db
+        .select({ ident: vehicle.ident })
+        .from(vehicle)
+        .where(eq(vehicle.id, id));
+      if (!now || now.ident !== unit.ident) return { retry: true as const };
+      return { value: await work() };
+    });
+    if ('retry' in got) continue;
+    return got.value;
+  }
+}
+
 export async function rekeyed(tx: Tx, id: string, patch: UnitPatch): Promise<Rekeyed> {
   const [unit] = await tx
     .select(columns(vehicle))
@@ -31,7 +104,7 @@ export async function rekeyed(tx: Tx, id: string, patch: UnitPatch): Promise<Rek
   const protocol: DeviceProtocol | null =
     patch.expectedProtocol ?? unit.expectedProtocol ?? unit.protocol ?? null;
   const typed = patch.ident ?? unit.ident;
-  const read = protocol ? deviceIdOf(protocol, typed) : { ident: typed.trim() };
+  const read = identFor(protocol, typed);
   if ('error' in read) return { error: read.error };
   if (!read.ident) return { error: 'a unit needs a device number' };
   const set: UnitPatch = { ...patch, ident: read.ident };

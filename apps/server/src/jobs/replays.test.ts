@@ -57,6 +57,25 @@ it('never recomputes further back than the install keeps its fixes', async () =>
   expect((await db.select().from(interval)).map((r) => r.id)).toEqual(['rp-kept']);
 });
 
+it('recomputes different units side by side, so one slow chunk does not hold the others', async () => {
+  await requestReplay('veh-good', ago(HOUR_MS));
+  await requestReplay('veh-bad', ago(HOUR_MS));
+  let releaseBad = () => {};
+  const badGate = new Promise<void>((done) => (releaseBad = done));
+  const chunk = storedFixes.chunk;
+  const spy = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (ident, ...rest) => {
+    if (ident === 'rp-bad') await badGate;
+    const out = await chunk(ident, ...rest);
+    if (ident === 'rp-good') releaseBad();
+    return out;
+  });
+  try {
+    expect(await runReplays(NOW)).toBe(2);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 it('forgets what the engine remembers past the moment it recomputes from', async () => {
   const later = { at: NOW.toISOString(), lat: 59.33, lon: 18.06 };
   await db.insert(calcState).values([
