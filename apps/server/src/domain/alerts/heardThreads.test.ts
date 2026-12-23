@@ -190,6 +190,8 @@ it('keeps feeding the placed thread while a heard-only row already waits', async
   expect(await seen(sensor)).toEqual([
     ['end', 5, 'fired'],
     ['start', 5, 'fired'],
+    ['end', 15, 'fired'],
+    ['start', 15, 'fired'],
   ]);
 
   await sweepsUntilDone('heard-already-waits');

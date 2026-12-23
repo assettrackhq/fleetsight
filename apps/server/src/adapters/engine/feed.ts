@@ -178,6 +178,27 @@ export const DB_FEEDER: Feeder = {
   },
 };
 
+function oneDevice(feeder: Feeder, vehicleId: string, ident: string): JobContext {
+  return {
+    ...feeder.context,
+    devices: {
+      ...feeder.context.devices,
+      tracked: async () => [{ deviceId: vehicleId, tenantId: TENANT, ident }],
+    },
+  };
+}
+
+/// Sweeps one unit at `at` through `feeder`'s calculators, without dropping pending state: the
+/// alert's own state says which episodes went quiet.
+export async function closeAt(
+  vehicleId: string,
+  ident: string,
+  at: Date,
+  feeder: Feeder,
+): Promise<Transition[]> {
+  return (await new IntervalSweeper(oneDevice(feeder, vehicleId, ident)).sweep(at)).transitions;
+}
+
 /**
  * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every
  * open interval whose last activity is further back than its calculator allows, as if one more
@@ -194,15 +215,10 @@ export async function closeBefore(
   still: number,
   feeder: Feeder,
 ): Promise<Transition[]> {
-  const one: JobContext = {
-    ...feeder.context,
-    devices: {
-      ...feeder.context.devices,
-      tracked: async () => [{ deviceId: vehicleId, tenantId: TENANT, ident }],
-    },
-  };
   const past = last ? last.getTime() + still + 1 : 0;
-  const swept = await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
+  const swept = await new IntervalSweeper(oneDevice(feeder, vehicleId, ident)).sweep(
+    new Date(Math.max(at.getTime() - 1, past)),
+  );
   await feeder.dropPending(vehicleId);
   return swept.transitions;
 }

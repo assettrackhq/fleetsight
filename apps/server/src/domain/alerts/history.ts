@@ -21,7 +21,6 @@ import {
   isHeard,
   jobContext,
   lastFixBefore,
-  lastMessageBefore,
   memoryFeeder,
   placeIds,
   placesOf,
@@ -66,7 +65,6 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
   // Loaded here: the ingest module imports this one.
   const { engineInputs } = await import('../ingest/index.js');
   const found: Candidate[] = [];
-  let priorAt = await lastMessageBefore(unit.ident, from);
   let next = from;
   let after = false;
   for (;;) {
@@ -83,12 +81,10 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
       (await engineInputs([entry], undefined, [draft], undefined, true))[0]?.messages ?? [];
     const fixBefore = await lastFixBefore(unit.ident, after ? new Date(next.getTime() + 1) : next);
     const messages = unplaceJumps(read, fixBefore, gapMs(settings));
-    const prior = priorAt ? { at: priorAt, lat: 0, lon: 0 } : undefined;
     const made = await feedHeard(
       entry,
       messages,
-      [{ id: TEST_ALERT, trigger: draft.trigger }],
-      prior,
+      [{ id: TEST_ALERT, trigger: draft.trigger, timing: draft.timing }],
       settings,
       () => feeder,
     );
@@ -97,7 +93,6 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
       if (named?.alertId !== TEST_ALERT) continue;
       found.push(candidateOf({ t, ...named }));
     }
-    priorAt = new Date(last.timestamp);
     if (inWindow.length < limits.units.replayChunk) break;
     next = new Date(last.timestamp);
     after = true;

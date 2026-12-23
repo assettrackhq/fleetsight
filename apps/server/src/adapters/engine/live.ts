@@ -114,15 +114,13 @@ export function decideFeed(
       return { kind: 'replay', from, notFed, threads: 'both' };
     }
     if (heardAsk) return { kind: 'replay', from: heardAsk, notFed, threads: 'heard' };
-    return { kind: 'feed', heard: false };
+    return {
+      kind: 'feed',
+      heard: hasHeard && pending.began === undefined && pending.heard?.next === undefined,
+    };
   }
   if (pending?.began || pending?.next !== undefined || pending?.heard?.next !== undefined) {
-    return {
-      kind: 'replay',
-      from: firstHeard?.timestamp ?? (firstPlaced?.timestamp as Date),
-      notFed,
-      threads: 'both',
-    };
+    return { kind: 'replay', from: notFed[0], notFed, threads: 'both' };
   }
   if (placedAsk) {
     const from = heardAsk && heardAsk.getTime() < placedAsk.getTime() ? heardAsk : placedAsk;
@@ -164,10 +162,21 @@ export async function feed(
   const placedById = new Map(placedInput.map((entry) => [entry.vehicleId, entry]));
   const heardById = new Map(heardInput.map((entry) => [entry.vehicleId, entry]));
   const ids = [...new Set([...placedById.keys(), ...heardById.keys()])];
-  const [waiting, trips, lastSweep] = await Promise.all([
+  const stateIds = ids.filter((id) => heardRowsById.has(id));
+  const stateNames = [
+    ...new Set(
+      stateIds.flatMap((id) =>
+        (heardRowsById.get(id) ?? []).map((row) => `interval:${alertSlug(row.id)}`),
+      ),
+    ),
+  ];
+  const [waiting, trips, lastSweep, heardStates] = await Promise.all([
     pendingReplays(ids),
     tripsOf(ids),
     anyHeard ? lastSweepAt() : Promise.resolve(undefined),
+    stateNames.length > 0
+      ? DB_FEEDER.context.states.getBatch<unknown>(stateNames, stateIds)
+      : Promise.resolve(new Map<string, Map<string, unknown>>()),
   ]);
   /// Units whose messages run without a silence go through the engine together: it reads and writes
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
@@ -224,7 +233,6 @@ export async function feed(
     }
     if (sendHeard && hasHeard && heard && heardMessages.length > 0 && newest && first) {
       /// Only its time is read: jumps are judged against the last fix.
-      const before = messageBefore && { at: messageBefore, lat: 0, lon: 0 };
       const messages = unplaceJumps(heardMessages, prior.get(first.ident ?? ''), gap);
       if (pending) pair.heard = [newest, first.timestamp];
       const heardRows = heardRowsById.get(vehicleId) ?? [];
@@ -233,7 +241,6 @@ export async function feed(
           heard,
           messages,
           heardRows,
-          before,
           settings,
           (slugs) => threadFeeder(DB_FEEDER, (_id, slug) => slugs.has(slug), true),
           (feed: HeardHeld) => {
@@ -245,6 +252,7 @@ export async function feed(
             batch.entries.push(feed.entry);
             batch.keep.set(vehicleId, feed.slugs);
           },
+          heardStates.get(vehicleId) ?? new Map<string, unknown>(),
         )),
       );
     }

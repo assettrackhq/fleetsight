@@ -14,7 +14,7 @@ vi.mock('../../adapters/engine/heard.js', async (original) => {
   return {
     ...real,
     feedHeard: vi.fn(async (...args: Parameters<typeof real.feedHeard>) => {
-      if (args[6]) for (const m of args[1]) liveJudged.add(m.timestamp.getTime());
+      if (args[5]) for (const m of args[1]) liveJudged.add(m.timestamp.getTime());
       return real.feedHeard(...args);
     }),
   };
@@ -72,7 +72,9 @@ function rng(seed: number) {
 const pick = <T>(next: () => number, values: T[]) =>
   values[Math.min(values.length - 1, Math.floor(next() * values.length))] as T;
 
-async function setupUnit(id: string) {
+type AlertTimings = { alarm?: AlertBody['timing']; temp?: AlertBody['timing'] };
+
+async function setupUnit(id: string, timings?: AlertTimings) {
   await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808', trip: TRIP });
   await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
   await sensors.createSensor(id, {
@@ -101,9 +103,13 @@ async function setupUnit(id: string) {
   };
   return {
     speed: await save({ trigger: { kind: 'speed', test: 'above', above: 90 } }),
-    alarm: await save({ trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' } }),
+    alarm: await save({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      ...(timings?.alarm ? { timing: timings.alarm } : {}),
+    }),
     temp: await save({
       trigger: { kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 },
+      ...(timings?.temp ? { timing: timings.temp } : {}),
     }),
   };
 }
@@ -114,6 +120,84 @@ interface Generated {
   sweeps: number[];
   end: number;
   replay?: { chunk: number; turns: number; at: number };
+  liveCheck?: { afterBatch: number; type: 'alarm' | 'temp' | 'speed'; at: number };
+  expected?: { type: 'alarm' | 'temp' | 'speed'; intervals: [number, number][] };
+  timings?: AlertTimings;
+}
+
+/// A panic parameter sent only while pressed, with ordinary messages every 20 s missing it: a
+/// pause shorter than the one-minute gap stays one episode, a longer pause ends it at its last
+/// reading and starts a new one.
+function silenceScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  const active = new Set([0, 50, 150, 200]);
+  const off = 270;
+  const times = [0, 20, 40, 50, 70, 90, 110, 130, 150, 170, 190, 200, 220, 240, 260, 270];
+  const batches = times.map((second) => {
+    const atSecond = second + offset;
+    const arrival = atSecond + 5;
+    const params: Record<string, number | string | boolean> =
+      second === off
+        ? { 'io.alarm': false }
+        : active.has(second)
+          ? { 'io.alarm': true }
+          : { 'io.temperature': 5 };
+    return {
+      at: arrival,
+      positions: [arrived(looseAt(ident, atSecond, params), arrival)],
+    };
+  });
+  return {
+    positions: batches.flatMap((batch) => batch.positions),
+    batches,
+    sweeps: [],
+    end: batches.at(-1)?.at ?? 0,
+    expected: {
+      type: 'alarm',
+      intervals: [
+        [offset, 50 + offset],
+        [150 + offset, 200 + offset],
+      ],
+    },
+  };
+}
+
+/// A heard-only row waits unbegun after a late fix; an unrelated temperature alert turns on while
+/// it waits and must fire live before the sweep.
+function waitingSensorScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  const b0 = 10 + offset;
+  const b1 = 15 + offset;
+  const b2 = 35 + offset;
+  const b3 = 65 + offset;
+  const batches = [
+    {
+      at: b0,
+      positions: [arrived(looseAt(ident, 5 + offset, { 'io.alarm': true }), b0)],
+    },
+    {
+      at: b1,
+      positions: [arrived(fixedAt(ident, 1 + offset, 50, { 'io.alarm': false }), b1)],
+    },
+    {
+      at: b2,
+      positions: [arrived(looseAt(ident, 30 + offset, { 'io.temperature': 12 }), b2)],
+    },
+    {
+      at: b3,
+      positions: [arrived(looseAt(ident, 60 + offset, { 'io.temperature': 5 }), b3)],
+    },
+  ];
+  return {
+    positions: batches.flatMap((batch) => batch.positions),
+    batches,
+    sweeps: [],
+    end: b3,
+    liveCheck: { afterBatch: 2, type: 'temp', at: 30 + offset },
+    expected: { type: 'temp', intervals: [[30 + offset, 30 + offset]] },
+  };
 }
 
 /// Small streams with fixes, placeless messages with and without sensors, silences either side of
@@ -243,12 +327,41 @@ function lateFixScenario(seed: number, ident: string): Generated {
   };
 }
 
+/// A sensor alert with forAtLeastS 300 held by one reading at 0 s and then readings from 1000 s on:
+/// the stale pending start is dropped, a new pending start at 1000 s opens at 1301 s beginning
+/// at 1000 s rather than at the old 0 s pending start.
+function pendingStartScenario(seed: number, ident: string): Generated {
+  const next = rng(seed);
+  const offset = Math.floor(next() * 5);
+  const times = [0, 1000, 1050, 1100, 1150, 1200, 1250, 1300, 1301];
+  const batches = times.map((second) => {
+    const atSecond = second + offset;
+    const arrival = atSecond + 5;
+    return {
+      at: arrival,
+      positions: [arrived(looseAt(ident, atSecond, { 'io.alarm': true }), arrival)],
+    };
+  });
+  return {
+    positions: batches.flatMap((batch) => batch.positions),
+    batches,
+    sweeps: [],
+    end: batches.at(-1)?.at ?? 0,
+    timings: { alarm: { forAtLeastS: 300, ignoreUnderS: 0 } },
+    expected: { type: 'alarm', intervals: [[1000 + offset, 1301 + offset]] },
+  };
+}
+
 /// Small streams with fixes, placeless messages with and without sensors, silences either side of
 /// the one-minute trip gap, delays from seconds to minutes and batches of one to five. In every
-/// four streams two carry a late-fix or late-alarm repair scenario.
+/// eight streams five carry the silence, live-wait, pending-start, late-alarm or late-cursor
+/// repair scenario.
 function generate(seed: number, ident: string, index: number): Generated {
-  if (index % 4 === 0) return lateAlarmScenario(seed, ident);
-  if (index % 4 === 1) return lateFixScenario(seed, ident);
+  if (index % 8 === 0) return silenceScenario(seed, ident);
+  if (index % 8 === 1) return waitingSensorScenario(seed, ident);
+  if (index % 8 === 2) return pendingStartScenario(seed, ident);
+  if (index % 8 === 3) return lateAlarmScenario(seed, ident);
+  if (index % 8 === 4) return lateFixScenario(seed, ident);
   const next = rng(seed);
   const count = 8 + Math.floor(next() * 8);
   const logical: { at: number; arrival: number; position: IngestPosition }[] = [];
@@ -469,13 +582,13 @@ it(
       const stream = generate(seed, liveId, index);
       await clean();
       liveJudged.clear();
-      const live = await setupUnit(liveId);
+      const live = await setupUnit(liveId, stream.timings);
 
       const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
       const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
       let clock = 0;
       let sweep = 0;
-      for (const batch of stream.batches) {
+      for (const [batchIndex, batch] of stream.batches.entries()) {
         while (sweep < stream.sweeps.length && (stream.sweeps[sweep] as number) < batch.at) {
           const when = stream.sweeps[sweep] as number;
           const small = stream.replay?.at === when ? stream.replay : undefined;
@@ -498,6 +611,22 @@ it(
             sentAt: iso(batch.at),
             positions: batch.positions,
           });
+        if (stream.liveCheck?.afterBatch === batchIndex) {
+          const check = stream.liveCheck;
+          const now = await firingsOf(live);
+          if (
+            !now.some(
+              (row) =>
+                row.type === check.type &&
+                row.edge === 'start' &&
+                row.at === at(check.at).getTime() &&
+                row.status === 'fired',
+            )
+          )
+            throw new Error(
+              `stream ${index} seed ${seed} differs (live check: no fired ${check.type} start at ${check.at})`,
+            );
+        }
         clock = Math.max(clock, batch.at);
       }
       for (let n = 0; n < 300 && (await pendingReplays([liveId])).has(liveId); n += 1) {
@@ -512,7 +641,7 @@ it(
       const actualSensors = actual.filter((row) => row.type === 'alarm' || row.type === 'temp');
       const actualPlaced = actual.filter((row) => row.type === 'trip' || row.type === 'speed');
 
-      const ref = await setupUnit(refId);
+      const ref = await setupUnit(refId, stream.timings);
       vi.setSystemTime(at(closeAt));
       await apply({
         gateway: 't',
@@ -536,6 +665,12 @@ it(
       try {
         if (!known) expect(actualSensors).toEqual(expectedSensors);
         if (placed) expect(actualPlaced).toEqual(expectedPlaced);
+        if (stream.expected)
+          expect(
+            actualSensors
+              .filter((row) => row.type === stream.expected?.type)
+              .map((row) => [(row.begin - START) / S, (row.end - START) / S]),
+          ).toEqual(stream.expected.intervals);
         /// Compare firings: a start row is written once and a fired start acts once; a sensor
         /// start may be `late` with no action only when the live feed had judged its message.
         for (const row of actualFirings) {

@@ -36,8 +36,9 @@ export const heardPair = ({ heard, live, liveFrom }: Pending): HeardState =>
 
 /**
  * The row's `unheard` with a batch the live feed did not feed, from `first` to `last`, added when
- * it matters: at or before what the live feed judged, or before it judged anything while the row
- * waits. A batch newer than `live` is not judged by it anyway.
+ * it matters: while the row has not begun every held batch matters, because the live feed can go
+ * on and move `live` past it; once it has begun only a batch at or before what the live feed
+ * judged matters, and one newer than `live` is not judged by it anyway.
  */
 function addedUnheard(
   pending: Pending | undefined,
@@ -51,7 +52,7 @@ function addedUnheard(
     one ? [Date.parse(one)] : [],
   );
   const matters =
-    judged.length > 0 ? first.getTime() <= Math.max(...judged) : pending?.began === undefined;
+    pending?.began === undefined || (judged.length > 0 && first.getTime() <= Math.max(...judged));
   return matters ? [...(kept ?? []), [first.toISOString(), last.toISOString()]] : kept;
 }
 
@@ -70,8 +71,7 @@ export function withHeardUnheard(
   first: Date,
   last: Date,
 ): HeardState['unheard'] {
-  const kept = pending?.heard?.unheard ?? pending?.unheard;
-  return [...(kept ?? []), [first.toISOString(), last.toISOString()]];
+  return addedUnheard(pending, pending?.heard?.unheard ?? pending?.unheard, first, last);
 }
 
 /// Each thread's newest and first message the live feed judged, either absent when not fed.

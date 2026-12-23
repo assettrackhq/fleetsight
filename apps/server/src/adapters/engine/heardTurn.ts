@@ -5,7 +5,7 @@ import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
 import { DB_FEEDER, type HeardState, lastFixBefore, type Pending } from './feed.js';
 import { feedHeard, type HeardRow } from './heard.js';
-import { lastMessageBefore, storedMessages } from './jobContext.js';
+import { storedMessages } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import type { Transition } from './message.js';
 import { heardRows } from './message.js';
@@ -96,8 +96,6 @@ export async function stepHeard(turn: HeardTurn): Promise<boolean> {
   const messages = unplaceJumps(read, fixBefore, gapMs(settings));
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
-  const previous = await lastMessageBefore(ident, hfrom, hafter);
-  const prior = previous ? { at: previous, lat: 0, lon: 0 } : undefined;
   const nextHeard: HeardState = {
     ...heard,
     next: cursor,
@@ -110,7 +108,6 @@ export async function stepHeard(turn: HeardTurn): Promise<boolean> {
       entry,
       messages,
       heardRowsOf,
-      prior,
       settings,
       (slugs) => threadFeeder(DB_FEEDER, (_id, slug) => slugs.has(slug), true),
     );

@@ -312,7 +312,7 @@ it('reads only the fixes for a heard-held unit and still feeds its placed thread
   expect((await pendingReplays([id])).get(id)?.heardOnly).toBe(true);
 });
 
-it('keeps an open sensor alert open when many recent rows are stamped ahead', async () => {
+it('sweeps a sensor alert at its own last reading with many rows stamped ahead', async () => {
   const id = 'repair-ahead-window';
   await unit(id);
   await sensors.createSensor(id, {
@@ -335,7 +335,10 @@ it('keeps an open sensor alert open when many recent rows are stamped ahead', as
   await runSweeps(at(90));
   await send([placeless(id, 100, { 'io.temperature': 9 })], 105);
   await finish(id, 200);
-  expect(await alarmIntervals(id, alarm)).toEqual([[0, 100]]);
+  expect(await alarmIntervals(id, alarm)).toEqual([
+    [0, 0],
+    [100, 100],
+  ]);
 });
 
 it('sweeps a trip while a heard-only row still waits after its chunk', async () => {

@@ -3,7 +3,7 @@
 
 import { and, eq, gte, inArray, lt, min, ne, notInArray, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { columns, db } from '../../db/client.js';
+import { columns, type Db, db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
@@ -88,15 +88,17 @@ export async function recomputeStart(
 }
 
 /// Writes the row's state, or deletes the row when it is finished.
-export const saved = (vehicleId: string, state: Pending | null) =>
-  state
-    ? db
+export const saved = (vehicleId: string, state: Pending | null, writer: Db | Tx = db) => {
+  const run = writer as Db;
+  return state
+    ? run
         .update(calcState)
         .set({ state, updatedAt: turnedAt() })
         .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)))
-    : db
+    : run
         .delete(calcState)
         .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+};
 
 /// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
 /// moment, so a recompute that kept them would read every fix as older than what they remember.

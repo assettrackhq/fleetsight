@@ -101,10 +101,13 @@ async function step(
       Math.max(stillMs(settings), gapMs(settings)),
       heardSlugs,
     );
-    await db.transaction((tx) => dropThread(tx, vehicleId, start, heardSlugs, 'heard'));
     began = start.toISOString();
     heard = { ...(heard ?? {}), next: start.toISOString(), after: false, givenUp: false };
-    await saved(vehicleId, heardOnlyState(pending, { began, live, liveFrom, unheard, heard }));
+    const state = heardOnlyState(pending, { began, live, liveFrom, unheard, heard });
+    await db.transaction(async (tx) => {
+      await dropThread(tx, vehicleId, start, heardSlugs, 'heard');
+      await saved(vehicleId, state, tx);
+    });
   } else if (!heardOnly && next === undefined) {
     const still = Math.max(stillMs(settings), gapMs(settings));
     const start = await recomputeStart(vehicleId, pending.from, floor, stillMs(settings));
@@ -116,11 +119,6 @@ async function step(
           ),
         )
       : start;
-    await db.transaction(async (tx) => {
-      await dropSince(tx, vehicleId, start);
-      if (heardStart.getTime() < start.getTime())
-        await dropThread(tx, vehicleId, heardStart, heardSlugs, 'heard');
-    });
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
@@ -129,7 +127,7 @@ async function step(
     placedGone = false;
     if (hasHeard)
       heard = { ...(heard ?? {}), next: heardStart.toISOString(), after: false, givenUp: false };
-    await saved(vehicleId, {
+    const state = {
       from: pending.from,
       ask,
       next,
@@ -142,6 +140,12 @@ async function step(
       liveFrom,
       unheard,
       ...(heard ? { heard } : {}),
+    };
+    await db.transaction(async (tx) => {
+      await dropSince(tx, vehicleId, start);
+      if (heardStart.getTime() < start.getTime())
+        await dropThread(tx, vehicleId, heardStart, heardSlugs, 'heard');
+      await saved(vehicleId, state, tx);
     });
   }
   if (!heardOnly && hasHeard && heard?.next === undefined) {

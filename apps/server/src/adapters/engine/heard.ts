@@ -1,24 +1,31 @@
-// The heard thread's runs and groups: a silence is the unit's, measured over every heard message,
-// and a message missing an alert's sensor changes nothing in that alert.
+// The heard thread's alerts: each alert hears every message with a place or its sensor, and its
+// silence is measured from the last message it heard, closed at the engine state's last active one.
 import type { NormalizedMessage } from 'fleet-telematics-engine';
+import { SECOND_MS } from '../../config/time.js';
 import type { AlertRow } from '../../db/schema.js';
 import { alertSlug, sensorKey } from './alerts.js';
-import { closeBefore, type Feeder, type Fix, runsOf, throughEngine } from './feed.js';
+import { closeAt, type Feeder, throughEngine } from './feed.js';
 import type { Transition, VehicleMessages } from './message.js';
-import { gapMs, stillMs, type TripSettings } from './tripSettings.js';
+import { gapMs, type TripSettings } from './tripSettings.js';
 
-export type HeardRow = Pick<AlertRow, 'id' | 'trigger'>;
+export type HeardRow = Pick<AlertRow, 'id' | 'trigger' | 'timing'>;
+
+type HeardGroup = {
+  rows: HeardRow[];
+  messages: NormalizedMessage[];
+  threshold: number;
+};
+
+type HeardPart = { openedAt?: string; pendingSince?: string; lastActiveAt?: string };
 
 /**
- * The messages each heard alert of a unit hears: a message without a place is left out of an alert
- * whose sensor reads null on it, so a missing reading does not end its episode. Alerts that hear
- * the same messages share a group.
+ * The messages each heard alert of a unit hears: a placeless message without its sensor changes
+ * nothing in that alert, while a fix or a message carrying the sensor is heard. Alerts sharing the
+ * same messages and threshold (the unit gap or their own `ignoreUnderS`, whichever is longer)
+ * share a group.
  */
-function heardGroups(
-  messages: NormalizedMessage[],
-  rows: HeardRow[],
-): { rows: HeardRow[]; messages: NormalizedMessage[] }[] {
-  const groups = new Map<string, { rows: HeardRow[]; keep: boolean[] }>();
+function heardGroups(messages: NormalizedMessage[], rows: HeardRow[], gap: number): HeardGroup[] {
+  const groups = new Map<string, { rows: HeardRow[]; keep: boolean[]; threshold: number }>();
   for (const row of rows) {
     const keep = messages.map(
       (m) =>
@@ -26,61 +33,125 @@ function heardGroups(
         row.trigger.kind !== 'sensor' ||
         m.rawData?.[sensorKey(row.trigger.sensor)] != null,
     );
-    const key = keep.map((yes) => (yes ? '1' : '0')).join('');
+    const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
+    const key = `${keep.map((yes) => (yes ? '1' : '0')).join('')}|${threshold}`;
     const found = groups.get(key);
     if (found) found.rows.push(row);
-    else groups.set(key, { rows: [row], keep });
+    else groups.set(key, { rows: [row], keep, threshold });
   }
-  return [...groups.values()].map(({ rows, keep }) => ({
+  return [...groups.values()].map(({ rows, keep, threshold }) => ({
     rows,
     messages: messages.filter((_, i) => keep[i]),
+    threshold,
   }));
+}
+
+/// One alert group's messages cut wherever the time since the last message the alert heard is
+/// older than its threshold.
+function heardRuns(messages: NormalizedMessage[], threshold: number): NormalizedMessage[][] {
+  const runs: NormalizedMessage[][] = [];
+  let run: NormalizedMessage[] = [];
+  for (const message of messages) {
+    const previous = run.at(-1);
+    if (previous && message.timestamp.getTime() - previous.timestamp.getTime() > threshold) {
+      runs.push(run);
+      run = [];
+    }
+    run.push(message);
+  }
+  if (run.length > 0) runs.push(run);
+  return runs;
+}
+
+/// The alert slugs whose engine state is open or pending and whose own last message is older
+/// than its threshold at `at`.
+export function staleHeardSlugs(
+  rows: HeardRow[],
+  at: Date,
+  gap: number,
+  states: Map<string, unknown> | undefined,
+): Set<string> {
+  const stale = new Set<string>();
+  for (const row of rows) {
+    const slug = alertSlug(row.id);
+    const state = states?.get(`interval:${slug}`) as Record<string, HeardPart> | undefined;
+    const threshold = Math.max(gap, row.timing.ignoreUnderS * SECOND_MS);
+    for (const part of Object.values(state ?? {})) {
+      if (!part.openedAt && !part.pendingSince) continue;
+      const stamp = part.lastActiveAt ?? part.pendingSince ?? part.openedAt;
+      if (!stamp) continue;
+      const last = Date.parse(stamp);
+      if (!Number.isNaN(last) && at.getTime() - last > threshold) {
+        stale.add(slug);
+        break;
+      }
+    }
+  }
+  return stale;
+}
+
+async function readHeardStates(
+  vehicleId: string,
+  rows: HeardRow[],
+  feeder: Feeder,
+): Promise<Map<string, unknown> | undefined> {
+  if (rows.length === 0) return undefined;
+  const names = rows.map((row) => `interval:${alertSlug(row.id)}`);
+  const states = await feeder.context.states.getBatch<unknown>(names, [vehicleId]);
+  return states.get(vehicleId);
 }
 
 export type HeardHeld = { entry: VehicleMessages; slugs: Set<string>; index: number };
 
 /**
- * Feeds one unit's heard thread from `messages`, cut into the unit's runs from `prior` first.
- * Every heard alert closes at each cut, even when the next run carries none of its messages, then
- * each run's messages are filtered and fed per alert group without cutting them again. A unit with
- * one run hands its groups to `hold` instead, so live units without a silence go together.
+ * Feeds one unit's heard thread from `messages`, each alert's messages cut into runs where its own
+ * silence passed its threshold. Before storing anything new, it looks at the engine state's own
+ * last active message and closes a stale episode at that message. A unit with one run per alert
+ * group hands its entries to `hold` instead, so live units without a silence go together.
  */
 export async function feedHeard(
   entry: VehicleMessages,
   messages: NormalizedMessage[],
   rows: HeardRow[],
-  prior: Fix | undefined,
   settings: TripSettings,
   feederOf: (slugs: Set<string>) => Feeder,
   hold?: (feed: HeardHeld) => void,
+  heardStates?: Map<string, unknown>,
 ): Promise<Transition[]> {
-  const runs = runsOf(messages, prior, gapMs(settings));
-  const held = runs.length === 1 && hold !== undefined;
+  const gap = gapMs(settings);
+  const groups = heardGroups(messages, rows, gap);
+  const active = groups.filter((group) => group.messages.length > 0);
+  const held =
+    hold !== undefined &&
+    active.every((group) => heardRuns(group.messages, group.threshold).length === 1);
   const allSlugs = new Set(rows.map((row) => alertSlug(row.id)));
+  let initialStates = heardStates;
+  if (initialStates === undefined && allSlugs.size > 0)
+    initialStates = await readHeardStates(entry.vehicleId, rows, feederOf(allSlugs));
   const made: Transition[] = [];
-  let last = prior?.at;
-  for (const [i, run] of runs.entries()) {
-    const first = run[0];
-    if (!first) continue;
-    if (i > 0 && last && first.ident)
-      made.push(
-        ...(await closeBefore(
+  for (const [index, group] of groups.entries()) {
+    if (group.messages.length === 0) continue;
+    const slugs = new Set(group.rows.map((row) => alertSlug(row.id)));
+    const feeder = feederOf(slugs);
+    for (const [runIndex, run] of heardRuns(group.messages, group.threshold).entries()) {
+      const first = run[0];
+      if (!first) continue;
+      const states =
+        runIndex === 0 ? initialStates : await readHeardStates(entry.vehicleId, group.rows, feeder);
+      const stale = staleHeardSlugs(group.rows, first.timestamp, gap, states);
+      if (stale.size > 0) {
+        const staleFeeder = feederOf(stale);
+        await staleFeeder.dropPending(
           entry.vehicleId,
-          first.ident,
-          first.timestamp,
-          last,
-          stillMs(settings),
-          feederOf(allSlugs),
-        )),
-      );
-    for (const [index, group] of heardGroups(run, rows).entries()) {
-      if (group.messages.length === 0) continue;
-      const slugs = new Set(group.rows.map((row) => alertSlug(row.id)));
-      const next = { ...entry, messages: group.messages };
-      if (held) hold({ entry: next, slugs, index });
-      else made.push(...(await throughEngine([next], feederOf(slugs))));
+          new Set([...stale].map((slug) => `interval:${slug}`)),
+        );
+        if (first.ident)
+          made.push(...(await closeAt(entry.vehicleId, first.ident, first.timestamp, staleFeeder)));
+      }
+      const next = { ...entry, messages: run };
+      if (held) hold?.({ entry: next, slugs, index });
+      else made.push(...(await throughEngine([next], feeder)));
     }
-    last = run.at(-1)?.timestamp;
   }
   return made;
 }
