@@ -524,7 +524,8 @@ it('does not start a recompute at a pending start its alert would drop', async (
   await send(quiet(id, 20 * day, 20 * day + 120), 20 * day + 125);
   Object.assign(units, { replayChunk: 1, replayChunksPerSweep: 1 });
   await send([placeless(id, 20 * day + 80, { 'io.temperature': 5 })], 20 * day + 126);
-  await runReplays(at(20 * day + 130));
+  for (let n = 0; n < 100 && (await pendingReplays([id])).has(id); n += 1)
+    await runReplays(at(20 * day + 130));
   expect((await pendingReplays([id])).has(id)).toBe(false);
   Object.assign(units, chunks);
   await finish(id, 20 * day + 200);

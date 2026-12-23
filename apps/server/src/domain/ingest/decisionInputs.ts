@@ -2,6 +2,7 @@
 // touching the live feed's span memory or columns.
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import type { VehicleMessages } from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
 import type { AlertRow } from '../../db/schema.js';
 import { type SensorValue, usesPrev } from '../sensors/index.js';
 import { type BaseUnit, baseUnits, windowRows } from './engineInputs.js';
@@ -32,10 +33,12 @@ export async function decisionInputs(
   const inputs = await inputsFor(
     items.map(({ unit }, i) => ({ ident: unit.ident, set: unit.set, rows: rows[i] ?? [] })),
   );
+  const budget = { left: limits.sensors.lookBackPageMost };
   const values: (Map<string, SensorValue> | undefined)[] = [];
   for (const [i, item] of items.entries()) {
     const { values: found } = await runSpan(item.unit.ident, item.unit.set, inputs[i] ?? [], {
       bounded: true,
+      budget,
     });
     values.push(found[0]);
   }

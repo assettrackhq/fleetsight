@@ -1,6 +1,6 @@
-// The seventh review round: a given-up placed thread keeps feeding live, one failing unit does not
-// stop the batch, refused immediate reads are charged and not repeated, long alert silences reach
-// back through their own closed episodes, and decisions use heard messages and sensor values.
+// The seventh review round: a given-up placed thread keeps feeding live, long alert silences reach
+// back through their own closed episodes, and decisions use heard messages and sensor values within
+// a bounded lookback.
 import type { AlertBody, IngestPosition } from '@routly/contract';
 import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -32,8 +32,7 @@ const { alert, alertAction, alertFiring, calcState, interval, vehicle } = await 
 const { apply, ingestBatch, settleOwed } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { pendingReplays, replayImmediate, requestReplay, storedFixes, storedMessages } =
-  await import('../../adapters/engine/index.js');
+const { pendingReplays, requestReplay } = await import('../../adapters/engine/index.js');
 const { limits } = await import('../../config/limits.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { asc, eq, inArray } = await import('drizzle-orm');
@@ -209,139 +208,6 @@ it('runs the placed thread once when the heard thread was given up before its fi
   expect(await actionsFor(starts[0]?.id ?? '')).toBe(1);
 });
 
-it('keeps other units live when one immediate measuring read throws', async () => {
-  const bad = 'measure-throws';
-  const good = 'measure-good';
-  const goodAlert = await (async () => {
-    await unit(good);
-    await sensors.createSensor(good, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
-    return made(good, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, [
-      'start',
-    ]);
-  })();
-  await unit(bad);
-  await sensors.createSensor(bad, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
-  await made(bad, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
-  await db.insert(calcState).values({
-    deviceKey: bad,
-    name: 'replay',
-    state: { from: iso(0), ask: 'f2', heardOnly: true, heard: { from: iso(0) } },
-  });
-  const chunk = storedMessages.chunk;
-  vi.spyOn(storedMessages, 'chunk').mockImplementation(async (...args) => {
-    if (args[0] === bad) throw new Error('measurement failed');
-    return chunk.apply(storedMessages, args);
-  });
-  await send(
-    [placeless(bad, 100, { 'io.alarm': true }), placeless(good, 100, { 'io.alarm': true })],
-    105,
-  );
-  const starts = (await firings(goodAlert)).filter((f) => f.edge === 'start');
-  expect(starts).toHaveLength(1);
-  expect(starts[0]?.status).toBe('fired');
-  expect(await actionsFor(starts[0]?.id ?? '')).toBe(1);
-});
-
-it('charges a refused too-long unit and leaves it alone until its ask changes', async () => {
-  const id = 'too-long-charged';
-  await unit(id);
-  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
-  await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
-  vi.setSystemTime(at(400));
-  await apply({
-    gateway: 't',
-    sentAt: iso(400),
-    positions: Array.from({ length: 300 }, (_, i) => ({
-      ...placeless(id, i, { 'io.alarm': true }),
-      receivedAt: iso(400),
-    })),
-  });
-  await db.insert(calcState).values({
-    deviceKey: id,
-    name: 'replay',
-    state: { from: iso(0), ask: 'a1', heardOnly: true, heard: { from: iso(0) } },
-  });
-  const chunk = storedMessages.chunk;
-  let calls = 0;
-  vi.spyOn(storedMessages, 'chunk').mockImplementation(async (...args) => {
-    if (args[0] === id) calls += 1;
-    return chunk.apply(storedMessages, args);
-  });
-  vi.setSystemTime(at(500));
-  const first = await replayImmediate(id, at(500));
-  expect(first).toEqual({ used: limits.units.replayImmediateMessages + 1, finished: false });
-  expect(calls).toBe(1);
-  const second = await replayImmediate(id, at(501));
-  expect(second).toEqual({ used: 0, finished: false });
-  expect(calls).toBe(1);
-  const [row] = await db.select().from(calcState).where(eq(calcState.deviceKey, id));
-  await db
-    .update(calcState)
-    .set({ state: { ...(row?.state as Record<string, unknown>), ask: 'a2' } })
-    .where(eq(calcState.deviceKey, id));
-  const third = await replayImmediate(id, at(502));
-  expect(third).toEqual({ used: limits.units.replayImmediateMessages + 1, finished: false });
-  expect(calls).toBe(2);
-});
-
-it('charges read rows when the shared budget refuses and when a read fails', async () => {
-  const budgetId = 'budget-charged';
-  await unit(budgetId);
-  await sensors.createSensor(budgetId, {
-    name: 'Alarm',
-    type: 'customDigital',
-    formula: 'io.alarm',
-  });
-  await made(budgetId, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, [
-    'start',
-  ]);
-  vi.setSystemTime(at(100));
-  await apply({
-    gateway: 't',
-    sentAt: iso(100),
-    positions: [0, 10, 20].map((second) => ({
-      ...placeless(budgetId, second, { 'io.alarm': true }),
-      receivedAt: iso(100),
-    })),
-  });
-  await db.insert(calcState).values({
-    deviceKey: budgetId,
-    name: 'replay',
-    state: { from: iso(0), ask: 'budget', heardOnly: true, heard: { from: iso(0) } },
-  });
-  expect(await replayImmediate(budgetId, at(100), 0)).toEqual({ used: 0, finished: false });
-  expect(await replayImmediate(budgetId, at(100), 1)).toEqual({ used: 3, finished: false });
-  expect((await pendingReplays([budgetId])).has(budgetId)).toBe(true);
-
-  const failId = 'read-fails-charged';
-  await unit(failId);
-  await sensors.createSensor(failId, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
-  await made(failId, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, [
-    'start',
-  ]);
-  vi.setSystemTime(at(100));
-  await apply({
-    gateway: 't',
-    sentAt: iso(100),
-    positions: [0, 10, 20].map((second) => ({
-      ...placeless(failId, second, { 'io.alarm': true }),
-      receivedAt: iso(100),
-    })),
-  });
-  await db.insert(calcState).values({
-    deviceKey: failId,
-    name: 'replay',
-    state: { from: iso(0), ask: 'fail', heard: { from: iso(0) } },
-  });
-  const chunk = storedFixes.chunk;
-  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
-    if (args[0] === failId) throw new Error('placed read failed');
-    return chunk.apply(storedFixes, args);
-  });
-  expect(await replayImmediate(failId, at(100))).toEqual({ used: 3, finished: false });
-  expect((await pendingReplays([failId])).has(failId)).toBe(true);
-});
-
 it('reaches back across an alert own silence longer than the unit gap', async () => {
   const id = 'reach-long-ignore';
   await unit(id, { ...TRIP, gapMinutes: 15 });
@@ -355,7 +221,7 @@ it('reaches back across an alert own silence longer than the unit gap', async ()
   await send([placeless(id, 0, { 'io.alarm': true })], 5);
   vi.setSystemTime(at(3_605));
   await runSweeps(at(3_605));
-  expect(await intervalsOf(id, alarm)).toEqual([['alert-' + alarm, 0, 0]]);
+  expect(await intervalsOf(id, alarm)).toEqual([[`alert-${alarm}`, 0, 0]]);
   vi.setSystemTime(at(4_610));
   const { owed } = await apply({
     gateway: 't',
@@ -368,7 +234,7 @@ it('reaches back across an alert own silence longer than the unit gap', async ()
   expect(starts).toHaveLength(1);
   expect(starts[0]?.status).toBe('fired');
   expect(await actionsFor(starts[0]?.id ?? '')).toBe(1);
-  expect(await intervalsOf(id, alarm)).toEqual([['alert-' + alarm, 0, 3_000]]);
+  expect(await intervalsOf(id, alarm)).toEqual([[`alert-${alarm}`, 0, 3_000]]);
 });
 
 it('does not ask a swept alert for an unrelated reading it does not hear', async () => {
@@ -394,61 +260,12 @@ it('does not ask a swept alert for an unrelated reading it does not hear', async
   );
   vi.setSystemTime(at(930));
   await runSweeps(at(930));
-  const budget = limits.units.replayImmediateBatchMessages;
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
-  try {
-    await send([placeless(id, 890, { 'io.temperature': 12 })], 950);
-    expect((await pendingReplays([id])).has(id)).toBe(false);
-    const starts = (await firings(temp)).filter((f) => f.edge === 'start');
-    expect(starts).toHaveLength(1);
-    expect(starts[0]?.status).toBe('fired');
-    expect(await actionsFor(starts[0]?.id ?? '')).toBe(1);
-  } finally {
-    Object.assign(limits.units, { replayImmediateBatchMessages: budget });
-  }
-});
-
-it('does not overwrite a newer ask with the too-long marker', async () => {
-  const id = 'too-long-race';
-  await unit(id);
-  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
-  await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
-  vi.setSystemTime(at(400));
-  await apply({
-    gateway: 't',
-    sentAt: iso(400),
-    positions: Array.from({ length: 300 }, (_, i) => ({
-      ...placeless(id, i, { 'io.alarm': true }),
-      receivedAt: iso(400),
-    })),
-  });
-  await db.insert(calcState).values({
-    deviceKey: id,
-    name: 'replay',
-    state: { from: iso(0), ask: 'a1', heardOnly: true, heard: { from: iso(0) } },
-  });
-  const chunk = storedMessages.chunk;
-  let wrote = false;
-  vi.spyOn(storedMessages, 'chunk').mockImplementation(async (...args) => {
-    const rows = await chunk.apply(storedMessages, args);
-    if (!wrote && args[0] === id) {
-      wrote = true;
-      await db
-        .update(calcState)
-        .set({ state: { from: iso(0), ask: 'a2', heardOnly: true, heard: { from: iso(0) } } })
-        .where(eq(calcState.deviceKey, id));
-    }
-    return rows;
-  });
-  expect(await replayImmediate(id, at(500))).toEqual({
-    used: limits.units.replayImmediateMessages + 1,
-    finished: false,
-  });
-  expect(wrote).toBe(true);
-  const [row] = await db.select().from(calcState).where(eq(calcState.deviceKey, id));
-  const state = (row?.state ?? {}) as Record<string, unknown>;
-  expect(state.ask).toBe('a2');
-  expect(state.tooLong).toBeUndefined();
+  await send([placeless(id, 890, { 'io.temperature': 12 })], 950);
+  expect((await pendingReplays([id])).has(id)).toBe(false);
+  const starts = (await firings(temp)).filter((f) => f.edge === 'start');
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.status).toBe('fired');
+  expect(await actionsFor(starts[0]?.id ?? '')).toBe(1);
 });
 
 async function telemetryReads<T>(work: () => Promise<T>): Promise<{ value: T; rows: number }> {
@@ -503,18 +320,13 @@ async function sweptUnit(id: string, extra?: () => Promise<void>) {
 it('reads only the batch messages before deciding a swept alert', async () => {
   const id = 'decision-window';
   await sweptUnit(id);
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
-  try {
-    const first = await telemetryReads(() =>
-      send(
-        [placeless(id, 30, { 'io.alarm': true }), placeless(id, 90_300, { 'io.temperature': 5 })],
-        90_310,
-      ),
-    );
-    expect(first.rows).toBeLessThanOrEqual(10);
-  } finally {
-    Object.assign(limits.units, { replayImmediateBatchMessages: 1_000 });
-  }
+  const first = await telemetryReads(() =>
+    send(
+      [placeless(id, 30, { 'io.alarm': true }), placeless(id, 90_300, { 'io.temperature': 5 })],
+      90_310,
+    ),
+  );
+  expect(first.rows).toBeLessThanOrEqual(10);
 });
 
 it('reads only the batch messages before deciding a swept alert on a prev sensor', async () => {
@@ -532,18 +344,13 @@ it('reads only the batch messages before deciding a swept alert on a prev sensor
       ['start'],
     );
   });
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
-  try {
-    const first = await telemetryReads(() =>
-      send(
-        [placeless(id, 30, { 'io.alarm': true }), placeless(id, 90_300, { 'io.temperature': 12 })],
-        90_310,
-      ),
-    );
-    expect(first.rows).toBeLessThanOrEqual(12);
-  } finally {
-    Object.assign(limits.units, { replayImmediateBatchMessages: 1_000 });
-  }
+  const first = await telemetryReads(() =>
+    send(
+      [placeless(id, 30, { 'io.alarm': true }), placeless(id, 90_300, { 'io.temperature': 12 })],
+      90_310,
+    ),
+  );
+  expect(first.rows).toBeLessThanOrEqual(12);
 });
 
 it('keeps the live memory untouched when deciding with a changed alert that never had a value', async () => {
@@ -568,15 +375,7 @@ it('keeps the live memory untouched when deciding with a changed alert that neve
   vi.setSystemTime(at(950));
   await runSweeps(at(950));
   inputProbe.calls = [];
-  const savedBudget = limits.units.replayImmediateBatchMessages;
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
-  try {
-    await telemetryReads(() =>
-      send([fixed(id, 30, { 'io.alarm': true }), fixed(id, 1_010)], 1_015),
-    );
-  } finally {
-    Object.assign(limits.units, { replayImmediateBatchMessages: savedBudget });
-  }
+  await telemetryReads(() => send([fixed(id, 30, { 'io.alarm': true }), fixed(id, 1_010)], 1_015));
   const calls = inputProbe.calls.filter((call) => call.ids.includes(id));
   expect(calls.length).toBeGreaterThan(0);
   expect(calls.every((call) => call.rows <= 12)).toBe(true);
@@ -650,3 +449,112 @@ it('keeps a changed alert right after a decision read compared with one pass', a
       .map((one) => one.at.toISOString());
   expect(await changedOf(liveChanged)).toEqual(await changedOf(refChanged));
 });
+
+it('bounds the decision read for 50 late messages over 5,000 stored ones', async () => {
+  for (const kind of ['changed', 'prev'] as const) {
+    const id = `decision-bound-${kind}`;
+    await unit(id, { ...TRIP, gapMinutes: 15 });
+    await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+    await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
+    if (kind === 'changed') {
+      await sensors.createSensor(id, { name: 'Never', type: 'custom', formula: 'io.never' });
+      await made(
+        id,
+        { kind: 'sensor', sensor: 'Never', test: 'changed', by: 1 },
+        { ignoreUnderS: 0 },
+        ['start'],
+      );
+    } else {
+      await sensors.createSensor(id, {
+        name: 'Previous',
+        type: 'custom',
+        formula: 'prev(io.missing)',
+      });
+      await made(
+        id,
+        { kind: 'sensor', sensor: 'Previous', test: 'above', above: 1 },
+        { ignoreUnderS: 0 },
+        ['start'],
+      );
+    }
+    await send([placeless(id, 0, { 'io.alarm': true })], 5);
+    vi.setSystemTime(at(300_000));
+    await apply({
+      gateway: 't',
+      sentAt: iso(300_000),
+      positions: Array.from({ length: 4_998 }, (_, i) => ({
+        ...placeless(id, 60 + i * 60, { 'io.temperature': 5 }),
+        receivedAt: iso(300_000),
+      })),
+    });
+    await send([placeless(id, 300_000, { 'io.alarm': true })], 300_005);
+    vi.setSystemTime(at(300_100));
+    await runSweeps(at(300_100));
+    const measured = await telemetryReads(() =>
+      send(
+        Array.from({ length: 50 }, (_, i) =>
+          placeless(id, 300_001 + i, { 'io.alarm': true, 'io.temperature': 5 }),
+        ),
+        300_200,
+      ),
+    );
+    if (kind === 'changed') expect(measured.rows).toBeLessThanOrEqual(200);
+    else expect(measured.rows).toBeLessThanOrEqual(limits.sensors.lookBackPageMost + 200);
+  }
+}, 30_000);
+
+it('keeps a swept alert decision when another unit uses the whole lookback budget', async () => {
+  const setup = async (id: string) => {
+    await unit(id, { ...TRIP, gapMinutes: 15 });
+    await sensors.createSensor(id, { name: 'Temp', type: 'custom', formula: 'io.temperature' });
+    await sensors.createSensor(id, {
+      name: 'Previous',
+      type: 'custom',
+      formula: 'prev(io.temperature)',
+    });
+    const alertId = await made(
+      id,
+      { kind: 'sensor', sensor: 'Previous', test: 'above', above: 1 },
+      { ignoreUnderS: 0 },
+      ['start', 'end'],
+    );
+    await send(
+      [placeless(id, -60, { 'io.temperature': 10 }), placeless(id, 0, { 'io.temperature': 10 })],
+      5,
+    );
+    return alertId;
+  };
+  await setup('budget-burner');
+  const shared = await setup('budget-shared');
+  const control = await setup('budget-control');
+  vi.setSystemTime(at(950));
+  await runSweeps(at(950));
+  const most = limits.sensors.lookBackPageMost;
+  (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 2;
+  inputProbe.calls = [];
+  try {
+    await send([placeless('budget-burner', 899), placeless('budget-shared', 900)], 960);
+  } finally {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+  }
+  expect(inputProbe.calls.flatMap((call) => call.ids)).toContain('budget-shared');
+  inputProbe.calls = [];
+  await send([placeless('budget-control', 900)], 960);
+  expect(inputProbe.calls.flatMap((call) => call.ids)).not.toContain('budget-control');
+
+  const sharedRow = (await pendingReplays(['budget-shared'])).get('budget-shared');
+  const controlRow = (await pendingReplays(['budget-control'])).get('budget-control');
+  expect(sharedRow).toBeDefined();
+  expect(sharedRow?.from).toBe(controlRow?.from);
+  expect(sharedRow?.heardOnly).toBe(controlRow?.heardOnly);
+
+  for (const id of ['budget-burner', 'budget-shared', 'budget-control']) await finish(id, 4_000);
+  const spans = async (id: string, alertId: string) =>
+    (await intervalsOf(id, alertId)).map(([, begin, end]) => [begin, end]);
+  expect(await spans('budget-shared', shared)).toEqual(await spans('budget-control', control));
+  expect(await spans('budget-shared', shared)).toEqual([[0, 900]]);
+  const firingKeys = async (alertId: string) =>
+    (await firings(alertId)).map((one) => [one.edge, (one.at.getTime() - START) / S, one.status]);
+  expect(await firingKeys(shared)).toEqual(await firingKeys(control));
+  expect((await firingKeys(shared)).filter(([edge]) => edge === 'start')).toHaveLength(1);
+}, 30_000);

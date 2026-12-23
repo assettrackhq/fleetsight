@@ -9,7 +9,6 @@ import { gatewayLimits } from './gatewayLimits.js';
 import { hotspotLimits } from './hotspotLimits.js';
 import { keepLimits } from './keepLimits.js';
 import { notifyLimits } from './notifyLimits.js';
-import { replayLimits } from './replayLimits.js';
 import { sensorLimits } from './sensorLimits.js';
 import { shapeLimits } from './shapeLimits.js';
 import { streamLimits } from './streamLimits.js';
@@ -37,7 +36,6 @@ export const limits = {
   ...weatherLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
-    ...replayLimits,
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
     /// From here to `silenceEnds`, and `idleShortest`, the trip settings a unit starts with; each
     /// unit may set its own, and an install's value outside what a unit may set stops the start.

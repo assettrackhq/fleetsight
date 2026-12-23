@@ -145,7 +145,6 @@ async function sweepsUntilDone(id: string, now: Date) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
   engineInputsMock.mockClear();
 });
 afterEach(() => {

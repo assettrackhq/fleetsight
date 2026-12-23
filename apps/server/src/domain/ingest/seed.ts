@@ -30,9 +30,9 @@ export async function evaluateSpan(
   ident: string,
   set: CompiledSet,
   inputs: Input[],
-  { bounded = false } = {},
+  { bounded = false, budget }: { bounded?: boolean; budget?: { left: number } } = {},
 ): Promise<Map<string, SensorValue>[]> {
-  return (await runSpan(ident, set, inputs, { bounded })).values;
+  return (await runSpan(ident, set, inputs, { bounded, budget })).values;
 }
 
 /**
@@ -44,7 +44,7 @@ export async function runSpan(
   ident: string,
   set: CompiledSet,
   inputs: Input[],
-  { bounded = false } = {},
+  { bounded = false, budget }: { bounded?: boolean; budget?: { left: number } } = {},
 ): Promise<{ values: Map<string, SensorValue>[]; state: EvalState }> {
   const start = inputs[0]?.at;
   if (!start || !usesPrev(set)) {
@@ -55,7 +55,7 @@ export async function runSpan(
   let run = evaluateFrom(set, inputs, state);
   if (decided(run)) return { values: run.values, state };
   const needs = new Set([...run.missed.values()].flatMap((m) => [...m]));
-  const seed = await seedBefore(ident, set, start, needs, bounded);
+  const seed = await seedBefore(ident, set, start, needs, bounded, budget);
   if (seed) {
     state = seed;
     run = evaluateFrom(set, inputs, state);
@@ -84,12 +84,15 @@ async function seedBefore(
   before: Date,
   needs: Set<string>,
   bounded: boolean,
+  budget?: { left: number },
 ): Promise<EvalState | null> {
   const seed = midHistory();
   let bound = before;
   for (let k = 0; ; k += 1) {
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
+    if (budget && budget.left < size) return null;
     const rows = [...((await readPage([{ ident, before: bound }], size)).get(ident) ?? [])];
+    if (budget) budget.left -= rows.length;
     rows.reverse();
     const full = rows.length === size;
     const [inputs = []] = await inputsFor([{ ident, set, rows }]);

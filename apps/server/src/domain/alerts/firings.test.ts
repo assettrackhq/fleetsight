@@ -134,7 +134,6 @@ async function replayAll(id: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
   camera.requestFootage.mockReset();
   camera.frameAt.mockReset();
 });

@@ -23,6 +23,14 @@ const heardAhead = (row: Pending, at: Date) =>
 const earliest = (...stamps: (string | undefined)[]) =>
   stamps.filter((one): one is string => one !== undefined).sort()[0];
 
+/// A given-up thread starts again through its normal start when it never had a cursor; one that
+/// had a cursor goes on from the new moment.
+function resuming(cursor: string | undefined, at: string) {
+  return cursor === undefined
+    ? { from: at, after: undefined, givenUp: false }
+    : { next: at, after: false, givenUp: false };
+}
+
 /// What an ask says of the heard thread alone: an earlier start than the placed one's, and how long
 /// the live feed leaves its messages to the recompute.
 export type HeardAsk = { from?: Date; heldUntil?: Record<string, string> };
@@ -85,15 +93,13 @@ export async function requestReplay(
       ? {
           ...heardBase,
           ...noted,
-          ...(resumesHeard ? { next: heardStart, after: false, givenUp: false } : {}),
+          ...(resumesHeard ? resuming(waiting.heard?.next, heardStart) : {}),
         }
       : { ...heardAnew, from: heardStart };
     const state: Pending = {
       ...waiting,
       ...(stays ? {} : { ask: newId() }),
-      ...(resumesPlaced
-        ? { next: start, after: false, givenUp: false, held: false, prior: null }
-        : {}),
+      ...(resumesPlaced ? { ...resuming(waiting.next, start), held: false, prior: null } : {}),
       ...(hasNote || !stays ? { heard } : {}),
       unheard,
     };

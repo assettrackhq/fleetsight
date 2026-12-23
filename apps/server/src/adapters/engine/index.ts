@@ -8,7 +8,6 @@ export * from './context.js';
 export * from './counter.js';
 export * from './feed.js';
 export * from './heard.js';
-export * from './immediate.js';
 export * from './jobContext.js';
 export * from './judged.js';
 export * from './live.js';

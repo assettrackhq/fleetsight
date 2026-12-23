@@ -166,7 +166,6 @@ async function finish(id: string, now: number) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  Object.assign(limits.units, { replayImmediateBatchMessages: 0 });
   vi.mocked(engineInputs).mockClear();
 });
 afterEach(() => {

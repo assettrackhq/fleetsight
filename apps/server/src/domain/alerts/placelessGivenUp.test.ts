@@ -6,6 +6,18 @@ vi.mock('../../adapters/engine/feed.js', async (original) => {
   const real = await original<typeof import('../../adapters/engine/feed.js')>();
   return { ...real, lastFixBefore: vi.fn(real.lastFixBefore) };
 });
+const failedHeardStarts = vi.hoisted(() => new Set<string>());
+vi.mock('../../adapters/engine/replayStore.js', async (original) => {
+  const real = await original<typeof import('../../adapters/engine/replayStore.js')>();
+  return {
+    ...real,
+    recomputeStart: vi.fn(async (...args: Parameters<typeof real.recomputeStart>) => {
+      if (failedHeardStarts.has(args[0]) && args[4] === 'heard')
+        throw new Error('heard start failed');
+      return real.recomputeStart(...args);
+    }),
+  };
+});
 
 const { db } = await import('../../db/client.js');
 const { alert, alertAction, alertFiring, calcState, deviceLog, interval, telemetry, vehicle } =
@@ -363,4 +375,188 @@ it('keeps the placed work when the heard thread is given up before its first cur
   expect(await row(id)).toMatchObject({ heard: { givenUp: true } });
   await runReplays(at(30));
   expect(await row(id)).toBeUndefined();
+});
+
+async function speedWatched(id: string) {
+  await db.insert(vehicle).values({
+    id,
+    ident: id,
+    name: id,
+    protocol: 'jt808',
+    trip: {
+      movingKmh: 3,
+      stillSeconds: 20,
+      minMovingSeconds: 5,
+      shortestSeconds: 0,
+      leastKm: 0,
+      gapMinutes: 15,
+      idleShortestSeconds: 30,
+    },
+  });
+  await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+  const speed = await saveAlert(
+    {
+      name: 'Speed',
+      level: 'high',
+      actions: [{ kind: 'task', assignee: null, note: '' }],
+      edges: ['start', 'end'],
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      units: { unitIds: [id], groupIds: [] },
+    },
+    { id: null, name: 'Tester' },
+  );
+  const alarm = await saveAlert(
+    {
+      name: 'Alarm',
+      level: 'high',
+      actions: [{ kind: 'task', assignee: null, note: '' }],
+      edges: ['start', 'end'],
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      units: { unitIds: [id], groupIds: [] },
+    },
+    { id: null, name: 'Tester' },
+  );
+  if (!speed || 'error' in speed || !alarm || 'error' in alarm)
+    throw new Error(JSON.stringify({ speed, alarm }));
+  await db
+    .update(alert)
+    .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, speed.id));
+  await db
+    .update(alert)
+    .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, alarm.id));
+  return speed.id;
+}
+
+it('keeps one trip and speed alert when a late position resumes a given-up placed thread', async () => {
+  const id = 'given-up-late-placed';
+  const speedAlert = await speedWatched(id);
+  const drive = (second: number) => ({
+    ...message(id, second, true),
+    'position.speed': second >= 100 ? 100 : 50,
+  });
+  await send(
+    Array.from({ length: 14 }, (_, i) => i * 10)
+      .filter((second) => second !== 90)
+      .map((second) => drive(second)),
+    135,
+  );
+  vi.setSystemTime(at(2_000));
+  await runSweeps(at(2_000));
+  await requestReplay(id, at(0));
+  lastFixMock.mockRejectedValue(new Error('fix before failed'));
+  try {
+    for (let n = 0; n < limits.units.replayMostFailures; n += 1) await runSweeps(at(2_100));
+  } finally {
+    lastFixMock.mockImplementation(realLastFix);
+  }
+  expect(await row(id)).toMatchObject({ givenUp: true });
+  expect((await row(id))?.next).toBeUndefined();
+  await send([{ ...drive(90), 'position.speed': 100 }], 2_150);
+  for (let n = 0; n < 100 && (await row(id)); n += 1) await runSweeps(at(3_000));
+  await runSweeps(at(3_000));
+  const rows = (
+    await db
+      .select()
+      .from(interval)
+      .where(eq(interval.vehicleId, id))
+      .orderBy(asc(interval.begin), asc(interval.end))
+  ).map((one) => [
+    one.type,
+    (one.begin.getTime() - START) / 1_000,
+    (one.end.getTime() - START) / 1_000,
+  ]);
+  expect(rows.filter(([type]) => type === 'trip')).toEqual([['trip', 0, 130]]);
+  expect(rows.filter(([type]) => type === `alert-${speedAlert}`)).toEqual([
+    [`alert-${speedAlert}`, 90, 130],
+  ]);
+});
+
+it('keeps one alarm episode when a late alarm resumes a given-up heard thread', async () => {
+  const id = 'given-up-late-heard';
+  const alertId = await watched(id);
+  await send([message(id, 100, false, true), message(id, 120, false, true)], 125);
+  vi.setSystemTime(at(2_000));
+  await runSweeps(at(2_000));
+  const locked = (
+    await db
+      .select()
+      .from(interval)
+      .where(eq(interval.vehicleId, id))
+      .orderBy(asc(interval.begin), asc(interval.end))
+  ).map((one) => [
+    one.type,
+    (one.begin.getTime() - START) / 1_000,
+    (one.end.getTime() - START) / 1_000,
+  ]);
+  expect(locked).toEqual([[`alert-${alertId}`, 100, 120]]);
+  const placedTimes = [0, 10, 20, 30, 40, 50, 60, 70, 80];
+  await apply({
+    gateway: 't',
+    sentAt: iso(2_000),
+    positions: placedTimes.map((second) => ({
+      ...message(id, second, true, false),
+      receivedAt: iso(2_000),
+    })),
+  });
+  await requestReplay(id, at(0));
+  failedHeardStarts.add(id);
+  try {
+    for (let n = 0; n < limits.units.replayMostFailures; n += 1) await runSweeps(at(2_100));
+  } finally {
+    failedHeardStarts.delete(id);
+  }
+  expect(await row(id)).toMatchObject({ heard: { givenUp: true } });
+  expect((await row(id))?.heard?.next).toBeUndefined();
+  Object.assign(units, { replayChunk: 3, replayChunksPerSweep: 1 });
+  await runSweeps(at(2_200));
+  expect((await row(id))?.next).toBeDefined();
+  await send([message(id, 90, false, true)], 2_250);
+  Object.assign(units, kept);
+  for (let n = 0; n < 100 && (await row(id)); n += 1) await runSweeps(at(3_000));
+  await runSweeps(at(3_000));
+  const rows = (
+    await db
+      .select()
+      .from(interval)
+      .where(eq(interval.vehicleId, id))
+      .orderBy(asc(interval.begin), asc(interval.end))
+  )
+    .filter((one) => one.type === `alert-${alertId}`)
+    .map((one) => [
+      one.type,
+      (one.begin.getTime() - START) / 1_000,
+      (one.end.getTime() - START) / 1_000,
+    ]);
+  expect(rows).toEqual([[`alert-${alertId}`, 90, 120]]);
+});
+
+it('fires an alarm once through the sweep after the heard thread was given up before its first step', async () => {
+  const id = 'given-up-heard-alarm';
+  const alertId = await watched(id);
+  await apply({
+    gateway: 't',
+    sentAt: iso(5),
+    positions: [0, 10, 20].map((second) => ({
+      ...message(id, second, true, false),
+      receivedAt: iso(5),
+    })),
+  });
+  await requestReplay(id, at(0));
+  failedHeardStarts.add(id);
+  try {
+    for (let n = 0; n < limits.units.replayMostFailures; n += 1) await runSweeps(at(50));
+  } finally {
+    failedHeardStarts.delete(id);
+  }
+  expect(await row(id)).toMatchObject({ heard: { givenUp: true } });
+  await send([message(id, 100, false, true)], 105);
+  expect(await row(id)).toBeDefined();
+  for (let n = 0; n < 100 && (await row(id)); n += 1) await runSweeps(at(2_000));
+  await runSweeps(at(2_000));
+  const starts = (await firingsOf(alertId)).filter((one) => one.edge === 'start');
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.status).toBe('fired');
+  expect(await actionsOf(starts[0]?.id ?? '')).toHaveLength(1);
 });

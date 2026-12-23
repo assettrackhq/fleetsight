@@ -141,7 +141,10 @@ export async function baseUnits(
     const first = entry.messages[0];
     const all = defs.get(entry.vehicleId) ?? [];
     const own = opts.engine ? bare.get(entry.vehicleId) : undefined;
-    const asked = askedOf(all, sensorRefs(opts.draft ?? alerts.get(entry.vehicleId) ?? []));
+    const refs = sensorRefs(opts.draft ?? alerts.get(entry.vehicleId) ?? []);
+    const asked = opts.engine
+      ? askedOf(all, refs)
+      : askedOf(all, refs).map((one) => ({ ...one, changed: false }));
     const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
     const signal = opts.engine ? signalSensorOf(all)?.id : undefined;
     const fed = opts.engine
@@ -153,14 +156,11 @@ export async function baseUnits(
           ...changes.values(),
           ...(own ? [own] : []),
         ]
-      : [
-          ...feeding(
-            all,
-            [],
-            asked.map((a) => a.def.id),
-          ),
-          ...changes.values(),
-        ];
+      : feeding(
+          all,
+          [],
+          asked.map((a) => a.def.id),
+        );
     const set = compileSet(fed);
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (!first?.ident || fed.length === 0 || 'error' in set) continue;
@@ -170,7 +170,7 @@ export async function baseUnits(
       ident: first.ident,
       set,
       fed,
-      bare: own === bare.get(entry.vehicleId) && bare.has(entry.vehicleId),
+      bare: opts.engine && bare.has(entry.vehicleId),
     });
   }
   return units;
