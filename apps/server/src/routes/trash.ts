@@ -2,25 +2,28 @@
 // while dropping a record for good needs users.write.
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
+import { limits } from '../config/limits.js';
 import {
   dropFromTrash,
+  registeredTrashKinds,
   restoreFromTrash,
   trashItemOf,
   trashKind,
-  trashOf,
+  trashPage,
 } from '../domain/trash/index.js';
-import { audited, may, signedIn, type Vars } from './kit.js';
+import { audited, may, pageOf, signedIn, type Vars } from './kit.js';
 
 export const trash = new Hono<Vars>();
 
 trash.get('/', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
-  const items = (await trashOf()).filter((item) => {
-    const kind = trashKind(item.kind);
-    return kind !== undefined && can(me.role, kind.action);
-  });
-  return c.json({ items });
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const kinds = registeredTrashKinds()
+    .filter((spec) => can(me.role, spec.action))
+    .map((spec) => spec.kind);
+  const { items, total } = await trashPage({ kinds, q: c.req.query('q'), page, pageSize });
+  return c.json({ items, total, page, pageSize });
 });
 
 trash.post('/:id/restore', signedIn, async (c) => {

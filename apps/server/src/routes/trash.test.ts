@@ -4,9 +4,9 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
-const { eq } = await import('drizzle-orm');
+const { and, eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { layout, user } = await import('../db/schema.js');
+const { layout, trash: trashRows, user } = await import('../db/schema.js');
 const { Hono } = await import('hono');
 const { trash } = await import('./trash.js');
 const { putInTrash, registerTrashKind } = await import('../domain/trash/index.js');
@@ -35,13 +35,26 @@ const viewer: User = {
   name: 'Vic Viewer',
   role: 'viewer',
 };
+const operator: User = {
+  ...owner,
+  id: 'u-operator',
+  email: 'operator@example.com',
+  name: 'Owen Operator',
+  role: 'operator',
+};
 
-await db.insert(user).values([owner, viewer]);
+await db.insert(user).values([owner, viewer, operator]);
 
 registerTrashKind({
   kind: 'layout',
   table: 'layout',
   action: 'settings.write',
+  label: (row) => String(row.name),
+});
+registerTrashKind({
+  kind: 'shared',
+  table: 'layout',
+  action: 'drivers.read',
   label: (row) => String(row.name),
 });
 
@@ -57,6 +70,7 @@ function appFor(who: User) {
 
 const asOwner = appFor(owner);
 const asViewer = appFor(viewer);
+const asOperator = appFor(operator);
 const by = { id: owner.id, name: owner.name };
 
 async function aLayout(id: string, name: string) {
@@ -71,6 +85,7 @@ type Item = {
   deletedAt: string;
   purgeAfter: string;
 };
+type Page = { items: Item[]; total: number; page: number; pageSize: number };
 
 it('lists to the owner, hides from a viewer, and lets the owner restore', async () => {
   await aLayout('l-list', 'Listed Wall');
@@ -151,4 +166,54 @@ it('drops for good only for users.write, and answers 404 for an unknown id', asy
   const missingDrop = await asOwner.request('/nope', { method: 'DELETE' });
   expect(missingDrop.status).toBe(404);
   expect(await missingDrop.json()).toEqual({ error: 'no such item' });
+});
+
+it('pages the list and counts only the kinds the caller may see', async () => {
+  await db.delete(trashRows);
+  let tick = Date.parse('2026-12-01T00:00:00.000Z');
+  const putAt = async (kind: string, id: string, name: string) => {
+    await aLayout(id, name);
+    await putInTrash(kind, id, by);
+    await db
+      .update(trashRows)
+      .set({ deletedAt: new Date(tick) })
+      .where(and(eq(trashRows.kind, kind), eq(trashRows.recordId, id)));
+    tick += 1000;
+  };
+  await putAt('layout', 'l-page-0', 'Page Wall 0');
+  await putAt('layout', 'l-page-1', 'Page Wall 1');
+  await putAt('shared', 's-page-0', 'Shared Wall 0');
+  await putAt('layout', 'l-page-2', 'Page Wall 2');
+  await putAt('shared', 's-page-1', 'Shared Wall 1');
+
+  const second = await asOwner.request('/?page=2&pageSize=2');
+  expect(second.status).toBe(200);
+  const page2 = (await second.json()) as Page;
+  expect(page2.total).toBe(5);
+  expect(page2.page).toBe(2);
+  expect(page2.pageSize).toBe(2);
+  expect(page2.items.map((one) => one.label)).toEqual(['Shared Wall 0', 'Page Wall 1']);
+
+  const searched = await asOwner.request('/?q=page+wall');
+  const found = (await searched.json()) as Page;
+  expect(found.total).toBe(3);
+  expect(found.items.map((one) => one.label)).toEqual([
+    'Page Wall 2',
+    'Page Wall 1',
+    'Page Wall 0',
+  ]);
+
+  const seenByOperator = (await (await asOperator.request('/?page=1&pageSize=2')).json()) as Page;
+  expect(seenByOperator.total).toBe(2);
+  expect(seenByOperator.items.map((one) => [one.kind, one.label])).toEqual([
+    ['shared', 'Shared Wall 1'],
+    ['shared', 'Shared Wall 0'],
+  ]);
+  const operatorEnd = (await (await asOperator.request('/?page=2&pageSize=2')).json()) as Page;
+  expect(operatorEnd.total).toBe(2);
+  expect(operatorEnd.items).toEqual([]);
+
+  const seenByViewer = (await (await asViewer.request('/?page=1')).json()) as Page;
+  expect(seenByViewer.total).toBe(0);
+  expect(seenByViewer.items).toEqual([]);
 });

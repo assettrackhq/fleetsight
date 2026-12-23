@@ -8,7 +8,7 @@ const { sensor, sensorTemplate, sensorTemplateEntry, trash, vehicle } = await im
   '../../db/schema.js'
 );
 const { pendingReplays } = await import('../../adapters/engine/index.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 const { createSensor, deleteSensor } = await import('./config.js');
 const { createEntry, createTemplate, deleteEntry, deleteTemplate } = await import(
   './templateWrites.js'
@@ -38,7 +38,7 @@ it("sends a unit's sensor to the trash and restores it, asking the unit to recom
       .then((rows) => rows.some((row) => row.id === made.id)),
   ).toBe(false);
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'sensor',
     recordId: made.id,
@@ -58,7 +58,7 @@ it("sends a unit's sensor to the trash and restores it, asking the unit to recom
       .then((rows) => rows.find((row) => row.id === made.id)),
   ).toMatchObject({ name: 'Door', type: 'customDigital', formula: 'din.0' });
   expect((await pendingReplays(['v-sensor'])).has('v-sensor')).toBe(true);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });
 
 it('sends a template and its entries to the trash and restores both', async () => {
@@ -77,7 +77,7 @@ it('sends a template and its entries to the trash and restores both', async () =
     await db.select().from(sensorTemplateEntry).where(eq(sensorTemplateEntry.templateId, made.id)),
   ).toEqual([]);
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'sensor_template',
     recordId: made.id,
@@ -95,7 +95,7 @@ it('sends a template and its entries to the trash and restores both', async () =
   expect(
     await db.select().from(sensorTemplateEntry).where(eq(sensorTemplateEntry.templateId, made.id)),
   ).toMatchObject([{ id: entry.id, name: 'Door' }]);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });
 
 it('sends one entry to the trash and restores it, asking the units on its template to recompute', async () => {
@@ -116,7 +116,7 @@ it('sends one entry to the trash and restores it, asking the units on its templa
     await db.select().from(sensorTemplateEntry).where(eq(sensorTemplateEntry.id, entry.id)),
   ).toEqual([]);
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'sensor_template_entry',
     recordId: entry.id,
@@ -132,5 +132,5 @@ it('sends one entry to the trash and restores it, asking the units on its templa
     await db.select().from(sensorTemplateEntry).where(eq(sensorTemplateEntry.templateId, made.id)),
   ).toMatchObject([{ id: entry.id, name: 'Door' }]);
   expect((await pendingReplays(['v-coach'])).has('v-coach')).toBe(true);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });

@@ -6531,8 +6531,36 @@
     },
     "/v1/trash": {
       "get": {
-        "summary": "What this organisation deleted that the caller may restore, newest first.",
-        "parameters": [],
+        "summary": "What this organisation deleted that the caller may restore, newest first, a page at a time.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 100 by default.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Text the label holds, case ignored.",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -23699,9 +23727,42 @@
             "items": {
               "$ref": "#/components/schemas/TrashItem"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
-        "required": ["items"],
+        "required": ["items", "total", "page", "pageSize"],
+        "additionalProperties": false
+      },
+      "TrashQuery": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "description": "1-based. Anything unreadable means the first page.",
+            "type": "string"
+          },
+          "pageSize": {
+            "description": "Capped by the install; 100 by default.",
+            "type": "string"
+          },
+          "q": {
+            "description": "Text the label holds, case ignored.",
+            "type": "string"
+          }
+        },
         "additionalProperties": false
       },
       "Trip": {
