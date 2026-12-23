@@ -606,7 +606,7 @@ func TestPeriodicRightZoneUploadsLogNoContradiction(t *testing.T) {
 	for _, every := range []time.Duration{time.Second, 2 * time.Second, 5 * time.Second,
 		6 * time.Second, 10 * time.Second, 30 * time.Second} {
 		for _, age := range []time.Duration{0, 3 * time.Minute, 8 * time.Minute,
-			15 * time.Minute, 30 * time.Minute} {
+			15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour} {
 			cases = append(cases, tc{every: every, newestAge: age})
 		}
 	}
@@ -645,6 +645,74 @@ func TestPeriodicRightZoneUploadsLogNoContradiction(t *testing.T) {
 				t.Fatalf("right-zone uploads logged %d contradiction warnings, want 0", len(got))
 			}
 		})
+	}
+}
+
+// TestUploadBeyondContradictionBoundLogsOnce documents the calibration: a right-zone upload
+// whose newest report is older than minContradiction looks behind by that lag, which no
+// threshold can tell from a behind clock. It logs one warning per episode, while stored
+// times and the offset stay as declared.
+func TestUploadBeyondContradictionBoundLogsOnce(t *testing.T) {
+	const declared = 3 * time.Hour
+	const newestAge = 2*time.Hour + 15*time.Minute
+	const interval = 15 * time.Minute
+	const every = 30 * time.Second
+	const count = 30
+	logs := captureLogs(t)
+	path := filepath.Join(t.TempDir(), "clocks.json")
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("r", declared)
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for u := range 4 {
+		uploadAt := base.Add(time.Duration(u) * interval)
+		for i := range count {
+			event := uploadAt.Add(-newestAge - time.Duration(count-1-i)*every)
+			wall := event.Add(declared)
+			got := b.Resolve("r", wall, uploadAt)
+			want := wall.Add(-declared)
+			if !got.Equal(want) {
+				t.Fatalf("upload %d report %d stored at %s, want %s", u, i, got, want)
+			}
+			if off, ok := b.Offset("r"); !ok || off != declared {
+				t.Fatalf("upload %d report %d moved the declared zone to %v %v", u, i, off, ok)
+			}
+			if off, ok := b.Declared("r"); !ok || off != declared {
+				t.Fatalf("upload %d report %d changed the declaration to %v %v", u, i, off, ok)
+			}
+		}
+	}
+	if got := logs.matching("recorder clock behind declaration"); len(got) != 0 {
+		t.Fatalf("official behind log emitted %d times, want 0", len(got))
+	}
+	warns := logs.matching(contradictionLog)
+	if len(warns) != 1 {
+		t.Fatalf("contradiction warnings %d, want 1", len(warns))
+	}
+	if got := warns[0].attrs["declared"].String(); got != "UTC+03:00" {
+		t.Fatalf("declared %q", got)
+	}
+	if got := warns[0].attrs["reading"].String(); got != "UTC+00:45" {
+		t.Fatalf("reading %q", got)
+	}
+	if got := warns[0].attrs["behind"].Duration(); got != newestAge {
+		t.Fatalf("behind %v, want %v", got, newestAge)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]entry
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved["r"].Proven != nil {
+		t.Fatalf("a proven offset was saved: %s", raw)
+	}
+	if saved["r"].Declared == nil || *saved["r"].Declared != int(declared/time.Second) {
+		t.Fatalf("declaration not kept: %s", raw)
 	}
 }
 

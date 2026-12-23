@@ -28,8 +28,11 @@ const (
 	// Contradicting receipt bursts in a row that are logged once per episode.
 	contradictBursts = agree
 	// An upload can lag its newest report by minutes or more, which makes a right-zone clock
-	// look behind by that lag; a smaller skew cannot be told from upload lag, so only a larger
-	// contradiction, a wrong zone differing by hours, is logged.
+	// look behind by that lag. In practice upload lag stays within minutes to about two hours;
+	// an apparent skew within this bound cannot be told from lag, so it is never logged, while
+	// a larger one is logged as an observation once per episode. A right-zone upload delayed
+	// beyond the bound is indistinguishable from a behind clock: the bound is a calibration,
+	// not a correctness guarantee. Stored times are never touched either way.
 	minContradiction = 2 * time.Hour
 	// A live clock advances its wall clock and receipt together; allow several seconds of
 	// mobile bunching (latency varying 0 to 5 s), with Slack bounding the rest.
