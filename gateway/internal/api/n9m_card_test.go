@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/n9m"
+	"github.com/assettrackhq/routly/gateway/internal/live"
 )
 
 func callN9MPath(t *testing.T, apiURL, path, body string) (int, []byte, error) {
@@ -587,5 +588,38 @@ func TestN9MPullEndsWithPlaybackSession(t *testing.T) {
 			t.Fatal("the pull stayed armed after its playback session ended")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestN9MSecondUploadRefusesWhilePullOnChannel(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r)
+	rec.setOffset(t, 0)
+	r.streams.ArmPull(n9mIdent, 1, live.Arm{RequestID: "first"})
+
+	type answer struct {
+		code int
+		body []byte
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		code, body, err := callN9MPath(t, r.api, "/sd/upload",
+			`{"channel":1,"from":"2026-12-21T15:10:24Z","to":"2026-12-21T15:10:26Z","requestId":"second"}`)
+		done <- answer{code, body, err}
+	}()
+
+	_ = rec.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if payload, err := rec.frames.Next(); err == nil {
+		t.Fatalf("second upload sent %s to the recorder", payload)
+	}
+	_ = rec.conn.SetReadDeadline(time.Time{})
+
+	got := <-done
+	if got.err != nil || got.code != http.StatusConflict || decodeMap(t, got.body)["code"] != "busy" {
+		t.Fatalf("second upload answered %d %s: %v, want 409 busy", got.code, got.body, got.err)
+	}
+	if !r.streams.Pulling(n9mIdent, 1) {
+		t.Fatal("the pending pull was displaced")
 	}
 }
