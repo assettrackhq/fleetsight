@@ -86,6 +86,16 @@
         "responses": {
           "200": {
             "description": "an OpenAPI 3.1 document"
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -193,6 +203,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -230,6 +250,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -260,6 +290,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -308,6 +348,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -376,6 +426,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -462,6 +522,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -520,6 +590,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -560,6 +640,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -616,6 +706,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -664,6 +764,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -704,6 +814,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -780,6 +900,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -829,6 +959,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -863,6 +1003,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -914,6 +1064,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -944,6 +1104,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -990,6 +1160,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1048,6 +1228,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1144,6 +1334,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -1178,6 +1378,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PasskeyRequest"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1231,6 +1441,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1297,6 +1517,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1317,6 +1547,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1375,6 +1615,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1451,6 +1701,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "users.write"
@@ -1501,6 +1761,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1587,6 +1857,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1663,6 +1943,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "users.write"
@@ -1684,6 +1974,16 @@
             }
           },
           "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1730,6 +2030,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -1768,6 +2078,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -1853,6 +2173,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1908,6 +2238,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1948,6 +2288,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -2024,6 +2374,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -2082,6 +2442,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -2195,6 +2565,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "audit.read"
@@ -2216,6 +2596,16 @@
             }
           },
           "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -2312,6 +2702,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -2361,6 +2761,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -2457,6 +2867,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -2534,6 +2954,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -2563,6 +2993,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -2609,6 +3049,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -2773,6 +3223,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "audit.read"
@@ -2867,6 +3327,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2932,6 +3402,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -2989,6 +3469,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3083,6 +3573,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "unit.control"
@@ -3104,6 +3604,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3158,6 +3668,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3189,6 +3709,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3235,6 +3765,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3321,6 +3861,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3397,6 +3947,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "settings.write"
@@ -3418,6 +3978,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3464,6 +4034,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3522,6 +4102,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3595,6 +4185,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3653,6 +4253,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3764,6 +4374,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3784,6 +4404,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3830,6 +4460,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -3916,6 +4556,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3974,6 +4624,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4068,6 +4728,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "drivers.read"
@@ -4107,6 +4777,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4183,6 +4863,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "drivers.read"
@@ -4241,6 +4931,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4317,6 +5017,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "drivers.write"
@@ -4377,6 +5087,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4471,6 +5191,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "drivers.write"
@@ -4547,6 +5277,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "drivers.read"
@@ -4605,6 +5345,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -4699,6 +5449,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4775,6 +5535,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5042,6 +5812,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "tacho.read"
@@ -5100,6 +5880,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5181,6 +5971,16 @@
             }
           },
           "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5384,6 +6184,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "tacho.read"
@@ -5444,6 +6254,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5518,6 +6338,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "tacho.upload"
@@ -5549,6 +6379,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5615,6 +6455,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "502": {
             "description": "A refusal.",
             "content": {
@@ -5671,6 +6521,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "settings.write"
@@ -5712,6 +6572,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5781,6 +6651,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -5888,6 +6768,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "A refusal.",
             "content": {
@@ -5936,6 +6826,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "alerts.read"
@@ -5975,6 +6875,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6051,6 +6961,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "alerts.read"
@@ -6117,6 +7037,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -6175,6 +7105,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6259,6 +7199,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "alerts.read"
@@ -6309,6 +7259,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6368,6 +7328,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6445,6 +7415,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -6506,6 +7486,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6581,6 +7571,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -6648,6 +7648,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -6705,6 +7715,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "users.write"
@@ -6746,6 +7766,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6803,6 +7833,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -6851,6 +7891,16 @@
             }
           },
           "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -6926,6 +7976,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -6983,6 +8043,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7057,6 +8127,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "settings.write"
@@ -7105,6 +8185,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7144,6 +8234,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7217,6 +8317,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7256,6 +8366,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7312,6 +8432,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7332,6 +8462,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7431,6 +8571,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7490,6 +8640,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7574,6 +8734,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7671,6 +8841,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7753,6 +8933,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7792,6 +8982,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7848,6 +9048,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -7939,6 +9149,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -8012,6 +9232,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -8051,6 +9281,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8116,6 +9356,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8210,6 +9460,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -8294,6 +9554,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "sensors.write"
@@ -8354,6 +9624,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8440,6 +9720,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -8471,6 +9761,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8527,6 +9827,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8613,6 +9923,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -8689,6 +10009,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "sensors.write"
@@ -8749,6 +10079,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8827,6 +10167,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -8921,6 +10271,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -9005,6 +10365,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "sensors.write"
@@ -9065,6 +10435,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9159,6 +10539,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "sensors.write"
@@ -9226,6 +10616,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9285,6 +10685,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9450,6 +10860,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9560,6 +10980,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9625,6 +11055,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9672,6 +11112,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -9711,6 +11161,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9776,6 +11236,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -9854,6 +11324,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10068,6 +11548,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -10088,6 +11578,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10136,6 +11636,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10195,6 +11705,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10297,6 +11817,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "416": {
             "description": "the stored clip, photo or audio"
           },
@@ -10356,6 +11886,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -10403,6 +11943,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10477,6 +12027,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -10527,6 +12087,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10592,6 +12162,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10749,6 +12329,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "video.record"
@@ -10809,6 +12399,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -10885,6 +12485,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "media.share"
@@ -10943,6 +12553,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "media.share"
@@ -10993,6 +12613,16 @@
             }
           },
           "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11066,6 +12696,16 @@
             }
           },
           "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11152,6 +12792,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11267,6 +12917,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -11371,6 +13031,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -11419,6 +13089,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11505,6 +13185,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "sd.request"
@@ -11573,6 +13263,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "sd.request"
@@ -11602,6 +13302,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -11622,6 +13332,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11668,6 +13388,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11740,6 +13470,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11826,6 +13566,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -11892,6 +13642,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "report.save"
@@ -11923,6 +13683,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -11978,6 +13748,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -12019,6 +13799,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12104,6 +13894,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -12172,6 +13972,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "report.save"
@@ -12222,6 +14032,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12281,6 +14101,16 @@
             }
           },
           "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12357,6 +14187,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "report.run"
@@ -12423,6 +14263,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -12481,6 +14331,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12558,6 +14418,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12644,6 +14514,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -12713,6 +14593,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -12760,6 +14650,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -12788,6 +14688,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12845,6 +14755,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -12920,6 +14840,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LiveError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -13034,6 +14964,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -13123,6 +15063,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -13298,6 +15248,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-routly-action": "video.record"
@@ -13375,6 +15335,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -13388,6 +15358,16 @@
             "description": "a text/event-stream of `Shout`, and a comment every few seconds to keep it open"
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -13434,6 +15414,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -13464,6 +15454,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {
@@ -13508,6 +15508,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -13538,6 +15548,16 @@
             }
           },
           "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "A refusal.",
             "content": {
               "application/json": {

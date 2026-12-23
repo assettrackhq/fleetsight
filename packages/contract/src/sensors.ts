@@ -267,7 +267,7 @@ export const SENSOR_ROUTES: Route[] = [
     path: '/v1/vehicles/{id}/sensors/config',
     summary: "The unit's sensor definitions, in the order the panel shows them.",
     action: null,
-    answers: { 200: sensorDefs, 401: apiError, 404: apiError },
+    answers: { 200: sensorDefs, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -275,7 +275,7 @@ export const SENSOR_ROUTES: Route[] = [
     summary: 'Add a sensor at the end; the whole set is checked with it.',
     action: 'sensors.write',
     body: sensorBody,
-    answers: { 201: sensorDef, ...refusals },
+    answers: { 201: sensorDef, ...refusals, 413: apiError },
   },
   {
     method: 'patch',
@@ -283,14 +283,14 @@ export const SENSOR_ROUTES: Route[] = [
     summary: 'Change a sensor; a system sensor is fixed.',
     action: 'sensors.write',
     body: sensorPatch,
-    answers: { 200: sensorDef, ...refusals },
+    answers: { 200: sensorDef, ...refusals, 413: apiError },
   },
   {
     method: 'delete',
     path: '/v1/vehicles/{id}/sensors/config/{sensorId}',
     summary: 'Remove a sensor no other sensor reads; a system sensor is fixed.',
     action: 'sensors.write',
-    answers: { 200: okAnswer, ...refusals },
+    answers: { 200: okAnswer, ...refusals, 413: apiError },
   },
   {
     method: 'put',
@@ -300,7 +300,7 @@ export const SENSOR_ROUTES: Route[] = [
       "is passed over, since a template's sensors keep the template's order, ahead of the unit's.",
     action: 'sensors.write',
     body: sensorOrder,
-    answers: { 200: sensorDefs, ...refusals },
+    answers: { 200: sensorDefs, ...refusals, 413: apiError },
   },
   {
     method: 'post',
@@ -308,6 +308,6 @@ export const SENSOR_ROUTES: Route[] = [
     summary: "Run a sensor not yet saved beside the unit's others over its newest messages.",
     action: 'sensors.write',
     body: sensorPreviewBody,
-    answers: { 200: sensorPreview, ...refusals },
+    answers: { 200: sensorPreview, ...refusals, 413: apiError },
   },
 ];

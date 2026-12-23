@@ -25,7 +25,7 @@ export const PUSH_ROUTES: Route[] = [
     path: '/v1/push/key',
     summary: 'The key a browser subscribes with.',
     action: null,
-    answers: { 200: pushKey, 401: apiError },
+    answers: { 200: pushKey, 401: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -33,7 +33,7 @@ export const PUSH_ROUTES: Route[] = [
     summary: 'Push this browser your alarms. 400 is a push service this install does not send to.',
     action: null,
     body: pushEndpoint,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError },
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'delete',
@@ -41,13 +41,13 @@ export const PUSH_ROUTES: Route[] = [
     summary: 'Stop pushing to this browser.',
     action: null,
     body: pushEndpoint,
-    answers: { 200: okAnswer, 401: apiError },
+    answers: { 200: okAnswer, 401: apiError, 413: apiError },
   },
   {
     method: 'get',
     path: '/v1/push/latest',
     summary: 'The newest alarm you asked to hear about, which a pushed notification shows.',
     action: null,
-    answers: { 200: latestAlarm, 401: apiError },
+    answers: { 200: latestAlarm, 401: apiError, 413: apiError },
   },
 ];

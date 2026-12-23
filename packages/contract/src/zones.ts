@@ -132,7 +132,7 @@ export const ZONE_GROUP_ROUTES: Route[] = [
     path: '/v1/zone-groups',
     summary: "The install's zone groups and the zones in each.",
     action: null,
-    answers: { 200: zoneGroups, 401: apiError },
+    answers: { 200: zoneGroups, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -140,7 +140,7 @@ export const ZONE_GROUP_ROUTES: Route[] = [
     summary: 'Make a zone group, with its zones or empty.',
     action: 'zones.write',
     body: newZoneGroup,
-    answers: { 201: zoneGroup, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 201: zoneGroup, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'patch',
@@ -148,14 +148,21 @@ export const ZONE_GROUP_ROUTES: Route[] = [
     summary: 'Rename a zone group, or replace its zones.',
     action: 'zones.write',
     body: zoneGroupPatch,
-    answers: { 200: zoneGroup, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: zoneGroup,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'delete',
     path: '/v1/zone-groups/{id}',
     summary: 'The group goes; its zones stay.',
     action: 'zones.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
 ];
 
@@ -165,7 +172,7 @@ export const ZONE_ROUTES: Route[] = [
     path: '/v1/zones',
     summary: "The install's zones, with how many units are inside each now.",
     action: null,
-    answers: { 200: zones, 401: apiError },
+    answers: { 200: zones, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -173,14 +180,14 @@ export const ZONE_ROUTES: Route[] = [
     summary: 'Draw a zone. Units it covers have their visits recomputed over their whole history.',
     action: 'zones.write',
     body: zoneBody,
-    answers: { 201: zone, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 201: zone, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
   {
     method: 'get',
     path: '/v1/zones/{id}',
     summary: 'One zone.',
     action: null,
-    answers: { 200: zone, 401: apiError, 404: apiError },
+    answers: { 200: zone, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'put',
@@ -188,14 +195,21 @@ export const ZONE_ROUTES: Route[] = [
     summary: 'Replace a zone. Units it covered or covers now have their visits recomputed.',
     action: 'zones.write',
     body: zoneBody,
-    answers: { 200: zone, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: zone,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'delete',
     path: '/v1/zones/{id}',
     summary: 'The zone goes, and with it the visits the engine recorded for it.',
     action: 'zones.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -203,6 +217,6 @@ export const ZONE_ROUTES: Route[] = [
     summary: 'Who was in the zone and for how long, newest first.',
     action: null,
     query: zoneVisitQuery,
-    answers: { 200: zoneVisits, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: zoneVisits, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
 ];

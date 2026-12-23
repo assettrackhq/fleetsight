@@ -164,6 +164,26 @@ export async function createApiKey(input: {
   return { row, token: minted.token };
 }
 
+/** Mints a key only while its owner is under the install's live-key ceiling. The owner's row is
+ *  locked for the count and the insert, so two concurrent mints cannot both spend the same spare
+ *  slot and go over the cap. */
+export async function createApiKeyWithinLimit(input: {
+  name: string;
+  owner: KeyOwner;
+}): Promise<{ row: ApiKey; token: string } | { error: string }> {
+  return db.transaction(async () => {
+    const owner = (
+      await db.select({ id: user.id }).from(user).where(eq(user.id, input.owner.id)).for('update')
+    )[0];
+    if (!owner) return { error: 'no such person' };
+    const live = await listApiKeys({ owner: input.owner.id, live: true });
+    if (live.length >= limits.access.keysMost) {
+      return { error: `at most ${limits.access.keysMost} API keys: revoke one first` };
+    }
+    return createApiKey(input);
+  });
+}
+
 /** Null when there is no such key, or when `owner` is given and the key is not theirs; `revoked`
  *  is false when it was already dead and nothing changed. */
 export async function revokeApiKey(

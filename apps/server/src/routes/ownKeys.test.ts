@@ -111,6 +111,24 @@ it('refuses a key once the person holds as many as the install allows, until one
   }
 });
 
+it('holds the cap when several mints arrive at once', async () => {
+  const frank = await signIn('frank', 'owner');
+  const access = limits.access as { keysMost: number };
+  const was = access.keysMost;
+  access.keysMost = 3;
+  try {
+    const answers = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => call(frank, 'POST', undefined, { name: `key-${i}` })),
+    );
+    expect(answers.map((res) => res.status).sort()).toEqual([
+      201, 201, 201, 400, 400, 400, 400, 400,
+    ]);
+    expect(await listed(frank)).toHaveLength(3);
+  } finally {
+    access.keysMost = was;
+  }
+});
+
 it('refuses to mint in a session opened for someone else', async () => {
   const [person] = await db.select().from(user).limit(1);
   if (!person) throw new Error('no user');

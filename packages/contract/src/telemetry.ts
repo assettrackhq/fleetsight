@@ -203,7 +203,7 @@ export const TELEMETRY_ROUTES: Route[] = [
     action: null,
     readerZone: true,
     query: windowQuery.extend({ day: z.string().optional().describe('YYYY-MM-DD.') }),
-    answers: { 200: trips, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: trips, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -211,7 +211,14 @@ export const TELEMETRY_ROUTES: Route[] = [
     summary: 'What a trip was for: business, private or neither.',
     action: 'card.write',
     body: tripPurposeBody,
-    answers: { 200: tripPurposeSet, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      200: tripPurposeSet,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'get',
@@ -219,7 +226,7 @@ export const TELEMETRY_ROUTES: Route[] = [
     summary: 'The positions behind a trip or a day.',
     action: null,
     query: windowQuery,
-    answers: { 200: track, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: track, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -233,7 +240,7 @@ export const TELEMETRY_ROUTES: Route[] = [
       radiusM: z.string().describe('Metres, up to the install limit.'),
       units: z.string().optional().describe('Vehicle ids, comma-separated; none means every unit.'),
     }),
-    answers: { 200: passes, 400: apiError, 401: apiError },
+    answers: { 200: passes, 400: apiError, 401: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -242,14 +249,14 @@ export const TELEMETRY_ROUTES: Route[] = [
     action: null,
     readerZone: true,
     query: windowQuery,
-    answers: { 200: dayCounts, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: dayCounts, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
     path: '/v1/vehicles/{id}/sensors',
     summary: 'The latest reading of every sensor the unit reports.',
     action: null,
-    answers: { 200: sensors, 401: apiError, 404: apiError },
+    answers: { 200: sensors, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -267,7 +274,7 @@ export const TELEMETRY_ROUTES: Route[] = [
         .optional()
         .describe('1-based; a page holds as many units as the install reads at once.'),
     }),
-    answers: { 200: unitSensors, 401: apiError },
+    answers: { 200: unitSensors, 401: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -282,7 +289,7 @@ export const TELEMETRY_ROUTES: Route[] = [
           '1: every message in the window, unthinned, up to a cap; `truncated` says it cut.',
         ),
     }),
-    answers: { 200: sensorSeries, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: sensorSeries, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'get',
@@ -290,6 +297,6 @@ export const TELEMETRY_ROUTES: Route[] = [
     summary: 'The raw messages in a window, newest first.',
     action: null,
     query: windowQuery,
-    answers: { 200: messages, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: messages, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
 ];

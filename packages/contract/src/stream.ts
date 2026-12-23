@@ -53,6 +53,6 @@ export const STREAM_ROUTES: Route[] = [
     action: null,
     kind: 'file',
     serves: 'a text/event-stream of `Shout`, and a comment every few seconds to keep it open',
-    answers: { 200: bytes, 401: apiError, 503: apiError },
+    answers: { 200: bytes, 401: apiError, 413: apiError, 503: apiError },
   },
 ];

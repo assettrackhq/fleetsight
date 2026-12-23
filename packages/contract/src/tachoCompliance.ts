@@ -75,6 +75,7 @@ export const TACHO_COMPLIANCE_ROUTES: Route[] = [
       401: apiError,
       403: apiError,
       404: apiError,
+      413: apiError,
       500: apiError,
     },
   },

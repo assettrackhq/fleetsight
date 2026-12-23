@@ -41,7 +41,7 @@ export const TRASH_ROUTES: Route[] = [
       'What this organisation deleted that the caller may restore, newest first, a page at a time.',
     action: null,
     query: trashQuery,
-    answers: { 200: trashList, 401: apiError },
+    answers: { 200: trashList, 401: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -54,6 +54,7 @@ export const TRASH_ROUTES: Route[] = [
       403: apiError,
       404: apiError,
       409: trashConflict,
+      413: apiError,
     },
   },
   {
@@ -61,6 +62,6 @@ export const TRASH_ROUTES: Route[] = [
     path: '/v1/trash/{id}',
     summary: 'Drop a deleted record for good, before its days are up.',
     action: 'users.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
 ];

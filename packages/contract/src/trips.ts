@@ -29,7 +29,7 @@ export const TRIP_ROUTES: Route[] = [
     summary: "One trip's thread and the cards that happened during it.",
     action: null,
     query: z.object({ begin: z.string().describe('The trip start, an ISO timestamp.') }),
-    answers: { 200: tripThread, 400: apiError, 401: apiError, 404: apiError },
+    answers: { 200: tripThread, 400: apiError, 401: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'post',
@@ -37,6 +37,13 @@ export const TRIP_ROUTES: Route[] = [
     summary: 'Add a note to a trip.',
     action: 'card.write',
     body: tripCommentBody,
-    answers: { 201: comment, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+    answers: {
+      201: comment,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
 ];

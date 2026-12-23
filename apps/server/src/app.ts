@@ -67,8 +67,7 @@ const isMcpPath = (path: string) => path === '/v1/mcp' || path.startsWith('/v1/m
 const loggedPath = (path: string) => path.replace(/^(\/v1\/shared?\/)[^/]+/, '$1…');
 
 /// A body over the install's ceiling is refused before a route reads it. The ingest, MCP and
-/// tachograph upload routes carry larger caps of their own and answer in their own shapes;
-/// multipart uploads are bounded at the proxy and out of this ceiling's scope.
+/// tachograph upload routes carry larger caps of their own and answer in their own shapes.
 const boundedBody = bodyLimit({
   maxSize: limits.http.bodyBytes,
   onError: (c) =>
@@ -161,18 +160,18 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
     await next();
   });
 
+  /// Under the suite only: every answer is held to the contract's schemas, so the tests that
+  /// already call these routes are what notices a route and its description parting ways. It sits
+  /// before the body limit so a refusal that stops the request early is checked like any other.
+  if (process.env.FS_CONTRACT_CHECK === 'on') app.use('*', checkContract);
+
   app.use('/v1/*', async (c, next) => {
     const path = c.req.path;
-    const multipart = /^multipart\//i.test(c.req.header('content-type') ?? '');
-    if (multipart || path === '/v1/ingest' || path === '/v1/tacho/files' || isMcpPath(path)) {
+    if (path === '/v1/ingest' || path === '/v1/tacho/files' || isMcpPath(path)) {
       return next();
     }
     return boundedBody(c, next);
   });
-
-  /// Under the suite only: every answer is held to the contract's schemas, so the tests that
-  /// already call these routes are what notices a route and its description parting ways.
-  if (process.env.FS_CONTRACT_CHECK === 'on') app.use('*', checkContract);
 
   app.get('/health', async (c) => {
     if (!databaseAnswers()) return c.json({ error: 'the database does not answer' }, 503);

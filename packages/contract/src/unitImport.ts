@@ -65,6 +65,6 @@ export const UNIT_IMPORT_ROUTES: Route[] = [
     summary: 'Add and update units from a list by ident; a dry run says what it would do.',
     action: 'settings.write',
     body: unitImport,
-    answers: { 200: unitImported, 400: apiError, 401: apiError, 403: apiError },
+    answers: { 200: unitImported, 400: apiError, 401: apiError, 403: apiError, 413: apiError },
   },
 ];

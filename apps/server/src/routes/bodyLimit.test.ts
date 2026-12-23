@@ -28,6 +28,11 @@ it('caps a body whatever content type it is sent as', async () => {
   expect(res.status).toBe(413);
 });
 
+it('caps an oversized multipart body sent to a JSON route', async () => {
+  const res = await signIn(TOO_LARGE, { 'content-type': 'multipart/form-data; boundary=x' });
+  expect(res.status).toBe(413);
+});
+
 it('refuses a streaming body over the ceiling with no declared length', async () => {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {

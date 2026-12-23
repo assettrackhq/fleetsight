@@ -64,7 +64,7 @@ export const TACHO_DUE_ROUTES: Route[] = [
     summary: 'Every tracked vehicle unit and driver card, the soonest due first.',
     action: 'tacho.read',
     query: tachoDueQuery,
-    answers: { 200: tachoDueList, 400: apiError, ...refused },
+    answers: { 200: tachoDueList, 400: apiError, ...refused, 413: apiError },
   },
   {
     /// A vehicle whose VU file is matched is tracked from that file on its own; this sets the start
@@ -74,7 +74,7 @@ export const TACHO_DUE_ROUTES: Route[] = [
     summary: "Tracks a vehicle's unit from a day, or moves the day it is tracked from.",
     action: 'tacho.upload',
     body: tachoUnitBody,
-    answers: { 200: tachoUnit, 400: apiError, ...refused, 404: apiError },
+    answers: { 200: tachoUnit, 400: apiError, ...refused, 404: apiError, 413: apiError },
   },
   {
     method: 'delete',
@@ -82,6 +82,6 @@ export const TACHO_DUE_ROUTES: Route[] = [
     summary:
       'Stops tracking a vehicle unit; its files stay. The next matched VU file tracks it again.',
     action: 'tacho.upload',
-    answers: { 200: okAnswer, ...refused, 404: apiError },
+    answers: { 200: okAnswer, ...refused, 404: apiError, 413: apiError },
   },
 ];
