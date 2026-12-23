@@ -12,7 +12,7 @@ import { easeTarget, keepInView, look, showPlayed } from './fleet-played';
 import { markerButton, memory, oncePerFrame } from './fleet-repaint';
 import { glide } from './glide';
 import { type Hotspots, useHotspotLayer } from './hotspot-layer';
-import { type Cursor, frame, LAYER_COLOR, useMap } from './map';
+import { type Cursor, frame, LAYER_COLOR, useMap, useMapIdle } from './map';
 import { MapControls, MapLoading } from './map-controls';
 import { useMapLook } from './map-views';
 import { groupNear } from './overlap';
@@ -106,6 +106,7 @@ export function FleetMap({
 }: FleetMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const { map, theme, failed } = useMap(box);
+  const idle = useMapIdle(map);
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const groups = useRef(new Map<string, maplibregl.Marker>());
   const pin = useRef<maplibregl.Marker | null>(null);
@@ -311,7 +312,10 @@ export function FleetMap({
   }, [map, units, covered]);
 
   return (
-    <div className={cn('relative isolate size-full', className)}>
+    <div
+      data-idle={map && idle ? 'true' : 'false'}
+      className={cn('relative isolate size-full', className)}
+    >
       <div ref={box} className="size-full" />
       {map ? null : <MapLoading failed={failed} />}
       <MapControls

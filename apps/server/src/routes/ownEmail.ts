@@ -11,6 +11,7 @@ import type { User } from '../db/schema.js';
 import { personByEmail } from '../domain/people/index.js';
 import { accountLetter, readSettings } from '../domain/settings/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
+import { inBackground } from '../infra/background.js';
 import { failed } from '../infra/log.js';
 import { sendMail } from '../infra/mail.js';
 import { noteFailure } from '../infra/throttle.js';
@@ -87,8 +88,9 @@ ownEmail.post('/confirm', async (c) => {
     }),
   );
   if ('why' in done) return c.json({ error: done.why }, done.taken ? 409 : 400);
-  void asPerson(done.userId, () => tellOldAddress(done)).catch((err) =>
-    failed('email change notice failed', err),
+  inBackground(
+    asPerson(done.userId, () => tellOldAddress(done)),
+    (err) => failed('email change notice failed', err),
   );
   return c.json({ ok: true });
 });

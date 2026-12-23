@@ -7,7 +7,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     pool: 'threads',
-    env: { FS_CONTRACT_CHECK: 'on', FS_INGEST_UNSIGNED: 'yes' },
+    // FS_DATABASE_URL is blanked in the worker whatever the shell inherited; vitest.setup.ts
+    // reads the explicit opt-in FS_TEST_DATABASE_URL instead.
+    env: { FS_CONTRACT_CHECK: 'on', FS_INGEST_UNSIGNED: 'yes', FS_DATABASE_URL: '' },
     globalSetup: ['./vitest.tmpdir.ts'],
     setupFiles: ['./vitest.setup.ts'],
   },
