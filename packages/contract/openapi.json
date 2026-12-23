@@ -21741,9 +21741,10 @@
             "type": "string"
           },
           "filter": {
+            "description": "Conditions joined with `and`; each may be a condition or an `all`/`any` branch.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SpecCondition"
+              "$ref": "#/components/schemas/SpecFilter"
             }
           },
           "groupBy": {
@@ -21796,9 +21797,10 @@
             "type": "string"
           },
           "filter": {
+            "description": "Conditions joined with `and`; each may be a condition or an `all`/`any` branch.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SpecCondition"
+              "$ref": "#/components/schemas/SpecFilter"
             }
           },
           "groupBy": {
@@ -24268,6 +24270,34 @@
           }
         ]
       },
+      "SpecAll": {
+        "type": "object",
+        "properties": {
+          "all": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecFilter"
+            }
+          }
+        },
+        "required": ["all"],
+        "additionalProperties": false
+      },
+      "SpecAny": {
+        "type": "object",
+        "properties": {
+          "any": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecFilter"
+            }
+          }
+        },
+        "required": ["any"],
+        "additionalProperties": false
+      },
       "SpecCondition": {
         "type": "object",
         "properties": {
@@ -24312,6 +24342,19 @@
         },
         "required": ["key", "label", "kind", "shape"],
         "additionalProperties": false
+      },
+      "SpecFilter": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SpecCondition"
+          },
+          {
+            "$ref": "#/components/schemas/SpecAll"
+          },
+          {
+            "$ref": "#/components/schemas/SpecAny"
+          }
+        ]
       },
       "SpecGroup": {
         "type": "object",
@@ -24374,7 +24417,7 @@
             "description": "The slice of the group this metric reads: driving minutes are the trip rows.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SpecCondition"
+              "$ref": "#/components/schemas/SpecFilter"
             }
           }
         },

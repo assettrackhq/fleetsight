@@ -18,7 +18,7 @@ import { Panel, TitleInput } from '@/components/ui/panel';
 import { MenuRow, PickRow, RowGroup, SegmentRow, SwitchRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { AGG_NAME, aggsOf, freeOf } from '../unit/general/data/custom-panel';
-import { filterSummary, WidgetFilters } from '../unit/general/data/filters';
+import { filterSummary, isCondition, WidgetFilters } from '../unit/general/data/filters';
 import { FieldsPicker } from '../unit/general/fields';
 import {
   columnsOf,
@@ -78,6 +78,8 @@ export function ReportPanel({
   const columns = spec.columns ?? [];
   const shown = columns.length === 0 ? all : all.filter((c) => columns.includes(c.key));
   const filter = spec.filter ?? [];
+  const conditions = filter.filter(isCondition);
+  const branches = filter.filter((one) => !isCondition(one));
   const sort = spec.sort?.[0];
   const set = (patch: Partial<ReportTemplate>) => onSpec({ ...spec, ...patch });
   const aggs = aggsOf(catalog);
@@ -153,8 +155,11 @@ export function ReportPanel({
         >
           {() => (
             <WidgetFilters
-              conditions={filter}
-              setConditions={(next) => set({ filter: next.length ? next : undefined })}
+              conditions={conditions}
+              setConditions={(next) => {
+                const all = [...branches, ...next];
+                set({ filter: all.length ? all : undefined });
+              }}
               fields={freeOf(fields)}
               catalog={catalog}
             />

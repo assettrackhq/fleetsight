@@ -246,6 +246,17 @@ it('runs a saved report or a spec, and says why one will not run', async () => {
   expect(spec.answer.isError).toBeUndefined();
   expect((spec.data.rows as { unit?: string }[]).map((row) => row.unit)).toEqual(['Van A']);
 
+  /// A spec's limit cuts the rows, never the count: `total` says how many matched.
+  const { eq } = await import('drizzle-orm');
+  await db.insert(vehicle).values({ id: 'veh-limit', ident: 'cam-limit', name: 'Van B' });
+  const limited = await run('run_report', {
+    spec: { source: 'units', columns: ['unit'], limit: 1 },
+    ...DAY,
+  });
+  expect((limited.data.rows as unknown[]).length).toBe(1);
+  expect(limited.data.total).toBe(2);
+  await db.delete(vehicle).where(eq(vehicle.id, 'veh-limit'));
+
   /// It writes `lastRunAt`, which is why it is not advertised as a read — and the write is what is
   /// asserted here, not the annotation: a tool that quietly stopped stamping would otherwise leave
   /// this suite green, with the console's "last run" frozen and nobody the wiser.

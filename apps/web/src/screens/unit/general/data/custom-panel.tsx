@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import {
   type FieldCatalog,
-  type SpecCondition,
   type SpecField,
+  type SpecFilter,
   useLoad,
   type ViewKind,
   type Widget,
@@ -17,7 +17,7 @@ import { MenuRow, PickRow } from '@/components/ui/setting-rows';
 import { TIMES, type Time } from '@/domain/grouping';
 import { m } from '@/paraglide/messages.js';
 import { sourceLabel } from '../../../reports/spec';
-import { filterSummary, WidgetFilters } from './filters';
+import { filterSummary, isCondition, WidgetFilters } from './filters';
 import type { ExtraProps, Show } from './model';
 
 /** Rewritten to the tab's period when asked, so what is stored here never matters. */
@@ -84,7 +84,7 @@ export type Ask = {
   agg: string;
   field: string;
   group: GroupBy;
-  filter: SpecCondition[];
+  filter: SpecFilter[];
 };
 
 /** A day grouped by its own bucket or a coarser one; the day itself names no granularity. */
@@ -189,7 +189,9 @@ export function shown(widget: Widget, show: Show, by: Time = 'day'): Widget {
   const field = query?.metrics?.[0]?.as ?? widget.view.field;
   const view = { kind: KIND[show] ?? 'number', ...(field ? { field } : {}) };
   if (!query) return { ...widget, view };
-  const filter = query.filter?.filter((c) => c.value !== '' && c.value !== undefined);
+  const filter = query.filter?.filter(
+    (c) => !isCondition(c) || (c.value !== '' && c.value !== undefined),
+  );
   return {
     ...widget,
     view,
@@ -212,9 +214,13 @@ export const carriedOf = (widget: Widget | undefined) => {
   const first = widget?.query?.filter?.[0];
   const trip = TRIP[0];
   return widget?.query?.source === 'trips' &&
-    first?.field === trip?.field &&
-    first?.op === trip?.op &&
-    first?.value === trip?.value
+    first &&
+    trip &&
+    isCondition(first) &&
+    isCondition(trip) &&
+    first.field === trip.field &&
+    first.op === trip.op &&
+    first.value === trip.value
     ? 1
     : 0;
 };
@@ -256,6 +262,8 @@ export function ChartRows({ scope, config, onChange }: ExtraProps) {
   const free = freeOf(fields, Boolean(scope.unit));
   const kept = ask.filter.slice(0, carried);
   const own = ask.filter.slice(carried);
+  const conditions = own.filter(isCondition);
+  const branches = own.filter((one) => !isCondition(one));
   const set = (patch: Partial<Ask>) => {
     const next = { ...ask, ...patch };
     onChange({ ...config, widget: build(next, fieldsOf(next.source), widget) });
@@ -319,8 +327,8 @@ export function ChartRows({ scope, config, onChange }: ExtraProps) {
       >
         {() => (
           <WidgetFilters
-            conditions={own}
-            setConditions={(filter) => set({ filter: [...kept, ...filter] })}
+            conditions={conditions}
+            setConditions={(filter) => set({ filter: [...kept, ...branches, ...filter] })}
             fields={free}
             catalog={catalog}
           />

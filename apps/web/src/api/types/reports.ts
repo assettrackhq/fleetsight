@@ -13,8 +13,11 @@ export type {
   SavedReport,
   SavedReportPatch,
   SavedReports,
+  SpecAll,
+  SpecAny,
   SpecCondition,
   SpecField,
+  SpecFilter,
   SpecGroup,
   SpecMetric,
 } from '@routly/contract';

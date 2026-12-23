@@ -309,7 +309,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: 'test_alert',
     does: 'What an alert, saved or not, would have fired on one unit over its last days; nothing is written. Speed bounds are in your speed unit and sensor thresholds in the sensor’s own unit.',
-    action: 'alerts.write',
+    action: 'alerts.read',
     writes: false,
   },
   {

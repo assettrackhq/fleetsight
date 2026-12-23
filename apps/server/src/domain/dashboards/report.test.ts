@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
 const { event, vehicle } = await import('../../db/schema.js');
+const { reportTemplate } = await import('@routly/contract');
 const { newMemo, parseSpec, runSpec } = await import('./report.js');
 
 await db.insert(vehicle).values([
@@ -58,6 +59,31 @@ it('answers two widgets over one source from one dataset, and a different window
   /// April is the point: a window with nothing in it must build its own dataset, not read March's.
   expect((await answer(counted(APRIL), memo)).rows).toEqual([]);
   expect(memo.data.size).toBe(2);
+});
+
+it('runs a nested all/any filter the contract template accepts', async () => {
+  const template = reportTemplate.parse({
+    source: 'events',
+    filter: [
+      {
+        all: [
+          {
+            any: [
+              { field: 'type', op: '=', value: 'harsh_brake' },
+              { field: 'type', op: '=', value: 'overspeed' },
+            ],
+          },
+          { field: 'unitId', op: 'in', value: ['a'] },
+        ],
+      },
+    ],
+    groupBy: [{ field: 'type' }],
+    metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+  });
+  const parsed = parseSpec({ ...template, window: MARCH });
+  if ('error' in parsed) throw new Error(parsed.error);
+  const result = await runSpec(parsed.spec, 'UTC');
+  expect(result.rows).toEqual([{ type: 'harsh_brake', events: 2 }]);
 });
 
 it('answers a spec the same with a memo as without one', async () => {
