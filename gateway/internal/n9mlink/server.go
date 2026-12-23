@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 	"github.com/assettrackhq/routly/gateway/internal/meter"
@@ -90,6 +91,13 @@ func New(o Options) *Server {
 	}
 	if o.CommandWait <= 0 {
 		o.CommandWait = defaultCommandWait
+	}
+	if o.Decoder != nil {
+		if o.Decoder.Clocks == nil {
+			books, _ := clock.Open("")
+			o.Decoder.Clocks = books
+		}
+		o.Decoder.Clocks.SetFallback(o.Decoder.Loc)
 	}
 	if o.MediaDir == "" {
 		o.MediaDir = "./media"

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/n9m"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
@@ -415,7 +416,7 @@ func TestN9MAlarmPositionSpeedHundredths(t *testing.T) {
 	}
 }
 
-func TestN9MAlarmWithoutPositionReadsCurrentTimeAsDeviceClock(t *testing.T) {
+func TestN9MAlarmWithoutPositionReadsCurrentTimeAsUTC(t *testing.T) {
 	d := &Decoder{Loc: time.FixedZone("GMT-5", -5*3600), Now: func() time.Time { return fixed }}
 	raw := `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","ALARMTYPE":105,"CMDNO":248774657,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","SER":"GPS_ALARM"},"SESSION":"s1"}`
 	m, err := n9m.Parse([]byte(raw))
@@ -431,7 +432,7 @@ func TestN9MAlarmWithoutPositionReadsCurrentTimeAsDeviceClock(t *testing.T) {
 	if !ok {
 		t.Fatal("an alarm without a position was not read")
 	}
-	if want := time.Date(2025, 2, 18, 14, 16, 45, 0, time.UTC); !e.OccurredAt.Equal(want) {
+	if want := time.Date(2025, 2, 18, 9, 16, 45, 0, time.UTC); !e.OccurredAt.Equal(want) {
 		t.Fatalf("alarm time %s, want %s", e.OccurredAt, want)
 	}
 }
@@ -821,15 +822,15 @@ func TestN9MAlarmPositionWithPWithoutFixCopiesLastFix(t *testing.T) {
 	}
 }
 
-func TestN9MAlarmPositionWithoutPReadsCurrentTimeAsDeviceClock(t *testing.T) {
+func TestN9MAlarmPositionWithoutPReadsCurrentTimeAsUTC(t *testing.T) {
 	d := &Decoder{Loc: time.FixedZone("GMT-5", -5*3600), Now: func() time.Time { return fixed }}
 	a := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Motion","SER":"MD","ALARMTYPE":2,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"},"SESSION":"s1"}`)
 	lastFix := contract.Position{
-		Ident: "00D2000001", OccurredAt: time.Date(2025, 2, 18, 14, 16, 40, 0, time.UTC),
+		Ident: "00D2000001", OccurredAt: time.Date(2025, 2, 18, 9, 16, 40, 0, time.UTC),
 		Lat: -33.9, Lon: 151.2, SpeedKmh: 7, HeadingDeg: 50, AltitudeM: 12,
 	}
 	pos := d.N9MAlarmPosition("00D2000001", lastFix, a)
-	if want := time.Date(2025, 2, 18, 14, 16, 45, 101_000_000, time.UTC); !pos.OccurredAt.Equal(want) {
+	if want := time.Date(2025, 2, 18, 9, 16, 45, 101_000_000, time.UTC); !pos.OccurredAt.Equal(want) {
 		t.Fatalf("alarm position time %s, want %s", pos.OccurredAt, want)
 	}
 	if pos.Lat != lastFix.Lat || pos.Lon != lastFix.Lon || pos.SpeedKmh != lastFix.SpeedKmh ||
@@ -887,5 +888,100 @@ func TestN9MAlarmPositionStartsSortBeforeEnds(t *testing.T) {
 	pre := d.N9MAlarmPosition("00D2000001", contract.Position{}, n9mAlarmFromJSON(t, d, raw(2, 0)))
 	if !pre.OccurredAt.Equal(base.Add(100 * time.Millisecond)) {
 		t.Fatalf("other CMDTYPE time %s", pre.OccurredAt)
+	}
+}
+
+func TestN9MPositionWithoutFixUsesTheDeclaredRecorderZone(t *testing.T) {
+	want := time.Date(2026, 12, 23, 9, 9, 13, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		minutes int
+		local   string
+	}{
+		{"utc", 0, "20261223090913"},
+		{"east", 180, "20261223120913"},
+		{"half hour", 330, "20261223143913"},
+		{"west", -300, "20261223040913"},
+	} {
+		books, err := clock.Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		books.Declare("00D2000001", time.Duration(tc.minutes)*time.Minute)
+		d := &Decoder{Loc: time.UTC, Clocks: books, Now: func() time.Time { return fixed }}
+		raw := `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUS","PARAMETER":{"ACC":{"A":1},"P":{"C":0,"H":0,"J":"151.209290","S":0,"T":"` + tc.local + `","V":1,"W":"-33.868820"}}}`
+		m, err := n9m.Parse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := m.IOStatus(d.LocOf("00D2000001"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pos, _ := d.N9MPosition("00D2000001", st.Position, st.Ignition)
+		if !pos.OccurredAt.Equal(want) {
+			t.Errorf("%s: time %s, want %s", tc.name, pos.OccurredAt, want)
+		}
+	}
+}
+
+func TestN9MCurrentTimeIsUTCOrDefaultLocalWithinSlack(t *testing.T) {
+	at := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		offset time.Duration
+		local  bool
+	}{
+		{"utc+3 utc", 3 * time.Hour, false},
+		{"utc+3 local", 3 * time.Hour, true},
+		{"utc-5 utc", -5 * time.Hour, false},
+		{"utc-5 local", -5 * time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			books, err := clock.Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			books.Declare("00D2000001", tc.offset)
+			d := &Decoder{Loc: time.UTC, Clocks: books, Now: func() time.Time { return at }}
+			current := at
+			if tc.local {
+				wall := at.Add(tc.offset)
+				current = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), 0, time.UTC)
+			}
+			raw := `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","ALARMTYPE":105,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":` + strconv.FormatInt(current.Unix(), 10) + `,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","SER":"GPS_ALARM"},"SESSION":"s1"}`
+			m, err := n9m.Parse([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := m.Alarm(d.LocOf("00D2000001"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, ok := d.N9MAlarm(Frame{Ident: "00D2000001"}, a)
+			if !ok {
+				t.Fatal("alarm was not read")
+			}
+			if !e.OccurredAt.Equal(at) {
+				t.Fatalf("CURRENTTIME came out %s, want %s", e.OccurredAt, at)
+			}
+		})
+	}
+}
+
+func TestN9MRowsAreMarkedUTC(t *testing.T) {
+	d := newDecoder()
+	pos, _ := d.n9mPosition("00D2000001", fixed, 1, 2, 3, 4, 5, true, nil)
+	if !pos.UTC {
+		t.Fatal("an N9M position was not marked UTC")
+	}
+	a := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","ALARMTYPE":105,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","SER":"GPS_ALARM"},"SESSION":"s1"}`)
+	apos := d.N9MAlarmPosition("00D2000001", contract.Position{}, a)
+	if !apos.UTC {
+		t.Fatal("an N9M alarm position was not marked UTC")
+	}
+	e, ok := d.N9MAlarm(Frame{Ident: "00D2000001"}, a)
+	if !ok || !e.UTC {
+		t.Fatalf("an N9M alarm event was not marked UTC: %+v %v", e, ok)
 	}
 }

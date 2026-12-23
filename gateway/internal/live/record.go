@@ -16,6 +16,8 @@ import (
 type Recording struct {
 	Ident   string
 	Channel int
+	// UTC is true when the frames were fed from a recorder whose clock was already UTC.
+	UTC bool
 	// RequestID and FootageAt are set on a card pull played back into a recording: the
 	// platform's request it answers, and when the footage itself was filmed.
 	RequestID string
@@ -197,6 +199,7 @@ type recorder struct {
 	path     string
 	channel  int
 	ident    string
+	utc      bool
 	started  time.Time
 	problems *tail
 	// waiting is true until the next key frame. An MP4 that starts on a P frame opens on
@@ -219,7 +222,7 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 	}
 	started := time.Now().UTC()
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
-	rec := &recorder{path: path, ident: ident, channel: channel, started: started, problems: &tail{}, waiting: true, arm: arm}
+	rec := &recorder{path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm}
 	// Before the frame rate is known the recording waits with the stream, and starts with it.
 	if w.fps > 0 {
 		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps); err != nil {
@@ -290,7 +293,7 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) *Recording {
 		}
 	}
 
-	out := Recording{Ident: rec.ident, Channel: rec.channel, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),
+	out := Recording{Ident: rec.ident, Channel: rec.channel, UTC: rec.utc, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),
 		RequestID: rec.arm.RequestID, FootageAt: rec.arm.FootageAt}
 	if rec.fps > 0 && rec.last >= rec.first && !rec.waiting {
 		// The last frame lasts one frame's time, as the file plays it.

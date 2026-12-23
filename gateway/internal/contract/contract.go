@@ -42,6 +42,8 @@ type Position struct {
 	// Params is everything else the report carried as <protocol>.<native id>, value as sent
 	// (docs/devices.md), beside the reserved `position.valid`. Meaning and scale are the sensors'.
 	Params map[string]any `json:"params,omitempty"`
+	// UTC is true when the gateway already converted this row's time to UTC.
+	UTC bool `json:"utc,omitempty"`
 }
 
 // Event maps onto VideoEvent in the contract. The platform fills vehicleId, driverId,
@@ -68,6 +70,8 @@ type Event struct {
 	// Detail carries the per-type extras the standard defines: fatigue level, deviation side,
 	// distance to the vehicle in front. Screens may show them; nothing depends on them.
 	Detail map[string]any `json:"detail,omitempty"`
+	// UTC is true when the gateway already converted this row's time to UTC.
+	UTC bool `json:"utc,omitempty"`
 }
 
 // Media maps onto MediaRef. The gateway stores the bytes and reports where they went;
@@ -95,6 +99,8 @@ type Media struct {
 	// made of a card played back: StartedAt stays the moment it was kept, which is what ties
 	// it to the viewer's recording.
 	FilmedAt *time.Time `json:"filmedAt,omitempty"`
+	// UTC is true when the gateway already converted this row's time to UTC.
+	UTC bool `json:"utc,omitempty"`
 }
 
 // Upload is a camera saying how a card pull ended (0x1206). It is separate from Media

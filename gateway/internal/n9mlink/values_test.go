@@ -8,8 +8,10 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/assettrackhq/n9m"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 )
 
 type capturedLog struct {
@@ -225,5 +227,81 @@ func TestN9MDevInfoChangeWithoutWLMIsUnchanged(t *testing.T) {
 	seen := raw.Seen()
 	if len(seen) != 1 || seen[0].Kind != "message" || seen[0].Ident != "00D204C553" {
 		t.Fatalf("non-WLM report raw log: %+v", seen)
+	}
+}
+
+func TestN9MStatusWhileHoldingStaysInOrder(t *testing.T) {
+	for _, known := range []bool{true, false} {
+		t.Run("known="+map[bool]string{true: "yes", false: "no"}[known], func(t *testing.T) {
+			old := zoneWait
+			zoneWait = 2 * time.Second
+			t.Cleanup(func() { zoneWait = old })
+			clk := &fixedClock{at: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+			books, err := clock.Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if known {
+				books.Declare("00D204C553", 3*time.Hour)
+			}
+			addr, plat, _, _ := newRigAt(t, clk.now, books)
+			c, frames := connectTestRecorder(t, addr)
+			sendJSON(t, c, syntheticIOPositionFrame("20261223150000", 1))
+			sendJSON(t, c, `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUSINFO","PARAMETER":{"ACC":{"A":0},"IO":[{"NAME":"Sensor1","NSER":"S1","S":1,"SNO":1}],"TIMESTAMP":1797698677},"SESSION":"s1"}`)
+			sendJSON(t, c, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"TIMEP":{"OFS":180}}},"SESSION":"s1"}`)
+			sendJSON(t, c, string(sample(t, "keepalive.json")))
+			if ack := readJSON(t, frames); ack["OPERATION"] != "KEEPALIVE" {
+				t.Fatalf("sync keepalive got %v", ack)
+			}
+			if _, err := c.Write(syntheticBinaryPositionFrame("20261223145900")); err != nil {
+				t.Fatal(err)
+			}
+			got := waitPositions(t, plat, 2)
+			if got[0].Params["engine.ignition.status"] != true {
+				t.Fatalf("first position ignition %v, want true", got[0].Params["engine.ignition.status"])
+			}
+			if got[1].Params["engine.ignition.status"] != false {
+				t.Fatalf("second position ignition %v, want false from the status report", got[1].Params["engine.ignition.status"])
+			}
+		})
+	}
+}
+
+func TestN9MHeldTelemetryModemAndAckStayInOrder(t *testing.T) {
+	old := zoneWait
+	zoneWait = 2 * time.Second
+	t.Cleanup(func() { zoneWait = old })
+	clk := &fixedClock{at: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+	books, err := clock.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, plat, _, _ := newRigAt(t, clk.now, books)
+	c, frames := connectTestRecorder(t, addr)
+	sendJSON(t, c, syntheticIOPositionFrame("20261223150000", 1))
+	sendFrame(t, c, sample(t, "telemetry-02.json"))
+	if ack := readJSON(t, frames); ack["TASKID"] != "network_task_1739870362398528" {
+		t.Fatalf("telemetry was not acknowledged at once: %v", ack)
+	}
+	sendFrame(t, c, sample(t, "dev-info-change-wlm.json"))
+	sendJSON(t, c, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"TIMEP":{"OFS":180}}},"SESSION":"s1"}`)
+	sendJSON(t, c, string(sample(t, "keepalive.json")))
+	if ack := readJSON(t, frames); ack["OPERATION"] != "KEEPALIVE" {
+		t.Fatalf("telemetry acknowledged again on release: %v", ack)
+	}
+	if _, err := c.Write(syntheticBinaryPositionFrame("20261223145900")); err != nil {
+		t.Fatal(err)
+	}
+	got := waitPositions(t, plat, 2)
+	if _, ok := got[0].Params["external.powersource.voltage"]; ok {
+		t.Fatalf("telemetry after the first position landed on it: %+v", got[0].Params)
+	}
+	if _, ok := got[0].Params["gsm.signal.level"]; ok {
+		t.Fatalf("modem after the first position landed on it: %+v", got[0].Params)
+	}
+	if got[1].Params["external.powersource.voltage"] != float64(1240) ||
+		got[1].Params["device.temperature"] != float64(3700) ||
+		got[1].Params["gsm.signal.level"] != float64(4) {
+		t.Fatalf("telemetry and modem did not stay for the next position: %+v", got[1].Params)
 	}
 }

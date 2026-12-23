@@ -21,6 +21,7 @@ import (
 	"github.com/assettrackhq/n9m"
 
 	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
 	"github.com/assettrackhq/routly/gateway/internal/rawlog"
@@ -55,6 +56,24 @@ func (p *platform) positions() []contract.Position {
 
 func newRig(t *testing.T) (string, *platform, *rawlog.Log) {
 	t.Helper()
+	addr, plat, raw, _ := newRigFull(t)
+	return addr, plat, raw
+}
+
+func newRigFull(t *testing.T) (string, *platform, *rawlog.Log, *Server) {
+	t.Helper()
+	books, err := clock.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newRigAt(t, time.Now, books)
+}
+
+func newRigAt(t *testing.T, now func() time.Time, books *clock.Book) (string, *platform, *rawlog.Log, *Server) {
+	t.Helper()
+	if now == nil {
+		now = time.Now
+	}
 	plat := &platform{}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var b contract.Batch
@@ -81,13 +100,13 @@ func newRig(t *testing.T) (string, *platform, *rawlog.Log) {
 	}
 	t.Cleanup(func() { _ = raw.Close() })
 	srv := New(Options{
-		Decoder: &decode.Decoder{Loc: time.UTC, Now: time.Now}, Sink: out, Raw: raw,
+		Decoder: &decode.Decoder{Loc: time.UTC, Clocks: books, Now: now}, Sink: out, Raw: raw,
 		Allow:          &admit.Allowlist{Fixed: []string{"00D204C553"}},
 		PreAuthTimeout: 5 * time.Second, SessionIdle: time.Minute, ActivityReport: time.Minute,
 	})
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return l.Addr().String(), plat, raw
+	return l.Addr().String(), plat, raw, srv
 }
 
 func dial(t *testing.T, addr string) (net.Conn, *n9m.FrameReader) {
