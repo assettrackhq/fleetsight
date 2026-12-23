@@ -5,7 +5,8 @@ import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine'
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
 import { interval, telemetry, vehicle } from '../../db/schema.js';
-import { engineContext, TENANT } from './context.js';
+import type { RunSettings } from '../../domain/settings/index.js';
+import { engineContext, engineContextIn, TENANT } from './context.js';
 
 type TelemetrySelect = Pick<
   Row<typeof telemetry>,
@@ -210,6 +211,13 @@ export const jobContext: JobContext = {
     },
   },
 };
+
+/// The job context for one sweep, with the zone it already read rather than a setting read of its
+/// own for every schedule filter.
+export function jobContextIn(run?: RunSettings): JobContext {
+  if (!run) return jobContext;
+  return { ...jobContext, profiles: engineContextIn(run).profiles };
+}
 
 /// A recompute's read of a unit's stored fixes, a chunk at a time and oldest first: from `from` on,
 /// or after it once a chunk has ended there, at most `most` of them. A unit has one fix per moment.
