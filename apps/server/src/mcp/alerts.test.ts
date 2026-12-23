@@ -110,7 +110,7 @@ it("refuses save_alert to an operator's key, which may still read alerts", async
   expect(listed.isError).toBeFalsy();
 });
 
-it('refuses list_alerts and alert_firings to a key without alerts.read', async () => {
+it('refuses list_alerts, alert_firings and test_alert to a key without alerts.read', async () => {
   const key = { ...CALLER.key, id: 'key-blind', role: 'viewer', actions: [] };
   const client = new Client({ name: 'test', version: '0' });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -124,6 +124,31 @@ it('refuses list_alerts and alert_firings to a key without alerts.read', async (
     };
     expect(answer.structuredContent?.code).toBe('not_allowed');
   }
+  const tested = (await client.callTool({
+    name: 'test_alert',
+    arguments: { alert: fatigue, unitId: 'veh-1', days: 1 },
+  })) as { structuredContent?: { code?: string } };
+  expect(tested.structuredContent?.code).toBe('not_allowed');
+});
+
+it('lets a key holding only alerts.read test an alert without writing one', async () => {
+  const key = { ...CALLER.key, id: 'key-reader', role: 'viewer', actions: ['alerts.read'] };
+  const client = new Client({ name: 'test', version: '0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientSide),
+    createFleetMcpServer({ key: key as typeof CALLER.key }).connect(serverSide),
+  ]);
+  const tested = (await client.callTool({
+    name: 'test_alert',
+    arguments: { alert: fatigue, unitId: 'veh-1', days: 1 },
+  })) as { isError?: boolean; structuredContent?: { total?: number; code?: string } };
+  expect(tested.isError).toBeFalsy();
+  expect(tested.structuredContent?.total).toBe(0);
+  const saved = (await client.callTool({ name: 'save_alert', arguments: fatigue })) as {
+    structuredContent?: { code?: string };
+  };
+  expect(saved.structuredContent?.code).toBe('not_allowed');
 });
 
 it('lets a key set no outside address, and keep only those a person already set', async () => {

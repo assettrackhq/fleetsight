@@ -107,7 +107,12 @@ export function createReports<C = undefined, S extends string = string>(
    * statement over today's maths, and a fleet's week is thousands of rows, not millions. The upgrade
    * path is per source: a source learns to answer grouped, and this pipeline stays as it is.
    */
-  async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
+  async function runSpecCounted(
+    spec: ReportSpec,
+    inZone: string,
+    memo?: Memo,
+    ctx?: C,
+  ): Promise<{ answer: Answer; total: number }> {
     const metrics = spec.metrics ?? [];
     const levels = levelsOf(spec.groupBy, spec.source);
     const columns = (spec.columns ?? []).map((key) => {
@@ -125,7 +130,7 @@ export function createReports<C = undefined, S extends string = string>(
     const ids = idsIn(spec.filter);
     const found = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
     if (!from || !to || found.length === 0)
-      return { columns, rows: [], totals: null, ranAt, credits };
+      return { answer: { columns, rows: [], totals: null, ranAt, credits }, total: 0 };
 
     const zone = spec.window.tz ?? inZone;
     const scope: Scope = {
@@ -156,15 +161,33 @@ export function createReports<C = undefined, S extends string = string>(
     }
     const limited = spec.limit !== undefined ? rows.slice(0, spec.limit) : rows;
     return {
-      columns,
-      rows: limited,
-      totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
-      ranAt,
-      credits,
+      answer: {
+        columns,
+        rows: limited,
+        totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
+        ranAt,
+        credits,
+      },
+      /// The count before the limit cut it: what matched, not what fits in the answer.
+      total: rows.length,
     };
   }
 
-  return { SOURCES, FIELDS, DIMENSIONS, fieldOf, columnOf, parseSpec, runSpec, newMemo };
+  async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
+    return (await runSpecCounted(spec, inZone, memo, ctx)).answer;
+  }
+
+  return {
+    SOURCES,
+    FIELDS,
+    DIMENSIONS,
+    fieldOf,
+    columnOf,
+    parseSpec,
+    runSpec,
+    runSpecCounted,
+    newMemo,
+  };
 }
 
 export type Reports<C = undefined> = ReturnType<typeof createReports<C, string>>;

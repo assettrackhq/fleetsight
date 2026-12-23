@@ -91,6 +91,25 @@ export const specCondition = answer({
 }).meta({ id: 'SpecCondition' });
 export type SpecCondition = z.infer<typeof specCondition>;
 
+export type SpecAll = { all: SpecFilter[] };
+export type SpecAny = { any: SpecFilter[] };
+export type SpecFilter = SpecCondition | SpecAll | SpecAny;
+
+/// Every branch of a list has to hold: the list itself is the `and` of its conditions.
+export const specAll: z.ZodType<SpecAll> = answer({
+  all: z.array(z.lazy(() => specFilter)).min(1),
+}).meta({ id: 'SpecAll' });
+
+/// Any branch of a list holds: akin to an `or` of its conditions.
+export const specAny: z.ZodType<SpecAny> = answer({
+  any: z.array(z.lazy(() => specFilter)).min(1),
+}).meta({ id: 'SpecAny' });
+
+/// One filter as the engine runs it: a condition, or a branch of `all`/`any` holding its own.
+export const specFilter: z.ZodType<SpecFilter> = z
+  .union([specCondition, specAll, specAny])
+  .meta({ id: 'SpecFilter' });
+
 export const specGroup = answer({
   field: z.string(),
   granularity: z.string().optional().describe('For a time field: one of `granularities`.'),
@@ -104,7 +123,7 @@ export const specMetric = answer({
   label: z.string().optional(),
   align: z.literal('right').optional(),
   where: z
-    .array(specCondition)
+    .array(specFilter)
     .optional()
     .describe('The slice of the group this metric reads: driving minutes are the trip rows.'),
 }).meta({ id: 'SpecMetric' });
@@ -112,7 +131,10 @@ export type SpecMetric = z.infer<typeof specMetric>;
 
 const specShape = {
   source: z.string(),
-  filter: z.array(specCondition).optional(),
+  filter: z
+    .array(specFilter)
+    .optional()
+    .describe('Conditions joined with `and`; each may be a condition or an `all`/`any` branch.'),
   groupBy: z.array(specGroup).optional(),
   metrics: z.array(specMetric).optional(),
   columns: z.array(z.string()).optional(),

@@ -332,6 +332,47 @@ it('reads rows kept before templates as the templates they ask, and leaves the r
   expect(ran.columns.map((c) => c.key)).toEqual(['type', 'n']);
 });
 
+it('leaves out a stored row whose query no longer parses, and refuses one on save', async () => {
+  await db.insert(savedReport).values({
+    id: 'old-bad-tree',
+    name: 'Broken tree',
+    query: { source: 'events', filter: [{ all: 'not a list' }] },
+  });
+
+  /// The row is still there; it is the listing that cannot serve it as a template.
+  const list = (await (await app.request('/reports/saved')).json()) as {
+    reports: { id: string }[];
+  };
+  expect(list.reports.map((one) => one.id)).not.toContain('old-bad-tree');
+  expect((await db.select().from(savedReport)).some((row) => row.id === 'old-bad-tree')).toBe(true);
+
+  const bad = await post('/reports/saved', {
+    name: 'Broken tree',
+    spec: { source: 'events', filter: [{ all: 'not a list' }] },
+  });
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toMatchObject({ error: expect.any(String) });
+
+  const nested = {
+    source: 'events',
+    filter: [
+      {
+        all: [
+          {
+            any: [
+              { field: 'type', op: '=', value: 'harsh_brake' },
+              { field: 'type', op: '=', value: 'overspeed' },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const made = await post('/reports/saved', { name: 'Nested', spec: nested });
+  expect(made.status).toBe(201);
+  expect(((await made.json()) as { spec: unknown }).spec).toEqual(nested);
+});
+
 it('runs a template by id over a scope of units and groups, and stamps only that template', async () => {
   await addVehicle('v-g1', 'Group One');
   await addVehicle('v-g2', 'Group Two');
