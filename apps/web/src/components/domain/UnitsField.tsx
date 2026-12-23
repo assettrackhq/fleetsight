@@ -21,6 +21,8 @@ export function UnitsField({
   onChange,
   pickGroups,
   one,
+  groupsError,
+  onRetryGroups,
 }: {
   units: PickUnit[];
   groups?: PickGroup[];
@@ -29,6 +31,9 @@ export function UnitsField({
   pickGroups?: boolean;
   /** Exactly one unit, and a pick closes the list. */
   one?: boolean;
+  /** The groups request failed: the picker says so and offers the retry. */
+  groupsError?: string | null;
+  onRetryGroups?: () => void;
 }) {
   const layer = useLayer();
   const [open, setOpen] = useState(false);
@@ -64,6 +69,8 @@ export function UnitsField({
             }}
             pickGroups={pickGroups}
             one={one}
+            groupsError={groupsError}
+            onRetryGroups={onRetryGroups}
           />
         </Popover.Content>
       </Popover.Portal>
