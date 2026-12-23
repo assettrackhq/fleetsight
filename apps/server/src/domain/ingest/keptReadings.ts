@@ -11,6 +11,7 @@ import {
   CAMERA_TYPES,
   compileSet,
   feeding,
+  type SensorDefs,
   type SensorValue,
   sdStateOf,
   sensorsOf,
@@ -67,8 +68,9 @@ export async function keepReadings(
   entries: VehicleMessages[],
   heardBefore: Map<string, Date>,
   seq?: number,
+  known?: SensorDefs,
 ): Promise<Moment[]> {
-  const defs = await sensorsOf(entries.map((e) => e.vehicleId));
+  const defs = known ?? (await sensorsOf(entries.map((e) => e.vehicleId)));
   const units = entries.flatMap((entry) => {
     const fed = feeding(defs.get(entry.vehicleId) ?? [], KEPT);
     const set = compileSet(fed);

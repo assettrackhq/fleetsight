@@ -40,6 +40,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
             id: found.id,
             name: found.name,
             cards: found.definition.cards.length,
+            version: found.version,
             updatedAt: found.updatedAt.toISOString(),
             definition: found.definition,
           },
@@ -51,6 +52,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         id: one.id,
         name: one.name,
         cards: one.definition.cards.length,
+        version: one.version,
         updatedAt: one.updatedAt.toISOString(),
       }));
       return ok(

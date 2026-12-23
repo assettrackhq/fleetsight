@@ -4,7 +4,7 @@ import { limits } from '../config/limits.js';
 import { DAY_MS, HOUR_MS } from '../config/time.js';
 import { dropFiringsBefore } from '../domain/alerts/index.js';
 import { dropToolCallsBefore } from '../domain/core/index.js';
-import { dropDeviceLogBefore } from '../domain/fleet/index.js';
+import { dropDeletedUnitViews, dropDeviceLogBefore } from '../domain/fleet/index.js';
 import { dropPositionsBefore, dropSetAside } from '../domain/ingest/index.js';
 import { expireClips } from '../domain/media/index.js';
 import { dropAuditBefore, dropRequestsBefore, readSettings } from '../domain/settings/index.js';
@@ -23,6 +23,7 @@ export interface Swept {
   firings: number;
   requests: number;
   trash: number;
+  unitViews: number;
 }
 
 const before = (now: Date, ms: number) => new Date(now.getTime() - ms);
@@ -46,6 +47,7 @@ export async function sweep(now = new Date()): Promise<Swept> {
     firings: await past(dropFiringsBefore),
     requests: await past(dropRequestsBefore),
     trash: await purgeTrash(now),
+    unitViews: await dropDeletedUnitViews(now),
   };
 }
 

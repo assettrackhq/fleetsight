@@ -25,6 +25,7 @@ import {
   type EvalState,
   evaluateFrom,
   feeding,
+  type SensorDefs,
   type SensorValue,
   sensorsOf,
   usesPrev,
@@ -162,6 +163,7 @@ async function protocolIgnition(ids: string[]): Promise<Map<string, SensorDef>> 
  * `ask` names the recompute the entries are a chunk of; without one they are the live feed's.
  * `draft` names the alerts whose sensors are read in place of those covering the unit, for a test
  * over history, which reads no span memory and leaves none.
+ * `known` is the units' sensors when the caller already read them for the batch.
  * One statement for the sensors and one for the messages whatever the batch holds, and the
  * parameters beyond the columns only when a formula reads one.
  */
@@ -169,11 +171,12 @@ export async function engineInputs(
   entries: VehicleMessages[],
   ask?: string,
   draft?: Pick<AlertRow, 'trigger'>[],
+  known?: SensorDefs,
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
   const ids = entries.map((e) => e.vehicleId);
   const [defs, alerts] = await Promise.all([
-    sensorsOf(ids),
+    known ?? sensorsOf(ids),
     draft ? new Map<string, AlertRow[]>() : alertsFor(ids),
   ]);
   const bare = await protocolIgnition(

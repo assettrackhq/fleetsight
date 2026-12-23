@@ -1,26 +1,22 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { METRES_PER_KM, SECOND_MS } from '@routly/contract';
-import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, like, lt, min, ne, sql } from 'drizzle-orm';
 import {
-  haversineDistance,
   IntervalEngine,
   IntervalSweeper,
   type JobContext,
   type NormalizedMessage,
 } from 'fleet-telematics-engine';
-import { limits } from '../../config/limits.js';
-import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import { calcState, telemetry } from '../../db/schema.js';
+import { calcState, interval, telemetry } from '../../db/schema.js';
+import type { RunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { TENANT, tripsOf } from './context.js';
-import { jobContext } from './jobContext.js';
+import { dropJumps, type Fix } from './fixJumps.js';
+import { jobContext, jobContextIn } from './jobContext.js';
 import { savePending, withUnheard } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
-
-export type Fix = { at: Date; lat: number; lon: number };
 
 /// The engine's names for what it keeps per unit. The connectivity monitor keeps its own state under
 /// the same prefix and writes intervals of its own, and neither is recomputed from fixes.
@@ -75,49 +71,6 @@ const ahead = (pending: Pending, at: Date) => {
 const throughEngine = async (batch: VehicleMessages[], feeder = DB_FEEDER): Promise<Transition[]> =>
   (await new IntervalEngine(feeder.context).process(batch)).transitions;
 
-export const fixOf = (m: NormalizedMessage): Fix | undefined =>
-  m.lat === null || m.lon === null ? undefined : { at: m.timestamp, lat: m.lat, lon: m.lon };
-
-/// A silence as long as the unit's gap excuses any distance: it may have been carried, or driven
-/// with no fix.
-function plausible(a: Fix, b: Fix, gap: number): boolean {
-  const ms = b.at.getTime() - a.at.getTime();
-  if (ms >= gap) return true;
-  const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / METRES_PER_KM;
-  return km <= (limits.units.jumpKmh * Math.max(ms, SECOND_MS)) / HOUR_MS;
-}
-
-/**
- * The fixes without the ones that jump. A fix too far from the last kept one is held back, and kept
- * only if the next agrees with it: then the unit was really there, and the fix before was the bad
- * one. A held fix nothing follows is dropped, so one bad fix costs at most one good one.
- */
-export function dropJumps(
-  messages: NormalizedMessage[],
-  prior: Fix | undefined,
-  gap: number,
-): NormalizedMessage[] {
-  const kept: NormalizedMessage[] = [];
-  let last = prior;
-  let held: NormalizedMessage | undefined;
-  for (const message of messages) {
-    const here = fixOf(message);
-    if (!here) continue;
-    const heldAt = held && fixOf(held);
-    if (!last || plausible(last, here, gap)) {
-      kept.push(message);
-    } else if (held && heldAt && plausible(heldAt, here, gap)) {
-      kept.push(held, message);
-    } else {
-      held = message;
-      continue;
-    }
-    last = here;
-    held = undefined;
-  }
-  return kept;
-}
-
 /// The unit's engine states, minus the monitor's.
 export function statesOf(vehicleId: string) {
   return and(
@@ -129,9 +82,48 @@ export function statesOf(vehicleId: string) {
 
 export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
 
+/// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
+/// closed shortly before it that a fix at `at` would have kept going: a trip a silence closed while
+/// the batches inside it were still on their way rejoins them.
+export async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
+  let from = at;
+  for (;;) {
+    const spans = (
+      await db
+        .select({ begin: min(interval.begin) })
+        .from(interval)
+        .where(
+          and(
+            eq(interval.vehicleId, vehicleId),
+            ne(interval.type, MONITOR_TYPE),
+            lt(interval.begin, from),
+            gte(interval.end, new Date(from.getTime() - still)),
+          ),
+        )
+    )[0]?.begin;
+    let earliest = spans ? spans.getTime() : from.getTime();
+    for (const row of await db
+      .select(columns(calcState))
+      .from(calcState)
+      .where(statesOf(vehicleId))) {
+      for (const part of Object.values(row.state as Partitioned)) {
+        const began = part.openedAt ?? part.pendingSince;
+        if (began) earliest = Math.min(earliest, Date.parse(began));
+      }
+    }
+    if (earliest >= from.getTime()) return from;
+    from = new Date(earliest);
+  }
+}
+
 /// Where the engine keeps what it reads and writes while fixes are fed, and how what a silence
 /// left pending is dropped from it.
 export type Feeder = { context: JobContext; dropPending(vehicleId: string): Promise<void> };
+
+/// The feeder for one batch or sweep, with the zone it already read for its calculators' profiles.
+export function feederIn(run?: RunSettings): Feeder {
+  return run ? { ...DB_FEEDER, context: jobContextIn(run) } : DB_FEEDER;
+}
 
 /// The engine's states and intervals in the database, as the live feed and a recompute keep them.
 export const DB_FEEDER: Feeder = {
@@ -289,7 +281,9 @@ export async function feed(
   perVehicle: VehicleMessages[],
   prior: Map<string, Fix>,
   now = new Date(),
+  run?: RunSettings,
 ): Promise<Transition[]> {
+  const feeder = feederIn(run);
   const ids = perVehicle.map((entry) => entry.vehicleId);
   const [waiting, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
   /// Units whose fixes run without a silence go through the engine together: it reads and writes
@@ -328,10 +322,10 @@ export async function feed(
       if (pending) judged.push([entry.vehicleId, pending, kept.at(-1)?.timestamp, first.timestamp]);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
-      else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings)));
+      else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings, feeder)));
     }
   }
-  if (together.length > 0) made.push(...(await throughEngine(together)));
+  if (together.length > 0) made.push(...(await throughEngine(together, feeder)));
   /// After the engine took them; what a failed feed or a dropped jump left, the recompute judges.
   await savePending(judged);
   return made;

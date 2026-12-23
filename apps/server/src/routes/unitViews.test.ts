@@ -1,4 +1,4 @@
-import type { UnitView } from '@routly/contract';
+import type { DeletedUnitView, UnitView, UnitViews } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { beforeEach, expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
@@ -43,8 +43,10 @@ const put = (role: User['role'], body: unknown) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-const read = async (): Promise<UnitView[]> =>
-  ((await (await as('viewer').request('/')).json()) as { views: UnitView[] }).views;
+const readAll = async (): Promise<UnitViews> =>
+  (await (await as('viewer').request('/')).json()) as UnitViews;
+const read = async (): Promise<UnitView[]> => (await readAll()).views;
+const readDeleted = async (): Promise<DeletedUnitView[]> => (await readAll()).deleted;
 
 beforeEach(async () => {
   await db.delete(setting).where(eq(setting.key, 'unitViews'));
@@ -58,7 +60,7 @@ const card = {
 };
 
 it('has no views until somebody sets them up', async () => {
-  expect(await (await as('viewer').request('/')).json()).toEqual({ views: [] });
+  expect(await (await as('viewer').request('/')).json()).toEqual({ views: [], deleted: [] });
 });
 
 it('adds new views in the order they are sent, trims names and gives each version 1', async () => {
@@ -105,7 +107,7 @@ it("keeps a card's place, and refuses a card placed outside the grid", async () 
 it('reads a view stored without a version or target as version 1 for every unit', async () => {
   const old = { id: 'old', name: 'Old', cards: [] };
   await db.insert(setting).values({ key: 'unitViews', value: { views: [old] } });
-  expect(await read()).toEqual([{ ...old, version: 1 }]);
+  expect(await readAll()).toEqual({ views: [{ ...old, version: 1 }], deleted: [] });
   expect(
     (
       await put('owner', {
@@ -227,4 +229,117 @@ it('refuses a view for both a group and a unit, a view both changed and removed,
     cards: [],
   }));
   expect((await put('owner', { views: many })).status).toBe(400);
+});
+
+it('keeps a deleted view whole with its target for the restore window', async () => {
+  const target = { shownOn: { groupId: 'g1' } };
+  await put('owner', {
+    views: [
+      { id: 'a', version: 0, name: 'A', cards: [card], ...target },
+      { id: 'b', version: 0, name: 'B', cards: [] },
+    ],
+  });
+  expect((await put('owner', { views: [], removed: [{ id: 'a', version: 1 }] })).status).toBe(200);
+  expect(await read()).toEqual([{ id: 'b', version: 1, name: 'B', cards: [] }]);
+  const [gone] = await readDeleted();
+  expect(gone).toMatchObject({ id: 'a', version: 1, name: 'A', cards: [card], ...target });
+  expect(gone).toBeTruthy();
+  expect(new Date(gone!.purgeAfter).getTime() - new Date(gone!.deletedAt).getTime()).toBe(
+    limits.trash.days * 86_400_000,
+  );
+});
+
+it('restores a deleted view with its cards and target at the next version, appended last', async () => {
+  await put('owner', {
+    views: [
+      { id: 'a', version: 0, name: 'A', cards: [card], shownOn: { unitId: 'v1' } },
+      { id: 'b', version: 0, name: 'B', cards: [] },
+    ],
+  });
+  await put('owner', { views: [], removed: [{ id: 'a', version: 1 }] });
+  const res = await put('owner', { views: [], restored: [{ id: 'a', version: 1 }] });
+  expect(res.status).toBe(200);
+  expect(await read()).toEqual([
+    { id: 'b', version: 1, name: 'B', cards: [] },
+    { id: 'a', version: 2, name: 'A', cards: [card], shownOn: { unitId: 'v1' } },
+  ]);
+  expect(await readDeleted()).toEqual([]);
+  const [row] = await db.select().from(audit).orderBy(desc(audit.at)).limit(1);
+  expect(row).toMatchObject({ action: 'unit-views.write' });
+});
+
+it('refuses a restore of a missing or changed deleted view, and leaves the deleted view', async () => {
+  await put('owner', { views: [{ id: 'a', version: 0, name: 'A', cards: [] }] });
+  await put('owner', { views: [], removed: [{ id: 'a', version: 1 }] });
+  expect((await put('owner', { views: [], restored: [{ id: 'a', version: 2 }] })).status).toBe(409);
+  expect((await put('owner', { views: [], restored: [{ id: 'gone', version: 1 }] })).status).toBe(
+    409,
+  );
+  expect((await readDeleted()).map((v) => v.id)).toEqual(['a']);
+});
+
+it('refuses a view id in more than one operation, and a new view reusing a deleted id', async () => {
+  await put('owner', { views: [{ id: 'a', version: 0, name: 'A', cards: [] }] });
+  await put('owner', { views: [], removed: [{ id: 'a', version: 1 }] });
+  expect(
+    (
+      await put('owner', {
+        views: [{ id: 'a', version: 0, name: 'New', cards: [] }],
+        restored: [{ id: 'a', version: 1 }],
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await put('owner', {
+        views: [],
+        removed: [{ id: 'a', version: 1 }],
+        restored: [{ id: 'a', version: 1 }],
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await put('owner', {
+        views: [],
+        restored: [
+          { id: 'a', version: 1 },
+          { id: 'a', version: 1 },
+        ],
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (await put('owner', { views: [{ id: 'a', version: 0, name: 'New', cards: [] }] })).status,
+  ).toBe(409);
+  expect(
+    (await put('owner', { views: [{ id: 'a', version: 1, name: 'Edited', cards: [] }] })).status,
+  ).toBe(409);
+});
+
+it('refuses a delete past the deleted-view cap rather than dropping a view', async () => {
+  const cap = limits.dashboards.deletedUnitViews;
+  const many = Array.from({ length: cap }, (_, n) => ({
+    id: `d${n}`,
+    version: 0,
+    name: `D${n}`,
+    cards: [],
+  }));
+  expect((await put('owner', { views: many })).status).toBe(200);
+  const removed = many.map((v) => ({ id: v.id, version: 1 }));
+  expect((await put('owner', { views: [], removed })).status).toBe(200);
+  expect(await readDeleted()).toHaveLength(cap);
+  expect(
+    (await put('owner', { views: [{ id: 'extra', version: 0, name: 'Extra', cards: [] }] })).status,
+  ).toBe(200);
+  expect((await put('owner', { views: [], removed: [{ id: 'extra', version: 1 }] })).status).toBe(
+    400,
+  );
+  expect(await readDeleted()).toHaveLength(cap);
+});
+
+it('refuses a restore by a viewer', async () => {
+  expect((await put('viewer', { views: [], restored: [{ id: 'a', version: 1 }] })).status).toBe(
+    403,
+  );
 });

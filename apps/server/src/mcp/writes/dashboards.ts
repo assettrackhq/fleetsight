@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { env } from '../../config/env.js';
-import { removeDashboard, saveDashboard, updateDashboard } from '../../domain/dashboards/index.js';
+import {
+  DashboardConflictError,
+  removeDashboard,
+  saveDashboard,
+  updateDashboard,
+} from '../../domain/dashboards/index.js';
 import { actorOf, audited } from '../caller.js';
 import { noSuchDashboard } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -44,6 +49,7 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
           name: row.name,
           cards: row.definition.cards.length,
           ...linkOn(env.consoleUrl, `/dashboards/${encodeURIComponent(row.id)}`, 'FS_CONSOLE_URL'),
+          version: row.version,
         });
       }),
   },
@@ -55,8 +61,13 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
       dashboardId: z
         .string()
         .describe(
-          'The dashboard, from `list_dashboards`. Call `list_dashboards` with `dashboardId` first to read its definition before changing it.',
+          'The dashboard, from `list_dashboards`. Call `list_dashboards` with `dashboardId` first to read its definition and version before changing it.',
         ),
+      version: z
+        .number()
+        .int()
+        .min(1)
+        .describe('The version from `list_dashboards`, the one this change was read at.'),
       name: z
         .string()
         .optional()
@@ -73,10 +84,27 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
       if (input.name === undefined && input.definition === undefined) {
         return fail('bad_request', 'nothing to change', 'Send a `name`, a `definition`, or both.');
       }
-      const row = await updateDashboard(id, null, {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.definition !== undefined ? { definition: input.definition } : {}),
-      });
+      let row: Awaited<ReturnType<typeof updateDashboard>>;
+      try {
+        row = await updateDashboard(
+          id,
+          null,
+          {
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.definition !== undefined ? { definition: input.definition } : {}),
+          },
+          input.version as number,
+        );
+      } catch (refused) {
+        if (refused instanceof DashboardConflictError) {
+          return fail(
+            'conflict',
+            refused.message,
+            'Read the dashboard again with `list_dashboards` and retry with its current version.',
+          );
+        }
+        throw refused;
+      }
       if ('error' in row) {
         if (row.error === 'no such dashboard') return noSuchDashboard(id);
         return fail(
@@ -87,7 +115,9 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
       }
       await audited(caller, 'report.save', row.id, {
         dashboard: 'changed',
-        fields: Object.keys(input).filter((field) => field !== 'dashboardId'),
+        fields: Object.keys(input).filter(
+          (field) => field !== 'dashboardId' && field !== 'version',
+        ),
       });
       return ok(
         `\u201c${row.name}\u201d now has ${row.definition.cards.length} card${row.definition.cards.length === 1 ? '' : 's'}.`,
@@ -96,6 +126,7 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
           name: row.name,
           cards: row.definition.cards.length,
           ...linkOn(env.consoleUrl, `/dashboards/${encodeURIComponent(row.id)}`, 'FS_CONSOLE_URL'),
+          version: row.version,
         },
       );
     },

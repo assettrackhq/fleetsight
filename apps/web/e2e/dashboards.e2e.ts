@@ -10,3 +10,36 @@ test('a dashboard is made from a template', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/dashboards/${id}(\\?|$)`));
   await expect(page.getByText(name).first()).toBeVisible();
 });
+
+test('a save over a newer version is refused, keeps the draft and reloads the server copy', async ({
+  page,
+}) => {
+  const made = await page.request.post('/v1/dashboards', {
+    data: { name: 'Shared board', definition: { cards: [] } },
+  });
+  const created = (await made.json()) as Dashboard;
+  try {
+    await page.goto(`/dashboards/${created.id}`);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const name = page.getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('My draft');
+    // Somebody else saves the same board while this draft is open.
+    const theirs = await page.request.patch(`/v1/dashboards/${created.id}`, {
+      data: { name: 'Theirs', version: created.version },
+    });
+    expect(theirs.ok()).toBe(true);
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('changed since you opened it');
+    await expect(name).toHaveValue('My draft');
+
+    await page.getByRole('button', { name: 'Reload', exact: true }).click();
+    await expect(name).toHaveValue('Theirs');
+    await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeHidden();
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden();
+  } finally {
+    await page.request.delete(`/v1/dashboards/${created.id}`);
+  }
+});

@@ -79,6 +79,13 @@ holds — is in [`apps/server/src/config/limits.ts`](../apps/server/src/config/l
 everything an agent touches is in [`plugin/`](../plugin/README.md): the MCP server, the skill, the
 three slash commands and the per-client snippets, one folder instead of five at the root.
 
+## Measuring a change
+
+`pnpm --filter @routly/server load` seeds a fleet with a retained history, replays ingest batches and
+times the heaviest reads (unit list, zone visits, event list and a wide report) on Postgres when
+`FS_DATABASE_URL` is set and on PGlite in memory otherwise. It is run by hand on an empty database,
+never in CI: [performance.md](performance.md) has the command, the dataset and the baseline numbers.
+
 ## Images
 
 Both images are published from this repository on every `v*` tag, and `deploy/compose.yaml` pulls

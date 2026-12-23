@@ -56,6 +56,8 @@ export const dashboard = pgTable(
     /// the person who made it. A link for somebody outside is a share, and not a visibility.
     visibility: text('visibility').notNull().default('install'),
     definition: jsonb('definition').notNull().$type<StoredDashboard>(),
+    /// One for a new screen, one more on every saved change: a save names the one it read.
+    version: integer('version').notNull().default(1),
     /// Kept for the audit trail, and for `private` the one person who sees it.
     createdBy: text('created_by'),
     createdByName: text('created_by_name').notNull().default(''),

@@ -16,7 +16,7 @@ import { alertExpression, alertsFor, placeIds } from '../../adapters/engine/inde
 import { DAY_MS, MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, type Vehicle, vehicle } from '../../db/schema.js';
-import { installZone } from '../settings/index.js';
+import { installZone, type RunSettings } from '../settings/index.js';
 import { type Firing, writeFirings } from './fire.js';
 import { type PlaceContext, placeContext, zoneAt } from './places.js';
 
@@ -203,8 +203,9 @@ export async function momentFirings(
   moments: Moment[],
   stateAt: StateAt,
   only?: string[],
+  run?: RunSettings,
 ): Promise<Firing[]> {
-  let zone: string | undefined;
+  let zone: string | undefined = run?.timezone;
   let places: PlaceContext | undefined;
   const firings: Firing[] = [];
   for (const moment of moments) {
@@ -280,14 +281,17 @@ export async function fireMoments(
   stateAt: StateAt,
   only?: string[],
   checkReceivedAt = true,
+  run?: RunSettings,
 ) {
   if (moments.length === 0) return 0;
   const covering = await alertsFor([...new Set(moments.map((one) => one.vehicleId))]);
   return await writeFirings(
-    await momentFirings(covering, moments, stateAt, only),
+    await momentFirings(covering, moments, stateAt, only, run),
     now,
     undefined,
     undefined,
     checkReceivedAt,
+    undefined,
+    run,
   );
 }

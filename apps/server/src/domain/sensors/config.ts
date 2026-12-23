@@ -22,11 +22,14 @@ import { defOf, firstIssue, onUnit, type Refusal, type Row, refusalOf, rowOf } f
 import { templateSensorsOf } from './templates.js';
 import './trash.js';
 
+/// The sensors of each unit, keyed by unit id; a unit with none is absent.
+export type SensorDefs = Map<string, SensorDef[]>;
+
 /**
  * Every sensor of each of these units: its template's first, in template order, then its own in
  * position order. A unit with none is absent.
  */
-export async function sensorsOf(vehicleIds: string[]): Promise<Map<string, SensorDef[]>> {
+export async function sensorsOf(vehicleIds: string[]): Promise<SensorDefs> {
   const found = await templateSensorsOf(db, vehicleIds);
   if (vehicleIds.length === 0) return found;
   const rows = await db

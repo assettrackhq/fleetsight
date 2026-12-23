@@ -53,6 +53,7 @@ it('still reads a screen saved before groups, whose parameters name units alone'
     name: 'Week',
     visibility: 'install',
     definition: { parameters: { range: '7d', unitIds: ['a'] }, cards: [] },
+    version: 1,
     createdBy: null,
     createdByName: null,
     updatedAt: at,

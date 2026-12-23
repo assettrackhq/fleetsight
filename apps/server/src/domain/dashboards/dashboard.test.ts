@@ -6,6 +6,7 @@ const { dashboard, vehicle } = await import('../../db/schema.js');
 const { deleteSavedReport, saveReport, updateReport } = await import('./report.js');
 const { eq } = await import('drizzle-orm');
 const {
+  DashboardConflictError,
   getDashboard,
   listDashboards,
   removeDashboard,
@@ -79,21 +80,29 @@ it('patches the parts that arrived and leaves the rest', async () => {
   const saved = await saveDashboard('Before', screen([tile(COUNT)]), ME);
   if ('error' in saved) throw new Error(saved.error);
 
-  const renamed = await updateDashboard(saved.id, ME.id, { name: 'After', visibility: 'private' });
+  expect(saved.version).toBe(1);
+
+  const renamed = await updateDashboard(
+    saved.id,
+    ME.id,
+    { name: 'After', visibility: 'private' },
+    1,
+  );
   if ('error' in renamed) throw new Error(renamed.error);
   expect(renamed.name).toBe('After');
   expect(renamed.visibility).toBe('private');
   expect(renamed.definition.cards).toHaveLength(1);
+  expect(renamed.version).toBe(2);
 
-  expect(await updateDashboard(saved.id, ME.id, { visibility: 'world' })).toEqual({
+  expect(await updateDashboard(saved.id, ME.id, { visibility: 'world' }, 2)).toEqual({
     error: 'visibility: install, private',
   });
-  expect(await updateDashboard('nope', null, { name: 'x' })).toEqual({
+  expect(await updateDashboard('nope', null, { name: 'x' }, 1)).toEqual({
     error: 'no such dashboard',
   });
 
   expect(await removeDashboard(saved.id, 'somebody-else')).toBe(false);
-  expect(await updateDashboard(saved.id, null, { name: 'x' })).toEqual({
+  expect(await updateDashboard(saved.id, null, { name: 'x' }, 2)).toEqual({
     error: 'no such dashboard',
   });
   expect(await runDashboard(saved.id, null, 'UTC')).toEqual({ error: 'no such dashboard' });
@@ -101,6 +110,25 @@ it('patches the parts that arrived and leaves the rest', async () => {
   expect(await removeDashboard(saved.id, ME.id)).toBe(true);
   expect(await getDashboard(saved.id)).toBeUndefined();
   expect(await removeDashboard(saved.id, null)).toBe(false);
+});
+
+it('refuses a save over a newer version and takes the one it read', async () => {
+  const saved = await saveDashboard('Versioned', screen([tile(COUNT)]), ME);
+  if ('error' in saved) throw new Error(saved.error);
+
+  const once = await updateDashboard(saved.id, ME.id, { name: 'First' }, saved.version);
+  if ('error' in once) throw new Error(once.error);
+  expect(once.version).toBe(2);
+
+  await expect(updateDashboard(saved.id, ME.id, { name: 'Stale' }, saved.version)).rejects.toThrow(
+    DashboardConflictError,
+  );
+  expect((await getDashboard(saved.id))?.name).toBe('First');
+
+  const retried = await updateDashboard(saved.id, ME.id, { name: 'Retried' }, once.version);
+  if ('error' in retried) throw new Error(retried.error);
+  expect(retried.name).toBe('Retried');
+  expect(retried.version).toBe(3);
 });
 
 it('runs a card showing a template over the screen’s units and period, as the template now is', async () => {
@@ -314,7 +342,7 @@ it('says the screen is gone when it is deleted between the check and the write',
   const saved = await saveDashboard('Racing', screen([tile(COUNT)]), ME);
   if ('error' in saved) throw new Error(saved.error);
   deleteAfterNextRead(() => db.delete(dashboard).where(eq(dashboard.id, saved.id)));
-  expect(await updateDashboard(saved.id, ME.id, { name: 'Late' })).toEqual({
+  expect(await updateDashboard(saved.id, ME.id, { name: 'Late' }, saved.version)).toEqual({
     error: 'no such dashboard',
   });
 });

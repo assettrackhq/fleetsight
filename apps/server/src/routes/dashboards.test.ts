@@ -80,18 +80,55 @@ it('saves a screen, lists it and patches it', async () => {
   expect(made.status).toBe(201);
   const body = (await made.json()) as {
     id: string;
+    version: number;
     definition: { cards: { key: string; config: { data: string } }[] };
   };
+  expect(body.version).toBe(1);
   expect(body.definition.cards[0]?.key).toMatch(/\S/);
   expect(body.definition.cards[0]?.config.data).toBe('report');
 
   const listed = (await (await send(asOwner, 'GET', `/dashboards`)).json()) as {
-    dashboards: { id: string }[];
+    dashboards: { id: string; version: number }[];
   };
   expect(listed.dashboards.map((one) => one.id)).toContain(body.id);
+  expect(listed.dashboards.find((one) => one.id === body.id)?.version).toBe(1);
 
-  const patched = await send(asOwner, 'PATCH', `/dashboards/${body.id}`, { name: 'This week' });
-  expect(((await patched.json()) as { name: string }).name).toBe('This week');
+  const patched = await send(asOwner, 'PATCH', `/dashboards/${body.id}`, {
+    name: 'This week',
+    version: body.version,
+  });
+  const patchedBody = (await patched.json()) as { name: string; version: number };
+  expect(patchedBody.name).toBe('This week');
+  expect(patchedBody.version).toBe(2);
+
+  /// A save naming the version it read over one it no longer is is refused, and changes nothing.
+  const stale = await send(asOwner, 'PATCH', `/dashboards/${body.id}`, {
+    name: 'Lost',
+    version: body.version,
+  });
+  expect(stale.status).toBe(409);
+  expect(
+    (await (await send(asOwner, 'GET', `/dashboards/${body.id}`)).json()) as { name: string },
+  ).toMatchObject({ name: 'This week' });
+
+  /// Reading the new version and saving again works.
+  const retried = await send(asOwner, 'PATCH', `/dashboards/${body.id}`, {
+    name: 'Retried',
+    version: patchedBody.version,
+  });
+  expect(retried.status).toBe(200);
+  expect((await retried.json()) as { name: string; version: number }).toMatchObject({
+    name: 'Retried',
+    version: 3,
+  });
+
+  /// A strict body: a save without the version is refused before the domain is asked.
+  expect(
+    (await send(asOwner, 'PATCH', `/dashboards/${body.id}`, { name: 'No version' })).status,
+  ).toBe(400);
+  expect((await send(asOwner, 'PATCH', '/dashboards/nope', { name: 'x', version: 1 })).status).toBe(
+    404,
+  );
 
   expect((await send(asOwner, 'GET', '/dashboards/nope')).status).toBe(404);
   expect((await send(asOwner, 'DELETE', `/dashboards/${body.id}`)).status).toBe(200);
@@ -179,7 +216,7 @@ it('keeps a private screen out of everyone else’s sight', async () => {
       asMate,
       method,
       `/dashboards/${id}`,
-      method === 'GET' ? undefined : { name: 'Theirs now' },
+      method === 'GET' ? undefined : { name: 'Theirs now', version: 1 },
     );
     expect(answer.status).toBe(404);
   }
@@ -189,10 +226,16 @@ it('keeps a private screen out of everyone else’s sight', async () => {
 it('lets only the maker of a screen make it private', async () => {
   const made = await send(asOwner, 'POST', '/dashboards', { name: 'Shared', definition: screen });
   const { id } = (await made.json()) as { id: string };
-  const hidden = await send(asMate, 'PATCH', `/dashboards/${id}`, { visibility: 'private' });
+  const hidden = await send(asMate, 'PATCH', `/dashboards/${id}`, {
+    visibility: 'private',
+    version: 1,
+  });
   expect(hidden.status).toBe(400);
   expect((await send(asOwner, 'GET', `/dashboards/${id}`)).status).toBe(200);
-  const own = await send(asOwner, 'PATCH', `/dashboards/${id}`, { visibility: 'private' });
+  const own = await send(asOwner, 'PATCH', `/dashboards/${id}`, {
+    visibility: 'private',
+    version: 1,
+  });
   expect(own.status).toBe(200);
 });
 
@@ -258,7 +301,7 @@ const open = (token: string, password: unknown, peer = '') =>
 it('hands out a live link and a snapshot, and only the live one moves', async () => {
   const saved = (await (
     await send(asOwner, 'POST', '/dashboards', { name: 'Shared week', definition: screen })
-  ).json()) as { id: string };
+  ).json()) as { id: string; version: number };
 
   const frozen = (await (
     await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, { mode: 'snapshot', days: 3 })
@@ -288,7 +331,10 @@ it('hands out a live link and a snapshot, and only the live one moves', async ()
   expect(answer.widgets[0]?.error).toBeUndefined();
 
   /// Rename the screen: the snapshot keeps the name it was shared under, the live link follows.
-  await send(asOwner, 'PATCH', `/dashboards/${saved.id}`, { name: 'Renamed since' });
+  await send(asOwner, 'PATCH', `/dashboards/${saved.id}`, {
+    name: 'Renamed since',
+    version: saved.version,
+  });
   expect(
     ((await (await open(frozen.token, frozen.password)).json()) as { name: string }).name,
   ).toBe('Shared week');

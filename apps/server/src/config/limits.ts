@@ -67,12 +67,11 @@ export const limits = {
     /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
     /// stored as a bad fix: taken as the unit's latest, it would make every true fix after it late.
     fixAhead: num('FS_FIX_AHEAD_MINUTES', 5) * MINUTE_MS,
-    /// Stored messages one recompute holds in memory at once: bounds the heap, never the reach.
+    /// Stored messages a recompute holds in memory at once. A recompute walks every message the
+    /// install keeps for the unit, a chunk at a time, so this bounds the heap, never the reach.
     replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),
-    /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits
-    /// for the next sweep at its cursor. Bounds how long a backlog holds those up, never the reach.
-    /// A unit's live fixes wait behind its own recompute, so its status and open trip stand still
-    /// until it ends: a fix a second over 90 days kept is about sixteen sweeps, some 80 minutes.
+    /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits at
+    /// its cursor. Live fixes wait for the unit's recompute: 90 days at one a second is ~80 minutes.
     replayChunksPerSweep: Math.max(1, num('FS_REPLAY_CHUNKS_PER_SWEEP', 100)),
     /// Units recomputed at once: each takes memory and a connection the live feed also needs.
     replaysAtOnce: Math.max(1, Math.trunc(num('FS_REPLAYS_AT_ONCE', 2))),
@@ -323,9 +322,10 @@ export const limits = {
     widgets: num('FS_DASHBOARD_WIDGETS', 24),
     /// What a widget's own query may carry back before it is a download and not a screen.
     widgetRows: num('FS_WIDGET_ROWS', 500),
-    /// Views of a unit's General, over all units and groups. Protects the server: they are one
-    /// row, read whole by every unit's page. Room for a few per group and for the odd unit's own.
+    /// Views of a unit's General: protects the server, one row read whole. Room per group and unit.
     unitViews: num('FS_UNIT_VIEWS', 100),
+    /// Deleted views kept for the restore window, beside active ones. Protects the server: one row.
+    deletedUnitViews: num('FS_DELETED_UNIT_VIEWS', 100),
   },
 
   /// What is kept of text that came from outside.

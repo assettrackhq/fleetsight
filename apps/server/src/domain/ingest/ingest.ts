@@ -25,14 +25,15 @@ import {
 import { toUtc } from '../core/index.js';
 import { noteProtocols } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
-import { readSettings } from '../settings/index.js';
+import { type SensorDefs, sensorsOf } from '../sensors/index.js';
+import { type RunSettings, readRunSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
 import { engineInputs } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
 import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { keepReadings } from './keptReadings.js';
-import { stateAt } from './momentState.js';
+import { stateAtWith } from './momentState.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
 
@@ -85,7 +86,11 @@ function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
 }
 
 /** Stores the batch's rows, and with them, when `seq` names its queue row, what it owes. */
-export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested> {
+export async function apply(
+  batch: IngestBatch,
+  seq?: number,
+  run?: RunSettings,
+): Promise<Ingested> {
   const idents = new Set<string>();
   for (const part of [
     batch.positions,
@@ -127,7 +132,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     known.set(row.ident, row.id);
   }
 
-  const { retentionDays } = await readSettings();
+  const { retentionDays } = run ?? (await readRunSettings());
 
   const { written, alarms, clips, owed } = await db.transaction(async (tx) => {
     const written = await writePositions(tx, batch.positions ?? []);
@@ -206,12 +211,12 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
  * before this one. A process that stops between this and the queue row's delete pays it again, so
  * a notification may go out twice, which beats one never going out.
  */
-async function settle(owed: Owed): Promise<void> {
+async function settle(owed: Owed, run: RunSettings, sensors: SensorDefs): Promise<void> {
   for (const pull of owed.pulls) await finishPull(pull.requestId, pull.mediaIds, pull.sizeBytes);
   for (const kind of owed.refresh) publish({ kind });
   for (const id of owed.learned ?? []) await requestReplay(id, new Date(0));
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
-  await fireMoments(owed.moments ?? [], new Date(), stateAt, undefined, false);
+  await fireMoments(owed.moments ?? [], new Date(), stateAtWith(sensors), undefined, false, run);
 }
 
 async function replay(owed: Owed): Promise<void> {
@@ -225,7 +230,9 @@ async function replay(owed: Owed): Promise<void> {
  */
 async function feedEngine(
   { vehicleIdByIdent, written, owed }: Ingested,
-  seq?: number,
+  seq: number | undefined,
+  run: RunSettings,
+  sensors: SensorDefs,
 ): Promise<Moment[]> {
   const heard = toVehicleMessages(written.added, vehicleIdByIdent);
   const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
@@ -233,12 +240,20 @@ async function feedEngine(
   let sensed: Moment[] = [];
   try {
     /// Every message, a fix or not, may carry a reading the unit shows.
-    sensed = await keepReadings(heard, written.heardBefore, seq);
+    sensed = await keepReadings(heard, written.heardBefore, seq, sensors);
     if (perVehicle.length === 0) return sensed;
-    const read = await engineInputs(perVehicle);
+    const read = await engineInputs(perVehicle, undefined, undefined, sensors);
     /// Inside the try: a firing not written is written by the recompute, whose transitions carry
     /// the same ids, so none is lost and none doubled.
-    await fireTransitions(await feed(read, written.prior), undefined, undefined, undefined, false);
+    await fireTransitions(
+      await feed(read, written.prior, undefined, run),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      run,
+    );
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
@@ -277,11 +292,14 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
     /// shows here and the batch asks again with the lanes of its new owners.
     const ingested = await serially(lanes, async () => {
       if (!sameOwners(owners, await ownersNow([...owners.keys()]))) return undefined;
-      const written = await apply(batch, seq);
-      await settle(written.owed);
+      const run = await readRunSettings();
+      const written = await apply(batch, seq, run);
+      const sensors = await sensorsOf([...new Set(written.vehicleIdByIdent.values())]);
+      await settle(written.owed, run, sensors);
       /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
       /// in its owed moments, and the repay fires them.
-      await fireMoments(await feedEngine(written, seq), new Date(), stateAt, undefined, false);
+      const moments = await feedEngine(written, seq, run, sensors);
+      await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, false, run);
       return written;
     });
     if (!ingested) continue;
@@ -296,7 +314,10 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
  */
 export async function settleOwed(owed: Owed): Promise<void> {
   await serially(await owedLanes(owed), async () => {
-    await settle(owed);
+    const run = await readRunSettings();
+    const units = [...new Set((owed.moments ?? []).map((one) => one.vehicleId))];
+    const sensors = await sensorsOf(units);
+    await settle(owed, run, sensors);
     await replay(owed);
   });
 }

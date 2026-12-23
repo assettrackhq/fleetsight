@@ -1,7 +1,7 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
 import { type Brand, EVENT_TYPES, isZone, type Letters } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
@@ -73,8 +73,47 @@ export async function mayShare(role: Role): Promise<boolean> {
   return (await readSettings()).sharing.whoMayShare.includes(role);
 }
 
-/** The organization's zone: jobs, schedules, letters, tachograph days, MCP and public links use it. */
-export const installZone = async (): Promise<string> => (await readSettings()).timezone;
+/** The organization's zone and whether one was stored; `timezoneSet` tells a chosen UTC from none. */
+export type ZoneSetting = { timezone: string; timezoneSet: boolean };
+
+/**
+ * The organization's zone: jobs, schedules, letters, tachograph days, MCP and public links use it.
+ * A caller that needs only the zone reads that one row, not every setting there is.
+ */
+export async function readZone(): Promise<ZoneSetting> {
+  const rows = await db
+    .select({ value: setting.value })
+    .from(setting)
+    .where(eq(setting.key, 'timezone'));
+  return {
+    timezone: String(rows[0]?.value ?? DEFAULTS.timezone),
+    timezoneSet: rows.length > 0,
+  };
+}
+
+/** The organization's zone alone, for callers that need the zone and not whether it was set. */
+export async function installZone(): Promise<string> {
+  return (await readZone()).timezone;
+}
+
+/**
+ * What one ingest batch or sweep asks of the settings: the zone its alerts fire in, and the
+ * retention that bounds a recompute and how long a clip's file is kept. Read once and handed down,
+ * so a batch reads the table once rather than at each step that wants one of the two.
+ */
+export type RunSettings = { timezone: string; retentionDays: number };
+
+export async function readRunSettings(): Promise<RunSettings> {
+  const rows = await db
+    .select({ key: setting.key, value: setting.value })
+    .from(setting)
+    .where(inArray(setting.key, ['timezone', 'retentionDays']));
+  const stored = new Map(rows.map((row) => [row.key, row.value]));
+  return {
+    timezone: String(stored.get('timezone') ?? DEFAULTS.timezone),
+    retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
+  };
+}
 
 export async function readSettings(): Promise<Settings> {
   return settingsFrom(await db.select(columns(setting)).from(setting));

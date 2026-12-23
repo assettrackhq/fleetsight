@@ -83,11 +83,12 @@ so a number you report is the number the owner sees on screen.
   that will not run carries its own \`error\` and the rest of the screen still answers. To write one,
   send \`widgets\` (a report spec and a view each) and the server lays them out as cards.
 - **Look for an existing screen before saving one.** \`list_dashboards\` lists the screens this
-  install keeps; with \`dashboardId\` it answers one screen whole, its \`definition\` ready to pass
-  unchanged to \`update_dashboard\`. A saved screen is visible to the whole install, so change the
-  one that exists rather than saving a duplicate. Keep live numbers in report cards, never in a
-  note (\`text\` view), which goes stale. \`save_dashboard\` and \`update_dashboard\` answer the screen's
-  URL.
+  install keeps; with \`dashboardId\` it answers one screen whole, its \`definition\` and \`version\`
+  ready to pass unchanged to \`update_dashboard\`. A saved screen is visible to the whole install,
+  so change the one that exists rather than saving a duplicate. Keep live numbers in report
+  cards, never in a note (\`text\` view), which goes stale. \`save_dashboard\` and
+  \`update_dashboard\` answer the screen's URL, and \`update_dashboard\` refuses a save over a newer
+  version with \`conflict\`: read the screen again and retry with the version it now answers.
 - **Rehearse a write with \`dryRun: true\`.** Every write takes it: the server runs the call, answers
   what it would have done and undoes it, so nothing is written. Do it before a delete and before a
   write you have not made before, then send the same call without it.

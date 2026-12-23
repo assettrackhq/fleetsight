@@ -6,14 +6,13 @@ import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
-import { readSettings } from '../../domain/settings/index.js';
+import { type RunSettings, readRunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { mapLimit } from '../../infra/mapLimit.js';
 import {
-  dropJumps,
+  feederIn,
   feedVehicle,
-  fixOf,
   lastFixBefore,
   MONITOR_TYPE,
   type Pending,
@@ -22,6 +21,7 @@ import {
   statesOf,
   turnedAt,
 } from './feed.js';
+import { dropJumps, fixOf } from './fixJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { serially, unitLane } from './lanes.js';
@@ -87,6 +87,7 @@ async function step(
   floor: Date,
   turn: { ask?: string },
   now: Date,
+  run: RunSettings,
 ): Promise<boolean> {
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
@@ -113,7 +114,7 @@ async function step(
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const start = await replayStartOf(vehicleId, ident, from, floor, settings);
+    const start = await replayStartOf(vehicleId, ident, from, floor, settings, run);
     await db.transaction((tx) => dropSince(tx, vehicleId, start));
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
@@ -143,6 +144,7 @@ async function step(
   // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
   const { engineInputs } = await import('../../domain/ingest/index.js');
   const { fireTransitions } = await import('../../domain/alerts/index.js');
+  /// Re-read every turn: a sensor edited while the recompute runs is what the later chunks read.
   const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
   const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
@@ -155,10 +157,13 @@ async function step(
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
   await db.transaction(async () => {
     await fireTransitions(
-      await feedVehicle({ ...entry, messages }, prior, settings),
+      await feedVehicle({ ...entry, messages }, prior, settings, feederIn(run)),
       now,
       undefined,
       judgedOf({ ...pending, began }),
+      undefined,
+      undefined,
+      run,
     );
     await saved(vehicleId, {
       from: pending.from,
@@ -221,14 +226,15 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
 /// `replayChunksPerSweep` is spent, so a slow chunk or a long backlog never holds the other units
 /// back and the units a sweep did not reach go first in the next; that sweep resumes each at its
 /// cursor, as it does one whose turn failed. Answers how many units were finished.
-export async function runReplays(now = new Date()): Promise<number> {
+export async function runReplays(now = new Date(), run?: RunSettings): Promise<number> {
   const asked = await db
     .select({ deviceKey: calcState.deviceKey })
     .from(calcState)
     .where(eq(calcState.name, REPLAY))
     .orderBy(asc(calcState.updatedAt), asc(calcState.deviceKey));
   if (asked.length === 0) return 0;
-  const kept = (await readSettings()).retentionDays;
+  const settings = run ?? (await readRunSettings());
+  const kept = settings.retentionDays;
   /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
   /// the retention sweep keeps everything then, and so does the recompute.
   const floor = new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
@@ -241,7 +247,9 @@ export async function runReplays(now = new Date()): Promise<number> {
     const outcomes = await mapLimit(batch, limits.units.replaysAtOnce, async (vehicleId) => {
       const turn: { ask?: string } = {};
       try {
-        const more = await serially(unitLane(vehicleId), () => step(vehicleId, floor, turn, now));
+        const more = await serially(unitLane(vehicleId), () =>
+          step(vehicleId, floor, turn, now, settings),
+        );
         return { vehicleId, outcome: more ? 'more' : 'done' };
       } catch (err) {
         await serially(unitLane(vehicleId), () => failedTurn(vehicleId, turn.ask, err, now)).catch(

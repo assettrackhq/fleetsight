@@ -5,7 +5,9 @@ import { limits } from '../config/limits.js';
 import { db } from '../db/client.js';
 import { cameraMoments, fireMoments } from '../domain/alerts/index.js';
 import { closeQuietConnections } from '../domain/fleet/index.js';
-import { stateAt } from '../domain/ingest/index.js';
+import { stateAtWith } from '../domain/ingest/index.js';
+import { sensorsOf } from '../domain/sensors/index.js';
+import { readRunSettings } from '../domain/settings/index.js';
 import { log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
@@ -30,7 +32,9 @@ export const connectionJob: Job = {
           () => new Date(),
           (_, at) => new Date(at.getTime() + quiet),
         );
-        await fireMoments(moments, new Date(), stateAt);
+        const run = await readRunSettings();
+        const sensors = await sensorsOf(closed.map((row) => row.id));
+        await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, undefined, run);
       }),
     ),
 };

@@ -2,14 +2,14 @@
 // calls this is marked `readerZone` in the contract's table.
 import { TIME_ZONE_HEADER, zoneNamed } from '@routly/contract';
 import type { Context } from 'hono';
-import { readSettings } from '../domain/settings/index.js';
+import { readZone } from '../domain/settings/index.js';
 import type { Vars } from './kit.js';
 
 /** The organization's zone when it has set one, else the one the browser sent, else UTC. */
 export async function readerZones(
   c: Context<Vars>,
 ): Promise<{ readerTimezone: string; organizationTimezone: string | null }> {
-  const { timezone, timezoneSet } = await readSettings();
+  const { timezone, timezoneSet } = await readZone();
   if (timezoneSet) return { readerTimezone: timezone, organizationTimezone: timezone };
   const sent = zoneNamed(c.req.header(TIME_ZONE_HEADER));
   return { readerTimezone: sent ?? 'UTC', organizationTimezone: null };
