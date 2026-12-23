@@ -18,6 +18,16 @@ export function plausible(a: Fix, b: Fix, gap: number): boolean {
   return km <= (limits.units.jumpKmh * Math.max(ms, SECOND_MS)) / HOUR_MS;
 }
 
+/// Whether the second of two messages is kept after the first; one with no fix says nothing.
+export function agree(
+  a: NormalizedMessage | undefined,
+  b: NormalizedMessage | undefined,
+  gap: number,
+): boolean {
+  const [from, to] = [a && fixOf(a), b && fixOf(b)];
+  return !from || !to || plausible(from, to, gap);
+}
+
 /**
  * The fixes without the ones that jump. A fix too far from the last kept one is held back, and kept
  * only if the next agrees with it: then the unit was really there, and the fix before was the bad

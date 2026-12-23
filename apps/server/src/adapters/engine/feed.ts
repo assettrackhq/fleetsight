@@ -63,8 +63,11 @@ export type Pending = {
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.
 export const turnedAt = () => sql`clock_timestamp()`;
 
-/// Whether a fix at `at` is still ahead of the recompute: its next chunk, or its start, reads it.
+/// Whether the recompute will take in a fix at `at` by itself: its next chunk, or its start, reads
+/// it, and every calculator is rewritten there. Before `cuts.from` only those with an episode open
+/// are, so what the fix changes for the others would be let go.
 const ahead = (pending: Pending, at: Date) => {
+  if (pending.next && pending.cuts && at.getTime() < Date.parse(pending.cuts.from)) return false;
   const edge = Date.parse(pending.next ?? pending.from);
   return pending.after ? at.getTime() > edge : at.getTime() >= edge;
 };
@@ -213,9 +216,10 @@ export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, 
 
 /**
  * Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment. A
- * recompute under way reads every fix from its next chunk on, so a fix there joins it by itself. One
- * behind that was never fed, and the states have moved past it, so the recompute starts again from
- * it: from what was open then, which keeps what the chunks before it wrote.
+ * recompute under way reads every fix from its next chunk on, so a fix there joins it by itself once
+ * every calculator is rewritten. One behind that was never fed, or would be fed and not written, so
+ * the recompute starts again from it: from what was open then, which keeps what the chunks before
+ * it wrote.
  */
 export async function requestReplay(
   vehicleId: string,

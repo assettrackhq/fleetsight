@@ -1,6 +1,7 @@
 // Where the recompute of a late position starts: at the oldest episode the position can change,
 // however long the stream before it, and with the result a whole-history recompute gives.
 import type { IngestPosition } from '@routly/contract';
+import { IntervalEngine } from 'fleet-telematics-engine';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');
@@ -8,9 +9,8 @@ const { alert, interval, vehicle } = await import('../db/schema.js');
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { saveAlert } = await import('./alerts/index.js');
 const { createZone } = await import('./zones/index.js');
-const { pendingReplays, requestReplay, runReplays, storedFixes } = await import(
-  '../adapters/engine/index.js'
-);
+const { pendingReplays, planStart, requestReplay, runReplays, storedFixes, tripSettingsOf } =
+  await import('../adapters/engine/index.js');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
 const { eq } = await import('drizzle-orm');
@@ -20,11 +20,11 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const units = limits.units;
-const { replayChunk, replayLookBack } = units;
+const { replayChunk, replayLookBack, replayChunksPerSweep } = units;
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => {
-  Object.assign(units, { replayChunk, replayLookBack });
+  Object.assign(units, { replayChunk, replayLookBack, replayChunksPerSweep });
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -50,7 +50,7 @@ async function send(ident: string, fixes: Fix[], clock: number) {
 }
 
 async function finish(id: string, now: number) {
-  for (let n = 0; n < 50; n++) {
+  for (let n = 0; n < 1000; n++) {
     await runReplays(new Date(now));
     if (!(await pendingReplays([id])).has(id)) return;
   }
@@ -165,7 +165,7 @@ it.each([1, 2, 3, 4, 5, 6])(
         .set({ createdAt: new Date(0) })
         .where(eq(alert.id, saved.id));
     }
-    Object.assign(units, { replayChunk: 25, replayLookBack: 100 });
+    Object.assign(units, { replayChunk: 25, replayLookBack: 100, replayChunksPerSweep: 1 });
 
     const fixes = stream(rng, 250);
     let late: Fix[] = [];
@@ -184,8 +184,9 @@ it.each([1, 2, 3, 4, 5, 6])(
         if (rng() < 0.3 && late.length > 0) {
           await send(id, late, clock + 1_000);
           late = [];
-          /// One sweep, so a later late batch may find the recompute part way.
+          /// Or one chunk, so a later late batch finds the recompute part way.
           if (rng() < 0.5) await finish(id, clock + 2_000);
+          else await runReplays(new Date(clock + 2_000));
         }
       }
       if (late.length > 0) await send(id, late, clock + 1_000);
@@ -201,6 +202,81 @@ it.each([1, 2, 3, 4, 5, 6])(
   },
   30_000,
 );
+
+/// The visit is open from the first fix, so the recompute of minute 250 reads from there and writes
+/// the visit from there, but trips only from minute 250. The drive lands between the two.
+it('takes in a late drive that lands between where a recompute reads and where it writes', async () => {
+  const id = 'part-way';
+  await zone('Yard', 20, 50_000);
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
+  const fixes: Fix[] = [];
+  let lat = 20;
+  for (let i = 0; i < 300; i++) {
+    const driving = i >= 100 && i < 112;
+    if (driving) lat += 0.005;
+    fixes.push({ at: START + i * MIN, lat, speed: driving ? 33 : 0 });
+  }
+  const drive = fixes.slice(100, 112);
+  const lone = fixes[250] as Fix;
+  const end = (fixes.at(-1) as Fix).at;
+  Object.assign(units, { replayChunk: 32, replayChunksPerSweep: 1 });
+  await send(
+    id,
+    fixes.filter((fix) => fix !== lone && !drive.includes(fix)),
+    end + 5_000,
+  );
+  await finish(id, end + 5_000);
+  await send(id, [lone], end + 10_000);
+  /// The new zone has the units of the tests before recomputed too, and a sweep takes one chunk.
+  let row = (await pendingReplays([id])).get(id);
+  while (row && !row.next) {
+    await runReplays(new Date(end + 10_000));
+    row = (await pendingReplays([id])).get(id);
+  }
+  expect(Date.parse(row?.next ?? '')).toBeLessThan((drive[0] as Fix).at);
+  expect(Date.parse(row?.cuts?.from ?? '')).toBeGreaterThan((drive.at(-1) as Fix).at);
+
+  await send(id, drive, end + 15_000);
+  await finish(id, end + 15_000);
+  const now = end + HOUR;
+  await runSweeps(new Date(now));
+  const live = await intervalsOf(id);
+  expect(live.filter((one) => one.what === 'trip:')).toHaveLength(1);
+  expect(await whole(id, now)).toEqual(live);
+}, 30_000);
+
+/// Ten metres outside a zone the engine holds a unit in it only if it was in before, so no fix tells.
+it('lets the rest of the server run while it looks for a start no fix settles', async () => {
+  const id = 'beside';
+  await zone('Beside', 10, 500);
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
+  const lat = 10 + 510 / 111_195;
+  const fixes = Array.from({ length: 6000 }, (_, i) => ({ at: START + i * 1000, lat, speed: 0 }));
+  const newest = fixes.at(-1) as Fix;
+  await send(id, fixes, newest.at + 5_000);
+  Object.assign(units, { replayLookBack: 5000 });
+
+  const process = vi.spyOn(IntervalEngine.prototype, 'process');
+  let [longest, last, over] = [0, performance.now(), false];
+  const beat = () => {
+    longest = Math.max(longest, performance.now() - last);
+    last = performance.now();
+    if (!over) setImmediate(beat);
+  };
+  setImmediate(beat);
+  const settings = tripSettingsOf({ trip: {} });
+  const plan = await planStart(
+    { id, ident: id, settings },
+    new Date(newest.at),
+    new Date(START),
+    undefined,
+  );
+  over = true;
+  longest = Math.max(longest, performance.now() - last);
+  expect(plan.start.getTime()).toBe(START);
+  expect(process.mock.calls.length).toBeLessThan(20);
+  expect(longest).toBeLessThan(1000);
+}, 60_000);
 
 /// The long streams come last: every sweep of the tests after them would read their units again.
 

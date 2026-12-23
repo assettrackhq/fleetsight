@@ -25,9 +25,10 @@ import { dropJumps, fixOf } from './fixJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { serially, unitLane } from './lanes.js';
-import { type Cuts, madeFrom, planStart, writingFrom, ZONE_MEMORY } from './replayStart.js';
+import { type Cuts, madeFrom, planStart, writingFrom } from './replayStart.js';
 import { forgetSpans } from './spans.js';
 import { gapMs, tripSettingsOf } from './tripSettings.js';
+import { ZONE_MEMORY } from './zoneMemory.js';
 
 const saved = (vehicleId: string, state: Pending | null) =>
   state

@@ -3,7 +3,6 @@
 import { and, eq, gte, lt, ne } from 'drizzle-orm';
 import {
   type EngineGeofenceShape,
-  IntervalEngine,
   type NormalizedMessage,
   type ResolvedProfile,
   rowsToMessages,
@@ -24,15 +23,19 @@ import {
   STATES,
   statesOf,
 } from './feed.js';
-import { dropJumps, fixOf, plausible } from './fixJumps.js';
+import { agree, dropJumps, fixOf, plausible } from './fixJumps.js';
 import { storedFixes } from './jobContext.js';
 import { memoryFeeder } from './memory.js';
 import type { Transition } from './message.js';
-import { gapMs, type TripSettings } from './tripSettings.js';
-
-/// What the engine keeps of the zones a unit is in, by a name it does not export.
-export const ZONE_MEMORY = 'geofence-memory';
-export type ZoneMemory = { last?: { at: string; lat: number; lon: number }; inside?: string[] };
+import { gapMs } from './tripSettings.js';
+import {
+  type Probe,
+  pauses,
+  type Unit,
+  ZONE_MEMORY,
+  type ZoneMemory,
+  zonesAfter,
+} from './zoneMemory.js';
 
 /**
  * From when a recompute rewrites each calculator's intervals: `open` holds the begin of every
@@ -70,23 +73,28 @@ export const madeFrom = (made: Transition[], cuts: Cuts): Transition[] =>
       t.timestamp.getTime() >= cutOf(cuts, t.type.replace(/:(start|end)$/, ''), partitionOf(t)),
   );
 
-type Unit = { id: string; ident: string; settings: TripSettings };
 type Page = { fixes: NormalizedMessage[]; whole: boolean };
 
 const timeOf = (m: NormalizedMessage) => m.timestamp.getTime();
 
 /// The stored fixes before `at` and not before `floor`, oldest first: a sixteenth of a chunk of the
 /// newest, since the stored episodes usually answer for the rest, then four times as many each time,
-/// up to `replayLookBack`. `whole` when none older is left out.
-async function* pagesBefore(unit: Unit, at: Date, floor: Date): AsyncGenerator<Page> {
+/// up to `replayLookBack`, read no more than a chunk at once. `whole` when none older is left out.
+async function* pagesBefore({ unit, pause }: Probe, at: Date, floor: Date): AsyncGenerator<Page> {
   const { replayChunk, replayLookBack } = limits.units;
+  let [fixes, whole]: [NormalizedMessage[], boolean] = [[], false];
   for (let most = Math.ceil(replayChunk / 16); ; most *= 4) {
     const size = Math.min(most, replayLookBack);
-    const rows = await storedFixes.before(unit.ident, at, size);
-    const fixes = rowsToMessages(rows.reverse())
-      .map((m) => ({ ...m, deviceId: unit.id }))
-      .filter((m) => timeOf(m) >= floor.getTime());
-    const whole = rows.length < size || fixes.length < rows.length;
+    while (!whole && fixes.length < size) {
+      await pause();
+      const take = Math.min(size - fixes.length, replayChunk);
+      const rows = await storedFixes.before(unit.ident, fixes[0]?.timestamp ?? at, take);
+      const older = rowsToMessages(rows.reverse())
+        .map((m) => ({ ...m, deviceId: unit.id }))
+        .filter((m) => timeOf(m) >= floor.getTime());
+      whole = older.length < take;
+      fixes = [...older, ...fixes];
+    }
     yield { fixes, whole };
     if (whole || size === replayLookBack) return;
   }
@@ -116,24 +124,6 @@ function bareOf(profile: ResolvedProfile<'calculators'>): ResolvedProfile<'calcu
   return { ...profile, config };
 }
 
-type Probe = { unit: Unit; feeder: (memory?: ZoneMemory) => Promise<Feeder>; zoneIds: string[] };
-
-/// The zone memory after `fix`, when it is the same whatever the unit was in before: within the
-/// engine's band outside a zone it is in it only if it already was.
-async function zonesAfter({ unit, feeder, zoneIds }: Probe, fix: NormalizedMessage) {
-  const after = async (inside: string[]) => {
-    const { context } = await feeder({ inside });
-    const messages = [fix];
-    await new IntervalEngine(context).process([
-      { vehicleId: unit.id, organizationId: unit.id, messages },
-    ]);
-    const kept = await context.states.getBatch<ZoneMemory>([ZONE_MEMORY], [unit.id]);
-    return kept.get(unit.id)?.get(ZONE_MEMORY);
-  };
-  const [none, all] = [await after([]), await after(zoneIds)];
-  return none?.last && none.inside?.length === all?.inside?.length ? none : undefined;
-}
-
 /**
  * What the engine must remember to go on from the fix at `i` as if fed from the beginning; nothing
  * when the page does not tell. Two fixes in a row that agree leave the second as the last one kept,
@@ -150,7 +140,7 @@ async function memoryAt(
   if (!here || !prior || !a || !b) return undefined;
   const gap = gapMs(probe.unit.settings);
   const agreed = plausible(a, b, gap);
-  if (probe.zoneIds.length > 0) return agreed ? zonesAfter(probe, prior) : undefined;
+  if (probe.zones.length > 0) return agreed ? zonesAfter(probe, prior) : undefined;
   return agreed || timeOf(here) - timeOf(prior) >= gap ? {} : undefined;
 }
 
@@ -164,20 +154,35 @@ async function openAfter(
   profile: ResolvedProfile<'calculators'>,
   asked: Date,
 ): Promise<{ from: Date; open: Open[] } | undefined> {
-  const { unit } = probe;
+  const { unit, pause } = probe;
   const { fixes, whole } = page;
+  const enabled = Object.entries(profile.config).filter(([, one]) => one.isEnabled);
+  const longest = Math.max(0, ...enabled.map(([, one]) => one.behavior.maxInactiveS));
+  const [oldest, newest] = [fixes[0], fixes.at(-1)];
+  const spans = oldest && newest ? timeOf(newest) - timeOf(oldest) : 0;
+  if (!whole && spans <= longest * SECOND_MS) return undefined;
   let first = 0;
   let memory = await memoryAt(probe, page, first);
-  while (!memory && first < fixes.length) memory = await memoryAt(probe, page, ++first);
+  while (!memory && first < fixes.length) {
+    await probe.pause();
+    memory = await memoryAt(probe, page, ++first);
+  }
   const before = fixes[first - 1];
   const prior = before && fixOf(before);
   /// Read as an alert's test reads them, which leaves the live feed's memories alone.
   const { engineInputs } = await import('../../domain/ingest/index.js');
   const alerts = (await alertsFor([unit.id])).get(unit.id) ?? [];
-  const entry = { vehicleId: unit.id, organizationId: unit.id, messages: fixes.slice(first) };
-  if (entry.messages.length === 0) return whole ? { from: asked, open: [] } : undefined;
-  const messages = (await engineInputs([entry], undefined, alerts))[0]?.messages ?? [];
-  const kept = dropJumps(messages, prior, gapMs(unit.settings));
+  const entry = { vehicleId: unit.id, organizationId: unit.id };
+  if (first >= fixes.length) return whole ? { from: asked, open: [] } : undefined;
+  const { replayChunk } = limits.units;
+  const gap = gapMs(unit.settings);
+  const messages: NormalizedMessage[] = [];
+  for (let i = first; i < fixes.length; i += replayChunk) {
+    await pause();
+    const chunk = { ...entry, messages: fixes.slice(i, i + replayChunk) };
+    messages.push(...((await engineInputs([chunk], undefined, alerts))[0]?.messages ?? []));
+  }
+  const kept = dropJumps(messages, prior, gap);
   /// A fix held back at the end is kept or dropped by what follows it, so it is not decided yet.
   const tail = messages.at(-1);
   const from = tail && tail !== kept.at(-1) ? tail.timestamp : asked;
@@ -186,12 +191,19 @@ async function openAfter(
   const [edge, end] = [kept[0], kept.at(-1)];
   const quiet = (until: number, windowS: number) =>
     whole || (edge !== undefined && until - timeOf(edge) > windowS * SECOND_MS);
-  const enabled = Object.entries(profile.config).filter(([, one]) => one.isEnabled);
-  const longest = Math.max(0, ...enabled.map(([, one]) => one.behavior.maxInactiveS));
   if (!end || !quiet(timeOf(end), longest)) return undefined;
 
   const feeder = await probe.feeder(memory);
-  await feedVehicle({ ...entry, messages: kept }, prior, unit.settings, feeder);
+  let last = prior;
+  for (let i = 0, next = 0; i < kept.length; i = next) {
+    await pause();
+    next = Math.min(i + replayChunk, kept.length);
+    /// Not cut after a fix that only the one following it made kept: it would be held back again.
+    while (next < kept.length && !agree(kept[next - 2], kept[next - 1], gap)) next++;
+    await feedVehicle({ ...entry, messages: kept.slice(i, next) }, last, unit.settings, feeder);
+    const end = kept[next - 1];
+    last = end && fixOf(end);
+  }
   const names = enabled.map(([slug]) => `interval:${slug}`);
   const states = (await feeder.context.states.getBatch<Partitioned>(names, [unit.id])).get(unit.id);
   const open = enabled.flatMap(([slug, { behavior }]) =>
@@ -285,7 +297,8 @@ export async function planStart(
   const bare = bareOf(profile);
   const probe: Probe = {
     unit,
-    zoneIds: zones.map((zone) => zone.id),
+    zones,
+    pause: pauses(),
     feeder: async (memory = {}) => {
       const { context, ...rest } = memoryFeeder(bare);
       const row = { deviceKey: unit.id, calculatorName: ZONE_MEMORY, state: memory };
@@ -295,7 +308,7 @@ export async function planStart(
     },
   };
 
-  for await (const page of pagesBefore(unit, asked, floor)) {
+  for await (const page of pagesBefore(probe, asked, floor)) {
     const found = await openAfter(probe, page, profile, asked);
     if (!found) continue;
     const { from } = found;
@@ -323,8 +336,9 @@ export async function planStart(
 
 /// The latest fix at or before `at` the engine can be fed from, and what it remembers there.
 async function cleanStart(probe: Probe, at: Date, floor: Date): Promise<Omit<Plan, 'cuts'>> {
-  for await (const page of pagesBefore(probe.unit, new Date(at.getTime() + 1), floor)) {
+  for await (const page of pagesBefore(probe, new Date(at.getTime() + 1), floor)) {
     for (let i = page.fixes.length - 1; i >= 0; i--) {
+      await probe.pause();
       const memory = await memoryAt(probe, page, i);
       if (memory) return { start: page.fixes[i]?.timestamp ?? floor, memory };
     }
