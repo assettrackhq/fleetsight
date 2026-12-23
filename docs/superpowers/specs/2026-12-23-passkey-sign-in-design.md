@@ -24,7 +24,9 @@ A Passkeys section sits between Two-factor and API keys.
 - **List.** Name, created, last used ("Never" until the first sign-in), and Remove.
 - **Add.** A dialog asks for a name and the password, and for a code from the authenticator app as
   well when two-factor is on. Then the browser's own passkey dialog opens. Cancelling that dialog
-  returns to ours with nothing saved.
+  returns to ours with nothing saved. A device that already holds a passkey of this person, or cannot
+  store one, is refused by the browser, and our dialog says which of the two it was when the browser
+  tells.
 - **Remove.** A dialog names the passkey and asks for the password or a code, as turning two-factor
   off does. Every other session of the person ends, because a passkey is often removed because the
   device is lost.
@@ -53,14 +55,21 @@ Password sign-in does not change.
 A passkey is bound to one host name. The server takes it from `FS_CONSOLE_URL` and never from the
 request's `Host`, the rule reset letters follow. `deploy/compose.yaml` already sets that variable.
 
-Passkeys are available when `FS_CONSOLE_URL` is `https` with a domain name, or `http://localhost` for
-development. An IP address cannot hold a passkey. `GET /v1/brand`, which the sign-in page already
-reads, gains `passkeyOrigin`: that origin, or `null`. The console shows the button and the Add button
-only when `passkeyOrigin` is the page's own origin and the browser has the passkey calls. The routes
-answer 503 when it is `null`.
+Passkeys are available when `FS_CONSOLE_URL` is `https` with a domain name, or `http` with the host name
+`localhost` on any port, for development (`http://localhost:5182`). The host name is compared whole, so
+`http://localhost.example.com` does not qualify. An IP address cannot hold a passkey. `GET /v1/brand`,
+which the sign-in page already reads, gains `passkeyOrigin`: that origin, or `null`. The console shows
+the sign-in button and the Add button only when `passkeyOrigin` is the page's own origin and the
+browser has the passkey calls.
+
+When `passkeyOrigin` is `null`, the four routes that build passkey options or verify a passkey's answer
+return 503: the two that add a passkey and the two that sign in with one. Listing and removing never
+depend on it, so a person can still clear out old passkeys. The Passkeys section therefore stays, with
+its list and Remove, while the person has any passkey, and is hidden only when they have none and
+cannot add one.
 
 If the install moves to another host name, existing passkeys stop working and people sign in with
-their passwords. The deploy guide will say so.
+their passwords. The old ones stay in the list until they are removed. The deploy guide will say so.
 
 ## Security decisions
 
@@ -86,16 +95,45 @@ their passwords. The deploy guide will say so.
    query and opens the session through `whileUnchanged`. A removal that commits first makes that
    sign-in fail.
 7. **A password reset removes every passkey,** both the mailed link and the CLI's reset. A reset is
-   how a person takes an account back, and a passkey someone else added would survive it. Changing
-   the password in Account keeps passkeys, and its dialog says so.
+   how a person takes an account back, and a passkey someone else added would survive it. On both
+   paths the new password, the end of the sessions and the deletion of the passkeys commit in one
+   transaction that locks the person first, so a failure leaves the old password and the passkeys
+   together, never a new password beside a working old passkey.
+   - The mailed link already runs in `atomically` (`access/reset.ts`); the deletion joins it.
+   - The CLI's `setPassword` (`cli/commands.ts`) has no transaction today. It gets one, with the
+     audit row inside. The password is hashed before it opens, as the mailed link does.
+
+   Changing the password in Account keeps passkeys, and its dialog says so.
 8. **A removed person's passkeys go with them** and do not come back on restore from the trash.
 9. **The signature counter is checked** by the library: one that does not grow is refused. Synced
-   passkeys always send 0, and that is accepted.
+   passkeys always send 0, and that is accepted. The new counter and `last_used_at` are written in the
+   `whileUnchanged` transaction that opens the session, and only if the stored counter is still the one
+   the answer was checked against. Otherwise the sign-in answers 401, so of two answers checked against
+   one counter that grows, one signs in. The answer that only leads to the code step writes nothing.
 10. **No attestation is asked for.** The install does not restrict which authenticators people use.
 11. **Starting a sign-in is limited per address,** since anyone may call it and each call stores a
     challenge.
 12. **Adding and removing leave audit rows,** `users.passkey.add` and `users.passkey.remove`, with the
     name. Sign-in leaves none today, by password or otherwise.
+13. **Only a discoverable passkey is added.** Sign-in asks for no address, so the browser can offer
+    only a passkey the authenticator stores itself. The creation options carry
+    `authenticatorSelection: { residentKey: 'required', userVerification: 'required' }`, from which the
+    library also sets `requireResidentKey: true`. Leaving `residentKey` out of that object would mean
+    "discouraged". An authenticator that cannot store a passkey fails in the browser. The server also
+    refuses, with 400, an answer whose `credProps.rk` is `false`; a browser that does not report it is
+    accepted, since the options already required it.
+14. **The user handle is the person's `user.id`,** as UTF-8 bytes passed to the library as `userID`. It
+    is the same for each of their passkeys, never changes and names nobody outside this install, so no
+    column is needed for it. Sign-in requires `userHandle` in the answer and compares it with the
+    `user_id` of the row found by `credential_id`; a missing or different one answers 401. The server
+    makes this comparison itself, because the library only checks that the field is a string.
+15. **A second passkey on one authenticator is refused.** With one handle per person, an authenticator
+    replaces the passkey it holds and leaves a dead row here. The creation options therefore list the
+    person's passkeys in `excludeCredentials`.
+16. **Both verification calls get the origin and the host.** `verifyRegistrationResponse` and
+    `verifyAuthenticationResponse` are each passed `expectedOrigin` (the origin of `FS_CONSOLE_URL`,
+    port included) and `expectedRPID` (its host name). The library makes `expectedRPID` optional at
+    registration and skips the host check without it, so a test covers each call.
 
 ## Database migration
 
@@ -134,15 +172,17 @@ is expected to be 0055.
 | `POST /v1/auth/sign-in/passkey`        | no      | the browser's answer, code  | 200 `SignInAnswer`, 401, 429, 503          |
 
 The last one answers as password sign-in does: the person with a cookie, or `{ twoFactor: true }`. No
-MCP tool is added, and API keys do not reach these routes.
+MCP tool is added, and API keys do not reach these routes. 503 always means that `passkeyOrigin` is
+`null`; the list and remove routes have no such answer.
 
 New limits, each with its own variable:
 
-| Variable                     | Default | What it protects                                        |
-| ---------------------------- | ------- | ------------------------------------------------------- |
-| `FS_PASSKEY_PENDING_MINUTES` | 5       | how long a challenge waits                              |
-| `FS_PASSKEY_STARTS`          | 60      | sign-ins one address may start in ten minutes; an office shares one address |
-| `FS_PASSKEYS_MOST`           | 20      | passkeys one person may hold; the next is refused with 409 |
+| Variable                          | Default | What it protects                                        |
+| --------------------------------- | ------- | ------------------------------------------------------- |
+| `FS_PASSKEY_PENDING_MINUTES`      | 5       | how long a challenge waits                              |
+| `FS_PASSKEY_STARTS`               | 60      | sign-ins one address may start in a window; an office shares one address |
+| `FS_PASSKEY_START_WINDOW_MINUTES` | 10      | the length of that window                               |
+| `FS_PASSKEYS_MOST`                | 20      | passkeys one person may hold; the next is refused with 409 |
 
 ## Dependencies
 
@@ -183,16 +223,27 @@ New limits, each with its own variable:
    `{ twoFactor: true }` and no cookie, then signs in with a right code and not with a wrong one
    (tests).
 4. With two-factor on, adding with the password alone answers 401 (test).
-5. Registration without the user-verified flag is refused (test).
-6. Each of these is refused: a used challenge, an expired one, another origin, another host, a changed
-   signature, a counter that did not grow, a user handle of another person (tests).
+5. Registration without the user-verified flag is refused. The creation options carry
+   `residentKey: 'required'`, `requireResidentKey: true`, the person's handle and their existing
+   passkeys as excluded; an answer with `credProps.rk` false is refused (server tests). A virtual
+   authenticator without resident keys adds nothing (end-to-end test).
+6. Each of these is refused when adding and when signing in: a used challenge, an expired one, another
+   origin, another host. Each of these is refused when signing in: a changed signature, a counter that
+   did not grow, a missing user handle, a user handle of another person. Two sign-ins at once, checked
+   against one stored counter that grows, open one session (tests).
 7. Wrong codes after a passkey and after a password share one count, and a verified passkey signs in
    while that count makes the password wait (test).
-8. A reset by link and by the CLI removes the passkeys; a password change keeps them (tests).
+8. A reset by link and by the CLI removes the passkeys; a password change keeps them. On both reset
+   paths, a failure while the passkeys are deleted leaves the old password, the sessions and the
+   passkeys as they were (tests).
 9. A person cannot list or remove another person's passkey, and `db/rls.test.ts` passes with the new
    table.
-10. With `FS_CONSOLE_URL` empty, plain `http` on a domain, or an IP address, the routes answer 503 and
-    the console shows no passkey buttons (tests).
+10. With `FS_CONSOLE_URL` empty, plain `http` on a domain (`http://localhost.example.com` among them), or
+    an IP address, these answer 503: `POST /v1/auth/passkeys/start`, `POST /v1/auth/passkeys`,
+    `POST /v1/auth/sign-in/passkey/start` and `POST /v1/auth/sign-in/passkey`. `GET /v1/auth/passkeys`
+    and `POST /v1/auth/passkeys/{id}/remove` work as usual. The console shows neither the sign-in
+    button nor Add, and still lists and removes existing passkeys. `http://localhost:5182` is accepted
+    (tests).
 11. Adding and removing leave audit rows, which the console shows as text (test).
 12. Screenshots before and after of sign-in and Account at 1280px and 375px, in both themes.
 13. The commands under "Commands" in `AGENTS.md` pass, and CI is green.
