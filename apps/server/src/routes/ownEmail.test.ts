@@ -174,6 +174,10 @@ it('changes the address once, ends the other sessions and tells the old address'
   const other = (await signIn(who.email)).headers.get('set-cookie') ?? '';
   expect(await makeReset(who.id, who.email)).not.toBeNull();
   await ask(who, { email: who.next });
+  const requested = await db.select().from(audit).where(eq(audit.target, who.id));
+  expect(requested.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual([
+    { action: 'users.email.request', actorId: who.id, detail: { to: who.next } },
+  ]);
   const token = tokenTo(who.next);
 
   expect((await confirm(token, who.cookie)).status).toBe(200);
@@ -189,13 +193,16 @@ it('changes the address once, ends the other sessions and tells the old address'
   expect(await db.select().from(passwordReset).where(eq(passwordReset.userId, who.id))).toEqual([]);
 
   const rows = await db.select().from(audit).where(eq(audit.target, who.id));
-  expect(rows.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual([
-    {
-      action: 'users.email',
-      actorId: who.id,
-      detail: { from: who.email, to: who.next, sessionsEnded: 1 },
-    },
-  ]);
+  expect(rows.map(({ action, actorId, detail }) => ({ action, actorId, detail }))).toEqual(
+    expect.arrayContaining([
+      { action: 'users.email.request', actorId: who.id, detail: { to: who.next } },
+      {
+        action: 'users.email',
+        actorId: who.id,
+        detail: { from: who.email, to: who.next, sessionsEnded: 1 },
+      },
+    ]),
+  );
   await vi.waitFor(() => expect(lettersTo(who.email)).toHaveLength(1));
   expect(lettersTo(who.email)[0]?.text).not.toContain(who.next);
 });

@@ -11,7 +11,13 @@ import {
   stopTwoFactor,
 } from '../access/twofactor.js';
 import { checkPassword, hashPassword, randomPassword } from '../auth/password.js';
-import { COOKIE, endOtherSessions, endSession, startSession } from '../auth/session.js';
+import {
+  COOKIE,
+  endOtherSessions,
+  endSession,
+  readSession,
+  startSession,
+} from '../auth/session.js';
 import {
   personByEmail,
   setAppearance,
@@ -95,7 +101,17 @@ async function signIn(
 }
 
 auth.post('/sign-out', async (c) => {
-  await endSession(getCookie(c, COOKIE));
+  const token = getCookie(c, COOKIE);
+  const opened = await readSession(token);
+  await endSession(token);
+  if (opened) {
+    await writeAudit({
+      actorId: opened.user.id,
+      actorName: opened.user.name,
+      action: 'auth.sign-out',
+      ip: callerIp(c),
+    });
+  }
   deleteCookie(c, COOKIE, { path: '/' });
   return c.json({ ok: true });
 });
@@ -122,6 +138,7 @@ auth.put('/appearance', signedIn, async (c) => {
   const me = c.get('user')!;
   const saved = await setAppearance(me.id, await bodyOf<Record<string, unknown>>(c));
   if ('refused' in saved) return c.json({ error: 'not a look this console knows' }, 400);
+  await audited(c, 'users.appearance', me.id);
   return c.json({ ok: true });
 });
 
@@ -130,6 +147,7 @@ auth.put('/measurement', signedIn, async (c) => {
   const me = c.get('user')!;
   const saved = await setMeasurement(me.id, await bodyOf<Record<string, unknown>>(c));
   if ('refused' in saved) return c.json({ error: 'not a set of units this install knows' }, 400);
+  await audited(c, 'users.measurement', me.id);
   return c.json({ ok: true });
 });
 
@@ -139,6 +157,7 @@ auth.put('/notifying', signedIn, async (c) => {
   const me = c.get('user')!;
   const saved = await setNotifying(me.id, await bodyOf<Record<string, unknown>>(c));
   if ('error' in saved) return c.json({ error: saved.error }, 400);
+  await audited(c, 'users.notifying', me.id);
   return c.json({ ok: true });
 });
 
