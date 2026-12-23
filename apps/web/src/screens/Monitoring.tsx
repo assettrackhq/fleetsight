@@ -22,6 +22,7 @@ import { m } from '@/paraglide/messages.js';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
 import { DockPane, useDock } from './monitoring/dock';
+import { HotspotPane, useHotspots } from './monitoring/hotspots';
 import { LiveView } from './monitoring/live';
 import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
@@ -42,6 +43,7 @@ export function Monitoring({ me }: { me: Me }) {
   const [series, setSeries] = useState<SensorSeries | null>(null);
   const [marks, setMarks] = useState<Mark[]>(NO_MARKS);
   const [picked] = usePicked();
+  const hotspots = useHotspots(set);
 
   const when = useDay();
   const [media, setMedia] = useState<Media | null>(null);
@@ -189,6 +191,7 @@ export function Monitoring({ me }: { me: Me }) {
               onTrackPick={clock.seek}
               covered={covered}
               zones={zones}
+              hotspots={hotspots}
               className="absolute inset-0"
             />
             {/* The panels float: the map keeps every pixel they are not covering. */}
@@ -211,6 +214,7 @@ export function Monitoring({ me }: { me: Me }) {
                   />
                 )}
               </DockPane>
+              {hotspots.on && !chosen ? <HotspotPane hotspots={hotspots} /> : null}
               {chosen ? (
                 <UnitPanels
                   dock={dock}

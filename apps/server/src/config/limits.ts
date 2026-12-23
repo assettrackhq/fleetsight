@@ -6,6 +6,7 @@ import { accessLimits } from './accessLimits.js';
 import { apiLimits } from './apiLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
+import { hotspotLimits } from './hotspotLimits.js';
 import { keepLimits } from './keepLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
@@ -28,6 +29,7 @@ export const limits = {
   ...shapeLimits,
   ...tachoLimits,
   ...gatewayLimits,
+  ...hotspotLimits,
   ...keepLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {

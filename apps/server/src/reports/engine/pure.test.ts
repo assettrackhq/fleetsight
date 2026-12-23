@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { bucketOf } from './pure.js';
+import { bucketOf, idsIn } from './pure.js';
+
+describe('idsIn', () => {
+  const units = (...value: string[]) => ({ field: 'unitId', op: 'in' as const, value });
+
+  it('names the units every condition allows', () => {
+    expect(idsIn([units('a', 'b'), units('b', 'c')])).toEqual(['b']);
+    expect(idsIn([units('a', 'b'), { all: [units('b')] }])).toEqual(['b']);
+    expect(idsIn([{ field: 'unitId', op: '=', value: 'a' }, units('b')])).toEqual([]);
+  });
+
+  it('leaves every unit in scope when no condition has to hold', () => {
+    expect(idsIn(undefined)).toBeUndefined();
+    expect(idsIn([{ any: [units('a'), units('b')] }])).toBeUndefined();
+    expect(idsIn([units()])).toEqual([]);
+  });
+});
 
 describe('bucketOf', () => {
   const day = { field: 'day', time: true, unit: false } as const;

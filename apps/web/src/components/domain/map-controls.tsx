@@ -7,6 +7,7 @@ import { Compass, Layers, Loader2, Maximize2, Minus, Plus } from '@/components/i
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import type { Hotspots } from './hotspot-layer';
 import { MapViewMenu } from './map-view-menu';
 
 /** Under this, a map is a thumbnail in a card and the buttons would cover what it shows. */
@@ -82,10 +83,12 @@ export function MapControls({
   fitLabel = m.parts_tip_fit_to_view(),
   covered = 0,
   zones = false,
+  hotspots,
 }: {
   map: GlMap | null;
   /** The map draws zones: the layers menu offers to hide them. */
   zones?: boolean;
+  hotspots?: Pick<Hotspots, 'on' | 'toggle'>;
   /** Puts the map back on what it is about; without one the button is not drawn. */
   onFit?: () => void;
   fitLabel?: string;
@@ -105,6 +108,7 @@ export function MapControls({
       <MapViewMenu
         map={map}
         zones={zones}
+        hotspots={hotspots}
         trigger={
           <Ctrl label={m.parts_tip_map_view()}>
             <Layers />

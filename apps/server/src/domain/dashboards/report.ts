@@ -28,7 +28,8 @@ const query: Sql = async (text, params) => (await rawQuery(text, params)).rows a
 
 export const reports = createReports({
   catalog: FLEET_CATALOG,
-  loaders: fleetLoaders(query, addressesAt),
+  loaders: fleetLoaders(query, addressesAt, limits.hotspots.resolution),
+  onDemand: { events: ['place'] },
   units: fleetUnits(query),
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,
