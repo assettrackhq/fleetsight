@@ -4,6 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settings } from '@/mock/handle/settings';
 import { GeneralForm, RetentionConfirm } from './General';
 
+/// Everything the retention sweep cuts by this setting, bar the video the row is named after.
+const SWEPT = [
+  'outes, sensor readings',
+  'device logs',
+  'unprocessed device messages',
+  'alert history',
+  'API requests',
+];
+
 describe('GeneralForm', () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
@@ -23,7 +32,7 @@ describe('GeneralForm', () => {
   });
 
   it('says what else the video period covers', () => {
-    expect(html).toContain('Also how long routes, sensor readings, device logs');
+    for (const what of SWEPT) expect(html).toContain(what);
   });
 
   it('leaves the camera connection to the units', () => {
@@ -57,6 +66,7 @@ describe('RetentionConfirm', () => {
       <RetentionConfirm days={7} onClose={() => {}} onConfirm={() => {}} />,
     );
     expect(html).toContain('11 Mar 2026');
+    for (const what of SWEPT) expect(html).toContain(what);
     expect(html).toContain('cannot be restored');
     expect(html).toContain('Trips stay');
   });
