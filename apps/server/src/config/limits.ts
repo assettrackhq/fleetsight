@@ -222,6 +222,16 @@ export const limits = {
     longestWindow: num('FS_PASSES_WINDOW_HOURS', 24) * HOUR_MS,
   },
 
+  /// Media in object storage. A clip's body may take as long as the link needs; the wait for
+  /// response headers is bounded per attempt, and a PUT gets extra time for its body at an assumed
+  /// slowest link of 128 KB/s. Twenty seconds is short because a person waits on this, and the
+  /// expiry sweep holds a row lock and a database connection while it deletes.
+  media: {
+    s3HeaderTimeout: num('FS_S3_HEADER_TIMEOUT_SECONDS', 20) * SECOND_MS,
+    /// Files whose size an export or package asks for at once; bounds the burst, keeps the order.
+    sizeAtOnce: Math.max(1, Math.trunc(num('FS_MEDIA_SIZE_AT_ONCE', 16))),
+  },
+
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is
   /// too small queues requests and one that is too large exhausts the server's own connections.
   database: {

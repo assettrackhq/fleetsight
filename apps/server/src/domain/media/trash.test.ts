@@ -13,7 +13,7 @@ const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { media, recording, shareLink, trash, vehicle } = await import('../../db/schema.js');
 const { discardRecording, dropMedia } = await import('./index.js');
-const { dropFromTrash, restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { dropFromTrash, purgeTrash, restoreFromTrash, trashOf } = await import('../trash/index.js');
 
 const by = { id: 'u-media', name: 'Kim' };
 const START = new Date('2026-12-01T10:00:00.000Z');
@@ -111,4 +111,47 @@ it('puts the clips of a discarded recording in the trash and keeps the recording
   expect(items.every((item) => item.kind === 'media')).toBe(true);
   expect(existsSync(join(store, 'c1.mp4'))).toBe(true);
   expect(existsSync(join(store, 'c2.mp4'))).toBe(true);
+});
+
+it('keeps a trash row whose file cannot be deleted and purges the rest', async () => {
+  await putFile('m-purge-fail');
+  await putFile('m-purge-ok');
+  await dropMedia('m-purge-fail', by);
+  await dropMedia('m-purge-ok', by);
+  await db.update(trash).set({ purgeAfter: new Date(Date.now() - 1000) });
+  const mediaPort = ports.deps().media;
+  const remove = mediaPort.remove;
+  mediaPort.remove = async (key) => {
+    if (key === 'm-purge-fail.mp4') throw new Error('storage down');
+    return remove(key);
+  };
+  try {
+    expect(await purgeTrash()).toBe(1);
+  } finally {
+    mediaPort.remove = remove;
+  }
+  expect((await trashOf()).map((item) => item.recordId)).toEqual(['m-purge-fail']);
+  expect(existsSync(join(store, 'm-purge-fail.mp4'))).toBe(true);
+  expect(existsSync(join(store, 'm-purge-ok.mp4'))).toBe(false);
+});
+
+it('still drops a trashed clip for a person when the store cannot delete its file', async () => {
+  await putFile('m-manual');
+  await dropMedia('m-manual', by);
+  const item = (await trashOf())[0]!;
+  const mediaPort = ports.deps().media;
+  const remove = mediaPort.remove;
+  mediaPort.remove = async () => {
+    throw new Error('storage down');
+  };
+  try {
+    await expect(dropFromTrash(item.id)).resolves.toBe(true);
+  } finally {
+    mediaPort.remove = remove;
+  }
+  const left = await trashOf();
+  expect(left.map((one) => one.id)).toEqual([item.id]);
+  expect(left[0]?.purgeAfter.getTime()).toBeLessThanOrEqual(Date.now());
+  expect(await purgeTrash(new Date(Date.now() + 1000))).toBe(1);
+  expect(await trashOf()).toEqual([]);
 });

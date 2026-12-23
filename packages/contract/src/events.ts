@@ -219,6 +219,13 @@ export const EVENT_ROUTES: Route[] = [
     action: 'media.download',
     kind: 'file',
     serves: 'application/zip',
-    answers: { 200: bytes, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+    answers: {
+      200: bytes,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+      500: apiError,
+    },
   },
 ];

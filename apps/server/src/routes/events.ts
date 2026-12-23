@@ -9,6 +9,7 @@ import {
   commentsOf,
   eventCounts,
   eventDetail,
+  eventExists,
   reviewEvent,
   searchEvents,
 } from '../domain/events/index.js';
@@ -38,6 +39,10 @@ events.get('/counts', signedIn, async (c) => {
 events.get('/:id/package', may('media.download'), async (c) => {
   const me = c.get('user')!;
   const id = c.req.param('id');
+  if (c.req.method === 'HEAD') {
+    if (!(await eventExists(id))) return c.json({ error: 'no such event' }, 404);
+    return zipResponse([], `incident-${id}.zip`);
+  }
   const made = await incidentPackage(id, { id: me.id, name: me.name });
   if (!made) return c.json({ error: 'no such event' }, 404);
 
