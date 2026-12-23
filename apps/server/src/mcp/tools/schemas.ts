@@ -37,7 +37,7 @@ export const DAY = z
 export const schemas = {
   describe_schema: {
     of: z
-      .enum(['unit', 'event', 'report'])
+      .enum(['unit', 'event', 'report', 'dashboard'])
       .optional()
       .describe('One shape, or every shape when absent.'),
   },

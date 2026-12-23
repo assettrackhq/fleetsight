@@ -1,3 +1,4 @@
+import { VIEW_KINDS } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
@@ -64,14 +65,30 @@ it('refuses a widget the compiler cannot answer, and a layout the grid has no ro
     screen([tile({ ...COUNT, metrics: [{ field: 'nope', agg: 'sum' }] })]),
     ME,
   );
-  expect(bad).toEqual({ error: 'cards.0.config.widget.query: no such field: nope' });
+  expect(bad).toMatchObject({
+    error: 'widgets[0].query.metrics[0].field: expected a field of the `events` source',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
 
   const wide = await saveDashboard(
     'Wide',
     screen([{ ...tile(COUNT), layout: { x: 0, y: 0, w: 13, h: 4 } }]),
     ME,
   );
-  expect('error' in wide && wide.error.startsWith('widgets.0.layout.w:')).toBe(true);
+  expect(wide).toMatchObject({
+    error: 'widgets[0].layout.w: expected a number at most 12',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+
+  const wrongView = await saveDashboard(
+    'Wrong view',
+    screen([{ ...tile(COUNT), view: { kind: 'donut' } }]),
+    ME,
+  );
+  expect(wrongView).toMatchObject({
+    error: `widgets[0].view.kind: expected one of ${VIEW_KINDS.join(', ')}`,
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
 
   expect(await saveDashboard('  ', screen([]), ME)).toEqual({ error: 'a name' });
 });
@@ -286,9 +303,13 @@ it('keeps cards of every kind, runs the ones a report answers, and leaves the re
       },
       ME,
     ),
-  ).toEqual({ error: 'cards: two cards share a key' });
-  expect(await saveDashboard('None', {}, ME)).toEqual({
-    error: 'cards: a screen is a list of cards, empty or not',
+  ).toMatchObject({
+    error: 'cards[1].key: expected a key no other card has',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+  expect(await saveDashboard('None', {}, ME)).toMatchObject({
+    error: 'cards: expected a list of cards or widgets, empty or not',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
   });
 });
 
@@ -299,14 +320,157 @@ it('refuses a widget with a field it does not know, or a chart with no question'
     screen([{ layout: { x: 0, y: 0, w: 6, h: 4 }, spec: COUNT, view: { kind: 'line' } }]),
     ME,
   );
-  expect(misnamed).toMatchObject({ error: expect.stringContaining('spec') });
+  expect(misnamed).toMatchObject({
+    error: 'widgets[0].spec: not accepted here; expected one of id, title, layout, query, view',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+
+  const beyond = await saveDashboard('Beyond', { widgets: [], spec: COUNT }, ME);
+  expect(beyond).toMatchObject({
+    error: 'spec: not accepted here; expected one of parameters, cards, widgets',
+  });
 
   const blank = await saveDashboard(
     'Blank',
     screen([{ layout: { x: 0, y: 0, w: 6, h: 4 }, view: { kind: 'line' } }]),
     ME,
   );
-  expect(blank).toMatchObject({ error: expect.stringContaining('query') });
+  expect(blank).toMatchObject({
+    error: 'widgets[0].query: expected a query unless the view is text',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+});
+
+it('names the submitted path of a malformed card filter and accepts the fixed follow-up', async () => {
+  const query = (filter: unknown) => ({
+    source: 'events',
+    window: WINDOW,
+    filter,
+  });
+  const widget = (filter: unknown) => ({
+    layout: { x: 0, y: 0, w: 6, h: 4 },
+    view: { kind: 'table' },
+    query: query(filter),
+  });
+  const missing = await saveDashboard(
+    'Missing op',
+    {
+      cards: [
+        card('a', {
+          data: 'report',
+          show: 'table',
+          widget: widget([{ field: 'unitId', value: 'u1' }]),
+        }),
+      ],
+    },
+    ME,
+  );
+  expect(missing).toMatchObject({
+    error:
+      'cards[0].config.widget.query.filter[0].op: expected one of =, !=, >, >=, <, <=, in, contains',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
+
+  const typo = await saveDashboard(
+    'Typo',
+    {
+      cards: [
+        card('a', {
+          data: 'report',
+          show: 'table',
+          widget: widget([{ field: 'unitId', op: '=', value: 'u1', typo: true }]),
+        }),
+      ],
+    },
+    ME,
+  );
+  expect(typo).toMatchObject({
+    error:
+      'cards[0].config.widget.query.filter[0].typo: not accepted here; expected one of field, op, value, all, any',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
+
+  const schema = await saveDashboard(
+    'Schema',
+    {
+      cards: [
+        card('a', {
+          data: 'report',
+          show: 'table',
+          widget: { ...widget([]), query: { ...COUNT, metrics: {} } },
+        }),
+      ],
+    },
+    ME,
+  );
+  expect(schema).toMatchObject({
+    error: 'cards[0].config.widget.query.metrics: expected a list',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
+
+  const fixed = await saveDashboard(
+    'Fixed',
+    {
+      cards: [
+        card('a', {
+          data: 'report',
+          show: 'table',
+          widget: widget([{ field: 'unitId', op: '=', value: 'u1' }]),
+        }),
+      ],
+    },
+    ME,
+  );
+  expect(fixed).toMatchObject({ name: 'Fixed' });
+});
+
+it('names the parameter bar when the screen span is reversed, and the card when its own window is', async () => {
+  const reversed = await saveDashboard(
+    'Backwards',
+    { parameters: { from: '2026-03-07', to: '2026-03-01' }, widgets: [tile(COUNT)] },
+    ME,
+  );
+  expect(reversed).toMatchObject({
+    error: 'parameters.to: expected a day on or after parameters.from',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
+
+  const own = await saveDashboard(
+    'Own window',
+    {
+      cards: [
+        card('a', {
+          data: 'report',
+          show: 'table',
+          widget: {
+            layout: { x: 0, y: 0, w: 6, h: 4 },
+            view: { kind: 'table' },
+            query: {
+              source: 'events',
+              window: { from: '2026-03-07', to: '2026-03-01' },
+            },
+          },
+        }),
+      ],
+    },
+    ME,
+  );
+  expect(own).toMatchObject({
+    error: 'cards[0].config.widget.query.window.to: expected a day on or after from',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
+});
+
+it('keeps the submitted widget index in a column refusal', async () => {
+  const bad = await saveDashboard(
+    'Columns',
+    screen([tile({ source: 'events', window: WINDOW, columns: [null, 'events', 'nope'] })]),
+    ME,
+  );
+  expect(bad).toMatchObject({
+    error: 'widgets[0].query.columns[2]: expected a column this answer carries',
+    hint: expect.stringContaining("describe_schema({ of: 'report' })"),
+  });
 });
 
 /// Runs the next read as it would have run, then removes the row before its caller goes on.

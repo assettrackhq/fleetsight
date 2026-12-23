@@ -456,7 +456,7 @@ it('names the fields the reports really use', async () => {
 
   const all = await call(client, 'describe_schema');
   const shapes = data(all).shapes as Record<string, { fields: Record<string, unknown> }>;
-  expect(Object.keys(shapes)).toEqual(['unit', 'event', 'report']);
+  expect(Object.keys(shapes)).toEqual(['unit', 'event', 'report', 'dashboard']);
 
   /// The hole this tool closes: the trips source calls it `durationMin`, and a mock once called it
   /// something else.
@@ -474,6 +474,21 @@ it('names the fields the reports really use', async () => {
 
   const one = await call(client, 'describe_schema', { of: 'event' });
   expect(Object.keys((data(one).shapes ?? {}) as object)).toEqual(['event']);
+
+  const screen = await call(client, 'describe_schema', { of: 'dashboard' });
+  const shown = data(screen).shapes as Record<string, { fields: Record<string, unknown> }>;
+  expect(Object.keys(shown)).toEqual(['dashboard']);
+  expect(Object.keys(shown.dashboard?.fields ?? {})).toEqual(
+    expect.arrayContaining([
+      'cards',
+      'cards[].w',
+      'cards[].config.fields',
+      'cards[].config.only',
+      'cards[].config.show',
+      'widgets[].layout',
+      'widgets[].view.kind',
+    ]),
+  );
 });
 
 it('addresses one unit and one card, and refuses both without a key', async () => {
@@ -690,6 +705,32 @@ it('rehearses a write with dryRun: the answer the call would get, nothing writte
   const refused = await call(client, 'update_unit', { unitId: 'nowhere', name: 'x', dryRun: true });
   expect(refused.isError).toBe(true);
   expect(data(refused).dryRun).toBeUndefined();
+});
+
+it('rehearses a refused dashboard definition with the same path and hint as a real save', async () => {
+  const client = await connect(keyFor('owner'));
+  const definition = {
+    widgets: [
+      {
+        layout: { x: 0, y: 0, w: 13, h: 4 },
+        view: { kind: 'line' },
+        query: { source: 'events', window: { from: '2026-03-01', to: '2026-03-01' } },
+      },
+    ],
+  };
+  const dry = await call(client, 'save_dashboard', {
+    name: 'Rehearsed',
+    definition,
+    dryRun: true,
+  });
+  const real = await call(client, 'save_dashboard', { name: 'Rehearsed', definition });
+  expect(dry.isError).toBe(true);
+  expect(err(dry)).toEqual(err(real));
+  expect(err(dry)).toMatchObject({
+    code: 'invalid',
+    error: 'widgets[0].layout.w: expected a number at most 12',
+    hint: expect.stringContaining("describe_schema({ of: 'dashboard' })"),
+  });
 });
 
 it('offers dryRun on every write and on no read', async () => {

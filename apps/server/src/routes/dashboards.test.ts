@@ -1,3 +1,4 @@
+import { VIEW_KINDS } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
@@ -178,8 +179,29 @@ it('refuses a widget the compiler cannot answer, and a viewer who tries to save'
     definition: { widgets: [{ ...screen.widgets[0], query: { source: 'nope', window: WINDOW } }] },
   });
   expect(bad.status).toBe(400);
-  expect((await bad.json()) as unknown).toMatchObject({
-    error: expect.stringContaining('cards.0.config.widget.query:'),
+  expect((await bad.json()) as unknown).toEqual({
+    error:
+      'widgets[0].query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
+  });
+
+  const wide = await send(asOwner, 'POST', '/dashboards', {
+    name: 'Wide',
+    definition: {
+      widgets: [{ ...screen.widgets[0], layout: { x: 0, y: 0, w: 13, h: 4 } }],
+    },
+  });
+  expect(wide.status).toBe(400);
+  expect((await wide.json()) as unknown).toEqual({
+    error: 'widgets[0].layout.w: expected a number at most 12',
+  });
+
+  const wrongView = await send(asOwner, 'POST', '/dashboards', {
+    name: 'Wrong view',
+    definition: { widgets: [{ ...screen.widgets[0], view: { kind: 'donut' } }] },
+  });
+  expect(wrongView.status).toBe(400);
+  expect((await wrongView.json()) as unknown).toEqual({
+    error: `widgets[0].view.kind: expected one of ${VIEW_KINDS.join(', ')}`,
   });
 
   const refused = await send(asViewer, 'POST', '/dashboards', { name: 'Mine', definition: screen });

@@ -15,6 +15,7 @@ import {
   type RanWidget,
   readDefinition,
 } from '../../reports/dashboard.js';
+import type { Refusal } from '../../reports/refusal.js';
 import type { Actor } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
@@ -108,7 +109,7 @@ export async function saveDashboard(
   value: unknown,
   actor: Actor,
   visibility: Visibility = 'install',
-): Promise<Dashboard | { error: string }> {
+): Promise<Dashboard | Refusal> {
   const title = named(name);
   if (typeof title !== 'string') return title;
   const parsed = await parseDefinition(value);
@@ -147,7 +148,7 @@ export async function updateDashboard(
   viewer: string | null,
   patch: { name?: unknown; definition?: unknown; visibility?: unknown },
   expectedVersion: number,
-): Promise<Dashboard | { error: string }> {
+): Promise<Dashboard | Refusal> {
   const found = await readableDashboard(id, viewer);
   if (!found) return { error: 'no such dashboard' };
   if (found.version !== expectedVersion) throw new DashboardConflictError(found.version);

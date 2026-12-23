@@ -461,9 +461,40 @@ it('refuses a screen whose widget asks something the compiler cannot answer', as
     name: 'Bad',
     definition: { widgets: [{ ...SCREEN.widgets[0], query: { source: 'nope' } }] },
   });
-  expect(bad.err.code).toBe('bad_request');
-  expect(bad.err.error).toContain('cards.0.config.widget.query:');
-  expect(bad.err.hint).toContain('describe_schema');
+  expect(bad.err.code).toBe('invalid');
+  expect(bad.err.error).toBe(
+    'widgets[0].query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
+  );
+  expect(bad.err.hint).toContain("describe_schema({ of: 'report' })");
+  expect(bad.err.hint).toContain("describe_schema({ of: 'dashboard' })");
+});
+
+it('names the wrong layout or key in a refused definition, on save and update', async () => {
+  const wide = await run('save_dashboard', {
+    name: 'Wide',
+    definition: {
+      widgets: [{ ...SCREEN.widgets[0], layout: { x: 0, y: 0, w: 13, h: 4 } }],
+    },
+  });
+  expect(wide.err.code).toBe('invalid');
+  expect(wide.err.error).toBe('widgets[0].layout.w: expected a number at most 12');
+  expect(wide.err.hint).toContain("describe_schema({ of: 'dashboard' })");
+
+  const made = await run('save_dashboard', { name: 'Good', definition: SCREEN });
+  const id = String(made.data.id);
+  const bad = await run('update_dashboard', {
+    dashboardId: id,
+    version: made.data.version as number,
+    definition: {
+      widgets: [{ ...SCREEN.widgets[0], spec: SCREEN.widgets[0]?.query }],
+    },
+  });
+  expect(bad.err.code).toBe('invalid');
+  expect(bad.err.error).toBe(
+    'widgets[0].spec: not accepted here; expected one of id, title, layout, query, view',
+  );
+  expect(bad.err.hint).toContain("describe_schema({ of: 'dashboard' })");
+  await run('delete_dashboard', { dashboardId: id });
 });
 
 it('replays a saved dashboard under the same idempotency key', async () => {
