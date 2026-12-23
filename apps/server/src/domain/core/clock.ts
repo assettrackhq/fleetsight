@@ -3,7 +3,7 @@
 // stores and shows UTC and asks a camera for footage in the camera's own time.
 
 import type { IngestBatch } from '@routly/contract';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { HOUR_MS, MINUTE_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { calcState, sdRequest, vehicle } from '../../db/schema.js';
@@ -70,6 +70,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   /// summer time would otherwise shift by the hour. With no offset stored yet, the new one is the
   /// only evidence there is and serves every row.
   const learned = new Map<string, { at: number; before: number }>();
+  const moved = new Set<string>();
   const live = (batch.positions ?? [])
     .filter((p) => !p.utc && namedOf(p).valid && p.kind === 'live')
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
@@ -81,14 +82,23 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     if (offsetMs === null || known === offsetMs) continue;
     if (known !== undefined) learned.set(id, { at: Date.parse(p.timestamp), before: known });
     offsets.set(id, offsetMs);
+    moved.add(id);
+  }
+  /// Together: when a fleet connects for the first time every unit of the batch is here.
+  if (moved.size > 0)
     await db
       .insert(calcState)
-      .values({ deviceKey: id, name: NAME, state: { offsetMs } satisfies Clock })
+      .values(
+        [...moved].map((id) => ({
+          deviceKey: id,
+          name: NAME,
+          state: { offsetMs: offsets.get(id) ?? 0 } satisfies Clock,
+        })),
+      )
       .onConflictDoUpdate({
         target: [calcState.deviceKey, calcState.name],
-        set: { state: { offsetMs } satisfies Clock, updatedAt: new Date() },
+        set: { state: sql`excluded.state`, updatedAt: new Date() },
       });
-  }
 
   const utc = (ident: string, at: string) => {
     const id = ids.get(ident) ?? '';

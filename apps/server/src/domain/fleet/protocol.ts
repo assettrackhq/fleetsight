@@ -1,16 +1,18 @@
 import type { DeviceProtocol } from '@routly/contract';
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
-import { vehicle } from '../../db/schema.js';
+import { telemetry, vehicle } from '../../db/schema.js';
 
 /// A device says what it speaks when its session opens. A Teltonika tracker carries no camera, so its unit loses
 /// its channels the moment that is first heard; a unit already known to speak the protocol is left alone. A unit
 /// heard speaking another protocol gets that protocol's default sensors, if its own are still a seeded set.
-/// The units whose sensors changed, for the caller to recompute once the batch is committed.
+/// The units whose sensors changed over messages stored before this batch, for the caller to recompute once it is
+/// committed. `firstHeard` are the idents whose only messages came with it: those are fed with the new sensors.
 export async function noteProtocols(
   tx: Tx,
   log: readonly { ident: string; event: string; protocol?: DeviceProtocol }[],
   known: Map<string, string>,
+  firstHeard: ReadonlySet<string> = new Set(),
 ): Promise<string[]> {
   const learned: string[] = [];
   const opening = new Map<string, DeviceProtocol>();
@@ -21,12 +23,18 @@ export async function noteProtocols(
   }
   for (const [vehicleId, protocol] of opening) {
     const [was] = await tx
-      .select({ protocol: vehicle.protocol, expected: vehicle.expectedProtocol })
+      .select({
+        ident: vehicle.ident,
+        protocol: vehicle.protocol,
+        expected: vehicle.expectedProtocol,
+        heard: sql<boolean>`exists (select 1 from ${telemetry} where ${telemetry.ident} = ${vehicle.ident})`,
+      })
       .from(vehicle)
       .where(eq(vehicle.id, vehicleId));
     if (!was || was.protocol === protocol) continue;
-    if (await learnSensors(tx, vehicleId, protocol, was.protocol === null && was.expected === null))
-      learned.push(vehicleId);
+    const fresh = was.protocol === null && was.expected === null;
+    const changed = await learnSensors(tx, vehicleId, protocol, fresh);
+    if (changed && was.heard && !firstHeard.has(was.ident)) learned.push(vehicleId);
     const set = protocol === 'teltonika' ? { protocol, cameraChannels: null } : { protocol };
     await tx.update(vehicle).set(set).where(eq(vehicle.id, vehicleId));
   }
