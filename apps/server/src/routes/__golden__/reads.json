@@ -254,7 +254,7 @@
           ],
           "enabled": true,
           "filters": [],
-          "id": "id000078",
+          "id": "id000079",
           "lastFiredAt": null,
           "level": "high",
           "name": "Speeding",
@@ -447,8 +447,8 @@
           "actorKind": "person",
           "at": "2026-06-15T15:30:00.000Z",
           "detail": "{\"kind\":\"card\"}",
-          "id": "id000081",
-          "target": "id000080"
+          "id": "id000082",
+          "target": "id000081"
         },
         {
           "action": "alerts.create",
@@ -456,8 +456,8 @@
           "actorKind": "person",
           "at": "2026-06-15T15:30:00.000Z",
           "detail": "{\"name\":\"Speeding\",\"trigger\":\"speed\"}",
-          "id": "id000079",
-          "target": "id000078"
+          "id": "id000080",
+          "target": "id000079"
         },
         {
           "action": "report.save",
@@ -465,8 +465,17 @@
           "actorKind": "person",
           "at": "2026-06-15T15:30:00.000Z",
           "detail": "{\"template\":\"driving-week\",\"dashboard\":\"from template\"}",
-          "id": "id000077",
-          "target": "id000076"
+          "id": "id000078",
+          "target": "id000077"
+        },
+        {
+          "action": "auth.sign-in",
+          "actor": "Olga Owner",
+          "actorKind": "person",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": null,
+          "id": "id000076",
+          "target": null
         },
         {
           "action": "card.write",
@@ -525,7 +534,7 @@
       ],
       "page": 1,
       "pageSize": 50,
-      "total": 9
+      "total": 10
     },
     "status": 200
   },
@@ -1428,7 +1437,7 @@
               "to": "2026-06-15"
             }
           },
-          "id": "id000076",
+          "id": "id000077",
           "name": "Driving this week",
           "updatedAt": "2026-06-15T15:30:00.000Z",
           "visibility": "install"
@@ -5777,7 +5786,7 @@
           "fileName": "card.ddd",
           "firstDay": "2020-01-01",
           "generation": "gen1",
-          "id": "id000080",
+          "id": "id000081",
           "identity": {
             "cardNation": "FIN",
             "cardNumber": "DRIVER0000000100",
@@ -5811,7 +5820,7 @@
         "fileName": "card.ddd",
         "firstDay": "2020-01-01",
         "generation": "gen1",
-        "id": "id000080",
+        "id": "id000081",
         "identity": {
           "cardNation": "FIN",
           "cardNumber": "DRIVER0000000100",
@@ -5847,7 +5856,10 @@
   },
   "/v1/trash": {
     "body": {
-      "items": []
+      "items": [],
+      "page": 1,
+      "pageSize": 100,
+      "total": 0
     },
     "status": 200
   },

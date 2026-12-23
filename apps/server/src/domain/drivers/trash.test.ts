@@ -4,7 +4,7 @@ import { beforeEach, expect, it } from 'vitest';
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { driver, driverAssignment, trash, vehicle } = await import('../../db/schema.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 const { assign, deleteAssignment } = await import('./assignments.js');
 
 const by = { id: 'u-driver', name: 'Kim' };
@@ -28,7 +28,7 @@ it('sends a manual assignment to the trash and restores it', async () => {
     [],
   );
 
-  const [item] = await trashOf();
+  const [item] = (await trashPage()).items;
   expect(item).toMatchObject({
     kind: 'driver_assignment',
     recordId: made.id,
@@ -52,5 +52,5 @@ it('sends a manual assignment to the trash and restores it', async () => {
       endedAt: new Date('2026-01-01T14:00:00Z'),
     },
   ]);
-  expect(await trashOf()).toEqual([]);
+  expect((await trashPage()).items).toEqual([]);
 });

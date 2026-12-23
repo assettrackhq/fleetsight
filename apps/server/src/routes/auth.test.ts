@@ -60,12 +60,46 @@ async function signIn() {
 const meOf = async (cookie: string) =>
   (await (await app.request('/v1/auth/me', { headers: { cookie } })).json()) as Me;
 
+const signOut = (cookie: string) =>
+  app.request('/v1/auth/sign-out', { method: 'POST', headers: { cookie } });
+
+const auditIds = async () => (await db.select({ id: audit.id }).from(audit)).map((r) => r.id);
+
+const newAuditRows = async (before: string[]) => {
+  const kept = new Set(before);
+  return (await db.select().from(audit)).filter((row) => !kept.has(row.id));
+};
+
+const deeds = (rows: { action: string; actorId: string | null; actorName: string }[]) =>
+  rows.map(({ action, actorId, actorName }) => ({ action, actorId, actorName }));
+
 const put = (cookie: string, body: unknown) =>
   app.request('/v1/auth/appearance', {
     method: 'PUT',
     headers: { 'content-type': 'application/json', cookie },
     body: JSON.stringify(body),
   });
+
+it('records a successful sign-in for the person who signed in', async () => {
+  const before = await auditIds();
+  await signIn();
+  expect(deeds(await newAuditRows(before))).toEqual([
+    { action: 'auth.sign-in', actorId: owner.id, actorName: owner.name },
+  ]);
+});
+
+it('records a sign-out for the person whose session ended, and none for a dead cookie', async () => {
+  const cookie = await signIn();
+  const before = await auditIds();
+  expect((await signOut(cookie)).status).toBe(200);
+  expect(deeds(await newAuditRows(before))).toEqual([
+    { action: 'auth.sign-out', actorId: owner.id, actorName: owner.name },
+  ]);
+
+  const dead = await auditIds();
+  expect((await signOut(cookie)).status).toBe(200);
+  expect(await newAuditRows(dead)).toEqual([]);
+});
 
 it('says nobody has saved a look yet', async () => {
   const cookie = await signIn();
@@ -182,6 +216,29 @@ it('refuses quiet hours in a zone nobody keeps, and drops a mute that has ended'
   const saved = (await meOf(cookie)).notifying;
   expect(saved?.quiet).toEqual(quiet);
   expect(saved?.mutes).toEqual([lasting]);
+});
+
+it('records each accepted preference change with the person as target', async () => {
+  const cookie = await signIn();
+  const look: Appearance = { ...PLAIN_APPEARANCE, theme: 'dark' };
+  const mine: Measurement = { speed: 'mph', distance: 'mi', volume: 'gal', temperature: 'f' };
+  const want: Notifying = { ...PLAIN_NOTIFYING, atLeast: 4 };
+  const before = await auditIds();
+
+  expect((await put(cookie, look)).status).toBe(200);
+  expect((await putMeasurement(cookie, mine)).status).toBe(200);
+  expect((await putNotifying(cookie, want)).status).toBe(200);
+  expect((await put(cookie, { theme: 'dark' })).status).toBe(400);
+
+  const added = await newAuditRows(before);
+  expect(added).toHaveLength(3);
+  expect(added.map(({ action, actorId, target }) => ({ action, actorId, target }))).toEqual(
+    expect.arrayContaining([
+      { action: 'users.appearance', actorId: owner.id, target: owner.id },
+      { action: 'users.measurement', actorId: owner.id, target: owner.id },
+      { action: 'users.notifying', actorId: owner.id, target: owner.id },
+    ]),
+  );
 });
 
 it('checks one password at a time for an address, and turns a burst away', async () => {

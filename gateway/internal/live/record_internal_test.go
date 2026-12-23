@@ -1,6 +1,8 @@
 package live
 
 import (
+	"log/slog"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -105,5 +107,27 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 		if s.Recording("cam", 1) {
 			t.Fatalf("iteration %d: the channel was still recording after the stop returned", iter)
 		}
+	}
+}
+
+func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
+	s := New(Options{Dir: t.TempDir(), FFmpeg: "true"})
+	w := s.start(feedWriter, "cam", 1, 1)
+	if !w.utc {
+		t.Fatal("a writer fed by a listener was not marked UTC")
+	}
+	if err := w.startRecording(filepath.Join(t.TempDir(), "rec"), "cam", 1, Arm{}); err != nil {
+		t.Fatal(err)
+	}
+	if w.rec == nil || !w.rec.utc {
+		t.Fatal("the recorder did not keep the UTC mark")
+	}
+	got := w.rec.finish(slog.Default(), nil)
+	if !got.UTC {
+		t.Fatalf("finished recording lost the UTC mark: %+v", got)
+	}
+	plain := s.start(new(int), "cam", 2, 1)
+	if plain.utc {
+		t.Fatal("a JT/T 1078 stream was marked UTC")
 	}
 }

@@ -446,6 +446,9 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
 			return
 		}
+		if o.pullHasChannel(w, ident, in.Channel) {
+			return
+		}
 		// Stop an existing playback before arming the new pull: its endPlayback ends
 		// the channel's feed, which would otherwise end the recording armed here.
 		ctxStop, cancelStop := context.WithTimeout(r.Context(), o.CommandWait)

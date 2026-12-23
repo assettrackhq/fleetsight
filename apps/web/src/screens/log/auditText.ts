@@ -6,6 +6,8 @@ import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
 
 const ACTIONS: Record<string, string> = {
+  'auth.sign-in': m.settings_text_audit_auth_sign_in(),
+  'auth.sign-out': m.settings_text_audit_auth_sign_out(),
   'card.open': m.settings_text_audit_card_open(),
   'card.write': m.settings_text_audit_card_write(),
   'dashboard.open': m.labels_select_audit_shared_screen_read(),
@@ -52,10 +54,14 @@ const ACTIONS: Record<string, string> = {
   'unit-groups.delete': m.settings_text_audit_unit_groups_delete(),
   'unit-groups.update': m.settings_text_audit_unit_groups_update(),
   'unit-views.write': m.settings_text_audit_unit_views_write(),
+  'users.appearance': m.settings_text_audit_users_appearance(),
   'users.email': m.settings_text_audit_users_email(),
+  'users.email.request': m.settings_text_audit_users_email_request(),
   'users.invite': m.settings_text_audit_users_invite(),
   'users.invite.relink': m.settings_text_audit_users_invite_relink(),
   'users.join': m.settings_text_audit_users_join(),
+  'users.measurement': m.settings_text_audit_users_measurement(),
+  'users.notifying': m.settings_text_audit_users_notifying(),
   'users.passkey.add': m.settings_text_audit_users_passkey_add(),
   'users.passkey.remove': m.settings_text_audit_users_passkey_remove(),
   'users.password': m.settings_text_audit_users_password(),

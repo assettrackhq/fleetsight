@@ -124,6 +124,11 @@ func (ln *link) setRecorderOffset(minutes int) {
 }
 
 func (ln *link) recorderClock() (int, bool) {
+	if ln.clocks != nil {
+		if off, ok := ln.clocks.Declared(ln.ident); ok {
+			return int(off / time.Minute), true
+		}
+	}
 	ln.clockMu.RLock()
 	defer ln.clockMu.RUnlock()
 	return ln.recorderOffset, ln.recorderClockOK
@@ -136,7 +141,7 @@ func (ln *link) recorderLocation() (*time.Location, error) {
 	if !ok {
 		return nil, ErrClockUnknown
 	}
-	// TIMEP DST fields are not applied: OFS is the whole recorder clock offset.
+	// Assumption: TIMEP DST fields are not applied, so OFS is the whole recorder clock offset.
 	return time.FixedZone("recorder", offset*60), nil
 }
 

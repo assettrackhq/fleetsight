@@ -97,6 +97,7 @@ export function TrashTable({
   onRestore,
   onDrop,
   empty,
+  pager,
 }: {
   items: TrashItem[] | undefined;
   loading: boolean;
@@ -104,6 +105,7 @@ export function TrashTable({
   onRestore: (item: TrashItem) => void;
   onDrop: (item: TrashItem) => void;
   empty: ReactNode;
+  pager?: ReactNode;
 }) {
   return (
     <Card className="overflow-hidden p-0">
@@ -113,6 +115,7 @@ export function TrashTable({
         columns={trashColumns({ mayDrop, onRestore, onDrop })}
         empty={empty}
       />
+      {pager}
     </Card>
   );
 }

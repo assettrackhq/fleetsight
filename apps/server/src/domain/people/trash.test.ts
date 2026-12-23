@@ -5,7 +5,7 @@ const { db } = await import('../../db/client.js');
 const { event, invite, layout, trash, user } = await import('../../db/schema.js');
 const { removePerson } = await import('./index.js');
 const { makeInvite, withdrawInvite } = await import('../../access/invite.js');
-const { restoreFromTrash, trashOf } = await import('../trash/index.js');
+const { restoreFromTrash, trashPage } = await import('../trash/index.js');
 
 const by = { id: 'u-remover', name: 'Kim' };
 
@@ -41,7 +41,7 @@ it('puts a person and their layouts in the trash, unlinks their rows and restore
   expect(await db.select().from(layout).where(eq(layout.userId, 'u-target'))).toEqual([]);
   expect((await db.select().from(event).where(eq(event.id, 'e-target')))[0]?.assigneeId).toBeNull();
 
-  const items = await trashOf();
+  const items = (await trashPage()).items;
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({
     kind: 'person',
@@ -66,11 +66,11 @@ it('lets a new person take the address while the old one is in the trash', async
   await person('u-gone', 'shared@example.com');
 
   await removePerson('u-gone', by);
-  const item = (await trashOf()).find((one) => one.recordId === 'u-gone')!;
+  const item = (await trashPage()).items.find((one) => one.recordId === 'u-gone')!;
   await person('u-new', 'shared@example.com');
 
   expect(await restoreFromTrash(item.id)).toEqual({ conflict: 'user_email_unique' });
-  expect((await trashOf()).map((one) => one.id)).toEqual([item.id]);
+  expect((await trashPage()).items.map((one) => one.id)).toEqual([item.id]);
 });
 
 it('puts an invitation in the trash and restores it', async () => {
@@ -85,7 +85,7 @@ it('puts an invitation in the trash and restores it', async () => {
   expect(await db.select().from(invite).where(eq(invite.id, row.id))).toEqual([]);
   expect(await withdrawInvite('no-such-invite', by)).toBe(false);
 
-  const items = await trashOf();
+  const items = (await trashPage()).items;
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({
     kind: 'invite',
