@@ -90,11 +90,11 @@ async function cardOf(firingId: string): Promise<string | null> {
 }
 
 /**
- * One try of one action, or false when another run holds it. The claim moves `retryAt` to when
- * the next try would be due before anything is sent, so two runs never send the same try and a
- * process that dies mid-send tries again after the wait.
+ * What lets a try be claimed now: the action is due, and nothing ahead of it in line is still
+ * owed. Shared by the claim itself and by the check that follows a pass which claimed nothing, so
+ * the two cannot say different things about the same action.
  */
-async function runOne(id: string, now: Date): Promise<boolean> {
+function claimable(now: Date) {
   /// A task earlier in the list still owed: what comes after it links its card, so it waits.
   const earlier = alias(alertAction, 'earlier');
   const taskBefore = db
@@ -125,6 +125,34 @@ async function runOne(id: string, now: Date): Promise<boolean> {
         sql`(${priorFiring.at}, ${priorFiring.id}) < (${own.at}, ${own.id})`,
       ),
     );
+  return and(
+    due(now),
+    notExists(taskBefore),
+    or(ne(alertAction.kind, 'webhook'), notExists(webhookBefore)),
+  );
+}
+
+/**
+ * How many of these actions can be claimed now. A refusal on an action this pass attempted means
+ * it was held by another run's try or by an earlier action not finished yet; one held by an
+ * earlier retry that is not due stays refused, so asking keeps the loop from spinning on it.
+ */
+async function claimableNow(ids: string[], now: Date): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = await db
+    .select({ id: alertAction.id })
+    .from(alertAction)
+    .where(and(inArray(alertAction.id, ids), claimable(now)));
+  return rows.length;
+}
+
+/**
+ * One try of one action, or false when the claim refused it: another run holds it, or an earlier
+ * action of its firing or of an older firing of the same alert is still owed. The claim moves
+ * `retryAt` to when the next try would be due before anything is sent, so two runs never send the
+ * same try and a process that dies mid-send tries again after the wait.
+ */
+async function runOne(id: string, now: Date): Promise<boolean> {
   const [claimed] = await db
     .update(alertAction)
     .set({
@@ -132,14 +160,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
       retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / SECOND_MS}, ${limits.firings.every / SECOND_MS} * power(2, ${alertAction.tries})))`,
       updatedAt: now,
     })
-    .where(
-      and(
-        eq(alertAction.id, id),
-        due(now),
-        notExists(taskBefore),
-        or(ne(alertAction.kind, 'webhook'), notExists(webhookBefore)),
-      ),
-    )
+    .where(and(eq(alertAction.id, id), claimable(now)))
     .returning(columns(alertAction));
   if (!claimed) return false;
   const [firing] = await db
@@ -247,15 +268,18 @@ export async function runFirings(now = new Date()): Promise<number> {
   await settleUnwanted(now);
   const started = Date.now();
   let ran = 0;
-  /// An action the claim refused waits for what held it: another run's try, or an older webhook
-  /// of the same alert this pass has not finished. The next pass takes it once that is done; one
-  /// that claims nothing is held by a run that is not this one and ends the loop.
+  /// An action the claim refused waits for what held it: another run's try, or an earlier webhook
+  /// of the same alert this pass has not finished. The next pass takes it once that is done. A
+  /// pass that claims nothing repeats only while one of the actions it tried has since come free,
+  /// so an action waiting on an earlier retry that is not due ends the loop instead of spinning.
   for (;;) {
     const groups = await groupsByFiring(now);
     if (groups.length === 0) return ran;
     let claimed = 0;
+    const tried: string[] = [];
     const take = async ({ id, kind }: { id: string; kind: string }) => {
       const one = () => runOne(id, now);
+      tried.push(id);
       if (await (kind === 'email' ? lettersTurn(one) : one())) claimed += 1;
     };
     const pass = async (group: Group, late: boolean) => {
@@ -274,8 +298,8 @@ export async function runFirings(now = new Date()): Promise<number> {
       limits.firings.atOnce,
       (group) => pass(group, true),
     );
-    if (claimed === 0) return ran;
     ran += claimed;
+    if (claimed === 0 && (await claimableNow(tried, now)) === 0) return ran;
   }
 }
 
