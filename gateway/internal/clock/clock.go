@@ -34,6 +34,10 @@ const (
 	// How far ahead of the count's anchor a report may run before it is a backlog. Small steps
 	// of a burst add up to this; live pairs and bunching stay inside it.
 	backlogLead = 30 * time.Second
+	// How many distinct P.T wall clocks one recorder remembers the time it gave them when that
+	// time came from the receipt. A position is resent a few times with ordinary reports in
+	// between, so one slot does not hold; oldest is dropped first to keep the memory bounded.
+	repeatMemory = 8
 )
 
 // Book holds one clock state per camera: the zone it declared and the offset proven from live
@@ -91,9 +95,30 @@ type recorder struct {
 	candidate   time.Duration
 	seen        int
 	gate        liveGate
-	repeatWall  time.Time
-	repeatAt    time.Time
-	hasRepeat   bool
+	repeats     []keptTime
+}
+
+// keptTime is the time one P.T got when it was derived from the receipt, not the clock.
+type keptTime struct {
+	wall time.Time
+	at   time.Time
+}
+
+func (r *recorder) kept(wall time.Time) (time.Time, bool) {
+	for _, k := range r.repeats {
+		if k.wall.Equal(wall) {
+			return k.at, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func (r *recorder) keep(wall, at time.Time) {
+	if len(r.repeats) >= repeatMemory {
+		copy(r.repeats, r.repeats[1:])
+		r.repeats = r.repeats[:len(r.repeats)-1]
+	}
+	r.repeats = append(r.repeats, keptTime{wall: wall, at: at})
 }
 
 func (r *recorder) known() (time.Duration, bool) {
@@ -226,8 +251,12 @@ func Reading(wall, received time.Time) (time.Duration, bool) {
 // either direction, including below a declaration; after a declaration is first contradicted
 // messages follow the old proven offset until three readings over a minute prove the new one.
 // With nothing known and no usable reading the nearest quarter hour serves this message only,
-// and the fallback zone is used when that is outside the real zones. Up to Slack ahead of
-// receipt is kept so a repeat of the same P.T keeps its time.
+// and the fallback zone is used when that is outside the real zones. A time derived from the
+// receipt rather than the clock, such as one clamped to Slack ahead of receipt, is kept for
+// that P.T so a repeated report gets the time the first one got, with or without a known
+// offset and with other reports in between; each recorder keeps a small bounded number of
+// them, oldest dropped first. A remembered time serves only when the current result is
+// receipt-derived too, so a later offset that places P.T normally always wins.
 func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	if b == nil || wall.IsZero() {
 		return received.UTC()
@@ -288,18 +317,16 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 		r.seen = 0
 	}
 	known, hasKnown := r.known()
-	var result time.Time
+	result := time.Time{}
+	receiptDerived := false
 	if hasKnown {
 		at := wall.Add(-known).UTC()
 		if at.After(received.Add(Slack)) {
-			if r.hasRepeat && wall.Equal(r.repeatWall) {
-				result = r.repeatAt
-			} else if readingOK {
+			if readingOK {
 				result = wall.Add(-reading).UTC()
-				r.repeatWall, r.repeatAt, r.hasRepeat = wall, result, true
 			} else {
 				result = received.UTC()
-				r.repeatWall, r.repeatAt, r.hasRepeat = wall, result, true
+				receiptDerived = true
 			}
 		} else {
 			result = at
@@ -317,6 +344,17 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 			}
 			result = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(),
 				wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
+		}
+	}
+	if result.After(received.Add(Slack)) {
+		result = received.Add(Slack).UTC()
+		receiptDerived = true
+	}
+	if receiptDerived {
+		if kept, ok := r.kept(wall); ok {
+			result = kept
+		} else {
+			r.keep(wall, result)
 		}
 	}
 	if result.After(received.Add(Slack)) {
