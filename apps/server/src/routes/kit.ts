@@ -211,6 +211,9 @@ export async function oneTry<T>(
 /// A letter with a link needs the console's own address too: the request's Host is not to be trusted.
 export const mailsLinks = (): boolean => mailConfigured() && env.consoleUrl !== '';
 
+/// What a call answers when the person's address, password or two-step changed while it ran.
+export const CHANGED = 'your account changed while you asked: try again';
+
 /// Every call that asks a signed-in person to type the password or a code again shares one count
 /// per person: a borrowed session guessing at one of them is guessing at all of them.
 export async function reproved(

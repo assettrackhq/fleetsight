@@ -25,7 +25,6 @@ import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS, MINUTE_MS } from '../config/time.js';
 import type { User } from '../db/schema.js';
-import { atomically } from '../domain/core/index.js';
 import {
   markSeen,
   personByEmail,
@@ -34,6 +33,7 @@ import {
   setNotifying,
   setPasswordHash,
   setProfile,
+  whileUnchanged,
 } from '../domain/people/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
@@ -42,6 +42,7 @@ import {
   asPerson,
   audited,
   bodyOf,
+  CHANGED,
   mailsLinks,
   oneTry,
   reproved,
@@ -148,7 +149,9 @@ async function signIn(
     }
     await clearFailures(tries);
 
-    const { token, expiresAt } = await startSession(found.id);
+    const opened = await whileUnchanged(found, () => startSession(found.id));
+    if (opened === 'stale') return c.json({ error: CHANGED }, 401);
+    const { token, expiresAt } = opened;
     setCookie(c, COOKIE, token, {
       path: '/',
       httpOnly: true,
@@ -228,11 +231,12 @@ auth.post('/password', signedIn, async (c) => {
       // A password is changed because somebody else may hold it, so every session but this one goes
       // with it, in the same transaction: a cookie taken before the change would otherwise outlive
       // it by a month.
-      await atomically(async () => {
+      const saved = await whileUnchanged(me, async () => {
         await setPasswordHash(me.id, passwordHash);
         const dropped = await endOtherSessions(me.id, getCookie(c, COOKIE));
         await audited(c, 'users.password', me.id, { sessionsEnded: dropped });
       });
+      if (saved === 'stale') return c.json({ error: CHANGED }, 409);
       return c.json({ ok: true });
     },
   );
@@ -298,7 +302,8 @@ auth.post('/2fa/confirm', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
   const body = await bodyOf<{ code?: unknown }>(c);
-  const done = await confirmTwoFactor(me.id, textOf(body.code));
+  const done = await whileUnchanged(me, () => confirmTwoFactor(me.id, textOf(body.code)));
+  if (done === 'stale') return c.json({ error: CHANGED }, 409);
   // One answer for a code that is wrong and for a setup that was left too long: both mean start again.
   if (!done) return c.json({ error: 'that code does not match — start again' }, 400);
   await writeAudit({
@@ -323,7 +328,8 @@ auth.post('/2fa/off', signedIn, async (c) => {
     () => proved(me, body),
     'type your password or a code from the app first',
     async () => {
-      await stopTwoFactor(me.id);
+      const off = await whileUnchanged(me, () => stopTwoFactor(me.id));
+      if (off === 'stale') return c.json({ error: CHANGED }, 409);
       await writeAudit({
         actorId: me.id,
         actorName: me.name,

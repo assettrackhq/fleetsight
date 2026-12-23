@@ -11,7 +11,7 @@ import {
   type Notifying,
   notifying,
 } from '@routly/contract';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { revokeKeysOf } from '../../access/apikey.js';
 import { isRole } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
@@ -43,6 +43,32 @@ const personById = async (id: string): Promise<User | undefined> =>
 /// other order deadlocks with these.
 export const lockPerson = async (id: string): Promise<User | undefined> =>
   (await db.select(columns(user)).from(user).where(eq(user.id, id)).for('update'))[0];
+
+/**
+ * Runs `work` in one transaction with the person locked, only while they still sign in the way `me`
+ * does: 'stale' when their address, password or two-step has changed since `me` was read. Whatever
+ * was proved against `me` (a password, a code, a session) is acted on through this, or a change that
+ * ends sessions could be followed by an act of one it ended.
+ */
+export const whileUnchanged = <T>(
+  me: Pick<User, 'id' | 'signInVersion'>,
+  work: (now: User) => Promise<T>,
+): Promise<T | 'stale'> =>
+  db.transaction(async () => {
+    const now = await lockPerson(me.id);
+    return now?.signInVersion === me.signInVersion ? work(now) : 'stale';
+  });
+
+/// Makes everything decided on the person's current version stale; returns the version after it.
+/// For a change the `sign_in_version` trigger does not see, such as a newer email link.
+export const raiseSignInVersion = async (id: string): Promise<number> =>
+  (
+    await db
+      .update(user)
+      .set({ signInVersion: sql`${user.signInVersion} + 1` })
+      .where(eq(user.id, id))
+      .returning({ version: user.signInVersion })
+  )[0]!.version;
 
 /// Locks every owner row, in one fixed order, and counts them. Two owners demoting each other at
 /// once both read two owners if they only count: the second waits here until the first commits, and

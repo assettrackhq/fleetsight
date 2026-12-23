@@ -184,7 +184,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Change your own password. Every other session of yours ends.',
     action: null,
     body: passwordChange,
-    answers: { 200: okAnswer, 400: apiError, 401: apiError, 429: apiError },
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 409: apiError, 429: apiError },
   },
   {
     method: 'post',
@@ -259,7 +259,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Prove the secret arrived, and take the backup codes.',
     action: null,
     body: codeBody,
-    answers: { 200: twoFactorConfirmed, 400: apiError, 401: apiError },
+    answers: { 200: twoFactorConfirmed, 400: apiError, 401: apiError, 409: apiError },
   },
   {
     method: 'post',
@@ -267,7 +267,7 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Turn your own second step off, by typing your password or a code.',
     action: null,
     body: reauthBody,
-    answers: { 200: okAnswer, 401: apiError, 429: apiError },
+    answers: { 200: okAnswer, 401: apiError, 409: apiError, 429: apiError },
   },
   {
     method: 'post',

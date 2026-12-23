@@ -19,9 +19,13 @@ vi.mock('../infra/mail.js', () => ({
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs, asOwner, withOrg } = await import('../db/org.js');
-const { audit, organization, passwordReset, user } = await import('../db/schema.js');
+const { audit, organization, passwordReset, session, trash, user } = await import(
+  '../db/schema.js'
+);
 const { hashPassword } = await import('../auth/password.js');
-const { useEmailChange } = await import('../access/emailChange.js');
+const { removePerson } = await import('../domain/people/index.js');
+const { restoreFromTrash } = await import('../domain/trash/index.js');
+const { makeEmailChange, useEmailChange } = await import('../access/emailChange.js');
 const { makeReset } = await import('../access/reset.js');
 const { env } = await import('../config/env.js');
 const { limits } = await import('../config/limits.js');
@@ -34,20 +38,26 @@ const PASSWORD = 'a password long enough';
 const passwordHash = await hashPassword(PASSWORD);
 let skipped = 0;
 const memory = memoryState(() => Date.now() + skipped);
-/// Runs once, after the first read of a key that starts so and before its reader gets the value.
+/// Runs once, at the first read or delete of a key that starts so and before its caller goes on.
 let meanwhile: { key: string; run: () => Promise<unknown> } | null = null;
+const runMeanwhile = async (key: string) => {
+  if (!meanwhile || !key.startsWith(meanwhile.key)) return;
+  const { run } = meanwhile;
+  meanwhile = null;
+  await run();
+};
 const app = buildApp({
   ...deps(),
   state: {
     ...memory,
     async get<T>(key: string) {
       const value = await memory.get<T>(key);
-      if (meanwhile && key.startsWith(meanwhile.key)) {
-        const { run } = meanwhile;
-        meanwhile = null;
-        await run();
-      }
+      await runMeanwhile(key);
       return value;
+    },
+    async delete(key) {
+      await memory.delete(key);
+      await runMeanwhile(key);
     },
   },
 });
@@ -105,6 +115,24 @@ const tokenTo = (address: string) =>
 
 const emailOf = async (id: string) =>
   (await db.select({ email: user.email }).from(user).where(eq(user.id, id)))[0]?.email;
+
+const sessionsOf = async (id: string) =>
+  (await db.select().from(session).where(eq(session.userId, id))).length;
+
+const credentialsOf = async (id: string) =>
+  (
+    await db
+      .select({ passwordHash: user.passwordHash, totpSecret: user.totpSecret })
+      .from(user)
+      .where(eq(user.id, id))
+  )[0];
+
+async function turnOn(who: { cookie: string }) {
+  const started = await post('/v1/auth/2fa/start', { password: PASSWORD }, who.cookie);
+  const { secret } = (await started.json()) as { secret: string };
+  const on = await post('/v1/auth/2fa/confirm', { code: totpAt(secret) }, who.cookie);
+  expect(on.status).toBe(200);
+}
 
 beforeEach(() => {
   mail.on = true;
@@ -264,6 +292,140 @@ it('drops a link asked for before two-step was turned on', async () => {
   expect(await emailOf(who.id)).toBe(who.email);
 });
 
+it('never revives a link by turning two-step on and off again', async () => {
+  const who = await person();
+  await ask(who, { email: `first-${who.next}` });
+  await turnOn(who);
+  expect((await post('/v1/auth/2fa/off', { password: PASSWORD }, who.cookie)).status).toBe(200);
+  expect((await confirm(tokenTo(`first-${who.next}`))).status).toBe(400);
+  expect(await emailOf(who.id)).toBe(who.email);
+
+  expect((await ask(who, { email: who.next })).status).toBe(200);
+  expect((await confirm(tokenTo(who.next))).status).toBe(200);
+});
+
+it('never revives a link by removing the person and restoring them', async () => {
+  const who = await person();
+  await ask(who, { email: who.next });
+  await removePerson(who.id);
+  const [gone] = await db.select({ id: trash.id }).from(trash).where(eq(trash.recordId, who.id));
+  expect(await restoreFromTrash(gone!.id)).toHaveProperty('item');
+  expect((await confirm(tokenTo(who.next))).status).toBe(400);
+  expect(await emailOf(who.id)).toBe(who.email);
+});
+
+/// Runs in a sign-in between the accepted password and the new session, where the count of tries is
+/// cleared. Its first touch of that count comes before the person is looked up, and is let pass.
+const beforeSession = (email: string, run: () => Promise<unknown>) => {
+  const key = `tries:sign-in:${email}`;
+  meanwhile = {
+    key,
+    run: async () => {
+      meanwhile = { key, run };
+    },
+  };
+};
+
+it('opens no session for a sign-in that found the person by the address they left', async () => {
+  const who = await person();
+  await ask(who, { email: who.next });
+  beforeSession(who.email, async () => expect((await confirm(tokenTo(who.next))).status).toBe(200));
+  const late = await signIn(who.email);
+  expect(meanwhile).toBeNull();
+  expect(late.status).toBe(401);
+  expect(late.headers.get('set-cookie')).toBeNull();
+  expect(await sessionsOf(who.id)).toBe(0);
+  expect((await signIn(who.next)).status).toBe(200);
+});
+
+it('opens no session on a password that was replaced during the sign-in', async () => {
+  const who = await person();
+  const next = 'another password long enough';
+  beforeSession(who.email, async () => {
+    const res = await post('/v1/auth/password', { current: PASSWORD, next }, who.cookie);
+    expect(res.status).toBe(200);
+  });
+  expect((await signIn(who.email)).status).toBe(401);
+  expect(meanwhile).toBeNull();
+  expect(await sessionsOf(who.id)).toBe(1);
+});
+
+it('changes no password and no second step for a session the link ended on the way', async () => {
+  const next = 'another password long enough';
+  for (const [path, body] of [
+    ['/v1/auth/password', { current: PASSWORD, next }],
+    ['/v1/auth/2fa/off', { password: PASSWORD }],
+    ['/v1/auth/2fa/confirm', {}],
+  ] as const) {
+    const who = await person();
+    const started = await post('/v1/auth/2fa/start', { password: PASSWORD }, who.cookie);
+    const { secret } = (await started.json()) as { secret: string };
+    await ask(who, { email: who.next });
+    const before = await credentialsOf(who.id);
+    const text = JSON.stringify({ code: totpAt(secret), ...body });
+    let used = 0;
+    // The body is read after the session, so the link is used between the two.
+    const late = new ReadableStream(
+      {
+        async pull(controller) {
+          used = (await confirm(tokenTo(who.next))).status;
+          controller.enqueue(new TextEncoder().encode(text));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const res = await app.request(path, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(text.length),
+        cookie: who.cookie,
+      },
+      body: late,
+      duplex: 'half',
+    } as RequestInit);
+    expect([path, used, res.status]).toEqual([path, 200, 409]);
+    expect(await credentialsOf(who.id)).toEqual(before);
+  }
+});
+
+/// Refuses, at commit and not before, every transaction that wrote a person's row.
+async function whileCommitsFail(work: () => Promise<void>) {
+  await asOwner(() =>
+    db.execute(sql`create function no_commit() returns trigger language plpgsql as $$
+      begin raise exception 'the commit failed'; end $$`),
+  );
+  await asOwner(() =>
+    db.execute(sql`create constraint trigger no_commit after update on "user"
+      deferrable initially deferred for each row execute function no_commit()`),
+  );
+  try {
+    await work();
+  } finally {
+    await asOwner(() => db.execute(sql`drop function no_commit() cascade`));
+  }
+}
+
+it('keeps the link working when the change it made could not be committed', async () => {
+  const who = await person();
+  await ask(who, { email: who.next });
+  const token = tokenTo(who.next);
+  await whileCommitsFail(() =>
+    expect(useEmailChange(token, undefined, async () => {})).rejects.toThrow(),
+  );
+  expect(await emailOf(who.id)).toBe(who.email);
+  expect((await confirm(token)).status).toBe(200);
+});
+
+it('keeps the earlier link working when a newer one could not be committed', async () => {
+  const who = await person();
+  await ask(who, { email: `first-${who.next}` });
+  const [me] = await db.select().from(user).where(eq(user.id, who.id));
+  await whileCommitsFail(() => expect(makeEmailChange(me!, who.next)).rejects.toThrow());
+  expect((await confirm(tokenTo(`first-${who.next}`))).status).toBe(200);
+});
+
 /// The embedded database has one connection and cannot deadlock, so the order itself is held: a row
 /// this transaction has locked or rewritten carries its id.
 it('locks the person before their reset row, wherever a reset row is written', async () => {
@@ -360,7 +522,10 @@ it('says so when the install sends no mail or the relay refuses the letter', asy
   const who = await person();
   expect(await mailsLinks(who)).toBe(true);
   mail.delivers = false;
-  expect((await ask(who, { email: who.next })).status).toBe(502);
+  const unsent = await ask(who, { email: who.next });
+  expect(unsent.status).toBe(502);
+  // The earlier link is dead by then, and the person is told so.
+  expect(((await unsent.json()) as { error: string }).error).toContain('no longer works');
   mail.on = false;
   expect((await ask(who, { email: who.next })).status).toBe(503);
   expect(await mailsLinks(who)).toBe(false);

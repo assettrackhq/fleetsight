@@ -19,6 +19,7 @@ import { noteFailure } from '../infra/throttle.js';
 import {
   asPerson,
   bodyOf,
+  CHANGED,
   mailsLinks,
   oneTry,
   reproved,
@@ -28,6 +29,10 @@ import {
 } from './kit.js';
 
 export const ownEmail = new Hono<Vars>();
+
+/// Making a link ends the one before it, whether or not its letter leaves.
+const LETTER_UNSENT =
+  'the letter could not be sent, and a link sent earlier no longer works: try again later';
 
 /// The password first: a wrong one must not use up the code typed beside it.
 const provedInFull = async (me: User, password: string, code: string): Promise<boolean> =>
@@ -61,10 +66,10 @@ ownEmail.post('/', signedIn, async (c) => {
         }
         const token = await makeEmailChange(me, email);
         if (!token) {
-          return c.json({ error: 'your account changed while you asked: try again' }, 409);
+          return c.json({ error: CHANGED }, 409);
         }
         if (!(await mailLink(me, email, token))) {
-          return c.json({ error: 'the letter could not be sent: try again later' }, 502);
+          return c.json({ error: LETTER_UNSENT }, 502);
         }
         return c.json({ ok: true });
       });
