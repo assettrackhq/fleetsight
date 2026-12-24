@@ -123,6 +123,11 @@ export function ViewsEditor({
   const [picked, setPicked] = useState<string | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const [dropping, setDropping] = useState(false);
+  // An error belongs to the attempt that met it, never to the next question.
+  const askDrop = (open: boolean) => {
+    clear();
+    setDropping(open);
+  };
   const [deletedOpen, setDeletedOpen] = useState(false);
   const pick = (key: string | null) => {
     setPicked(key);
@@ -192,7 +197,7 @@ export function ViewsEditor({
         onMove: (by) => {
           void send(() => save(saved, moved(saved, shown, view.id, by)));
         },
-        onDelete: () => setDropping(true),
+        onDelete: () => askDrop(true),
         deletedCount: gone.length,
         onDeleted: () => setDeletedOpen(true),
       })
@@ -298,7 +303,7 @@ export function ViewsEditor({
       />
       <Confirm
         open={dropping}
-        onClose={() => setDropping(false)}
+        onClose={() => askDrop(false)}
         title={m.common_dialog_delete_name({ name: view.name })}
         body={sendError ?? deleteMessage(view.shownOn, named, known)}
         verb={m.common_dialog_delete_confirm()}
