@@ -243,7 +243,6 @@ it('keeps a deleted view whole with its target for the restore window', async ()
   expect(await read()).toEqual([{ id: 'b', version: 1, name: 'B', cards: [] }]);
   const [gone] = await readDeleted();
   expect(gone).toMatchObject({ id: 'a', version: 1, name: 'A', cards: [card], ...target });
-  expect(gone).toBeTruthy();
   expect(new Date(gone!.purgeAfter).getTime() - new Date(gone!.deletedAt).getTime()).toBe(
     limits.trash.days * 86_400_000,
   );

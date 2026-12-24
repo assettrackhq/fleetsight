@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 /// The module reaches the one database handle through its imports, so the file is a throwaway: a test
 /// that migrates the developer's own database fails on whatever that database already has.
 
-const { addressAt, addressesAt, formatAddress } = await import('./geocode.js');
+const { addressAt, addressesAt, formatAddress, lookup } = await import('./geocode.js');
 const { env } = await import('../../config/env.js');
 const { db } = await import('../../db/client.js');
 const { place } = await import('../../db/schema.js');
@@ -59,4 +59,12 @@ it('names the town until the geocoder answers with a street, and where it knows 
     async () => expect(await addressAt(57.898, 11.981)).toBe('Uddevallavägen, Kungälv'),
     { timeout: 5_000, interval: 100 },
   );
+});
+
+it('names no street when the geocoder request fails, so the spot is tried again later', async () => {
+  geocoder('http://geocoder.test');
+  vi.stubGlobal('fetch', async () => {
+    throw new Error('geocoder unavailable');
+  });
+  expect(await lookup('57.898', '11.981')).toBeUndefined();
 });

@@ -45,7 +45,6 @@ describe('job context', () => {
     const latest = positions.get('ident-1');
     expect(latest).toBeDefined();
     expect(latest?.timestamp).toBe(AT(7).toISOString());
-    expect(typeof latest?.timestamp).toBe('string');
     expect(latest?.ignition).toBe(0);
     expect(latest?.speed).toBe(0);
     expect(latest?.mileage).toBe(1007);

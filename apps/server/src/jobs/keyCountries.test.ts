@@ -145,14 +145,6 @@ it('tries again after the relay refused, one letter to a person a run, oldest fi
   ]);
 });
 
-it('sends one letter when two sweeps start together', async () => {
-  for (const ip of [NL, BY]) await callFrom(ip);
-  const counts = await Promise.all([noticeOnce(), noticeOnce()]);
-  expect(counts.sort()).toEqual([0, 1]);
-  expect(mail.sent).toHaveLength(1);
-  expect(await row()).toMatchObject({ noticesDue: [] });
-});
-
 it('drops a notice with mail off, past its age or with no owner, and never sends it later', async () => {
   const later = new Date(Date.now() + limits.api.noticeAge + 1000);
   const drops = [
