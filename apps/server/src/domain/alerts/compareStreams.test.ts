@@ -84,9 +84,25 @@ const pick = <T>(next: () => number, values: T[]) =>
   values[Math.min(values.length - 1, Math.floor(next() * values.length))] as T;
 
 type AlertTimings = { alarm?: AlertBody['timing']; temp?: AlertBody['timing'] };
+type AlertEdges = {
+  speed: AlertBody['edges'];
+  alarm: AlertBody['edges'];
+  temp: AlertBody['edges'];
+};
 
-async function setupUnit(id: string, timings?: AlertTimings, trip: Record<string, unknown> = TRIP) {
-  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808', trip });
+async function setupUnit(
+  id: string,
+  timings?: AlertTimings,
+  trip: Record<string, unknown> = TRIP,
+  edges?: AlertEdges,
+) {
+  await db.insert(vehicle).values({
+    id,
+    ident: `ident-${id}`,
+    name: id,
+    protocol: 'jt808',
+    trip,
+  });
   await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
   await sensors.createSensor(id, {
     name: 'Temperature',
@@ -113,13 +129,18 @@ async function setupUnit(id: string, timings?: AlertTimings, trip: Record<string
     return saved.id;
   };
   return {
-    speed: await save({ trigger: { kind: 'speed', test: 'above', above: 90 } }),
+    speed: await save({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      edges: edges?.speed ?? ['start', 'end'],
+    }),
     alarm: await save({
       trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      edges: edges?.alarm ?? ['start', 'end'],
       ...(timings?.alarm ? { timing: timings.alarm } : {}),
     }),
     temp: await save({
       trigger: { kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 },
+      edges: edges?.temp ?? ['start', 'end'],
       ...(timings?.temp ? { timing: timings.temp } : {}),
     }),
   };
@@ -143,6 +164,7 @@ interface Generated {
   /// The only starts the alert may have fired.
   starts?: { type: 'alarm' | 'temp' | 'speed'; at: number[] };
   timings?: AlertTimings;
+  edges?: AlertEdges;
   trip?: Record<string, unknown>;
   fail?: { thread: 'placed' | 'heard'; sweeps: number[] };
 }
@@ -756,6 +778,8 @@ function randomStream(seed: number, ident: string, jumps: boolean): Generated {
   const next = rng(seed);
   /// Drawn apart, so a seed's stream is otherwise the same with jumps and without.
   const jump = rng(seed ^ 0x9e3779b9);
+  const edge = rng(seed ^ 0x85ebca6b);
+  const edgeChoices: AlertBody['edges'][] = [['start', 'end'], ['start'], ['end']];
   let away = 0;
   const count = 8 + Math.floor(next() * 8);
   const logical: { at: number; arrival: number; position: IngestPosition }[] = [];
@@ -826,6 +850,11 @@ function randomStream(seed: number, ident: string, jumps: boolean): Generated {
     batches,
     sweeps,
     end: clock,
+    edges: {
+      speed: pick(edge, edgeChoices),
+      alarm: pick(edge, edgeChoices),
+      temp: pick(edge, edgeChoices),
+    },
   };
 }
 
@@ -949,11 +978,11 @@ it(
       const seed = FIRST_SEED + index * 7919;
       const liveId = `stream-live-${index}`;
       const refId = `stream-ref-${index}`;
-      const stream = generate(seed, liveId, index);
+      const stream = generate(seed, `ident-${liveId}`, index);
       await clean();
       injected.placed.clear();
       injected.heard.clear();
-      const live = await setupUnit(liveId, stream.timings, stream.trip);
+      const live = await setupUnit(liveId, stream.timings, stream.trip, stream.edges);
       if (stream.waiting && stream.waitingAfter === undefined)
         await db
           .insert(calcState)
@@ -1046,13 +1075,13 @@ it(
       const actualSensors = actual.filter((row) => row.type === 'alarm' || row.type === 'temp');
       const actualPlaced = actual.filter((row) => row.type === 'trip' || row.type === 'speed');
 
-      const ref = await setupUnit(refId, stream.timings, stream.trip);
+      const ref = await setupUnit(refId, stream.timings, stream.trip, stream.edges);
       vi.setSystemTime(at(closeAt));
       await apply({
         gateway: 't',
         sentAt: iso(closeAt),
         positions: stream.positions
-          .map((p) => ({ ...p, ident: refId }))
+          .map((p) => ({ ...p, ident: `ident-${refId}` }))
           .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
       });
       vi.setSystemTime(at(closeAt));

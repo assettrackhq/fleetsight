@@ -73,6 +73,10 @@ export const limits = {
     /// Protects ingest: the newest messages per unit read to find the last one stamped in time. An
     /// in-time message older than them is not looked for, and the read answers none.
     inTimeLookback: Math.max(1, Math.trunc(num('FS_IN_TIME_LOOKBACK', 50))),
+    /// Protects a recompute check: the most messages between a stored alert episode's end and a
+    /// new start that the heard thread reads to judge whether the end was known. A longer span is
+    /// left unknown and the new start is not notified again.
+    judgedSpanMessages: Math.max(1, Math.trunc(num('FS_JUDGED_SPAN_MESSAGES', 200))),
     /// Stored messages a recompute feeds at a time: this bounds the heap, never the reach.
     replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),
     /// Protects the heap: the most messages before a late one held to find where its recompute starts,

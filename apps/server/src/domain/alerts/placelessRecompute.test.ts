@@ -76,7 +76,12 @@ const placeless = (
 async function send(positions: IngestPosition[], late = 0) {
   const newest = Math.max(...positions.map((p) => Date.parse(p.timestamp)));
   vi.setSystemTime(newest + 5_000 + late);
-  await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
+  const now = new Date().toISOString();
+  await ingestBatch({
+    gateway: 't',
+    sentAt: now,
+    positions: late > 0 ? positions.map((p) => ({ ...p, receivedAt: now })) : positions,
+  });
 }
 
 async function sendLate(positions: IngestPosition[], now: Date) {
