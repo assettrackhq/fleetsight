@@ -28,7 +28,7 @@ export function DeletedViews({
   /** The unit's page these are listed on, or null over the fleet. */
   unitId: string | null;
   units: Named[];
-  groups: Named[];
+  groups: Named[] | null;
   busy: boolean;
   error: string | null;
   onRestore: (view: DeletedView) => void;
