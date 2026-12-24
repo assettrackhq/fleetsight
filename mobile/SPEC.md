@@ -88,6 +88,7 @@ server is outside this directory.
 npm run contract:check   # the generated types still match the contract
 npm run type-check
 npm run lint             # the repository's Biome, from the root config
+npm test                 # Vitest over src/**/*.test.ts, in Node: no simulator, no rendering
 npx expo prebuild --platform ios && npx expo run:ios --device "Agent Slim"
 ```
 

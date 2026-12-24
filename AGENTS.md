@@ -267,5 +267,7 @@ pnpm mobile-types                             # the mobile client's types, emitt
 pnpm -r test                                  # vitest in server and web
 pnpm --filter @routly/web build
 pnpm --filter @routly/web e2e     # the console on a demo fleet; once: playwright install --only-shell chromium
+pnpm test:ci                                  # the workflow and the scope action, over every kind of change
+cd mobile && npm ci && npm run contract:check && npm run type-check && npm run lint && npm test   # when mobile/ or the contract changed
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```
