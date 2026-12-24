@@ -5843,7 +5843,8 @@
       "configured": false,
       "imported": 0,
       "lastError": null,
-      "lastRunAt": null
+      "lastRunAt": null,
+      "running": false
     },
     "status": 200
   },

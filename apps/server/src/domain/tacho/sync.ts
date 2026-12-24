@@ -58,6 +58,7 @@ export async function syncState(): Promise<TachoSyncState> {
     configured: Boolean(link),
     company: link ? { id: link.companyId, name: link.companyName } : null,
     canStore: canSeal(),
+    running: link ? running.has(runKey(link.companyId)) : false,
     checkpoint: link?.checkpoint?.toISOString() ?? null,
     lastRunAt: link?.lastRunAt?.toISOString() ?? null,
     lastError: link?.lastError ?? null,
@@ -125,18 +126,43 @@ const seenBefore = async (kind: RemoteKind, remoteId: string) =>
       .where(and(eq(tachoSyncSeen.kind, kind), eq(tachoSyncSeen.remoteId, remoteId)))
   ).length > 0;
 
+/// The imports under way in this process, by organisation and company: a company linked in place of
+/// another does not wait for the earlier one's import.
+const running = new Map<string, Promise<void>>();
+const runKey = (companyId: string) => `${currentOrg()}:${companyId}`;
+
 /**
- * One pass over the window since the checkpoint, less the overlap. A file that fails is not marked
- * seen and holds the checkpoint where it was, so the next sweep asks for it again; the others are
- * kept as they arrive. Says why it did not run when the import is switched off or nothing is linked,
- * decided where it decided not to run rather than asked again after.
+ * Begins an import, or joins the one under way (`begun` is false then). `ended` settles once it is
+ * over, and a first import reads two years file by file, so a request must not wait for it. Says why it did
+ * not run when the import is switched off or nothing is linked, decided where it decided not to run
+ * rather than asked again after.
  */
-export async function syncOnce(
+export async function startSync(
   now = new Date(),
-): Promise<TachoSyncState | { skipped: 'offline' | 'unlinked' }> {
+): Promise<{ begun: boolean; ended: Promise<void> } | { skipped: 'offline' | 'unlinked' }> {
   const [link] = await db.select().from(tachoSync);
   if (!link) return { skipped: 'unlinked' };
   if (offline()) return { skipped: 'offline' };
+  const key = runKey(link.companyId);
+  const under = running.get(key);
+  if (under) return { begun: false, ended: under };
+  const ended = importOnce(link, now).finally(() => running.delete(key));
+  running.set(key, ended);
+  return { begun: true, ended };
+}
+
+/** One import from start to end, for the hourly job. */
+export async function syncOnce(): Promise<void> {
+  const started = await startSync();
+  if ('ended' in started) await started.ended;
+}
+
+/**
+ * One pass over the window since the checkpoint, less the overlap. A file that fails is not marked
+ * seen and holds the checkpoint where it was, so the next sweep asks for it again; the others are
+ * kept as they arrive.
+ */
+async function importOnce(link: typeof tachoSync.$inferSelect, now: Date): Promise<void> {
   const failures: string[] = [];
   const from = link.checkpoint
     ? new Date(link.checkpoint.getTime() - limits.tachoSync.overlap)
@@ -163,7 +189,6 @@ export async function syncOnce(
       ...(failures.length ? {} : { checkpoint: now }),
     })
     .where(eq(tachoSync.companyId, link.companyId));
-  return syncState();
 }
 
 async function pullKind(

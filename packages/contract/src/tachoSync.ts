@@ -29,6 +29,8 @@ export const tachoSyncState = answer({
   configured: z.boolean().describe('A company is linked and its key is stored.'),
   company: answer({ id: z.string(), name: z.string() }).nullable(),
   canStore: z.boolean().describe('FS_SECRET_KEY is set, so a key can be stored at all.'),
+  /** Whether an import is under way; `lastRunAt` and `lastError` are of the last one that ended. */
+  running: z.boolean(),
   checkpoint: z.iso
     .datetime()
     .nullable()
@@ -86,9 +88,10 @@ export const TACHO_SYNC_ROUTES: Route[] = [
     answers: { 200: okAnswer, ...refused, 413: apiError },
   },
   {
+    /** Answers without waiting for the import: `running` in the state says when it has ended. */
     method: 'post',
     path: '/v1/tacho/sync/run',
-    summary: 'Runs the import now instead of at the next sweep.',
+    summary: 'Starts the import now instead of at the next sweep, or joins the one under way.',
     action: 'settings.write',
     answers: { 200: tachoSyncState, ...refused, 404: apiError, 413: apiError, 502: apiError },
   },

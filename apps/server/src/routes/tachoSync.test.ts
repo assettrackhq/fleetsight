@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const KEY = 'tachosync-key-for-the-test';
@@ -24,6 +24,8 @@ const asked: URL[] = [];
 const downloads: Record<string, number> = {};
 let busyOnce = true;
 let cutting = true;
+/// While set, the stand-in takes a request and does not answer it.
+let silent: Promise<void> | null = null;
 const item = (id: string, company: string) => ({
   id,
   fileName: `${id}.ddd`,
@@ -40,9 +42,10 @@ const page = (items: unknown[], n: number, of: number) => ({
   items,
 });
 
-const remote: Server = createServer((req, res) => {
+const remote: Server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://remote');
   asked.push(url);
+  await silent;
   const send = (status: number, body: unknown) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   if (req.headers['x-api-key'] !== KEY)
@@ -102,6 +105,7 @@ const { buildApp } = await import('../app.js');
 const { env } = await import('../config/env.js');
 const { limits } = await import('../config/limits.js');
 const { remoteDownload } = await import('../infra/tachosync.js');
+const { backgroundSettled } = await import('../infra/background.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -146,9 +150,17 @@ type State = {
   company: { id: string; name: string } | null;
   canStore: boolean;
   checkpoint: string | null;
+  running: boolean;
+  lastRunAt: string | null;
   lastError: string | null;
   imported: number;
 };
+/// Asks for an import and answers with what the state says once it has ended.
+async function imported() {
+  expect((await call('POST', '/v1/tacho/sync/run')).status).toBe(200);
+  await backgroundSettled();
+  return json<State>(call('GET', '/v1/tacho/sync'));
+}
 const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 
 it('lists the companies a key reaches and refuses a key TachoSync refuses', async () => {
@@ -184,7 +196,7 @@ it('lets only an owner link TachoSync, and an operator read that it is linked', 
 
 it('imports the linked company page by page, retries a busy answer and holds a cut download', async () => {
   const before = Date.now();
-  const first = await json<State>(call('POST', '/v1/tacho/sync/run'));
+  const first = await imported();
   const driverAsk = asked.find((u) => u.pathname === '/v1/DriverFiles');
   expect(driverAsk?.searchParams.get('CompanyId')).toBe(ROOT);
   expect(Date.parse(driverAsk?.searchParams.get('From') ?? '')).toBeLessThan(
@@ -197,7 +209,7 @@ it('imports the linked company page by page, retries a busy answer and holds a c
   expect(first.checkpoint).toBeNull();
   cutting = false;
 
-  const second = await json<State>(call('POST', '/v1/tacho/sync/run'));
+  const second = await imported();
   expect(second).toMatchObject({ imported: 4, lastError: null });
   expect(second.checkpoint).not.toBeNull();
   expect(downloads).toMatchObject({ d1: 1, d2: 1, v1: 2 });
@@ -205,13 +217,35 @@ it('imports the linked company page by page, retries a busy answer and holds a c
   expect(files.filter((f) => f.source === 'tachosync')).toHaveLength(4);
 
   asked.length = 0;
-  await call('POST', '/v1/tacho/sync/run');
+  await imported();
   const from = Date.parse(
     asked.find((u) => u.pathname === '/v1/DriverFiles')?.searchParams.get('From') ?? '',
   );
   expect(Date.parse(second.checkpoint ?? '') - from).toBe(48 * 3_600_000);
   expect(downloads).toMatchObject({ d1: 1, d2: 1, v1: 2, vCut: 2 });
 });
+
+it('answers at once while TachoSync does not, and starts no second import beside the first', async () => {
+  const before = await json<State>(call('GET', '/v1/tacho/sync'));
+  let release = () => {};
+  silent = new Promise<void>((done) => (release = done));
+  asked.length = 0;
+  try {
+    const started = await json<State>(call('POST', '/v1/tacho/sync/run'));
+    expect(started).toMatchObject({ running: true, lastRunAt: before.lastRunAt });
+    expect(await json<State>(call('POST', '/v1/tacho/sync/run'))).toMatchObject({ running: true });
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    expect(await json<State>(call('GET', '/v1/tacho/sync'))).toMatchObject({ running: true });
+  } finally {
+    silent = null;
+    release();
+  }
+  await backgroundSettled();
+  const ended = await json<State>(call('GET', '/v1/tacho/sync'));
+  expect(ended).toMatchObject({ running: false, lastError: null });
+  expect(Date.parse(ended.lastRunAt ?? '')).toBeGreaterThan(Date.parse(before.lastRunAt ?? ''));
+  expect(asked.filter((u) => u.pathname === '/v1/VehicleFiles')).toHaveLength(1);
+}, 10_000);
 
 it('never writes the key into the audit', async () => {
   const rows = await db.select().from(audit);

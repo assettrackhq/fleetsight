@@ -1,7 +1,7 @@
 // The link to Teltonika TachoSync, for an owner: a key, the company it reaches, and the hourly
 // import's last result. The key is typed once and never read back.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   api,
   type TachoSyncCompanies,
@@ -10,12 +10,16 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { pollWhileVisible } from '@/api/poll';
 import { Button } from '@/components/ui/button';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { at } from '@/format';
 import { m } from '@/paraglide/messages.js';
+
+/** How often the dialog asks whether the import under way has ended. */
+const RUNNING_MS = 2_000;
 
 export function SyncDialog({
   onClose,
@@ -58,12 +62,32 @@ export function SyncDialog({
   const run = async () => {
     const ran = await send(
       () => api.post<TachoSyncState>('/tacho/sync/run'),
-      m.tacho_receipt_tachosync_ran(),
+      m.tacho_receipt_tachosync_started(),
     );
-    if (!ran) return;
-    setState(ran);
-    onImported();
+    if (ran) setState(ran);
   };
+
+  const running = shown?.running ?? false;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one watch per import, not per render
+  useEffect(() => {
+    if (!running) return;
+    let watching = true;
+    const stop = pollWhileVisible(RUNNING_MS, () => {
+      /// A failed read says nothing about the import: the next turn asks again.
+      api.get<TachoSyncState>('/tacho/sync').then(
+        (now) => {
+          if (!watching || now.running) return;
+          setState(now);
+          onImported();
+        },
+        () => {},
+      );
+    });
+    return () => {
+      watching = false;
+      stop();
+    };
+  }, [running]);
 
   const linked = shown?.configured ? shown : null;
   return (
@@ -78,7 +102,7 @@ export function SyncDialog({
             <Button variant="ghost" disabled={busy} onClick={() => void unlink()}>
               {m.tacho_button_unlink()}
             </Button>
-            <Button variant="accent" disabled={busy} onClick={() => void run()}>
+            <Button variant="accent" disabled={busy || running} onClick={() => void run()}>
               {m.tacho_button_import_now()}
             </Button>
           </>
@@ -112,13 +136,15 @@ export function SyncDialog({
               {m.tacho_text_tachosync_linked({ company: linked.company?.name ?? '' })}
             </p>
             <p className="text-muted-foreground">
-              {linked.lastRunAt
-                ? m.tacho_text_tachosync_last_run({ at: at(linked.lastRunAt) })
-                : m.tacho_text_tachosync_never()}
+              {running
+                ? m.tacho_text_tachosync_running()
+                : linked.lastRunAt
+                  ? m.tacho_text_tachosync_last_run({ at: at(linked.lastRunAt) })
+                  : m.tacho_text_tachosync_never()}
               {' · '}
               {m.tacho_text_tachosync_imported({ count: linked.imported })}
             </p>
-            <Problem error={linked.lastError} />
+            <Problem error={running ? null : linked.lastError} />
           </div>
         ) : shown && !shown.canStore ? (
           <Problem error={m.tacho_error_tachosync_no_secret()} />

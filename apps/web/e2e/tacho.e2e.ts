@@ -68,3 +68,40 @@ test('an install without FS_SECRET_KEY says so before a TachoSync key is typed',
   await expect(dialog.getByText('Set FS_SECRET_KEY on this install')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Find companies' })).toBeDisabled();
 });
+
+test('an import that outlasts the request shows its result once it ends', async ({ page }) => {
+  const state = {
+    configured: true,
+    company: { id: '3f1c2a54-1d1e-4c55-9a0e-1f2a3b4c5d6e', name: 'Haulage' },
+    canStore: true,
+    running: false,
+    checkpoint: null,
+    lastRunAt: null as string | null,
+    lastError: null as string | null,
+    imported: 0,
+  };
+  await page.route('**/v1/tacho/sync', (route) => route.fulfill({ json: state }));
+  await page.route('**/v1/tacho/sync/run', (route) => {
+    state.running = true;
+    return route.fulfill({ json: state });
+  });
+  await page.goto('/objects/tacho/files');
+  await page.getByRole('button', { name: 'TachoSync' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Not imported yet')).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Import now' }).click();
+  await expect(dialog.getByText('Importing now')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Import now' })).toBeDisabled();
+
+  Object.assign(state, {
+    running: false,
+    lastRunAt: new Date().toISOString(),
+    lastError: 'vehicle.ddd: TachoSync cut the download short',
+    imported: 12,
+  });
+  await expect(dialog.getByText('12 files imported')).toBeVisible();
+  await expect(dialog.getByText('Last import')).toBeVisible();
+  await expect(dialog.getByText('TachoSync cut the download short')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Import now' })).toBeEnabled();
+});

@@ -6,6 +6,7 @@ export { readTacho, VERIFIER } from './read.js';
 export {
   linkSync,
   type SyncRefusal,
+  startSync,
   syncCompanies,
   syncOnce,
   syncState,

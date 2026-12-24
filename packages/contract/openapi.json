@@ -6799,7 +6799,7 @@
     },
     "/v1/tacho/sync/run": {
       "post": {
-        "summary": "Runs the import now instead of at the next sweep.",
+        "summary": "Starts the import now instead of at the next sweep, or joins the one under way.",
         "parameters": [],
         "responses": {
           "200": {
@@ -25690,6 +25690,9 @@
             "type": "boolean",
             "description": "FS_SECRET_KEY is set, so a key can be stored at all."
           },
+          "running": {
+            "type": "boolean"
+          },
           "checkpoint": {
             "anyOf": [
               {
@@ -25729,6 +25732,7 @@
           "configured",
           "company",
           "canStore",
+          "running",
           "checkpoint",
           "lastRunAt",
           "lastError",

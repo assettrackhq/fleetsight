@@ -123,6 +123,7 @@
   "tacho_select_pick_company": "Pick a company",
   "tacho_text_tachosync_linked": "Linked to {company}",
   "tacho_text_tachosync_last_run": "Last import {at}",
+  "tacho_text_tachosync_running": "Importing now",
   "tacho_text_tachosync_never": "Not imported yet",
   "tacho_text_tachosync_imported": [
     {
@@ -142,5 +143,5 @@
   "tacho_error_tachosync_no_secret": "Set FS_SECRET_KEY on this install to store a TachoSync key.",
   "tacho_receipt_tachosync_linked": "TachoSync linked",
   "tacho_receipt_tachosync_unlinked": "TachoSync unlinked",
-  "tacho_receipt_tachosync_ran": "Import finished"
+  "tacho_receipt_tachosync_started": "Import started"
 }

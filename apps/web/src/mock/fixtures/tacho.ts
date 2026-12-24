@@ -186,6 +186,7 @@ export const tachoSync: TachoSyncState = {
   configured: false,
   company: null,
   canStore: true,
+  running: false,
   checkpoint: null,
   lastRunAt: null,
   lastError: null,

@@ -2,7 +2,15 @@
 // put in an audit row; the audit names the company.
 import { tachoSyncCompaniesBody, tachoSyncLinkBody } from '@routly/contract';
 import { Hono } from 'hono';
-import { linkSync, syncCompanies, syncOnce, syncState, unlinkSync } from '../domain/tacho/index.js';
+import {
+  linkSync,
+  startSync,
+  syncCompanies,
+  syncState,
+  unlinkSync,
+} from '../domain/tacho/index.js';
+import { inBackground } from '../infra/background.js';
+import { failed } from '../infra/log.js';
 import { audited, bodyOf, may, type Vars } from './kit.js';
 
 export const tachoSync = new Hono<Vars>();
@@ -35,14 +43,16 @@ tachoSync.delete('/', may('settings.write'), async (c) => {
 });
 
 tachoSync.post('/run', may('settings.write'), async (c) => {
-  const state = await syncOnce();
-  if ('skipped' in state) {
-    return state.skipped === 'offline'
+  const started = await startSync();
+  if ('skipped' in started) {
+    return started.skipped === 'offline'
       ? c.json({ error: 'TachoSync is switched off on this install' }, 502)
       : c.json({ error: 'TachoSync is not linked' }, 404);
   }
-  await audited(c, 'tacho.sync.run', state.company?.id ?? 'tachosync', {
-    imported: state.imported,
-  });
+  const { begun, ended } = started;
+  // Answered while the import goes on: a proxy gives up on an answer long before a first import ends.
+  if (begun) inBackground(ended, (err) => failed('TachoSync import failed', err));
+  const state = await syncState();
+  if (begun) await audited(c, 'tacho.sync.run', state.company?.id ?? 'tachosync');
   return c.json(state);
 });
