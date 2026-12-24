@@ -96,3 +96,17 @@ it('warns and continues when Postgres cannot start for the dump', () => {
   expect(calls.filter((call) => call === 'compose up -d --wait postgres')).toHaveLength(2);
   expect(readdirSync(dir).filter((name) => name.startsWith('routly-pre-upgrade-'))).toEqual([]);
 });
+
+it('prints the FTP user and port the .env configures', () => {
+  const { status, said } = install(`${BEFORE}FS_FTP_USER='fleetcam'\nFS_FTP_PORT='2121'\n`);
+  expect(status, said).toBe(0);
+  expect(said).toContain('ftp user    fleetcam');
+  expect(said).toContain('ftp port    2121');
+});
+
+it('prints the default FTP user and port when .env sets neither', () => {
+  const { status, said } = install(BEFORE);
+  expect(status, said).toBe(0);
+  expect(said).toContain('ftp user    routly');
+  expect(said).toContain('ftp port    8821');
+});
