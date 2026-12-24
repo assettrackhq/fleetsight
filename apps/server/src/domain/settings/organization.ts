@@ -1,8 +1,8 @@
 // An organization is never purged from the console: the marker closes access while its data
 // stays in place, and only an install operator can clear it again.
 // The unit refusal precedes name checking so a changed fleet cannot make its count misleading.
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
-import { db } from '../../db/client.js';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { db, type Tx } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { organization, setting, vehicle } from '../../db/schema.js';
 import { defaultInstallName } from './settings.js';
@@ -24,11 +24,25 @@ export async function unitsLeft(): Promise<number> {
   return row?.units ?? 0;
 }
 
+/** Shared with every unit claim, so a unit cannot accompany a deleted organization. */
+export async function lockLiveOrganization(tx: Tx): Promise<boolean> {
+  const id = currentOrg();
+  const [live] = await acrossOrgs(() =>
+    tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(and(eq(organization.id, id), isNull(organization.deletedAt)))
+      .for('update'),
+  );
+  return live !== undefined;
+}
+
 /** The organization row is install-owned; only its caller-scoped marker changes here. */
 export async function softDeleteOrganization(
   askedName: unknown,
 ): Promise<{ ok: true } | { error: string; units?: number }> {
   return await db.transaction(async (tx) => {
+    if (!(await lockLiveOrganization(tx))) return { error: 'organization is already deleted' };
     const units = (await tx.select({ units: sql<number>`count(*)::int` }).from(vehicle))[0]?.units;
     if (units)
       return {

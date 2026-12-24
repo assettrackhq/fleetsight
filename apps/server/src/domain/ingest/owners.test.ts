@@ -1,7 +1,7 @@
 // The gateway is shared by every organisation of an install, so its batches are cut by owner.
 
 import type { IngestBatch, IngestPosition } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
 
 const ports = await import('../../ports/index.js');
@@ -13,6 +13,7 @@ const { batchQueue, organization, sdRequest, telemetry, vehicle } = await import
   '../../db/schema.js'
 );
 const { drainQueue, queueBatch, INTAKE } = await import('./index.js');
+const { removeUnit } = await import('../fleet/index.js');
 const { splitByOrg } = await import('./owners.js');
 
 const control = vi.hoisted(() => ({
@@ -141,6 +142,46 @@ it('skips deleted organizations in a shared gateway batch without a caller organ
   }
 });
 
+it('never falls back to a live organization for a removed unit of a deleted organization', async () => {
+  await withOrg('beta', async () => {
+    await db.insert(vehicle).values({ id: 'v-b-removed', ident: 'cam-b-removed', name: 'Old B' });
+    await db.insert(telemetry).values({
+      ident: 'cam-b-removed',
+      at: new Date('2026-12-04T07:00:00.000Z'),
+    });
+    expect(await removeUnit('v-b-removed')).toBeDefined();
+  });
+  await acrossOrgs(() =>
+    db.update(organization).set({ deletedAt: new Date() }).where(eq(organization.id, 'beta')),
+  );
+  ports.install({ ...ports.deps(), org: 'acme' });
+  try {
+    const input = {
+      gateway: batch.gateway,
+      sentAt: batch.sentAt,
+      positions: [fix('cam-a'), fix('cam-b-removed')],
+    };
+    const parts = await splitByOrg(input);
+    expect(parts.get('acme')?.positions).toEqual([fix('cam-a')]);
+    expect(parts.has('beta')).toBe(false);
+    await queueBatch(input);
+    await ports.jobs().run(INTAKE);
+    expect(
+      await acrossOrgs(() =>
+        db
+          .select({ ident: telemetry.ident })
+          .from(telemetry)
+          .where(eq(telemetry.ident, 'cam-b-removed')),
+      ),
+    ).toEqual([{ ident: 'cam-b-removed' }]);
+  } finally {
+    await acrossOrgs(() =>
+      db.update(organization).set({ deletedAt: null }).where(eq(organization.id, 'beta')),
+    );
+    ports.install({ ...ports.deps(), org: undefined });
+  }
+});
+
 it('holds batches queued before deletion until the organization is restored', async () => {
   await acrossOrgs(() =>
     db.insert(batchQueue).values({
@@ -203,6 +244,7 @@ it('runs disjoint organisations beside each other in their own scopes', async ()
       db
         .select({ ident: telemetry.ident, org: telemetry.orgId })
         .from(telemetry)
+        .where(inArray(telemetry.ident, ['cam-a', 'cam-b']))
         .orderBy(telemetry.ident),
     ),
   ).toEqual([
