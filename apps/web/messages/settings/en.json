@@ -626,7 +626,7 @@
   "settings_panel_organization": "Organization",
   "settings_button_delete_organization": "Delete organization",
   "settings_dialog_delete_organization_title": "Delete this organization?",
-  "settings_dialog_delete_organization_body": "Everyone is signed out and API keys and device intake stop at once. Trips, events, footage records, settings and audit stay. Nothing is purged on a timer. Only the install operator can restore the organization from the command line.",
+  "settings_dialog_delete_organization_body": "Everyone is signed out and API keys and device intake stop at once. The data is kept for a restore, but retention keeps running: old positions, footage and audit entries are still deleted on schedule, and deleted units can be restored only while they are in the Trash. Only the install operator can restore the organization, from the command line.",
   "settings_field_type_organization_name": "Type {name} to confirm",
   "settings_text_organization_delete_units": [
     {
