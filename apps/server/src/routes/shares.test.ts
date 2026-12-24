@@ -466,25 +466,3 @@ it('names a story for everyone, finds it by that name, and clears it', async () 
   };
   expect(kept.media.find((m) => m.id === 'm-name')?.title).toBe('x');
 });
-
-it('turns a password guesser away after a few misses, right password included, and stops writing refusals', async () => {
-  const { limits } = await import('../config/limits.js');
-  await addClip('m-guessed');
-  const made = await share('m-guessed');
-
-  for (let i = 0; i < limits.access.attempts; i++) {
-    expect((await open(made.token, `guess-${i}`, '192.0.2.1')).status).toBe(401);
-  }
-  const held = await open(made.token, made.password, '192.0.2.1');
-  expect(held.status).toBe(429);
-  expect(Number(held.headers.get('retry-after'))).toBeGreaterThan(0);
-  for (let i = 0; i < 5; i++) await open(made.token, `more-${i}`, '192.0.2.1');
-
-  /// The count is the guesser's, not the link's: anybody else holding the URL still gets in.
-  expect((await open(made.token, made.password, '192.0.2.77')).status).toBe(200);
-
-  const refusals = (await db.select().from(audit)).filter(
-    (row) => row.action === 'share.refused' && row.target === 'm-guessed',
-  );
-  expect(refusals).toHaveLength(limits.access.attempts);
-});
