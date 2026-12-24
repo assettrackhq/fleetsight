@@ -627,7 +627,7 @@ func TestPeriodicRightZoneUploadsLogNoContradiction(t *testing.T) {
 					event := uploadAt.Add(-c.newestAge - time.Duration(n-1-i)*c.every)
 					wall := event.Add(declared + c.drift)
 					if c.every == 30*time.Second && c.newestAge == 0 && c.drift == 0 && u == 0 && i == 0 {
-						if r, ok := Reading(wall, uploadAt); !ok || r != declared-step {
+						if r, ok := Reading(wall, uploadAt); !ok || r != declared-ZoneStep {
 							t.Fatalf("oldest report reading %v %v, want declared-15m", r, ok)
 						}
 					}

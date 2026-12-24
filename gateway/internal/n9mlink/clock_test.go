@@ -1,6 +1,7 @@
 package n9mlink
 
 import (
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"sort"
@@ -458,6 +459,110 @@ func TestN9MAlarmCurrentTimeBothFirmwareKinds(t *testing.T) {
 				t.Fatalf("CURRENTTIME position at %s, want %s", got[0].OccurredAt, want)
 			}
 		})
+	}
+}
+
+// Alarms alone never feed the clock book, even when their P.T is UTC on a recorder declaring
+// UTC+3; a no-fix position and a backlog afterwards still keep their right times.
+func TestN9MAlarmsOnlyDoNotTeachTheClock(t *testing.T) {
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	clk := &fixedClock{at: base}
+	books, err := clock.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, plat, _, srv := newRigAt(t, clk.now, books)
+	c, _ := connectTestRecorder(t, addr)
+	sendJSON(t, c, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"TIMEP":{"OFS":180}}},"SESSION":"s1"}`)
+	eventually(t, "the declared zone", func() bool {
+		off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553")
+		return ok && off == 3*time.Hour
+	})
+	const uuid = "ef2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
+	for i := range 6 {
+		clk.set(base.Add(time.Duration(i) * 20 * time.Second))
+		at := clk.at.Format("20060102150405")
+		p := fmt.Sprintf(`{"C":0,"H":0,"J":"151.209290","S":0,"T":%q,"V":0,"W":"-33.868820"}`, at)
+		sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, clk.at.Unix(), p, ""))
+		got := waitPositions(t, plat, i+1)
+		want := clk.at.Add(101 * time.Millisecond)
+		if !got[i].OccurredAt.Equal(want) {
+			t.Fatalf("alarm %d at %s, want %s", i, got[i].OccurredAt, want)
+		}
+	}
+	if off, ok := books.Offset("00D204C553"); !ok || off != 3*time.Hour {
+		t.Fatalf("alarms alone changed the offset to %v %v, want 3h", off, ok)
+	}
+	// A no-fix position and a backlog still keep their right times.
+	clk.set(base.Add(120 * time.Second))
+	noFix := clk.at.Add(3 * time.Hour).Format("20060102150405")
+	sendJSON(t, c, `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUS","PARAMETER":{"ACC":{"A":1},"P":{"C":0,"H":0,"J":"151.209290","S":0,"T":"`+noFix+`","V":1,"W":"-33.868820"}},"SESSION":"s1"}`)
+	got := waitPositions(t, plat, 7)
+	if want := clk.at; !got[6].OccurredAt.Equal(want) {
+		t.Fatalf("no-fix position at %s, want %s", got[6].OccurredAt, want)
+	}
+	backlogAt := clk.at.Add(-30 * time.Minute)
+	backlog := backlogAt.Add(3 * time.Hour).Format("20060102150405")
+	sendJSON(t, c, syntheticIOPositionFrame(backlog, 0))
+	got = waitPositions(t, plat, 8)
+	if !got[7].OccurredAt.Equal(backlogAt) {
+		t.Fatalf("backlog position at %s, want %s", got[7].OccurredAt, backlogAt)
+	}
+}
+
+// Ordinary positions every five minutes with alarms every twenty seconds must not let the
+// alarms move the declared zone; the positions still keep their times afterwards.
+func TestN9MSparsePositionsAndAlarmsDoNotTeachTheClock(t *testing.T) {
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	clk := &fixedClock{at: base}
+	books, err := clock.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, plat, _, srv := newRigAt(t, clk.now, books)
+	c, _ := connectTestRecorder(t, addr)
+	sendJSON(t, c, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"TIMEP":{"OFS":180}}},"SESSION":"s1"}`)
+	eventually(t, "the declared zone", func() bool {
+		off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553")
+		return ok && off == 3*time.Hour
+	})
+	sendJSON(t, c, syntheticIOPositionFrame(clk.at.Add(3*time.Hour).Format("20060102150405"), 1))
+	waitPositions(t, plat, 1)
+	const uuid = "ff2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
+	for i := range 15 {
+		clk.set(base.Add(time.Duration(i+1) * 20 * time.Second))
+		at := clk.at.Format("20060102150405")
+		p := fmt.Sprintf(`{"C":0,"H":0,"J":"151.209290","S":0,"T":%q,"V":0,"W":"-33.868820"}`, at)
+		sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, clk.at.Unix(), p, ""))
+		got := waitPositions(t, plat, i+2)
+		want := clk.at.Add(101 * time.Millisecond)
+		if !got[i+1].OccurredAt.Equal(want) {
+			t.Fatalf("alarm %d at %s, want %s", i, got[i+1].OccurredAt, want)
+		}
+	}
+	clk.set(base.Add(5 * time.Minute))
+	sendJSON(t, c, syntheticIOPositionFrame(clk.at.Add(3*time.Hour).Format("20060102150405"), 0))
+	got := waitPositions(t, plat, 17)
+	if want := clk.at; !got[16].OccurredAt.Equal(want) {
+		t.Fatalf("five-minute position at %s, want %s", got[16].OccurredAt, want)
+	}
+	if off, ok := books.Offset("00D204C553"); !ok || off != 3*time.Hour {
+		t.Fatalf("sparse positions with alarms changed the offset to %v %v, want 3h", off, ok)
+	}
+	// A no-fix position and a backlog after the sequence still keep their right times.
+	clk.set(base.Add(5*time.Minute + 10*time.Second))
+	noFix := clk.at.Add(3 * time.Hour).Format("20060102150405")
+	sendJSON(t, c, `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUS","PARAMETER":{"ACC":{"A":1},"P":{"C":0,"H":0,"J":"151.209290","S":0,"T":"`+noFix+`","V":1,"W":"-33.868820"}},"SESSION":"s1"}`)
+	got = waitPositions(t, plat, 18)
+	if want := clk.at; !got[17].OccurredAt.Equal(want) {
+		t.Fatalf("no-fix position at %s, want %s", got[17].OccurredAt, want)
+	}
+	backlogAt := clk.at.Add(-30 * time.Minute)
+	backlog := backlogAt.Add(3 * time.Hour).Format("20060102150405")
+	sendJSON(t, c, syntheticIOPositionFrame(backlog, 0))
+	got = waitPositions(t, plat, 19)
+	if !got[18].OccurredAt.Equal(backlogAt) {
+		t.Fatalf("backlog position at %s, want %s", got[18].OccurredAt, backlogAt)
 	}
 }
 

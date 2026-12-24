@@ -15,8 +15,10 @@ import (
 )
 
 const (
-	// Every zone in use is a whole number of quarter hours from UTC.
-	step = 15 * time.Minute
+	// ZoneStep is the spacing of every zone in use, a whole number of quarter hours from UTC.
+	// Zones therefore differ by at least this, so a clock reading closer to UTC than this is
+	// a fast clock rather than a zone.
+	ZoneStep = 15 * time.Minute
 	// A live report reaches the gateway within seconds. A reading further than this from a
 	// quarter hour is a clock that has drifted or a report that waited, and says nothing.
 	Slack = 2 * time.Minute
@@ -306,7 +308,7 @@ func Reading(wall, received time.Time) (time.Duration, bool) {
 		return 0, false
 	}
 	raw := wall.Sub(received)
-	offset := raw.Round(step)
+	offset := raw.Round(ZoneStep)
 	if d := raw - offset; d > Slack || d < -Slack || offset < minOffset || offset > maxOffset {
 		return 0, false
 	}
@@ -412,7 +414,7 @@ func (b *Book) Resolve(ident string, wall, received time.Time) time.Time {
 	} else if readingOK {
 		result = wall.Add(-reading).UTC()
 	} else {
-		near := wall.Sub(received).Round(step)
+		near := wall.Sub(received).Round(ZoneStep)
 		if valid(near) {
 			result = wall.Add(-near).UTC()
 		} else {
@@ -543,7 +545,7 @@ func (b *Book) save() error {
 }
 
 func valid(offset time.Duration) bool {
-	return offset%step == 0 && offset >= minOffset && offset <= maxOffset
+	return offset%ZoneStep == 0 && offset >= minOffset && offset <= maxOffset
 }
 
 func zone(offset time.Duration) *time.Location {

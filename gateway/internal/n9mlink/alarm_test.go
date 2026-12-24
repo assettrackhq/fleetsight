@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 func syntheticAlarmFrame(typ, cmd, cmdno int, uuid string, current int64, p, extra string) string {
@@ -349,6 +352,56 @@ func TestN9MAlarmOlderThanLastFixHasNoPlace(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// A UTC alarm on a recorder that declares UTC+3 reaches the sink at its own UTC time, with
+// and without a fix, and does not teach the clock book another zone.
+func TestN9MAlarmOnUTCRecorderKeepsTheAlarmTime(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 16, 45, 0, time.UTC)
+	for _, valid := range []bool{true, false} {
+		t.Run(fmt.Sprintf("valid=%v", valid), func(t *testing.T) {
+			clk := &fixedClock{at: base}
+			books, err := clock.Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			addr, plat, _, srv := newRigAt(t, clk.now, books)
+			c, _ := connectTestRecorder(t, addr)
+			sendJSON(t, c, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"TIMEP":{"OFS":180}}},"SESSION":"s1"}`)
+			eventually(t, "the declared zone", func() bool {
+				off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553")
+				return ok && off == 3*time.Hour
+			})
+			v := 1
+			if valid {
+				v = 0
+			}
+			p := fmt.Sprintf(`{"C":0,"H":120,"J":"151.209290","S":5500,"T":"20261223091650","V":%d,"W":"-33.868820"}`, v)
+			const uuid = "df2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
+			sendJSON(t, c, syntheticAlarmFrame(105, 1, 1, uuid, base.Unix(), p, ""))
+			got := waitPositions(t, plat, 1)
+			wantPos := time.Date(2026, 12, 23, 9, 16, 50, 101_000_000, time.UTC)
+			if !got[0].OccurredAt.Equal(wantPos) {
+				t.Fatalf("stored position time %s, want %s", got[0].OccurredAt, wantPos)
+			}
+			if got[0].Params["position.valid"] != valid {
+				t.Fatalf("position.valid = %v, want %v", got[0].Params["position.valid"], valid)
+			}
+			eventually(t, "the device_fault event at the alarm time", func() bool {
+				return plat.seen(func(b contract.Batch) bool {
+					for _, e := range b.Events {
+						if e.Type == "device_fault" && e.Key == "00D204C553:n9m:"+uuid {
+							return e.OccurredAt.Equal(time.Date(2026, 12, 23, 9, 16, 50, 0, time.UTC))
+						}
+					}
+					return false
+				})
+			})
+			if off, ok := books.Offset("00D204C553"); !ok || off != 3*time.Hour {
+				t.Fatalf("alarm changed the clock offset to %v %v", off, ok)
+			}
+		})
+	}
 }
 
 func TestN9MAlarmStartSortsBeforeEndAtWrap(t *testing.T) {

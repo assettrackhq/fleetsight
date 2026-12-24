@@ -120,7 +120,7 @@ func TestN9MAlarmBetweenWholeSecondPositionsCollidesWithNeither(t *testing.T) {
 	const uuid = "9f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
 	p := `{"C":100,"H":0,"J":"151.209290","S":0,"T":"20261219173349","V":1,"W":"-33.868820"}`
 	sendJSON(t, c, syntheticIOPositionFrame(second, 1))
-	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, 1739870205, p, ""))
+	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, 1797701629, p, ""))
 	sendJSON(t, c, syntheticIOPositionFrame(second, 0))
 
 	eventually(t, "ordinary positions at .000 and .001 with the alarm at .101", func() bool {

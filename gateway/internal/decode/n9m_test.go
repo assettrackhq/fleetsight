@@ -356,7 +356,7 @@ func TestN9MAlarmEvent(t *testing.T) {
 	if e.Type != "device_fault" || e.Source != "n9m/105" {
 		t.Fatalf("event: %+v", e)
 	}
-	if want := time.Date(2025, 2, 18, 1, 16, 50, 0, time.UTC); !e.OccurredAt.Equal(want) {
+	if want := time.Date(2025, 2, 18, 9, 16, 50, 0, time.UTC); !e.OccurredAt.Equal(want) {
 		t.Fatalf("alarm time %s, want %s", e.OccurredAt, want)
 	}
 	if e.Key != "00D2000001:n9m:3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b" {
@@ -784,11 +784,11 @@ func TestN9MAlarmPositionWithFixUsesP(t *testing.T) {
 	d := newDecoder()
 	a := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Video Loss","SER":"VL","ALARMTYPE":0,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","P":{"C":9940,"H":1209,"J":"151.209290","S":5500,"T":"20250218091650","V":0,"W":"-33.868820"}},"SESSION":"s1"}`)
 	lastFix := contract.Position{
-		Ident: "00D2000001", OccurredAt: time.Date(2025, 2, 18, 1, 16, 45, 0, time.UTC),
+		Ident: "00D2000001", OccurredAt: time.Date(2025, 2, 18, 9, 16, 45, 0, time.UTC),
 		Lat: -33.9, Lon: 151.2, SpeedKmh: 7,
 	}
 	pos := d.N9MAlarmPosition("00D2000001", lastFix, a)
-	want := time.Date(2025, 2, 18, 1, 16, 50, 101_000_000, time.UTC)
+	want := time.Date(2025, 2, 18, 9, 16, 50, 101_000_000, time.UTC)
 	if !pos.OccurredAt.Equal(want) {
 		t.Fatalf("alarm time %s, want %s", pos.OccurredAt, want)
 	}
@@ -802,12 +802,12 @@ func TestN9MAlarmPositionWithPWithoutFixCopiesLastFix(t *testing.T) {
 	d := newDecoder()
 	a := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Video Loss","SER":"VL","ALARMTYPE":0,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","P":{"C":5000,"H":700,"J":"151.300000","S":900,"T":"20250218091650","V":1,"W":"-33.900000"}},"SESSION":"s1"}`)
 	lastFix := contract.Position{
-		Ident: "00D2000001", OccurredAt: time.Date(2025, 2, 18, 1, 16, 45, 0, time.UTC),
+		Ident: "00D2000001", OccurredAt: time.Date(2025, 2, 18, 9, 16, 45, 0, time.UTC),
 		Lat: -33.9, Lon: 151.2, SpeedKmh: 7, HeadingDeg: 50, AltitudeM: 12,
 		Params: map[string]any{"position.valid": true, "din.1": 1},
 	}
 	pos := d.N9MAlarmPosition("00D2000001", lastFix, a)
-	want := time.Date(2025, 2, 18, 1, 16, 50, 101_000_000, time.UTC)
+	want := time.Date(2025, 2, 18, 9, 16, 50, 101_000_000, time.UTC)
 	if !pos.OccurredAt.Equal(want) {
 		t.Fatalf("alarm time %s, want %s", pos.OccurredAt, want)
 	}
@@ -843,7 +843,7 @@ func TestN9MAlarmPositionWithoutPReadsCurrentTimeAsUTC(t *testing.T) {
 func TestN9MAlarmPositionWithoutLastFixOrOlderHasNoPlace(t *testing.T) {
 	d := newDecoder()
 	a := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Video Loss","SER":"VL","ALARMTYPE":0,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","P":{"C":5000,"H":700,"J":"151.300000","S":900,"T":"20250218091650","V":1,"W":"-33.900000"}},"SESSION":"s1"}`)
-	at := time.Date(2025, 2, 18, 1, 16, 50, 0, time.UTC)
+	at := time.Date(2025, 2, 18, 9, 16, 50, 0, time.UTC)
 	for _, tc := range []struct {
 		name    string
 		lastFix contract.Position
@@ -875,7 +875,7 @@ func TestN9MAlarmPositionStartsSortBeforeEnds(t *testing.T) {
 			strconv.Itoa(cmdNo) + `,"CMDTYPE":` + strconv.Itoa(cmdType) +
 			`,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","P":{"C":0,"H":0,"J":"151.209290","S":0,"T":"20250218091650","V":0,"W":"-33.868820"}},"SESSION":"s1"}`
 	}
-	base := time.Date(2025, 2, 18, 1, 16, 50, 0, time.UTC)
+	base := time.Date(2025, 2, 18, 9, 16, 50, 0, time.UTC)
 	start := d.N9MAlarmPosition("00D2000001", contract.Position{}, n9mAlarmFromJSON(t, d, raw(1, 899)))
 	end := d.N9MAlarmPosition("00D2000001", contract.Position{}, n9mAlarmFromJSON(t, d, raw(0, 900)))
 	if !start.OccurredAt.Equal(base.Add(549*time.Millisecond)) ||

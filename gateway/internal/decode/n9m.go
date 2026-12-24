@@ -439,12 +439,7 @@ func n9mAlarmBool(out map[string]any, name string, cmdType int) {
 // alarms arrive with a place without rewriting the unit's past track.
 func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n9m.Alarm) contract.Position {
 	now := d.Now()
-	var at time.Time
-	if a.Position != nil {
-		at = a.Position.Time.UTC()
-	} else {
-		at = d.n9mAlarmTime(ident, a)
-	}
+	at := d.n9mAlarmTime(ident, a)
 	if at.IsZero() {
 		at = now
 	}
@@ -477,31 +472,88 @@ func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n
 		offset = time.Duration(a.CmdNo%450+550) * time.Millisecond
 	}
 	pos.OccurredAt = pos.OccurredAt.Add(offset)
+	if limit := now.Add(clock.Slack); pos.OccurredAt.After(limit) {
+		pos.OccurredAt = limit
+	}
 	return pos
 }
 
-// n9mAlarmTime reads CURRENTTIME, epoch seconds: as UTC when that lies within the slack of
+// n9mWall is t's written wall clock read as UTC, without applying its zone.
+func n9mWall(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC)
+}
+
+// n9mWallIn reads a written wall clock in loc and returns its UTC instant.
+func n9mWallIn(wall time.Time, loc *time.Location) time.Time {
+	return time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
+}
+
+// n9mCurrentTime reads CURRENTTIME, epoch seconds: as UTC when that lies within the slack of
 // the receipt, or as the recorder's local wall clock written as epoch seconds when that does.
 // When neither fits and UTC lies ahead of receipt by more than the slack, UTC is impossible:
-// use the recorder's clock if that is not ahead, else receipt. Otherwise UTC is kept.
-func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
-	now := d.Now()
+// a lead up to ZoneStep is a fast clock, since zones differ by at least that, and takes receipt;
+// beyond that use the recorder's clock if that is not ahead, else receipt. Otherwise UTC is
+// kept. A late alarm whose CURRENTTIME is local cannot be told from UTC here, because both lie
+// behind the receipt; P.T only proves the same clock, not the zone, so that case can still read
+// as UTC.
+func (d *Decoder) n9mCurrentTime(a *n9m.Alarm, now time.Time, loc *time.Location) (time.Time, bool) {
 	utc := a.Time.UTC()
 	if clock.WithinSlack(utc, now) {
-		return utc
+		return utc, false
 	}
-	loc := d.LocOf(ident)
-	local := time.Date(utc.Year(), utc.Month(), utc.Day(), utc.Hour(), utc.Minute(), utc.Second(), utc.Nanosecond(), loc).UTC()
+	local := n9mWallIn(n9mWall(a.Time), loc)
 	if clock.WithinSlack(local, now) {
-		return local
+		return local, true
 	}
-	if utc.Sub(now) > clock.Slack {
-		if !local.After(now) {
-			return local
+	if lead := utc.Sub(now); lead > clock.Slack {
+		if lead <= clock.ZoneStep {
+			return now, false
 		}
-		return now
+		if !local.After(now) {
+			return local, true
+		}
+		return now, false
 	}
-	return utc
+	return utc, false
+}
+
+// n9mAlarmTime is the alarm's one clock for its event and position: P.T and CURRENTTIME are
+// compared as written wall clocks before any zone, P.T is read in the location it was parsed
+// with, and CURRENTTIME is read as UTC or the recorder's zone. P.T in the zone agreeing with UTC
+// CURRENTTIME proves that reading; otherwise CURRENTTIME is used when the two disagree, and no
+// time is stored more than Slack ahead of receipt.
+func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
+	now := d.Now()
+	loc := d.LocOf(ident)
+	var pWall time.Time
+	if p := a.Position; p != nil {
+		loc = p.Time.Location()
+		pWall = n9mWall(p.Time)
+	}
+	cur, curLocal := d.n9mCurrentTime(a, now, loc)
+	at := cur
+	if p := a.Position; p != nil {
+		pLocal := n9mWallIn(pWall, loc)
+		switch {
+		case clock.WithinSlack(pWall, n9mWall(a.Time)):
+			if curLocal {
+				at = pLocal
+			} else {
+				at = pWall
+			}
+		case clock.WithinSlack(pLocal, a.Time.UTC()):
+			at = pLocal
+		case clock.WithinSlack(pLocal, cur):
+			at = pLocal
+		default:
+			// Neither agrees, so P may be an old fix: CURRENTTIME is the alarm's own time.
+			at = cur
+		}
+	}
+	if limit := now.Add(clock.Slack); at.After(limit) {
+		at = now
+	}
+	return at
 }
 
 // N9MAlarm reads the start of an alarm into a contract event; the end returns false. The key
@@ -513,16 +565,12 @@ func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
 	}
 	kind := n9mDeviceFault
 	f.ReceivedAt = d.Now()
-	if p := a.Position; p != nil {
-		f.OccurredAt = p.Time.UTC()
-		if p.Valid {
-			f.Fix = true
-			f.Lat, f.Lon = p.Latitude, p.Longitude
-			// S is hundredths of km/h, the same unit as the position.
-			f.SpeedKmh = float64(p.Speed) / 100
-		}
-	} else {
-		f.OccurredAt = d.n9mAlarmTime(f.Ident, a)
+	f.OccurredAt = d.n9mAlarmTime(f.Ident, a)
+	if p := a.Position; p != nil && p.Valid {
+		f.Fix = true
+		f.Lat, f.Lon = p.Latitude, p.Longitude
+		// S is hundredths of km/h, the same unit as the position.
+		f.SpeedKmh = float64(p.Speed) / 100
 	}
 	if f.OccurredAt.IsZero() {
 		f.OccurredAt = f.ReceivedAt
