@@ -41,8 +41,9 @@ const HELP = `routly — one fleet, one box
                                       a key for an agent, acting as that person with
                                       their role; the token is shown once
   routly mcp [--key fsk_…]        speak MCP on stdin and stdout
-  routly org restore <id>        restore a soft-deleted organization and all of its
-                                      retained users, keys, settings and fleet data
+  routly org restore <id>        restore a soft-deleted organization with its users,
+                                      keys and settings, and the fleet data retention has
+                                      not deleted since: it keeps running meanwhile
   routly intake retry             put the gateway batches set aside back in the
                                       queue, once what failed them is fixed
   routly recompute <unit>         work a unit's trips out again from every fix kept,

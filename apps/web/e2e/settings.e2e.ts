@@ -96,6 +96,9 @@ test('organization deletion confirms the exact name without deleting the shared 
   const dialog = page.getByRole('dialog', { name: 'Delete this organization?' });
   const confirm = dialog.getByRole('button', { name: 'Delete organization', exact: true });
   const input = dialog.getByRole('textbox', { name: /^Type .* to confirm$/ });
+  await expect(dialog).not.toContainText('Nothing is purged');
+  await expect(dialog).toContainText('retention keeps running');
+  await expect(dialog).toContainText('only while they are in the Trash');
   await expect(confirm).toBeDisabled();
   await input.fill('wrong');
   await expect(confirm).toBeDisabled();

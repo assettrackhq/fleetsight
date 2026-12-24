@@ -99,8 +99,10 @@ and cannot create keys, manage people or delete footage.
 
 **Can an owner remove the organization?**
 Once every unit is gone, the owner types the organization's name in Settings → General to delete it.
-This retains its history, accounts, settings and audit while refusing sign-ins, keys and device
-intake. An install operator restores access and its retained data with `routly org restore <id>`.
+Sign-ins, keys and device intake are refused from then on. Accounts and settings stay, but retention
+keeps running: old positions, footage and audit entries, and units past their time in the trash, are
+still deleted on schedule. An install operator restores access and what is left with
+`routly org restore <id>`.
 
 **Is it ready?**
 Early: it runs against real cameras on a test install, and the host behind the one-line installer
