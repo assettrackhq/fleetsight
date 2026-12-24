@@ -16,6 +16,25 @@ const { batchQueue, organization, sdRequest, telemetry, vehicle } = await import
 const { drainQueue, queueBatch } = await import('./index.js');
 const { splitByOrg } = await import('./owners.js');
 
+const control = vi.hoisted(() => ({
+  held: null as null | Promise<void>,
+  started: [] as string[],
+  both: null as null | (() => void),
+}));
+vi.mock('./ingest.js', async (real) => {
+  const actual = await real<typeof import('./ingest.js')>();
+  return {
+    ...actual,
+    ingestBatch: async (batch: IngestBatch, seq?: number) => {
+      const ident = batch.positions?.[0]?.ident ?? '';
+      control.started.push(ident);
+      if (control.started.length >= 2) control.both?.();
+      await control.held;
+      return actual.ingestBatch(batch, seq);
+    },
+  };
+});
+
 await acrossOrgs(() =>
   db.insert(organization).values([
     { id: 'acme', name: 'Acme' },
@@ -101,6 +120,51 @@ it('queues one row per organisation and stores each unitâ€™s fixes as its ownerâ
     db.select().from(sdRequest).where(eq(sdRequest.id, 'pull-b')),
   );
   expect(pull?.status).toBe('failed');
+});
+
+it('runs disjoint organisations beside each other in their own scopes', async () => {
+  await acrossOrgs(() =>
+    db.insert(batchQueue).values([
+      {
+        orgId: 'acme',
+        batch: { ...batch, positions: [fix('cam-a')] },
+        units: ['cam-a'],
+      },
+      {
+        orgId: 'beta',
+        batch: { ...batch, positions: [fix('cam-b')] },
+        units: ['cam-b'],
+      },
+    ]),
+  );
+  let release!: () => void;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  control.held = held;
+  control.started = [];
+  control.both = release;
+  const running = drainQueue();
+  try {
+    await vi.waitFor(() => expect([...control.started].sort()).toEqual(['cam-a', 'cam-b']));
+    expect(control.started.length).toBe(2);
+  } finally {
+    release();
+    expect(await running).toBe(2);
+    control.held = null;
+    control.both = null;
+  }
+  expect(
+    await acrossOrgs(() =>
+      db
+        .select({ ident: telemetry.ident, org: telemetry.orgId })
+        .from(telemetry)
+        .orderBy(telemetry.ident),
+    ),
+  ).toEqual([
+    { ident: 'cam-a', org: 'acme' },
+    { ident: 'cam-b', org: 'beta' },
+  ]);
 });
 
 it('queues nothing for a batch none of whose rows has an owner', async () => {

@@ -1,5 +1,5 @@
 import type { IngestBatch, IngestPosition } from '@routly/contract';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 const control = vi.hoisted(() => ({
   ingest: null as
@@ -18,7 +18,7 @@ vi.mock('./ingest.js', async (real) => {
 const { db } = await import('../../db/client.js');
 const { batchQueue, calcState, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
-const { jobs } = await import('../../ports/index.js');
+const { deps, jobs } = await import('../../ports/index.js');
 const { apply, drainQueue, dropSetAside, queueBatch, retrySetAside, INTAKE } = await import(
   './index.js'
 );
@@ -73,6 +73,14 @@ const broken: IngestBatch = {
 
 const queued = () => db.select().from(batchQueue).orderBy(batchQueue.seq);
 const stored = async () => (await db.select().from(telemetry)).length;
+
+/// These tests also insert directly, so the queue's automatic job cannot clean up between them.
+afterEach(async () => {
+  control.ingest = null;
+  Reflect.deleteProperty(db, 'delete');
+  Reflect.deleteProperty(deps().database.db, 'delete');
+  await db.delete(batchQueue);
+});
 
 function deferred() {
   let resolve!: () => void;
@@ -161,6 +169,96 @@ it('applies another unit while a batch is still running', async () => {
     await running;
     control.ingest = null;
   }
+});
+
+it('preserves the transitive hold behind a waiting batch', async () => {
+  const TRANSITIVE = 'cam-queue-transitive';
+  await db.insert(batchQueue).values([
+    { batch: batch(42), units: [IDENT], tries: 1, retryAt: new Date(Date.now() + 60_000) },
+    { batch: batch(43, TRANSITIVE), units: [IDENT, TRANSITIVE] },
+    { batch: batch(44, TRANSITIVE), units: [TRANSITIVE] },
+    { batch: batch(45, OTHER), units: [OTHER] },
+  ]);
+  const started = deferred();
+  const slow = deferred();
+  const attempts: string[] = [];
+  control.ingest = async (sent) => {
+    const ident = sent.positions?.[0]?.ident ?? '';
+    attempts.push(ident);
+    started.resolve();
+    await slow.promise;
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  const running = drainQueue();
+  try {
+    await started.promise;
+    expect(attempts).toEqual([OTHER]);
+  } finally {
+    slow.resolve();
+    expect(await running).toBe(1);
+    control.ingest = null;
+  }
+  const [waiting, between, last] = await queued();
+  expect(waiting?.units).toEqual([IDENT]);
+  expect(between?.units).toEqual([IDENT, TRANSITIVE]);
+  expect(last?.units).toEqual([TRANSITIVE]);
+  expect([waiting?.tries, between?.tries, last?.tries]).toEqual([1, 0, 0]);
+});
+
+it('waits for active siblings when queue bookkeeping rejects', async () => {
+  await db.insert(batchQueue).values([
+    { batch: batch(46), units: [IDENT] },
+    { batch: batch(47, OTHER), units: [OTHER] },
+  ]);
+  const started = deferred();
+  const slow = deferred();
+  control.ingest = async (sent) => {
+    const ident = sent.positions?.[0]?.ident ?? '';
+    if (ident === OTHER) {
+      started.resolve();
+      await slow.promise;
+    } else {
+      /// Both are in flight before the first one reaches the failing delete.
+      await started.promise;
+    }
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  const failure = new Error('queue delete failed');
+  const database = deps().database.db;
+  const deleting = database.delete.bind(database);
+  let deleteRejected = false;
+  Object.defineProperty(database, 'delete', {
+    configurable: true,
+    value: (table: unknown) => {
+      if (table === batchQueue && !deleteRejected) {
+        deleteRejected = true;
+        return { where: async () => Promise.reject(failure) };
+      }
+      return deleting(table as never);
+    },
+  });
+  let settled = false;
+  const outcome = drainQueue().then(
+    () => {
+      settled = true;
+      return null;
+    },
+    (error: unknown) => {
+      settled = true;
+      return error;
+    },
+  );
+  try {
+    await vi.waitFor(() => expect(deleteRejected).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+  } finally {
+    slow.resolve();
+    await outcome;
+    control.ingest = null;
+  }
+  expect(await outcome).toBe(failure);
+  expect((await queued()).map((head) => head.units)).toEqual([[IDENT]]);
 });
 
 it('keeps later batches behind their unit’s failed batch until its retry', async () => {

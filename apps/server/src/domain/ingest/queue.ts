@@ -2,7 +2,7 @@
 // job takes the batches out in the order they came.
 
 import type { IngestBatch } from '@routly/contract';
-import { asc, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { deleteInBites } from '../../db/bites.js';
 import { changed, db } from '../../db/client.js';
@@ -93,7 +93,16 @@ async function runHead(head: Head): Promise<boolean> {
     /// instead of being tried on every start.
     const tries = head.tries + 1;
     const setAside = tries >= limits.intake.mostTries;
-    await db.update(batchQueue).set({ tries }).where(eq(batchQueue.seq, head.seq));
+    /// A stale scan must not apply and count a completed queue row again.
+    const claimed = await db
+      .update(batchQueue)
+      .set({ tries })
+      .where(and(eq(batchQueue.seq, head.seq), eq(batchQueue.tries, head.tries)))
+      .returning({ seq: batchQueue.seq });
+    if (!claimed.length) {
+      await db.delete(batchQueue).where(eq(batchQueue.seq, head.seq));
+      return false;
+    }
     try {
       await applyHead(head);
     } catch (err) {
@@ -124,39 +133,46 @@ async function runHead(head: Head): Promise<boolean> {
 export async function drainQueue(signal?: AbortSignal): Promise<number> {
   let applied = 0;
   const active = new Map<number, { head: Head; done: Promise<void> }>();
-  while (!signal?.aborted || active.size) {
-    if (!signal?.aborted) {
-      const heads = await acrossOrgs(() =>
-        db
-          .select({
-            seq: batchQueue.seq,
-            orgId: batchQueue.orgId,
-            units: batchQueue.units,
-            tries: batchQueue.tries,
-            retryAt: batchQueue.retryAt,
-            owed: batchQueue.owed,
-          })
-          .from(batchQueue)
-          .where(isNull(batchQueue.failedAt))
-          .orderBy(asc(batchQueue.seq))
-          .limit(limits.intake.scan),
-      );
-      const held = new Set<string>();
-      for (const run of active.values()) for (const key of unitKeys(run.head)) held.add(key);
-      const ready = readyHeads(heads, Date.now(), held, limits.intake.atOnce - active.size);
-      for (const head of ready) {
-        const done = runHead(head)
-          .then((appliedOne) => {
-            if (appliedOne) applied += 1;
-          })
-          .finally(() => active.delete(head.seq));
-        active.set(head.seq, { head, done });
+  try {
+    while (!signal?.aborted || active.size) {
+      if (!signal?.aborted) {
+        const heads = await acrossOrgs(() =>
+          db
+            .select({
+              seq: batchQueue.seq,
+              orgId: batchQueue.orgId,
+              units: batchQueue.units,
+              tries: batchQueue.tries,
+              retryAt: batchQueue.retryAt,
+              owed: batchQueue.owed,
+            })
+            .from(batchQueue)
+            .where(isNull(batchQueue.failedAt))
+            .orderBy(asc(batchQueue.seq))
+            .limit(limits.intake.scan),
+        );
+        const held = new Set<string>();
+        for (const run of active.values()) for (const key of unitKeys(run.head)) held.add(key);
+        const ready = readyHeads(heads, Date.now(), held, limits.intake.atOnce - active.size);
+        for (const head of ready) {
+          const done = runHead(head)
+            .then((appliedOne) => {
+              if (appliedOne) applied += 1;
+            })
+            .finally(() => active.delete(head.seq));
+          active.set(head.seq, { head, done });
+        }
       }
+      if (active.size) await Promise.race([...active.values()].map((run) => run.done));
+      else break;
     }
-    if (active.size) await Promise.race([...active.values()].map((run) => run.done));
-    else break;
+    return applied;
+  } catch (error) {
+    /// A rejected run must not leave its siblings unattended: another drain would select their
+    /// rows again and exceed the connection bound. Later failures do not hide the first one.
+    await Promise.allSettled([...active.values()].map((run) => run.done));
+    throw error;
   }
-  return applied;
 }
 
 /** Deletes the batches set aside before `cut`, and says how many. */
