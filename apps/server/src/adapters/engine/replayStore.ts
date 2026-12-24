@@ -21,8 +21,9 @@ import {
   turnedAt,
 } from './feed.js';
 import { JUMP_STATE } from './heldJumps.js';
+import { forgetHoleTry } from './holeTries.js';
 import { heardPair } from './judged.js';
-import { leaveHole, timesFrom } from './replayHole.js';
+import { holeOf, leaveHole, timesFrom } from './replayHole.js';
 import { heldEpisodes } from './replayPages.js';
 import { forgetReplaySpans, forgetSpans } from './spans.js';
 import type { Thread } from './thread.js';
@@ -117,6 +118,8 @@ async function endThread(
   thread: Thread,
 ): Promise<void> {
   const cursor = next ?? from;
+  /// A failure of the recompute itself, or the first one, says nothing of a try at this hole.
+  if (thread === 'heard' && (next || !(await holeOf(vehicleId, thread)))) forgetHoleTry(vehicleId);
   if (!next && !cuts) return await leaveHole(vehicleId, thread, cursor, cursor);
   const open = (await heldEpisodes(vehicleId, cuts)).filter(
     (one) => one.part.openedAt && heardIds.includes(one.slug) === (thread === 'heard'),

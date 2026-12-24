@@ -11,6 +11,7 @@ import { alertsFor, isHeard } from './alerts.js';
 import type { Cuts } from './cuts.js';
 import { type Feeder, type Pending, pendingReplays, REPLAY } from './feed.js';
 import { beginHeard, feedHeardChunk, planHeardTurn, type Turn } from './heardTurn.js';
+import { forgetHoleTry, holeNotFilled, tryingHole } from './holeTries.js';
 import { heardPair } from './judged.js';
 import { serially, unitLane } from './lanes.js';
 import { beginPlaced, feedPlaced, planPlaced } from './placedTurn.js';
@@ -92,7 +93,8 @@ async function beginAround(
 ): Promise<Pending | undefined> {
   const { plan, feed, begin, cuts, cursor, proved } = WAYS[thread];
   const vehicleId = turn.unit.id;
-  return await aroundHole(
+  if (thread === 'heard') await tryingHole(vehicleId, turn.heard, turn.unit.settings);
+  const row = await aroundHole(
     vehicleId,
     thread,
     hole,
@@ -115,7 +117,16 @@ async function beginAround(
       feed: (row, feeder) => feed(turn, row, feeder),
       proved: (at, requested) => proved(pending, at, requested),
     },
-  );
+  ).catch((err: unknown) => {
+    if (thread === 'heard') holeNotFilled(vehicleId);
+    throw err;
+  });
+  const start = thread === 'heard' && row.heard?.holeStart;
+  if (start) {
+    if (Date.parse(start) > Date.parse(hole.from)) holeNotFilled(vehicleId);
+    else forgetHoleTry(vehicleId);
+  }
+  return row;
 }
 
 /// Which of the row's threads have yet to begin.
