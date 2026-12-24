@@ -1,5 +1,6 @@
 import {
   appendFileSync,
+  copyFileSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -10,8 +11,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { migrationsFolder, openDatabase } from './client.js';
+import { migrationsFolder } from './client.js';
 import { dumpStampPath, migrationStamp, openDumpDatabase } from './testDump.js';
+
+/// What global setup migrated for this run: opening it is a restore, not every migration again.
+const suiteDump = process.env.FS_TEST_DUMP ?? '';
 
 async function withDir(work: (root: string) => Promise<void> | void) {
   const root = mkdtempSync(join(tmpdir(), 'routly-stamp-'));
@@ -55,8 +59,7 @@ it(
   () =>
     withDir(async (root) => {
       const dumpPath = join(root, 'migrated.tar');
-      /// No stamp yet: the opener ignores the dump and migrates a fresh database from zero.
-      const migrated = await openDumpDatabase({ url: '', dumpPath });
+      const migrated = await openDumpDatabase({ url: '', dumpPath: suiteDump });
       const probe = `insert into saved_report (org_id, id, name, query, created_by_name)
         values ('routly-core', 'probe', 'Probe', '{}'::jsonb, 'Routly')`;
       await migrated.raw(probe);
@@ -102,10 +105,7 @@ it(
   () =>
     withDir(async (root) => {
       const dumpPath = join(root, 'migrated.tar');
-      const source = await openDatabase({ url: '', dir: 'memory://', onError: () => {} });
-      const dump = await source.dump!('none');
-      writeFileSync(dumpPath, Buffer.from(await dump.arrayBuffer()));
-      await source.close();
+      copyFileSync(suiteDump, dumpPath);
       writeFileSync(dumpStampPath(dumpPath), migrationStamp(migrationsFolder));
 
       /// The dump records 0000 as applied, so a mismatched open would not run an edit to it. The

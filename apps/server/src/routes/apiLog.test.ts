@@ -30,6 +30,7 @@ const app = buildApp(deps());
 /// The table is read-only to the code that runs; a test narrows it for one case.
 const edge = limits.edge as { calls: number; trustedProxies: number };
 const PASSWORD = 'correct horse battery staple';
+const passwordHash = await hashPassword(PASSWORD);
 const OWNER = { id: 'u-owner', name: 'Olive Owner', role: 'owner' as const };
 const AGENT = { 'user-agent': 'digest/1.0' };
 
@@ -48,7 +49,7 @@ beforeEach(async () => {
   await db.insert(user).values({
     ...OWNER,
     email: 'owner@example.com',
-    passwordHash: await hashPassword(PASSWORD),
+    passwordHash,
   });
   const made = await createApiKey({ name: `Digest ${serial}`, owner: OWNER });
   token = made.token;
