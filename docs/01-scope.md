@@ -34,7 +34,7 @@ screen that needs video simply has nothing to show for a tracker.
 
 Fifty-nine Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
 
-Three roles (owner, operator, viewer) are answered from one table of twenty-six actions. Video is the
+Three roles (owner, operator, viewer) are answered from one table of twenty-seven actions. Video is the
 sensitive thing here, so a viewer watches and takes no copy, an operator works the fleet, and only
 an owner hands out access or changes the install. Drivers and their tachograph files are personal
 data, so a viewer sees neither. People arrive by an invitation link with a code, which the

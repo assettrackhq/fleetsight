@@ -145,4 +145,4 @@ role: minting or revoking keys, which would let a key widen itself; people and t
 would let it lock its owner out of the console; and deleting footage, which is the evidence this
 product exists to keep. Those are an owner's, signed in to the console.
 
-Live control of a camera is nobody's over MCP yet.
+Camera privacy is a channel turned off with `update_unit`; no MCP tool opens a live stream or footage playback.
