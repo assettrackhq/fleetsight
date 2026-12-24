@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,7 +14,7 @@ import (
 func TestAWriteToAProcessThatStoppedReadingGivesUp(t *testing.T) {
 	t.Parallel()
 	cmd := exec.Command("sleep", "60")
-	in, err := startFed(cmd, &tail{})
+	in, err := startFed(cmd, &tail{}, new(atomic.Uint64))
 	if err != nil {
 		t.Fatal(err)
 	}

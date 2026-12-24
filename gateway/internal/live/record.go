@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 )
 
@@ -236,7 +237,7 @@ func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) error {
 	rec := &recorder{path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm}
 	// Before the frame rate is known the recording waits with the stream, and starts with it.
 	if w.fps > 0 {
-		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps); err != nil {
+		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps, &w.taken); err != nil {
 			return err
 		}
 		w.recFile.Store(rec.in.f)
@@ -290,7 +291,7 @@ func (w *writer) detachRecording(match func(*recorder) bool) (*recorder, error) 
 }
 
 // launch starts the recording's ffmpeg at the camera's frame rate.
-func (rec *recorder) launch(ffmpeg, demuxer string, fps int) error {
+func (rec *recorder) launch(ffmpeg, demuxer string, fps int, taken *atomic.Uint64) error {
 	rec.fps = fps
 	if err := os.MkdirAll(filepath.Dir(rec.path), 0o755); err != nil {
 		return err
@@ -301,7 +302,7 @@ func (rec *recorder) launch(ffmpeg, demuxer string, fps int) error {
 		"-movflags", "+frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4", rec.path,
 	)...)
-	in, err := startFed(cmd, rec.problems)
+	in, err := startFed(cmd, rec.problems, taken)
 	if err != nil {
 		return err
 	}
