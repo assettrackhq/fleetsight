@@ -193,8 +193,23 @@ docker compose exec server pnpm routly key issue "Claude" --owner owner@example.
 The token is printed once, on stdout alone, so it can be piped.
 [`plugin/clients/`](../plugin/clients/README.md) has the snippet for each client.
 
-Or, on Hetzner, paste `deploy/install.sh` into the **user-data** field of the create-server
-form: the machine comes up already serving.
+Or, on Hetzner, paste this into the **user-data** field of the create-server form, with your own
+domain and e-mail. Cloud-init has no terminal to ask on, so the installer stops unless both are
+already in the environment:
+
+```sh
+#!/bin/sh
+export FS_VERSION=v0.4.0
+export FS_DOMAIN=fleet.example.com
+export FS_ACME_EMAIL=you@example.com
+curl -fsSL "https://raw.githubusercontent.com/assettrackhq/routly/$FS_VERSION/deploy/install.sh" \
+  -o /root/routly-install.sh && sh /root/routly-install.sh
+```
+
+The machine comes up already serving. Point the domain at the machine's address before the
+certificate can be issued: Caddy retries until the domain resolves to it. The owner password is
+printed once, into `/var/log/cloud-init-output.log` on the machine; change it after the first
+sign-in.
 
 ## Upgrade
 
