@@ -485,6 +485,8 @@ type writer struct {
 	mu   sync.Mutex
 	done bool
 	rec  *recorder
+	// ended is the last recording the writer finished on its own, without a stop order.
+	ended *recorder
 	// fps is the camera's frame rate, read off its own clock; 0 until enough frames came.
 	// Until then the frames wait in held and no ffmpeg runs.
 	fps  int
@@ -909,12 +911,15 @@ func (w *writer) feed(frame []byte, key bool, at uint64, toRec bool) error {
 	return writeAnnexB(w.in, frame)
 }
 
-// finishAsync finishes a recording off the caller's path, and Close waits for it.
+// finishAsync finishes a recording off the caller's path, and Close waits for it. Called with
+// w.mu held.
 func (w *writer) finishAsync(rec *recorder) {
+	w.ended, rec.finished = rec, make(chan struct{})
 	w.kept.Add(1)
 	go func() {
 		defer w.kept.Done()
-		rec.finish(w.log, w.onRecorded)
+		defer close(rec.finished)
+		rec.result = rec.finish(w.log, w.onRecorded)
 	}()
 }
 
@@ -978,19 +983,17 @@ func (w *writer) shutdown() {
 			w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
 		}
 	}
-	rec := w.rec
-	w.rec = nil
+	// A camera that hangs up while it is being recorded still leaves a recording: the
+	// person pressed the button, and what they get is the part that happened.
+	if rec := w.rec; rec != nil {
+		w.rec = nil
+		w.finishAsync(rec)
+	}
 	cmd := w.cmd
 	if cmd != nil {
 		_ = w.in.Close()
 	}
 	w.mu.Unlock()
-
-	// A camera that hangs up while it is being recorded still leaves a recording: the
-	// person pressed the button, and what they get is the part that happened.
-	if rec != nil {
-		w.finishAsync(rec)
-	}
 
 	// Close waits for the segmenter to exit, so nothing writes into dir once it returns.
 	if cmd != nil {

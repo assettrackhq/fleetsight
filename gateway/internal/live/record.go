@@ -209,6 +209,9 @@ type recorder struct {
 	// first and last are the camera's timestamps of the first and last frame written.
 	first, last uint64
 	fps         int
+	// result is what finishAsync made of the recording, readable once finished is closed.
+	result   *Recording
+	finished chan struct{}
 }
 
 func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
@@ -260,14 +263,32 @@ func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error)
 	// recording before it is detached and its pipe closed.
 	var rec *recorder
 	var err error
+	stopped := false
 	w.control(
 		func() { rec, err = w.detachRecording(match) },
-		func() { err = fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord) },
+		func() { stopped = true },
 	)
+	if stopped {
+		return w.endedRecording(match)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return rec.finish(w.log, w.onRecorded), nil
+}
+
+// endedRecording answers a stop order the writer's own stop overtook: that stop finishes the
+// recording and hands it over, so the order waits for it and reports the same file.
+func (w *writer) endedRecording(match func(*recorder) bool) (*Recording, error) {
+	w.stop()
+	w.mu.Lock()
+	rec := w.ended
+	w.mu.Unlock()
+	if rec == nil || (match != nil && !match(rec)) {
+		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
+	}
+	<-rec.finished
+	return rec.result, nil
 }
 
 func (w *writer) detachRecording(match func(*recorder) bool) (*recorder, error) {
