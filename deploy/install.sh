@@ -258,6 +258,8 @@ docker compose exec -T server pnpm seed
 
 domain=$(env_get FS_DOMAIN)
 public_host=$(env_get FS_PUBLIC_HOST)
+ftp_user=$(env_get FS_FTP_USER)
+ftp_port=$(env_get FS_FTP_PORT)
 ftp_pass=$(env_get FS_FTP_PASS)
 jt808_port=$(env_get FS_JT808_PORT)
 teltonika_port=$(env_get FS_TELTONIKA_PORT)
@@ -270,7 +272,8 @@ The console is at https://$domain — the certificate takes a few seconds the fi
 What to type into a camera:
   server      $public_host
   port        ${jt808_port:-8808} (a Teltonika tracker: ${teltonika_port:-5027})
-  ftp user    routly
+  ftp port    ${ftp_port:-8821}
+  ftp user    ${ftp_user:-routly}
   ftp pass    $ftp_pass
 
 Add the camera's device number in Settings before it will be accepted.
