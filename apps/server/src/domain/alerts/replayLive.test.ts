@@ -23,8 +23,10 @@ const at = (second: number) => new Date(START + second * S);
 const LON = 18.06;
 
 /// A fix every 10 s from `a` to `b`, at the speed and latitude given.
+const deviceIdent = (id: string) => `ident-${id}`;
+
 function fixes(
-  ident: string,
+  id: string,
   a: number,
   b: number,
   speedAt: (s: number) => number,
@@ -33,7 +35,7 @@ function fixes(
   const out: IngestPosition[] = [];
   for (let s = a; s <= b; s += 10)
     out.push({
-      ident,
+      ident: deviceIdent(id),
       timestamp: at(s).toISOString(),
       receivedAt: at(s).toISOString(),
       'position.latitude': latAt(s),
@@ -51,7 +53,8 @@ async function send(positions: IngestPosition[]) {
   vi.setSystemTime(newest + 5_000);
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
-const unit = async (id: string) => await db.insert(vehicle).values({ id, ident: id, name: id });
+const unit = async (id: string) =>
+  await db.insert(vehicle).values({ id, ident: deviceIdent(id), name: id });
 
 const TASK = { kind: 'task', assignee: null, note: '' } as const;
 async function made(body: Partial<AlertBody> & Pick<AlertBody, 'trigger'>) {
@@ -75,11 +78,11 @@ const firings = async (alertId: string) =>
     .orderBy(asc(alertFiring.at), asc(alertFiring.edge));
 const seen = async (alertId: string) =>
   (await firings(alertId)).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]);
-const sparse = (ident: string, fixesAt: [number, number][]) => {
+const sparse = (id: string, fixesAt: [number, number][]) => {
   const out: IngestPosition[] = [];
   for (const [s, speed] of fixesAt)
     out.push({
-      ident,
+      ident: deviceIdent(id),
       timestamp: at(s).toISOString(),
       receivedAt: at(s).toISOString(),
       'position.latitude': 59.33 + s / 10_000,

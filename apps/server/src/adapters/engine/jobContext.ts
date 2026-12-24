@@ -8,6 +8,10 @@ import { interval, telemetry, vehicle } from '../../db/schema.js';
 import type { RunSettings } from '../../domain/settings/index.js';
 import { engineContext, engineContextIn, TENANT } from './context.js';
 
+/// The placed thread reads only messages with a placeable position. Exported so checks that ask
+/// what the live feed read use the same condition.
+export const placedFix = eq(telemetry.valid, true);
+
 type TelemetrySelect = Pick<
   Row<typeof telemetry>,
   | 'ident'
@@ -181,7 +185,7 @@ export const jobContext: JobContext = {
           .where(
             and(
               eq(telemetry.ident, ident),
-              eq(telemetry.valid, true),
+              placedFix,
               gte(telemetry.at, from),
               lt(telemetry.at, to),
             ),
@@ -230,7 +234,7 @@ export const storedFixes = {
         .where(
           and(
             eq(telemetry.ident, ident),
-            eq(telemetry.valid, true),
+            placedFix,
             after ? gt(telemetry.at, from) : gte(telemetry.at, from),
           ),
         )
@@ -246,7 +250,7 @@ export const storedFixes = {
       await db
         .select(columns(telemetry))
         .from(telemetry)
-        .where(and(eq(telemetry.ident, ident), eq(telemetry.valid, true), lt(telemetry.at, at)))
+        .where(and(eq(telemetry.ident, ident), placedFix, lt(telemetry.at, at)))
         .orderBy(desc(telemetry.at))
         .limit(most)
     ).map(toRow);

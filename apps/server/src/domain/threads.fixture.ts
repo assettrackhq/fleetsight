@@ -83,14 +83,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function unitWith(id: string, rng: () => number): Promise<string[]> {
+async function unitWith(id: string, rng: () => number, edges: () => number): Promise<string[]> {
   const trip = {
     gapMinutes: pick(rng, [1, 2, 5]),
     minMovingSeconds: pick(rng, [5, 10, 20]),
     shortestSeconds: pick(rng, [0, 30, 60]),
     stillSeconds: pick(rng, [20, 30, 60]),
   };
-  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808', trip });
+  await db.insert(vehicle).values({
+    id,
+    ident: `ident-${id}`,
+    name: id,
+    protocol: 'jt808',
+    trip,
+  });
   await createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
   await createSensor(id, { name: 'Temperature', type: 'custom', formula: 'io.temperature' });
   const triggers: AlertBody['trigger'][] = [
@@ -98,6 +104,7 @@ async function unitWith(id: string, rng: () => number): Promise<string[]> {
     { kind: 'sensor', sensor: 'Alarm', test: 'on' },
     { kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 },
   ];
+  const edgeChoices: AlertBody['edges'][] = [['start', 'end'], ['start'], ['end']];
   const ids: string[] = [];
   for (const trigger of triggers) {
     const saved = await saveAlert(
@@ -105,7 +112,7 @@ async function unitWith(id: string, rng: () => number): Promise<string[]> {
         name: trigger.kind,
         level: 'high',
         actions: [TASK],
-        edges: ['start', 'end'],
+        edges: pick(edges, edgeChoices),
         trigger,
         timing: {
           forAtLeastS: pick(rng, [0, 0, 30, 90]),
@@ -221,14 +228,14 @@ export const matchesOneRecompute = (streams: Stream[]) =>
     async (seed, fails, fixes) => {
       const rng = seeded(seed);
       const id = `threads-${seed}-${fails}-${fixes}`;
-      const [speed, alarm, temperature] = await unitWith(id, rng);
+      const [speed, alarm, temperature] = await unitWith(id, rng, seeded(seed ^ 0x85ebca6b));
       const names = new Map([
         ['trip', 'trip'],
         [`alert-${speed}`, 'speed'],
         [`alert-${alarm}`, 'alarm'],
         [`alert-${temperature}`, 'temperature'],
       ]);
-      const { positions: steady, last } = streamOf(id, rng);
+      const { positions: steady, last } = streamOf(`ident-${id}`, rng);
       const positions = fixes === 'jumping' ? jumping(steady, seed) : steady;
       const waits = async () => (await pendingReplays([id])).has(id);
       Object.assign(units, {
