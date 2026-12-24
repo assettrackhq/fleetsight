@@ -1,7 +1,7 @@
 // What a fix's rawData gains for the sensors an alert reads, and the change it asks for.
-import { type SensorDef, type SensorType, SINGLE_TYPES } from '@routly/contract';
+import { DIGITAL_TYPES, type SensorDef, type SensorType, SINGLE_TYPES } from '@routly/contract';
 import { changeKey, sensorKey } from '../../adapters/engine/index.js';
-import type { SensorValue } from '../sensors/index.js';
+import type { Input, SensorValue } from '../sensors/index.js';
 
 type Values = Map<string, SensorValue>;
 
@@ -57,7 +57,7 @@ export const heldOf = (def: SensorDef): SensorDef => ({
   ...def,
   id: heldId(def),
   name: `held:${def.name}`,
-  type: 'customDigital',
+  type: DIGITAL_TYPES.includes(def.type as SensorType) ? 'customDigital' : 'custom',
   formula: `$[${def.name}] ?? prev($[${def.name}])`,
   calibration: [],
   min: null,
@@ -68,6 +68,15 @@ export const heldOf = (def: SensorDef): SensorDef => ({
   unavailable: null,
   channel: null,
 });
+
+/// Whether the span carries the parameter of a held alarm an alert asks for.
+export function carriesHeld(asked: Asked[], inputs: Input[]): boolean {
+  const names = new Set(asked.filter(({ def }) => held(def)).map(({ def }) => def.formula.trim()));
+  if (names.size === 0) return false;
+  return inputs.some(({ params, keys }) =>
+    [...names].some((name) => (keys === null || keys.has(name)) && (params[name] ?? null) !== null),
+  );
+}
 
 /// The derived sensors an asked set needs: each change, and each held alarm, once per sensor.
 export function derivedOf(asked: Asked[]): SensorDef[] {

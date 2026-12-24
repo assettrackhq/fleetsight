@@ -11,7 +11,7 @@ const { latestReadings, sensorSeries } = await import('./index.js');
 const { saveAlert } = await import('../alerts/index.js');
 const sensors = await import('../sensors/index.js');
 const { HANDLERS } = await import('../../mcp/handlers.js');
-const { pendingReplays, requestReplay, runReplays } = await import(
+const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await import(
   '../../adapters/engine/index.js'
 );
 
@@ -46,6 +46,23 @@ async function send(part: Partial<IngestBatch>, second: number) {
     sentAt: new Date().toISOString(),
     ...part,
   } as IngestBatch);
+}
+
+async function delayed(
+  ident: string,
+  second: number,
+  received: number,
+  params: Record<string, number | string | boolean> = {},
+) {
+  return send(
+    { positions: [{ ...position(ident, second, params), receivedAt: iso(received) }] },
+    received,
+  );
+}
+
+async function drained(id: string, second: number) {
+  for (let n = 0; n < 50 && (await pendingReplays([id])).has(id); n += 1)
+    await runReplays(at(second));
 }
 
 async function n9m(id: string, patch: Partial<typeof vehicle.$inferInsert> = {}) {
@@ -459,6 +476,94 @@ it('ends a jt808 sensor alert on the next positioned message without its alarm k
   await send({ positions: [position('jt-alarm', 20, { 'io.alarm': true })] }, 20);
   expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
   await send({ positions: [position('jt-alarm', 30)] }, 30);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 20, 'fired'],
+  ]);
+});
+
+it('keeps an ended N9M alert ended when its end arrives behind the live memory', async () => {
+  await n9m('n9m-late-end');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-late-end',
+  );
+  await send({ positions: [position('n9m-late-end', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-late-end', second)] }, second);
+  await delayed('n9m-late-end', 35, 65, { 'video.loss.alarm': false });
+  await drained('n9m-late-end', 65);
+  await send({ positions: [position('n9m-late-end', 70)] }, 70);
+  await send({ positions: [position('n9m-late-end', 80)] }, 80);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await requestReplay('n9m-late-end', new Date(0));
+  await drained('n9m-late-end', 90);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('starts an N9M alert once when its start arrives behind the live memory', async () => {
+  await n9m('n9m-late-start');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-late-start',
+  );
+  for (let second = 10; second <= 60; second += 10)
+    await send({ positions: [position('n9m-late-start', second)] }, second);
+  await delayed('n9m-late-start', 35, 65, { 'video.loss.alarm': true });
+  await drained('n9m-late-start', 65);
+  await send({ positions: [position('n9m-late-start', 70)] }, 70);
+  await send({ positions: [position('n9m-late-start', 80)] }, 80);
+  expect(await seen(alertId)).toEqual([['start', 35, 'fired']]);
+  await send({ positions: [position('n9m-late-start', 90, { 'video.loss.alarm': false })] }, 90);
+  expect(await seen(alertId)).toEqual([
+    ['start', 35, 'fired'],
+    ['end', 80, 'fired'],
+  ]);
+});
+
+it('drops the live span memory only for a late message with a held alarm', async () => {
+  await n9m('n9m-memory');
+  await made(body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }), 'n9m-memory');
+  const key = spanKey('n9m-memory', 'live');
+  await send({ positions: [position('n9m-memory', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-memory', second)] }, second);
+  expect(spans.has(key)).toBe(true);
+  await delayed('n9m-memory', 35, 65);
+  await drained('n9m-memory', 65);
+  expect(spans.has(key)).toBe(true);
+  await delayed('n9m-memory', 45, 75, { 'video.loss.alarm': false });
+  await drained('n9m-memory', 75);
+  expect(spans.has(key)).toBe(false);
+});
+
+it('holds a calibrated custom N9M alarm above its threshold through ordinary messages', async () => {
+  await n9m('n9m-custom');
+  await sensors.createSensor('n9m-custom', {
+    name: 'Loss level',
+    type: 'custom',
+    formula: 'video.loss.alarm',
+    calibration: [
+      { x: 0, y: 0 },
+      { x: 1, y: 100 },
+    ],
+  });
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Loss level', test: 'above', above: 50 }),
+    'n9m-custom',
+  );
+  await send({ positions: [position('n9m-custom', 10, { 'video.loss.alarm': true })] }, 10);
+  await send({ positions: [position('n9m-custom', 20)] }, 20);
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  await send({ positions: [position('n9m-custom', 30, { 'video.loss.alarm': false })] }, 30);
   expect(await seen(alertId)).toEqual([
     ['start', 10, 'fired'],
     ['end', 20, 'fired'],
