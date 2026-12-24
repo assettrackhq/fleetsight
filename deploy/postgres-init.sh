@@ -11,8 +11,9 @@
 # The superuser stays for administration and for pg_dump, which has to read past the policies.
 : "${FS_DB_APP_PASSWORD:?set the password of the role the server connects as}"
 
-psql -v ON_ERROR_STOP=1 -v app_password="$FS_DB_APP_PASSWORD" \
+psql -v ON_ERROR_STOP=1 \
 	--username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+\getenv app_password FS_DB_APP_PASSWORD
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'routly_app') THEN
