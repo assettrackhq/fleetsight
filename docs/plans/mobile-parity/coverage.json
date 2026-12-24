@@ -1,0 +1,852 @@
+{
+  "schema": 2,
+  "auditCommit": "a6c9809b69c3589125055c25fa2d1bcdb4a7db62",
+  "operationCount": 217,
+  "rule": "A snapshot of the contract at auditCommit, not of current main. Every operation has one owner, or a disposition held by #562. Console-only, excluded and deferred operations are not delivered native capability. #506 repeats the audit on the main it accepts.",
+  "proof": {
+    "everyOperation": "Contract fixtures, refused-action and error tests from the owner; Linux static and unit evidence; hosted route screenshots (#458) where a person sees the result; the final reconciliation in #506.",
+    "capabilityEvidence": "Where an operation lists it, device evidence from these issues as well, when the capability applies."
+  },
+  "scopes": {
+    "operational": "a7e322ba-e63d-44dc-9744-afb2eca84191 confirmed by fefc7151; calibration/editing/import/recovery only; all command execution excluded",
+    "reportsDashboards": "3aa609d2 (15:55Z): standard view/run only; overrides 9f26bc1a-1909-4fd7-8dd5-0fcc8518ccd0"
+  },
+  "absentOrReservedPaths": {
+    "/v1/dev": "No operation in the pinned OpenAPI. Do not invent or add without a reviewed server contract and new disposition.",
+    "/v1/access/*": "No such pinned route family. Actual personal /v1/auth/*, /v1/users/allowed and excluded administration are classified individually.",
+    "/v1/events/*": "Exact event, counts, hotspots, comment, review and package operations are classified; firing history is operational, not audit administration.",
+    "/v1/find": "Not an API operation. Actual native Find uses GET /v1/passes; #464 supplies separate bounded entity search over existing repositories.",
+    "/v1/push/*": "The four pinned browser Web Push operations stay web-only. Native APNs/FCM requires new approved owner/provider/server scope before #498; none is included in this 217-operation baseline."
+  },
+  "externalGates": [
+    {
+      "gate": "NATIVE-PUSH-CONTRACT",
+      "owner": "Principal/server/service owners",
+      "before": "#498 implementation",
+      "status": "required-not-approved",
+      "note": "Provider selection, new typed native token API, deployment/secret ownership and privacy/audit contract. Current Web Push is not reused."
+    },
+    {
+      "gate": "PHYSICAL-PROVIDERS-AND-DEVICES",
+      "owner": "#459/#503 with principal-supplied resources",
+      "status": "not-run",
+      "note": "Passkeys, actual codecs/PiP, file providers, calibration references and push. Command execution is excluded."
+    }
+  ],
+  "documentationByOwner": {
+    "461": [
+      "Document generated schemas and owner/operator/viewer plus allowed action use; no runtime Zod startup import."
+    ],
+    "462": [
+      "Document fs_session/SecureStore, cancellation, local reader days, SSE and repository consumers."
+    ],
+    "464": ["Document bounded entities, unavailable links, and local versus external information."],
+    "465": [
+      "Retain and reconcile the current Saved/Pulled/Shared/player/link documentation and supported formats."
+    ],
+    "466": [
+      "Document camera writes and read-only future command-history integration; zone/group ownership remains split."
+    ],
+    "467": ["Document server field/report semantics and accessible view support/fallback."],
+    "468": [
+      "Document driver actions, manual-only identifiers and erase/assignment history consequences."
+    ],
+    "469": ["Document shapes/membership/visit interval semantics and accessible text alternative."],
+    "470": [
+      "Document actual routes/session invalidation/personal role discovery and secrets handling."
+    ],
+    "471": ["Explicitly distinguish server/evaluation state from excluded authoring; no editor."],
+    "472": ["Document actual Fleet baseline and minimal plate creation; no second unit editor."],
+    "473": ["Document actual queues, optional review body and error/concurrency semantics."],
+    "474": ["Document ZIP/share retention/privacy and file-handoff failure/cleanup."],
+    "475": ["Document sizeBytes/intervals/JPEG/offline and preview availability."],
+    "476": [
+      "Document supported standard cards, versions, partial answers, comparisons and no assumed whole-screen export; custom authoring/sharing excluded."
+    ],
+    "477": [
+      "Reconcile actual place/radius/day/hour Passes behavior; do not claim Units/Events/saved-view tabs."
+    ],
+    "478": ["Document one-time backup codes/re-authentication/session/account deletion limits."],
+    "479": ["Document recipient-only POST /v1/users/join boundary and token error/privacy."],
+    "480": ["Document actual due subjects/states and driver/tacho partial permissions."],
+    "481": ["Document begin versus event identity and trip purpose/comment actions."],
+    "483": ["Document distinct queue states/ranges/retry/cancel and playback handoff."],
+    "484": ["Record gateway/session/codec/audio/PiP limitations and physical test references."],
+    "485": ["Document exact partial unitPatch, read-only health/identity and role/error handling."],
+    "486": ["Document exact rows schema, server dry run/apply/outcomes and file cleanup."],
+    "487": [
+      "Publish real platform RP/origin/provider/session receipts; retain sign-in fallback if gate fails."
+    ],
+    "488": [
+      "Document exact file metadata/compliance caveats/verifier and no phone parser or credentials."
+    ],
+    "489": [
+      "Document timestamps/intervals/cancellation/cursor consumer API; no interpolated position."
+    ],
+    "490": ["Document finite tile capacity, failures, layout lifecycle and actual device support."],
+    "491": [
+      "Document existing view order/cards/fallbacks; unit-view editing is out of scope console-only by principal 3aa609d2 at 15:55Z."
+    ],
+    "492": [
+      "Document actual trash row ID, retention/restore conflicts and excluded permanent purge."
+    ],
+    "493": [
+      "Document ZoneBody and geometry constraints/dependencies, recalculation and denied writes."
+    ],
+    "494": [
+      "Document /original, raw bytes, duplicate/damaged/missing originals and file lifecycle."
+    ],
+    "495": [
+      "Document full replacing object, null/zone/quiet/mute semantics, and no native push claim."
+    ],
+    "496": [
+      "Document series/truncation and only calibration {x,y}[] writes; no template/formula editor."
+    ],
+    "497": [
+      "Document MISSING/retention/tracking and guarded #488 sync status; #562 excludes TachoSync integration administration and defers company-card readers."
+    ],
+    "500": [
+      "Document paging/window/no-fix/raw/truncation/export limitations and #462 file behavior."
+    ],
+    "502": [
+      "Document all states/properties/read-only permission behavior, handoff limits and no command send/cancel/retry (fefc7151)."
+    ],
+    "562": [
+      "Maintain excluded-write behavior; no implementation PR or prerequisite.",
+      "Maintain scope and capability registry; no implementation."
+    ]
+  },
+  "matrix": {
+    "F01": {
+      "disposition": "preserve-and-complete",
+      "issues": [460, 461, 462]
+    },
+    "F02": {
+      "disposition": "gap",
+      "issues": [472, 482, 463]
+    },
+    "F03": {
+      "disposition": "gap",
+      "issues": [472, 485, 466]
+    },
+    "F04": {
+      "disposition": "gap",
+      "issues": [486]
+    },
+    "F05": {
+      "disposition": "excluded",
+      "issues": [492]
+    },
+    "F06": {
+      "disposition": "gap",
+      "issues": [491, 476, 562]
+    },
+    "F07": {
+      "disposition": "gap",
+      "issues": [489, 481, 499]
+    },
+    "F08": {
+      "disposition": "preserve-and-complete",
+      "issues": [477, 463]
+    },
+    "F09": {
+      "disposition": "preserve-and-complete",
+      "issues": [473]
+    },
+    "F10": {
+      "disposition": "gap",
+      "issues": [481]
+    },
+    "F11": {
+      "disposition": "gap",
+      "issues": [465, 474]
+    },
+    "F12": {
+      "disposition": "preserve-and-complete",
+      "issues": [465]
+    },
+    "F13": {
+      "disposition": "gap",
+      "issues": [474]
+    },
+    "F14": {
+      "disposition": "gap",
+      "issues": [475, 483, 473]
+    },
+    "F15": {
+      "disposition": "preserve-and-complete",
+      "issues": [484]
+    },
+    "F16": {
+      "disposition": "gap",
+      "issues": [490]
+    },
+    "F17": {
+      "disposition": "gap",
+      "issues": [496, 499, 500, 502]
+    },
+    "F18": {
+      "disposition": "excluded",
+      "issues": [502, 562]
+    },
+    "F19": {
+      "disposition": "gap",
+      "issues": [500]
+    },
+    "F20": {
+      "disposition": "gap",
+      "issues": [469, 493]
+    },
+    "F21": {
+      "disposition": "gap",
+      "issues": [468]
+    },
+    "F22": {
+      "disposition": "gap",
+      "issues": [480, 488]
+    },
+    "F23": {
+      "disposition": "excluded",
+      "issues": [494, 497, 562]
+    },
+    "F24": {
+      "disposition": "conditional-or-deferred",
+      "issues": [459, 497]
+    },
+    "F25": {
+      "disposition": "gap",
+      "issues": [467]
+    },
+    "F26": {
+      "disposition": "gap",
+      "issues": [562]
+    },
+    "F27": {
+      "disposition": "gap",
+      "issues": [476]
+    },
+    "F28": {
+      "disposition": "gap",
+      "issues": [562]
+    },
+    "F29": {
+      "disposition": "gap",
+      "issues": [562]
+    },
+    "F30": {
+      "disposition": "gap",
+      "issues": [464]
+    },
+    "F31": {
+      "disposition": "gap",
+      "issues": [470, 478]
+    },
+    "F32": {
+      "disposition": "conditional-or-deferred",
+      "issues": [487, 459]
+    },
+    "F33": {
+      "disposition": "gap",
+      "issues": [479]
+    },
+    "F34": {
+      "disposition": "gap",
+      "issues": [495]
+    },
+    "F35": {
+      "disposition": "conditional-or-deferred",
+      "issues": [562, 498]
+    },
+    "F36": {
+      "disposition": "gap",
+      "issues": [462]
+    },
+    "F37": {
+      "disposition": "gap",
+      "issues": [471, 562]
+    },
+    "F38": {
+      "disposition": "excluded",
+      "issues": [562]
+    },
+    "F39": {
+      "disposition": "excluded",
+      "issues": [562, 506]
+    },
+    "F40": {
+      "disposition": "excluded",
+      "issues": [464, 474, 562]
+    },
+    "F41": {
+      "disposition": "gap",
+      "issues": [463, 482, 469]
+    },
+    "F42": {
+      "disposition": "gap",
+      "issues": [473, 467]
+    },
+    "F43": {
+      "disposition": "gap",
+      "issues": [491, 476, 562]
+    },
+    "F44": {
+      "disposition": "gap",
+      "issues": [462, 474, 467, 486, 494, 497]
+    },
+    "F45": {
+      "disposition": "gap",
+      "issues": [504]
+    },
+    "F46": {
+      "disposition": "gap",
+      "issues": [457, 458, 505]
+    },
+    "F47": {
+      "disposition": "gap",
+      "issues": [459, 503]
+    },
+    "F48": {
+      "disposition": "gap",
+      "issues": [562, 506]
+    },
+    "F49": {
+      "disposition": "gap",
+      "issues": [460, 506]
+    },
+    "F50": {
+      "disposition": "excluded",
+      "issues": [562]
+    }
+  },
+  "operations": [
+    {
+      "owner": 461,
+      "disposition": "permission-discovery",
+      "matrix": "F01",
+      "operations": ["GET /v1/users/allowed"]
+    },
+    {
+      "owner": 462,
+      "disposition": "foreground-realtime",
+      "matrix": "F36",
+      "operations": ["GET /v1/stream"]
+    },
+    {
+      "owner": 464,
+      "disposition": "public-native-browser",
+      "matrix": "F40",
+      "operations": [
+        "GET /v1/brand",
+        "GET /v1/share/{token}/file",
+        "POST /v1/share/{token}/open",
+        "POST /v1/shared/{token}/open"
+      ]
+    },
+    {
+      "owner": 465,
+      "disposition": "preserve-media-library",
+      "matrix": "F12",
+      "operations": [
+        "GET /v1/media",
+        "DELETE /v1/media/{id}",
+        "GET /v1/media/{id}",
+        "PATCH /v1/media/{id}",
+        "GET /v1/media/{id}/comments",
+        "POST /v1/media/{id}/comments",
+        "GET /v1/media/{id}/file"
+      ]
+    },
+    {
+      "owner": 466,
+      "disposition": "preserve-camera-controls",
+      "matrix": "F03",
+      "operations": ["GET /v1/cameras/knocking"]
+    },
+    {
+      "owner": 467,
+      "disposition": "report-run-and-export",
+      "matrix": "F25",
+      "operations": ["GET /v1/reports/fields", "POST /v1/reports/run", "GET /v1/reports/saved"]
+    },
+    {
+      "owner": 468,
+      "disposition": "approved-driver-editor",
+      "matrix": "F21",
+      "operations": [
+        "GET /v1/drivers",
+        "POST /v1/drivers",
+        "GET /v1/drivers/{id}",
+        "PATCH /v1/drivers/{id}",
+        "GET /v1/drivers/{id}/assignments",
+        "POST /v1/drivers/{id}/assignments",
+        "DELETE /v1/drivers/{id}/assignments/{assignmentId}",
+        "PATCH /v1/drivers/{id}/assignments/{assignmentId}",
+        "POST /v1/drivers/{id}/erase",
+        "POST /v1/drivers/{id}/idents",
+        "POST /v1/drivers/{id}/idents/{identId}/end"
+      ]
+    },
+    {
+      "owner": 469,
+      "disposition": "native-reader",
+      "matrix": "F20",
+      "operations": [
+        "GET /v1/zone-groups",
+        "GET /v1/zones",
+        "GET /v1/zones/{id}",
+        "GET /v1/zones/{id}/visits"
+      ]
+    },
+    {
+      "owner": 470,
+      "disposition": "preserve-and-complete",
+      "matrix": "F31",
+      "operations": [
+        "PUT /v1/auth/appearance",
+        "POST /v1/auth/email",
+        "POST /v1/auth/email/confirm",
+        "POST /v1/auth/forgot",
+        "GET /v1/auth/me",
+        "PUT /v1/auth/measurement",
+        "POST /v1/auth/password",
+        "PUT /v1/auth/profile",
+        "POST /v1/auth/reset",
+        "POST /v1/auth/sign-in",
+        "POST /v1/auth/sign-out"
+      ]
+    },
+    {
+      "owner": 471,
+      "disposition": "operational-read-only",
+      "matrix": "F37",
+      "operations": ["GET /v1/alerts", "GET /v1/alerts/{id}", "GET /v1/sensor-templates"]
+    },
+    {
+      "owner": 472,
+      "disposition": "preserve-and-onboard",
+      "matrix": "F02",
+      "operations": ["GET /v1/overview", "GET /v1/vehicles", "POST /v1/vehicles"]
+    },
+    {
+      "owner": 473,
+      "disposition": "map-aggregation-reader",
+      "matrix": "F42",
+      "operations": ["GET /v1/events/hotspots"]
+    },
+    {
+      "owner": 473,
+      "disposition": "operational-event-history",
+      "matrix": "F09",
+      "operations": ["GET /v1/alerts/{id}/firings", "GET /v1/firings"]
+    },
+    {
+      "owner": 473,
+      "disposition": "preserve-complete-event-work",
+      "matrix": "F09",
+      "operations": [
+        "GET /v1/events",
+        "GET /v1/events/counts",
+        "GET /v1/events/{id}",
+        "GET /v1/events/{id}/comments",
+        "POST /v1/events/{id}/comments",
+        "POST /v1/events/{id}/review"
+      ]
+    },
+    {
+      "owner": 474,
+      "disposition": "evidence-and-share-management",
+      "matrix": "F13",
+      "operations": [
+        "GET /v1/media/held",
+        "POST /v1/media/hold",
+        "POST /v1/media/release",
+        "GET /v1/media/shares",
+        "DELETE /v1/media/shares/{id}",
+        "POST /v1/media/{id}/event",
+        "GET /v1/media/{id}/package",
+        "POST /v1/media/{id}/share"
+      ]
+    },
+    {
+      "owner": 474,
+      "disposition": "evidence-package",
+      "matrix": "F11",
+      "operations": ["GET /v1/events/{id}/package"]
+    },
+    {
+      "owner": 475,
+      "disposition": "sd-inventory-and-frame",
+      "matrix": "F14",
+      "operations": ["GET /v1/vehicles/{vehicleId}/frame", "GET /v1/vehicles/{vehicleId}/sd"]
+    },
+    {
+      "owner": 476,
+      "disposition": "dashboard-runtime",
+      "matrix": "F27",
+      "operations": [
+        "GET /v1/dashboards",
+        "POST /v1/dashboards/run",
+        "GET /v1/dashboards/{id}",
+        "POST /v1/dashboards/{id}/run"
+      ]
+    },
+    {
+      "owner": 477,
+      "disposition": "preserve-passage-search",
+      "matrix": "F08",
+      "operations": ["GET /v1/passes"]
+    },
+    {
+      "owner": 478,
+      "disposition": "personal-security",
+      "matrix": "F31",
+      "operations": [
+        "POST /v1/auth/2fa/confirm",
+        "POST /v1/auth/2fa/off",
+        "POST /v1/auth/2fa/start",
+        "DELETE /v1/auth/me",
+        "GET /v1/auth/passkeys",
+        "POST /v1/auth/passkeys/{id}/remove"
+      ]
+    },
+    {
+      "owner": 479,
+      "disposition": "recipient-handoff",
+      "matrix": "F33",
+      "operations": ["POST /v1/users/join"]
+    },
+    {
+      "owner": 480,
+      "disposition": "tacho-due",
+      "matrix": "F22",
+      "operations": ["GET /v1/tacho/due"]
+    },
+    {
+      "owner": 481,
+      "disposition": "trip-discussion-and-purpose",
+      "matrix": "F10",
+      "operations": [
+        "POST /v1/vehicles/{id}/trips/comments",
+        "POST /v1/vehicles/{id}/trips/purpose",
+        "GET /v1/vehicles/{id}/trips/thread"
+      ]
+    },
+    {
+      "owner": 483,
+      "disposition": "sd-request-lifecycle",
+      "matrix": "F14",
+      "operations": [
+        "GET /v1/sd/requests",
+        "POST /v1/sd/requests",
+        "DELETE /v1/sd/requests/{id}",
+        "POST /v1/sd/requests/{id}/retry"
+      ]
+    },
+    {
+      "owner": 484,
+      "disposition": "native-live-runtime",
+      "matrix": "F15",
+      "capabilityEvidence": [459, 503],
+      "operations": [
+        "POST /v1/live/{vehicleId}",
+        "POST /v1/live/{vehicleId}/record",
+        "POST /v1/live/{vehicleId}/recordings",
+        "POST /v1/live/{vehicleId}/recordings/{id}/{what}",
+        "GET /v1/live/{vehicleId}/{channel}/{file}"
+      ]
+    },
+    {
+      "owner": 485,
+      "disposition": "approved-unit-settings",
+      "matrix": "F03",
+      "operations": [
+        "GET /v1/vehicles/{id}",
+        "PATCH /v1/vehicles/{id}",
+        "GET /v1/vehicles/{id}/data",
+        "GET /v1/vehicles/{id}/log",
+        "POST /v1/vehicles/{id}/reach",
+        "GET /v1/vehicles/{id}/vin"
+      ]
+    },
+    {
+      "owner": 486,
+      "disposition": "approved-group-editor",
+      "matrix": "F04",
+      "operations": [
+        "GET /v1/unit-groups",
+        "POST /v1/unit-groups",
+        "DELETE /v1/unit-groups/{id}",
+        "PATCH /v1/unit-groups/{id}"
+      ]
+    },
+    {
+      "owner": 486,
+      "disposition": "server-import",
+      "matrix": "F04",
+      "operations": ["POST /v1/vehicles/import"]
+    },
+    {
+      "owner": 487,
+      "disposition": "conditional-native",
+      "matrix": "F32",
+      "capabilityEvidence": [459, 503],
+      "operations": [
+        "POST /v1/auth/passkeys",
+        "POST /v1/auth/passkeys/start",
+        "POST /v1/auth/sign-in/passkey",
+        "POST /v1/auth/sign-in/passkey/start"
+      ]
+    },
+    {
+      "owner": 488,
+      "disposition": "tacho-read",
+      "matrix": "F22",
+      "operations": [
+        "GET /v1/tacho/drivers/{id}/compliance",
+        "GET /v1/tacho/files",
+        "GET /v1/tacho/files/{id}",
+        "GET /v1/tacho/sync"
+      ]
+    },
+    {
+      "owner": 489,
+      "disposition": "local-day-replay",
+      "matrix": "F07",
+      "operations": ["GET /v1/vehicles/{id}/track", "GET /v1/vehicles/{id}/trips"]
+    },
+    {
+      "owner": 490,
+      "disposition": "saved-live-wall",
+      "matrix": "F16",
+      "capabilityEvidence": [459, 503],
+      "operations": [
+        "GET /v1/live/layouts",
+        "POST /v1/live/layouts",
+        "DELETE /v1/live/layouts/{id}"
+      ]
+    },
+    {
+      "owner": 491,
+      "disposition": "existing-unit-view-reader",
+      "matrix": "F06",
+      "operations": ["GET /v1/unit-views"]
+    },
+    {
+      "owner": 492,
+      "disposition": "unit-recovery",
+      "matrix": "F05",
+      "operations": ["GET /v1/trash", "POST /v1/trash/{id}/restore", "DELETE /v1/vehicles/{id}"]
+    },
+    {
+      "owner": 493,
+      "disposition": "approved-geometry-editor",
+      "matrix": "F20",
+      "operations": [
+        "POST /v1/zone-groups",
+        "DELETE /v1/zone-groups/{id}",
+        "PATCH /v1/zone-groups/{id}",
+        "POST /v1/zones",
+        "DELETE /v1/zones/{id}",
+        "PUT /v1/zones/{id}"
+      ]
+    },
+    {
+      "owner": 494,
+      "disposition": "tacho-original-files",
+      "matrix": "F23",
+      "operations": [
+        "POST /v1/tacho/files",
+        "PATCH /v1/tacho/files/{id}",
+        "GET /v1/tacho/files/{id}/original"
+      ]
+    },
+    {
+      "owner": 495,
+      "disposition": "personal-replacement-write",
+      "matrix": "F34",
+      "operations": ["PUT /v1/auth/notifying"]
+    },
+    {
+      "owner": 496,
+      "disposition": "sensor-config-and-calibration",
+      "matrix": "F17",
+      "operations": [
+        "GET /v1/vehicles/{id}/sensors/config",
+        "PATCH /v1/vehicles/{id}/sensors/config/{sensorId}"
+      ]
+    },
+    {
+      "owner": 497,
+      "disposition": "tacho-evidence-and-tracking",
+      "matrix": "F23",
+      "operations": [
+        "GET /v1/tacho/export",
+        "DELETE /v1/tacho/units/{id}",
+        "PUT /v1/tacho/units/{id}"
+      ]
+    },
+    {
+      "owner": 500,
+      "disposition": "raw-telemetry-history",
+      "matrix": "F19",
+      "operations": [
+        "GET /v1/sensors",
+        "GET /v1/vehicles/{id}/days",
+        "GET /v1/vehicles/{id}/messages",
+        "GET /v1/vehicles/{id}/sensors",
+        "GET /v1/vehicles/{id}/sensors/series"
+      ]
+    },
+    {
+      "owner": 502,
+      "disposition": "read-only",
+      "matrix": "F18",
+      "operations": ["GET /v1/vehicles/{vehicleId}/commands"]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F06",
+      "operations": ["PUT /v1/unit-views"]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F18",
+      "operations": ["POST /v1/vehicles/{vehicleId}/commands/{id}/cancel"]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F23",
+      "operations": [
+        "DELETE /v1/tacho/sync",
+        "PUT /v1/tacho/sync",
+        "POST /v1/tacho/sync/companies",
+        "POST /v1/tacho/sync/run"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F26",
+      "operations": [
+        "POST /v1/reports/saved",
+        "DELETE /v1/reports/saved/{id}",
+        "PATCH /v1/reports/saved/{id}"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F28",
+      "operations": [
+        "GET /v1/dashboards/shares",
+        "DELETE /v1/dashboards/shares/{id}",
+        "GET /v1/dashboards/templates",
+        "POST /v1/dashboards/templates/{id}",
+        "POST /v1/dashboards/{id}/share"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F29",
+      "operations": [
+        "POST /v1/dashboards",
+        "DELETE /v1/dashboards/{id}",
+        "PATCH /v1/dashboards/{id}"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "console-administration",
+      "matrix": "F38",
+      "operations": [
+        "GET /v1/api-requests",
+        "GET /v1/audit",
+        "GET /v1/auth/keys",
+        "POST /v1/auth/keys",
+        "DELETE /v1/auth/keys/{id}",
+        "PATCH /v1/auth/keys/{id}",
+        "POST /v1/device",
+        "POST /v1/device/token",
+        "GET /v1/device/{code}",
+        "POST /v1/device/{code}/approve",
+        "POST /v1/device/{code}/deny",
+        "GET /v1/keys",
+        "DELETE /v1/keys/{id}",
+        "PATCH /v1/keys/{id}",
+        "DELETE /v1/mcp",
+        "GET /v1/mcp",
+        "POST /v1/mcp",
+        "GET /v1/settings",
+        "PUT /v1/settings",
+        "DELETE /v1/settings/organization",
+        "DELETE /v1/trash/{id}",
+        "GET /v1/users",
+        "POST /v1/users/invites",
+        "DELETE /v1/users/invites/{id}",
+        "POST /v1/users/invites/{id}/link",
+        "DELETE /v1/users/{id}",
+        "PATCH /v1/users/{id}"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "excluded-write",
+      "matrix": "F18",
+      "operations": ["POST /v1/vehicles/{vehicleId}/commands"]
+    },
+    {
+      "owner": 562,
+      "disposition": "excluded-write",
+      "matrix": "F37",
+      "operations": [
+        "POST /v1/alerts",
+        "POST /v1/alerts/test",
+        "DELETE /v1/alerts/{id}",
+        "PUT /v1/alerts/{id}",
+        "POST /v1/sensor-templates",
+        "DELETE /v1/sensor-templates/{id}",
+        "PATCH /v1/sensor-templates/{id}",
+        "POST /v1/sensor-templates/{id}/apply",
+        "POST /v1/sensor-templates/{id}/entries",
+        "PUT /v1/sensor-templates/{id}/entries/order",
+        "DELETE /v1/sensor-templates/{id}/entries/{entryId}",
+        "PATCH /v1/sensor-templates/{id}/entries/{entryId}",
+        "POST /v1/vehicles/{id}/sensors/config",
+        "PUT /v1/vehicles/{id}/sensors/config/order",
+        "POST /v1/vehicles/{id}/sensors/config/preview",
+        "DELETE /v1/vehicles/{id}/sensors/config/{sensorId}",
+        "POST /v1/vehicles/{id}/sensors/config/{sensorId}/detach",
+        "PUT /v1/vehicles/{id}/sensors/template",
+        "POST /v1/webhooks/roll",
+        "POST /v1/webhooks/secret"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "existing-browser-web-push",
+      "matrix": "F35",
+      "operations": [
+        "GET /v1/push/key",
+        "GET /v1/push/latest",
+        "DELETE /v1/push/subscription",
+        "PUT /v1/push/subscription"
+      ]
+    },
+    {
+      "owner": 562,
+      "disposition": "server-protocol",
+      "matrix": "F48",
+      "operations": [
+        "GET /.well-known/oauth-protected-resource",
+        "GET /.well-known/oauth-protected-resource/v1/mcp",
+        "GET /health",
+        "POST /v1/ingest",
+        "GET /v1/openapi.json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "note": "Labels of the historical plan and the issue that carries each one. For provenance only: everything else in this directory uses issue numbers.",
+  "epic": 562,
+  "labels": {
+    "M00": {
+      "issue": 562,
+      "note": "Scope and exclusions; the epic holds them."
+    },
+    "M01a": {
+      "issue": 460
+    },
+    "M01b": {
+      "issue": 464
+    },
+    "M02a": {
+      "issue": 461
+    },
+    "M02b": {
+      "issue": 462
+    },
+    "M03a": {
+      "issue": 463
+    },
+    "M03b": {
+      "issue": 489
+    },
+    "M04a": {
+      "issue": 472
+    },
+    "M04b": {
+      "issue": 481
+    },
+    "M05": {
+      "issue": 473
+    },
+    "M05a": {
+      "issue": 465
+    },
+    "M05b": {
+      "issue": 474
+    },
+    "M06": {
+      "issue": 482
+    },
+    "M06a": {
+      "issue": 475
+    },
+    "M06b": {
+      "issue": 483
+    },
+    "M07": {
+      "issue": 496
+    },
+    "M07a": {
+      "issue": 484
+    },
+    "M07b": {
+      "issue": 490
+    },
+    "M08": {
+      "issue": 466
+    },
+    "M08a": {
+      "issue": 467
+    },
+    "M08b": {
+      "issue": 562,
+      "note": "Excluded: custom report authoring."
+    },
+    "M09": {
+      "issue": 468
+    },
+    "M09a": {
+      "issue": 476
+    },
+    "M09b": {
+      "issue": 562,
+      "note": "Excluded: dashboard templates and share management."
+    },
+    "M09c": {
+      "issue": 562,
+      "note": "Excluded: custom dashboard authoring."
+    },
+    "M10": {
+      "issue": 477
+    },
+    "M10a": {
+      "issue": 485
+    },
+    "M10b": {
+      "issue": 491
+    },
+    "M11": {
+      "issue": 499
+    },
+    "M11a": {
+      "issue": 500
+    },
+    "M11b": {
+      "issue": 502
+    },
+    "M12": {
+      "issue": 488
+    },
+    "M12a": {
+      "issue": 486
+    },
+    "M12b": {
+      "issue": 492
+    },
+    "M13a": {
+      "issue": 469
+    },
+    "M13b": {
+      "issue": 493
+    },
+    "M14a": {
+      "issue": 470
+    },
+    "M14b": {
+      "issue": 478
+    },
+    "M14c": {
+      "issue": 479
+    },
+    "M15": {
+      "issue": 487
+    },
+    "M16a": {
+      "issue": 471
+    },
+    "M16b": {
+      "issue": 562,
+      "note": "Excluded: alert rule, sensor template and command template authoring."
+    },
+    "M17": {
+      "issue": 501,
+      "note": "Folded into #496 and #502; see decisions.md."
+    },
+    "M18a": {
+      "issue": 480
+    },
+    "M18b": {
+      "issue": 494
+    },
+    "M18c": {
+      "issue": 497
+    },
+    "M19a": {
+      "issue": 495
+    },
+    "M19b": {
+      "issue": 498
+    },
+    "M20": {
+      "issue": 504
+    },
+    "M21": {
+      "issue": 506
+    },
+    "M22a": {
+      "issue": 459
+    },
+    "M22b": {
+      "issue": 503
+    },
+    "M23a": {
+      "issue": 457
+    },
+    "M23b": {
+      "issue": 458
+    },
+    "M23c": {
+      "issue": 505
+    }
+  }
+}

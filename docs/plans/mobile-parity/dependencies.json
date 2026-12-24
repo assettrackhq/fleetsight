@@ -1,0 +1,448 @@
+{
+  "schema": 1,
+  "epic": 562,
+  "rule": "An issue is ready when every issue in dependsOn is settled: closed as completed with its work merged to main, or closed as not planned with the reason written on it. A layer is what may run in parallel once the layers above it are settled, not a merge order.",
+  "layers": [
+    [457],
+    [458],
+    [459, 460, 461],
+    [462, 463],
+    [464, 465, 466, 467, 468, 469, 470, 471],
+    [472, 473, 474, 475, 476, 477, 478, 479, 480],
+    [481, 482, 483, 484, 485, 486, 487, 488],
+    [489, 490, 491, 492, 493, 494, 495],
+    [496, 497, 498],
+    [499, 500],
+    [502],
+    [503],
+    [504],
+    [505],
+    [506]
+  ],
+  "issues": [
+    {
+      "issue": 457,
+      "title": "Install mobile tests and scoped Linux CI",
+      "kind": "infrastructure",
+      "dependsOn": [],
+      "owns": [
+        ".github/actions/scope",
+        "Linux mobile CI job",
+        "mobile/package.json",
+        "mobile test runner and initial tests",
+        "root max-lines"
+      ],
+      "documentation": "Document actual commands, scope rules and evidence; no simulator claim."
+    },
+    {
+      "issue": 458,
+      "title": "Prove hosted iOS route screenshots and check aggregation",
+      "kind": "infrastructure",
+      "dependsOn": [457],
+      "owns": [
+        "iOS mobile CI job",
+        "deterministic native fixture harness",
+        "artifact manifest",
+        "Mobile aggregator"
+      ],
+      "documentation": "Record runner/runtime/check names and simulator limitations; inspect real PNGs."
+    },
+    {
+      "issue": 459,
+      "title": "Probe native credentials, push, media, maps, and files",
+      "kind": "feasibility-gate",
+      "dependsOn": [457, 458],
+      "owns": ["temporary native probe configuration and evidence only"],
+      "documentation": "Publish measured devices/providers/codecs, failures and feature-gate dispositions."
+    },
+    {
+      "issue": 460,
+      "title": "Preserve four tabs and publish More route ownership",
+      "kind": "feature",
+      "dependsOn": [458],
+      "owns": [
+        "mobile/app/(app)/_layout.tsx",
+        "More stack and route registry",
+        "navigation-type adapter/module"
+      ],
+      "documentation": "Reconcile mobile DESIGN/SPEC and source map with four existing tabs and proposed More; every leaf retains its own documentation thereafter."
+    },
+    {
+      "issue": 461,
+      "title": "Export generated client projections and action access",
+      "kind": "foundation",
+      "dependsOn": [458],
+      "owns": [
+        "mobile generated-schema type/type-test projection module",
+        "permission and shared typed value adapters"
+      ],
+      "documentation": "Document generated schemas and owner/operator/viewer plus allowed action use; no runtime Zod startup import."
+    },
+    {
+      "issue": 462,
+      "title": "Harden cookie transport, paging, time, and repositories",
+      "kind": "foundation",
+      "dependsOn": [458, 461],
+      "owns": [
+        "mobile/src/api/client.ts",
+        "mobile/src/api/session.tsx",
+        "request/stream helpers",
+        "pure time/paging/repository modules"
+      ],
+      "documentation": "Document fs_session/SecureStore, cancellation, local reader days, SSE and repository consumers."
+    },
+    {
+      "issue": 463,
+      "title": "Select and publish an evidence-backed native map port",
+      "kind": "foundation",
+      "dependsOn": [458, 459, 461],
+      "owns": ["map port, probe fixtures and native-map ADR; no Fleet screen"],
+      "documentation": "Record both-platform SDK/tile/accessibility/resource results and attribution requirements."
+    },
+    {
+      "issue": 464,
+      "title": "Add typed entity search, Help/About, and deep links",
+      "kind": "feature",
+      "dependsOn": [460, 462],
+      "owns": ["More search/help/deep-link destination files only"],
+      "documentation": "Document bounded entities, unavailable links, and local versus external information."
+    },
+    {
+      "issue": 465,
+      "title": "Preserve and complete the native media library",
+      "kind": "feature",
+      "dependsOn": [459, 460, 462],
+      "owns": ["Videos library, media detail/player, media share entry"],
+      "documentation": "Retain and reconcile the current Saved/Pulled/Shared/player/link documentation and supported formats."
+    },
+    {
+      "issue": 466,
+      "title": "Preserve camera controls and unit camera preferences",
+      "kind": "feature",
+      "dependsOn": [460, 462],
+      "owns": ["unit camera preferences and command-history integration slot"],
+      "documentation": "Document camera writes and read-only future command-history integration; zone/group ownership remains split."
+    },
+    {
+      "issue": 467,
+      "title": "Add report catalogue, runs, and native result export",
+      "kind": "feature",
+      "dependsOn": [459, 460, 462],
+      "owns": ["Reports reader, result renderers and CSV/Markdown export"],
+      "documentation": "Document server field/report semantics and accessible view support/fallback."
+    },
+    {
+      "issue": 468,
+      "title": "Complete native driver records and assignments",
+      "kind": "feature",
+      "dependsOn": [460, 462],
+      "owns": ["Fleet Drivers list/new/detail/identifiers/assignments"],
+      "documentation": "Document driver actions, manual-only identifiers and erase/assignment history consequences."
+    },
+    {
+      "issue": 469,
+      "title": "Add native zones and visit reading",
+      "kind": "feature",
+      "dependsOn": [460, 462, 463],
+      "owns": ["Zones read list/map and visit history"],
+      "documentation": "Document shapes/membership/visit interval semantics and accessible text alternative."
+    },
+    {
+      "issue": 470,
+      "title": "Complete personal account and recovery",
+      "kind": "feature",
+      "dependsOn": [460, 462],
+      "owns": ["Account profile/password/email/recovery/appearance/measurement"],
+      "documentation": "Document actual routes/session invalidation/personal role discovery and secrets handling."
+    },
+    {
+      "issue": 471,
+      "title": "Explain operational rule/template provenance read-only",
+      "kind": "explanatory",
+      "dependsOn": [460, 462],
+      "owns": ["read-only provenance copy/diagnostic adapter only"],
+      "documentation": "Explicitly distinguish server/evaluation state from excluded authoring; no editor."
+    },
+    {
+      "issue": 472,
+      "title": "Preserve Fleet and add unit onboarding",
+      "kind": "feature",
+      "dependsOn": [460, 462, 463, 466],
+      "owns": ["Fleet list/onboarding/unit overview integration only"],
+      "documentation": "Document actual Fleet baseline and minimal plate creation; no second unit editor."
+    },
+    {
+      "issue": 473,
+      "title": "Preserve event work and complete review workflows",
+      "kind": "feature",
+      "dependsOn": [460, 462, 471],
+      "owns": ["Events/Firings/event detail/review/comment UI"],
+      "documentation": "Document actual queues, optional review body and error/concurrency semantics."
+    },
+    {
+      "issue": 474,
+      "title": "Add media evidence packages, holds, and share management",
+      "kind": "feature",
+      "dependsOn": [459, 465],
+      "owns": ["media holds/packages/shares UI and evidence file adapter"],
+      "documentation": "Document ZIP/share retention/privacy and file-handoff failure/cleanup."
+    },
+    {
+      "issue": 475,
+      "title": "Build the SD inventory and still-frame reader",
+      "kind": "feature",
+      "dependsOn": [459, 462, 465],
+      "owns": ["SD inventory, frame and media-ID handoff"],
+      "documentation": "Document sizeBytes/intervals/JPEG/offline and preview availability."
+    },
+    {
+      "issue": 476,
+      "title": "View and run standard dashboards with native parameters",
+      "kind": "feature",
+      "dependsOn": [459, 460, 462, 467],
+      "owns": ["Dashboards list/detail/runtime and screen parameters"],
+      "documentation": "Document supported standard cards, versions, partial answers, comparisons and no assumed whole-screen export; custom authoring/sharing excluded."
+    },
+    {
+      "issue": 477,
+      "title": "Preserve and harden native Find passage search",
+      "kind": "feature",
+      "dependsOn": [460, 462, 463, 465],
+      "owns": ["existing Find tab and its subflows only"],
+      "documentation": "Reconcile actual place/radius/day/hour Passes behavior; do not claim Units/Events/saved-view tabs."
+    },
+    {
+      "issue": 478,
+      "title": "Complete two-factor, passkey inventory, and account deletion",
+      "kind": "feature",
+      "dependsOn": [462, 470],
+      "owns": ["personal 2FA/passkey list/account deletion screens"],
+      "documentation": "Document one-time backup codes/re-authentication/session/account deletion limits."
+    },
+    {
+      "issue": 479,
+      "title": "Preserve recipient invitation handoff",
+      "kind": "feature",
+      "dependsOn": [464, 470],
+      "owns": ["public recipient join deep link and sign-in handoff"],
+      "documentation": "Document recipient-only POST /v1/users/join boundary and token error/privacy."
+    },
+    {
+      "issue": 480,
+      "title": "Add Tacho navigation, due lists, and driver integration",
+      "kind": "feature",
+      "dependsOn": [460, 462, 468],
+      "owns": ["pushed Tacho shell/due list and integration slots"],
+      "documentation": "Document actual due subjects/states and driver/tacho partial permissions."
+    },
+    {
+      "issue": 481,
+      "title": "Add trip detail, discussion, purpose, and chronology navigation",
+      "kind": "feature",
+      "dependsOn": [462, 472],
+      "owns": ["trip/day detail, trip thread/purpose UI and trip repository"],
+      "documentation": "Document begin versus event identity and trip purpose/comment actions."
+    },
+    {
+      "issue": 482,
+      "title": "Complete searchable multi-unit Fleet maps",
+      "kind": "feature",
+      "dependsOn": [460, 462, 463, 472],
+      "owns": ["Fleet map presentation and selection adapters"],
+      "documentation": "Document cluster/paging/location/offline behavior and map dependency."
+    },
+    {
+      "issue": 483,
+      "title": "Complete SD pull request lifecycle",
+      "kind": "feature",
+      "dependsOn": [459, 474, 475],
+      "owns": ["SD request editor/queue and corresponding console panel"],
+      "documentation": "Document distinct queue states/ranges/retry/cancel and playback handoff."
+    },
+    {
+      "issue": 484,
+      "title": "Preserve unit live and verify native streaming",
+      "kind": "feature",
+      "dependsOn": [459, 460, 462, 465, 475],
+      "owns": ["one-unit Live/Videos Console live controller and stream adapter"],
+      "documentation": "Record gateway/session/codec/audio/PiP limitations and physical test references."
+    },
+    {
+      "issue": 485,
+      "title": "Complete authorized unit general settings",
+      "kind": "feature",
+      "dependsOn": [462, 472],
+      "owns": ["native unit Settings general sections"],
+      "documentation": "Document exact partial unitPatch, read-only health/identity and role/error handling."
+    },
+    {
+      "issue": 486,
+      "title": "Add unit groups and safe CSV import",
+      "kind": "feature",
+      "dependsOn": [459, 462, 472],
+      "owns": ["Unit Groups and CSV import/document selection"],
+      "documentation": "Document exact rows schema, server dry run/apply/outcomes and file cleanup."
+    },
+    {
+      "issue": 487,
+      "title": "Add native passkeys after associated-domain proof",
+      "kind": "conditional-feature",
+      "dependsOn": [459, 464, 478],
+      "owns": ["native credential provider adapter and passkey ceremony UI"],
+      "documentation": "Publish real platform RP/origin/provider/session receipts; retain sign-in fallback if gate fails."
+    },
+    {
+      "issue": 488,
+      "title": "Read tacho files, indicative compliance, and sync status",
+      "kind": "feature",
+      "dependsOn": [462, 480],
+      "owns": ["Tacho Files/detail/compliance adapters and sync status reader"],
+      "documentation": "Document exact file metadata/compliance caveats/verifier and no phone parser or credentials."
+    },
+    {
+      "issue": 489,
+      "title": "Build local-day replay with synchronized telemetry",
+      "kind": "feature",
+      "dependsOn": [462, 463, 481],
+      "owns": ["replay cursor/frame model, Track player and map handoff"],
+      "documentation": "Document timestamps/intervals/cancellation/cursor consumer API; no interpolated position."
+    },
+    {
+      "issue": 490,
+      "title": "Build bounded multi-camera saved live walls",
+      "kind": "feature",
+      "dependsOn": [460, 462, 484],
+      "owns": ["multi-camera grid and live layouts persistence"],
+      "documentation": "Document finite tile capacity, failures, layout lifecycle and actual device support."
+    },
+    {
+      "issue": 491,
+      "title": "Read existing unit views and standard dashboard cards",
+      "kind": "feature",
+      "dependsOn": [463, 476, 484],
+      "owns": [
+        "read-only Unit Views collection and unit dashboard card adapter; no saved-view writes"
+      ],
+      "documentation": "Document existing view order/cards/fallbacks; unit-view editing is out of scope console-only by principal 3aa609d2 at 15:55Z."
+    },
+    {
+      "issue": 492,
+      "title": "Add unit deletion and recovery",
+      "kind": "feature",
+      "dependsOn": [485, 486],
+      "owns": ["unit delete confirmation and server trash recovery UI"],
+      "documentation": "Document actual trash row ID, retention/restore conflicts and excluded permanent purge."
+    },
+    {
+      "issue": 493,
+      "title": "Author native zones and zone groups",
+      "kind": "feature",
+      "dependsOn": [462, 463, 469, 486],
+      "owns": ["zone/zone-group forms, map drawing and coordinate editor"],
+      "documentation": "Document ZoneBody and geometry constraints/dependencies, recalculation and denied writes."
+    },
+    {
+      "issue": 494,
+      "title": "Upload, match, and download original tachograph files",
+      "kind": "feature",
+      "dependsOn": [459, 468, 488],
+      "owns": ["tacho file picker/upload/match/original byte export"],
+      "documentation": " Document /original, raw bytes, duplicate/damaged/missing originals and file lifecycle."
+    },
+    {
+      "issue": 495,
+      "title": "Complete personal alarm preferences and mutes",
+      "kind": "feature",
+      "dependsOn": [460, 462, 473, 486],
+      "owns": ["account notification preferences/mute UI and shared adapter"],
+      "documentation": "Document full replacing object, null/zone/quiet/mute semantics, and no native push claim."
+    },
+    {
+      "issue": 496,
+      "title": "Read sensor history and calibrate narrow per-unit points",
+      "kind": "feature",
+      "dependsOn": [462, 471, 481, 489],
+      "owns": ["sensor definitions/history/config reader and calibration editor"],
+      "documentation": "Document series/truncation and only calibration {x,y}[] writes; no template/formula editor."
+    },
+    {
+      "issue": 497,
+      "title": "Export tachograph evidence and manage unit tracking",
+      "kind": "feature",
+      "dependsOn": [459, 488, 494],
+      "owns": ["tacho ZIP export and tracking controls only; no TachoSync administration"],
+      "documentation": "Document MISSING/retention/tracking and guarded #488 sync status; #562 excludes TachoSync integration administration and defers company-card readers."
+    },
+    {
+      "issue": 498,
+      "title": "Gate native push on an approved provider/server contract",
+      "kind": "conditional-feature",
+      "dependsOn": [459, 464, 495],
+      "owns": ["native provider adapter plus separately owned approved server contract change"],
+      "documentation": "Document approval/provider/deployment/privacy/token lifecycle/revocation and physical-device blocking state."
+    },
+    {
+      "issue": 499,
+      "title": "Add synchronized trip sensor charts",
+      "kind": "feature",
+      "dependsOn": [481, 489, 496],
+      "owns": ["trip-detail sensor selector/chart adapter"],
+      "documentation": "Document cursor sharing, units/gaps and textual alternative; no new sensor endpoint."
+    },
+    {
+      "issue": 500,
+      "title": "Add raw unit telemetry and complete history windows",
+      "kind": "feature",
+      "dependsOn": [459, 481, 489, 496],
+      "owns": ["unit history/day/raw message views and truthful data export"],
+      "documentation": "Document paging/window/no-fix/raw/truncation/export limitations and #462 file behavior."
+    },
+    {
+      "issue": 502,
+      "title": "Inspect command history and export ordinary sensor results",
+      "kind": "feature",
+      "dependsOn": [462, 500],
+      "owns": ["read-only command inspector and bounded ordinary sensor/result file handoff"],
+      "documentation": "Document all states/properties/read-only permission behavior, handoff limits and no command send/cancel/retry (fefc7151)."
+    },
+    {
+      "issue": 503,
+      "title": "Record physical native capability acceptance",
+      "kind": "epic-acceptance",
+      "dependsOn": [459, 463, 483, 487, 490, 494, 496, 497, 498, 502],
+      "owns": ["scrubbed physical-device evidence registry only"],
+      "documentation": "Record actual device/provider/sample/version/limits; unavailable capability remains blocked."
+    },
+    {
+      "issue": 504,
+      "title": "Validate accessibility, system integration, and performance",
+      "kind": "epic-acceptance",
+      "dependsOn": [478, 479, 491, 493, 497, 498, 500, 503],
+      "owns": ["consolidated accessibility/performance/system evidence only"],
+      "documentation": "Publish measured workloads and accessibility/system matrix; fixes return to feature owners."
+    },
+    {
+      "issue": 505,
+      "title": "Prove final scoped-check topology and retained artifacts",
+      "kind": "epic-acceptance",
+      "dependsOn": [457, 458, 504],
+      "owns": ["final CI conformance fixtures/evidence only"],
+      "documentation": "Publish official required contexts/ruleset and PR/push/merge-group negative-scope/artifact outputs."
+    },
+    {
+      "issue": 506,
+      "title": "Close complete source-backed conformance and UAT",
+      "kind": "epic-acceptance",
+      "dependsOn": [503, 504, 505],
+      "owns": ["coverage/final conformance receipt only; no feature fixes"],
+      "documentation": "Reconcile all matrix rows and current OpenAPI operations, source maps/docs, exact unresolved blockers."
+    }
+  ],
+  "folded": [
+    {
+      "issue": 501,
+      "into": [496, 502],
+      "reason": "Its criteria repeat those of the two issues."
+    }
+  ]
+}
