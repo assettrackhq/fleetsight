@@ -1,1 +1,0 @@
-CREATE INDEX "interval_type_partition" ON "interval" USING btree ("type","partition_key");

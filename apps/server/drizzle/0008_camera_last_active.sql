@@ -1,1 +1,0 @@
-ALTER TABLE "vehicle" ADD COLUMN "camera_last_active_at" timestamp (3) with time zone;

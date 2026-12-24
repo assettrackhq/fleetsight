@@ -1,1 +1,0 @@
-ALTER TABLE "vehicle" ADD COLUMN "mileage_km" double precision;
