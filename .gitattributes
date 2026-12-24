@@ -1,6 +1,0 @@
-# Written by a tool, never by hand: GitHub folds these in a diff, and the size warning in
-# .github/workflows/pull-request.yml leaves them out of its count.
-apps/server/drizzle/meta/*.json linguist-generated
-packages/contract/openapi.json linguist-generated
-pnpm-lock.yaml linguist-generated
-mobile/package-lock.json linguist-generated
