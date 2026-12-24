@@ -1,5 +1,6 @@
 // The OpenAPI document, built from the route table. OpenAPI 3.1 schema objects are JSON Schema
 // 2020-12, which is what zod emits, so no second description of anything is needed here.
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
 import { TIME_ZONE_HEADER } from './plain/timeZone.js';
@@ -81,6 +82,28 @@ function parameters(route: Route): Json[] {
   return out;
 }
 
+/** Zod keeps an inline recursive schema's definitions beside it; refs resolve at the document root. */
+function liftDefinitions(node: unknown, schemas: Record<string, Json>): void {
+  if (Array.isArray(node)) {
+    for (const item of node) liftDefinitions(item, schemas);
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  const object = node as Json;
+  if (typeof object.$ref === 'string' && object.$ref.startsWith('#/$defs/'))
+    object.$ref = object.$ref.replace('#/$defs/', '#/components/schemas/');
+  if (object.$defs && typeof object.$defs === 'object' && !Array.isArray(object.$defs)) {
+    for (const [name, definition] of Object.entries(object.$defs)) {
+      if (schemas[name] !== undefined && !isDeepStrictEqual(schemas[name], definition))
+        throw new Error(`Two different JSON schema definitions are named ${name}`);
+      schemas[name] = definition as Json;
+      liftDefinitions(definition, schemas);
+    }
+    delete object.$defs;
+  }
+  for (const value of Object.values(object)) liftDefinitions(value, schemas);
+}
+
 export function buildDocument(): Json {
   const paths: Record<string, Json> = {};
 
@@ -113,7 +136,7 @@ export function buildDocument(): Json {
     schemas[id] = schema;
   }
 
-  return {
+  const document: Json = {
     openapi: '3.1.0',
     info: {
       title: 'Routly',
@@ -133,4 +156,6 @@ export function buildDocument(): Json {
     },
     security: [{ session: [] }],
   };
+  for (const path of Object.values(paths)) liftDefinitions(path, schemas);
+  return document;
 }
