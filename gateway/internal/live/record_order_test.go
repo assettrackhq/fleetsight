@@ -141,7 +141,7 @@ func TestFramesAcceptedBeforeStartRecordingAreNotRecorded(t *testing.T) {
 }
 
 // Frames accepted before the stop request was made all reach the recording before its
-// pipe closes, even when the pump has not delivered them yet as the control is appended.
+// pipe closes, whether the pump or the order itself hands them over.
 func TestFramesAcceptedBeforeStopRecordingAreRecorded(t *testing.T) {
 	_, w, dir := orderWriter(t)
 	warmWriter(t, w)
@@ -167,11 +167,7 @@ func TestFramesAcceptedBeforeStopRecordingAreRecorded(t *testing.T) {
 		_, err := w.stopRecording()
 		stopErr <- err
 	}()
-	queued := waitControlQueued(w)
 	w.mu.Unlock()
-	if !queued {
-		t.Fatal("stopRecording was never queued behind the frames already accepted")
-	}
 	if err := <-stopErr; err != nil {
 		t.Fatal(err)
 	}

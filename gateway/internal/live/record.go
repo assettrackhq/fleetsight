@@ -280,21 +280,59 @@ func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
 // the order ended it or it ended on its own. The wait is bounded: the recording is no longer
 // fed or its writer is stopping, and finish gives ffmpeg recorderWait.
 func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
-	// Ordered on the pump so every frame accepted before the stop request has reached the
+	// Otherwise ordered on the pump so every frame accepted before the stop request has reached the
 	// recording before it is detached and its pipe closed. A writer that stops first ends the
 	// recording itself. The recording is picked inside the control: a start order queued behind
 	// this one makes another, which is not this order's to wait for.
-	var rec *recorder
-	w.control(
-		func() { rec = w.detachRecording(match) },
-		func() { rec = w.latest.Load() },
-	)
+	rec := w.recordAhead(match)
+	if rec == nil {
+		w.control(
+			func() { rec = w.detachRecording(match) },
+			func() { rec = w.latest.Load() },
+		)
+	}
 	if rec == nil || rec.answered.Load() || (match != nil && !match(rec)) {
 		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
 	}
 	<-rec.finished
 	rec.answered.Store(true)
 	return rec.result, rec.err
+}
+
+// recordAhead ends the running recording without waiting for the segmenter: it gives the
+// recording the accepted frames the pump has yet to deliver, which leaves them to the segmenter
+// alone. It returns nil when the order has to take its turn on the pump: the recording's ffmpeg
+// is not running yet, or an earlier order is still queued.
+func (w *writer) recordAhead(match func(*recorder) bool) *recorder {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	rec := w.rec
+	if rec == nil || rec.cmd == nil || (match != nil && !match(rec)) {
+		return nil
+	}
+	w.qmu.Lock()
+	var ahead []*pendingFrame
+	if w.inHand != nil {
+		ahead = append(ahead, w.inHand)
+	}
+	for _, item := range w.queue {
+		if item.ctl != nil {
+			w.qmu.Unlock()
+			return nil
+		}
+		ahead = append(ahead, item.frame)
+	}
+	w.qmu.Unlock()
+	for _, f := range ahead {
+		if !f.recorded {
+			f.recorded = true
+			w.record(f.heldFrame)
+			// The pump waits for mu meanwhile, and that is not a stall.
+			w.noteProgress()
+		}
+	}
+	w.endRecording()
+	return rec
 }
 
 // detachRecording ends the running recording if match takes it, and returns the latest one.

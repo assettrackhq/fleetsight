@@ -507,9 +507,11 @@ type writer struct {
 	// takes only this lock, so a pipe write under mu cannot hold up the camera connection. The pump goroutine
 	// drains the queue and does every write into ffmpeg, and every recording control
 	// runs on it after the frames already queued.
-	qmu       sync.Mutex
-	cond      *sync.Cond
-	queue     []queued
+	qmu   sync.Mutex
+	cond  *sync.Cond
+	queue []queued
+	// inHand is the frame the pump took off the queue and has not begun to deliver.
+	inHand    *pendingFrame
 	frames    int
 	progress  uint64
 	stopped   bool
@@ -530,10 +532,17 @@ type heldFrame struct {
 	at   uint64
 }
 
+// pendingFrame is an accepted frame on its way to the segmenter. recorded says the recording
+// has it already, or must not have it; it is guarded by the writer's mu.
+type pendingFrame struct {
+	heldFrame
+	recorded bool
+}
+
 // queued is either one frame for the pump to deliver or a control operation that runs
 // in the same order the frames were accepted.
 type queued struct {
-	frame heldFrame
+	frame *pendingFrame
 	ctl   *writerCtl
 }
 
@@ -649,8 +658,19 @@ func (w *writer) launch(fps int) error {
 	}
 	held, from := w.held, w.recFrom
 	w.held = nil
-	for i, f := range held {
-		if err := w.feed(f.data, f.key, f.at, i >= from); err != nil {
+	// The recording takes its frames first, so a stop order does not wait for the segmenter.
+	for i := from; i < len(held); i++ {
+		w.record(held[i])
+		w.noteProgress()
+	}
+	if !w.done {
+		w.requeue(held)
+		return nil
+	}
+	// The pump is gone: a writer launched by its own stop feeds what it held itself.
+	w.endRecording()
+	for _, f := range held {
+		if err := writeAnnexB(w.in, f.data); err != nil {
 			return err
 		}
 		// Held frames bypass the queue while launch handles the first rate sample. Each
@@ -658,6 +678,19 @@ func (w *writer) launch(fps int) error {
 		w.noteProgress()
 	}
 	return nil
+}
+
+// requeue puts the frames launch held back in front of the queue, for the pump to give the
+// segmenter one at a time. Called with w.mu held, on the pump.
+func (w *writer) requeue(held []heldFrame) {
+	items := make([]queued, len(held), len(held)+queueBound)
+	for i, f := range held {
+		items[i] = queued{frame: &pendingFrame{heldFrame: f, recorded: true}}
+	}
+	w.qmu.Lock()
+	w.queue = append(items, w.queue...)
+	w.frames += len(held)
+	w.qmu.Unlock()
 }
 
 // noteProgress tells full queues that delivery has advanced. launch calls it outside
@@ -704,7 +737,7 @@ func (w *writer) write(frame []byte, key bool, at uint64) error {
 				w.qmu.Lock()
 				continue
 			}
-			w.queue = append(w.queue, queued{frame: heldFrame{data: frame, key: key, at: at}})
+			w.queue = append(w.queue, queued{frame: &pendingFrame{heldFrame: heldFrame{data: frame, key: key, at: at}}})
 			w.frames++
 			w.needKey = false
 			w.cond.Signal()
@@ -813,6 +846,7 @@ func (w *writer) next() (queued, bool) {
 		w.queue = nil
 	}
 	if item.ctl == nil {
+		w.inHand = item.frame
 		w.frames--
 		w.progress++
 		w.cond.Signal()
@@ -855,21 +889,29 @@ func (w *writer) abort(err error) {
 
 // deliver hands one queued frame to the writer, holding mu across the pipe write. Only
 // the pump calls it, so recording controls queued around it see the frames in order.
-func (w *writer) deliver(f heldFrame) error {
+func (w *writer) deliver(f *pendingFrame) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.qmu.Lock()
+	w.inHand = nil
+	w.qmu.Unlock()
 	if w.done {
 		return errWriterStopped
 	}
 	if w.fps == 0 {
-		w.held = append(w.held, f)
+		w.held = append(w.held, f.heldFrame)
 		first := w.held[0].at
 		if len(w.held) < rateMostHeld && (f.at < first || f.at-first < rateWindowMs) {
 			return nil
 		}
 		return w.launch(rateOf(w.held))
 	}
-	return w.feed(f.data, f.key, f.at, true)
+	// The same frames go to the recording, if there is one: one decode of the camera's
+	// stream, two files out of it, and nothing re-encoded either way.
+	if !f.recorded {
+		w.record(f.heldFrame)
+	}
+	return writeAnnexB(w.in, f.data)
 }
 
 func (w *writer) addDroppedLocked(n int64) (int64, bool) {
@@ -908,17 +950,16 @@ func (w *writer) interrupt() {
 	}
 }
 
-// feed writes one frame to the segmenter and, when toRec, to the recording if there is one.
-func (w *writer) feed(frame []byte, key bool, at uint64, toRec bool) error {
-	// The same frames go to the recording, if there is one: one decode of the camera's
-	// stream, two files out of it, and nothing re-encoded either way.
-	if w.rec != nil && toRec {
-		if err := w.rec.write(frame, key, at); err != nil {
-			w.log.Warn("recording stopped writing", slog.String("file", w.rec.path), slog.Any("err", err))
-			w.endRecording()
-		}
+// record writes one frame to the recording, if there is one, and ends a recording that does
+// not take it. Called with w.mu held.
+func (w *writer) record(f heldFrame) {
+	if w.rec == nil {
+		return
 	}
-	return writeAnnexB(w.in, frame)
+	if err := w.rec.write(f.data, f.key, f.at); err != nil {
+		w.log.Warn("recording stopped writing", slog.String("file", w.rec.path), slog.Any("err", err))
+		w.endRecording()
+	}
 }
 
 // writeAnnexB writes a frame to ffmpeg. Cameras send Annex-B, but not all of them repeat the
