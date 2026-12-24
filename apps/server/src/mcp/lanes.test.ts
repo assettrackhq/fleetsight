@@ -1,15 +1,18 @@
 // An MCP write against a unit whose lane an engine turn holds: on PGlite the write's transaction
-// holds the one connection to its end, so it waits for the lane before opening the transaction.
+// holds the one connection to its end, so it waits for the lane before opening the transaction. The
+// pooled tests run on that one connection too: a query that settles shows no transaction is open.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { ApiKey } from '../db/schema.js';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { vehicle } = await import('../db/schema.js');
+const { calcState, unitGroup, unitGroupMember, vehicle, zone } = await import('../db/schema.js');
 const { keyCeiling } = await import('../access/apikey.js');
-const { ALL, serially, unitLane, waitingKeys } = await import('../adapters/engine/index.js');
+const { ALL, heldKeys, identLane, REPLAY, serially, unitLane, waitingKeys } = await import(
+  '../adapters/engine/index.js'
+);
 const { deps, install } = await import('../ports/index.js');
 const { createFleetMcpServer } = await import('./server.js');
 
@@ -272,4 +275,108 @@ it('takes the process lane before opening a transaction on a pooled database', a
   } finally {
     install(saved);
   }
+});
+
+/// Installs the database as a pooled one for the length of `work`, and keeps in `ended` the lanes held
+/// each time a transaction of its own ends.
+async function pooled(work: (ended: string[][]) => Promise<void>) {
+  const saved = deps();
+  const { database } = saved;
+  const ended: string[][] = [];
+  const watched = Object.create(database.db, {
+    transaction: {
+      value: async (...args: Parameters<typeof database.db.transaction>) => {
+        const done = await database.db.transaction(...args);
+        ended.push(heldKeys());
+        return done;
+      },
+    },
+  }) as typeof database.db;
+  install({ ...saved, database: { ...database, db: watched, singleConnection: false } });
+  try {
+    await work(ended);
+  } finally {
+    install(saved);
+  }
+}
+
+const shape = { kind: 'circle', lat: 59.3, lon: 18.06, radiusM: 500 };
+const replaysOf = async () =>
+  (await db.select().from(calcState).where(eq(calcState.name, REPLAY))).map((row) => row.deviceKey);
+
+const UNIT = 'mc-scope';
+const scoped = async () => {
+  await db.delete(calcState);
+  await db.delete(zone);
+  await db.delete(unitGroup);
+  await db.delete(vehicle);
+  await db.insert(vehicle).values({ id: UNIT, ident: 'mc-scope-ident', name: 'Before' });
+  await db.insert(unitGroup).values([
+    { id: 'mc-named', name: 'Named' },
+    { id: 'mc-joined', name: 'Joined' },
+  ]);
+  await db.insert(unitGroupMember).values({ groupId: 'mc-joined', unitId: UNIT });
+  const { createZone } = await import('../domain/zones/index.js');
+  const body = { name: 'Yard', colour: '#336699', shape, unitGroups: ['mc-named'] };
+  const made = await createZone(body, null);
+  if ('error' in made) throw new Error(made.error);
+  await db.delete(calcState);
+};
+
+it.each([
+  ['save_zone', { name: 'Depot', colour: '#336699', shape }],
+  ['save_unit_group', { groupId: 'mc-named', unitIds: [UNIT] }],
+  ['import_units', { rows: [{ ident: 'mc-scope-ident', name: 'After', group: 'Named' }] }],
+])('%s waits for a unit lane with no transaction open on a pooled database', async (name, args) => {
+  await scoped();
+  await pooled(async () => {
+    const client = await connect();
+    const holder = holdingLane(UNIT);
+    try {
+      const write = client.callTool({ name, arguments: args });
+      await vi.waitFor(() => expect(waitingKeys()).toContain(unitLane(UNIT)));
+      await within(replaysOf(), `${name} held its transaction open while waiting for the lane`);
+      holder.release();
+      const answer = (await within(write, `${name} did not finish`)) as { isError?: boolean };
+      expect(answer.isError).toBeFalsy();
+      expect(await replaysOf()).toEqual([UNIT]);
+    } finally {
+      holder.release();
+    }
+  });
+});
+
+it.each([
+  ['add_unit', { name: 'New', ident: 'mc-new' }, [identLane('mc-new')]],
+  ['import_units', { rows: [{ ident: 'mc-new' }] }, [identLane('mc-new')]],
+  [
+    'update_unit',
+    { unitId: UNIT, ident: 'mc-moved' },
+    [unitLane(UNIT), identLane('mc-scope-ident'), identLane('mc-moved')],
+  ],
+])(
+  '%s holds its lanes until its transaction ends on a pooled database',
+  async (name, args, lanes) => {
+    await scoped();
+    await pooled(async (ended) => {
+      const client = await connect();
+      const answer = (await client.callTool({ name, arguments: args })) as { isError?: boolean };
+      expect(answer.isError).toBeFalsy();
+      expect(ended.at(-1)?.sort()).toEqual([...lanes].sort());
+      expect(heldKeys()).toEqual([]);
+    });
+  },
+);
+
+it('asks for no recompute in a dry run', async () => {
+  await scoped();
+  await pooled(async () => {
+    const client = await connect();
+    const args = { name: 'Depot', colour: '#336699', shape, dryRun: true };
+    const answer = (await client.callTool({ name: 'save_zone', arguments: args })) as {
+      isError?: boolean;
+    };
+    expect(answer.isError).toBeFalsy();
+    expect(await replaysOf()).toEqual([]);
+  });
 });

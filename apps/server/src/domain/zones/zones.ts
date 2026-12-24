@@ -9,6 +9,7 @@ import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import {
   ALL,
+  afterWrite,
   covers,
   geofenceOf,
   groupIdsOf,
@@ -156,9 +157,10 @@ async function recomputeChange(old: ZoneRow, row: Stored & { unitGroups: string[
   await replay([...was.filter((id) => !has.has(id)), ...is.filter((id) => !had.has(id))]);
 }
 
-async function replay(unitIds: string[]): Promise<void> {
-  for (const id of unitIds) await serially(unitLane(id), () => requestReplay(id, new Date(0)));
-}
+const replay = (unitIds: string[]): Promise<void> =>
+  afterWrite(async () => {
+    for (const id of unitIds) await serially(unitLane(id), () => requestReplay(id, new Date(0)));
+  });
 
 const naming = (groupId: string) => sql`jsonb_exists(${zone.unitGroups}, ${groupId})`;
 

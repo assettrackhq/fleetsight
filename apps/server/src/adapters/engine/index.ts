@@ -24,4 +24,5 @@ export * from './storedJumps.js';
 export * from './swept.js';
 export * from './thread.js';
 export * from './tripSettings.js';
+export * from './writeTurn.js';
 export * from './zones.js';

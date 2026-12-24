@@ -78,10 +78,13 @@ Three kinds of key, all in-process:
   holds and do not wait again, so engine turns stay per-unit and only MCP writes serialise against
   them. A write tool whose domain work reaches `*` of its own (`processLane`: `save_alert`,
   `delete_alert`, `remove_unit`, `delete_unit_group`, `delete_zone`, `delete_zone_group`) takes `*`
-  before its transaction opens on every database: on a pooled PostgreSQL database a transaction
-  holding a row lock while queued for `*` can deadlock against a write holding that row's unit
-  lane. Other pooled PostgreSQL writes open straight away and take no `*`, and their domain
-  helpers wait only on the unit lanes the write touches.
+  before its transaction opens on every database. Other pooled PostgreSQL writes run through
+  `writeTurn` (`adapters/engine/writeTurn.ts`): a lane asked for inside the transaction is refused
+  instead of waited for, the write rolls back and runs again holding that lane from before the
+  transaction opens until it ends. Waiting inside would deadlock against a turn that holds the lane
+  and needs a row the write changed, and a lane released before the commit would let a batch read an
+  ident's old owner. Recomputes a zone or a group change owes are asked for after the commit
+  (`afterWrite`), a unit at a time, so such a write never holds the lanes of the units it covers.
 
 Implemented in `adapters/engine/lanes.ts` as one scheduler: a map from each held key to the number
 of running turns holding it and an in-process FIFO list of waiting turns. `serially(lane, work)`
@@ -133,7 +136,7 @@ The change is in-process only; a second server process needs database locks and 
 | `domain/fleet/unitImport.ts` `importUnits`              | registers the units its plan adds, in one transaction                                                                                                                       | `ident:<ident>` for each ident it adds                                                                                                                                                                         |
 | `domain/trash/trash.ts` `restoreFromTrash`              | consumes the snapshot row under the item lock (delete … returning; `null` when a drop or purge took it), puts its rows and links back, then runs the kind's `restored` hook | the kind's `lanes`: for a vehicle, `unit:<id>` and `ident:<ident>` of the snapshotted unit                                                                                                                     |
 | `cli/commands.ts` `askRecompute`                        | asks one unit to recompute from the epoch                                                                                                                                   | `unit:<unit.id>`                                                                                                                                                                                               |
-| `mcp/server.ts` `attempt` (write and dry run)           | runs a write tool's transaction (rolled back on a dry run) and its audit row                                                                                                | `*` before the transaction opens on a single-connection database and for a `processLane` write on any database; none for other pooled PostgreSQL writes, whose domain helpers take only the unit lanes touched |
+| `mcp/server.ts` `attempt` (write and dry run)           | runs a write tool's transaction (rolled back on a dry run) and its audit row                                                                                                | `*` before the transaction opens on a single-connection database and for a `processLane` write on any database; for other pooled PostgreSQL writes the lanes the write asks for, held the same way |
 
 `requestReplay` and `feed` have no lane of their own: they are only called from inside one of the
 turns above (`feed` from `ingestBatch`; `requestReplay` from `ingestBatch`'s settle/replay, `feed`,
