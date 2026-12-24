@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seeded } from './params';
+import { reseeded, seeded } from './params';
 
 describe('seeded', () => {
   it('writes the saved parameters into a bare address', () => {
@@ -49,5 +49,15 @@ describe('seeded', () => {
     });
     expect(Object.fromEntries(out ?? [])).toEqual({ range: '7d', units: 'a', groups: 'g1,g2' });
     expect(seeded(new URLSearchParams('groups=g1'), { range: '30d' })).toBe(null);
+  });
+});
+
+describe('reseeded', () => {
+  it('puts the saved parameters in place of the ones the address names, and keeps the rest', () => {
+    const out = reseeded(new URLSearchParams('range=7d&units=a&compare=previous&tab=x'), {
+      range: '30d',
+      groupBy: 'week',
+    });
+    expect(Object.fromEntries(out ?? [])).toEqual({ range: '30d', by: 'week', tab: 'x' });
   });
 });

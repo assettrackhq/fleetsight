@@ -31,7 +31,7 @@ import { download } from './download.ts';
 import { BoardIntro } from './intro.tsx';
 import { BoardMore } from './more.tsx';
 import type { Visibility } from './panel.tsx';
-import { seeded, useParameters, useUnitIds } from './params.ts';
+import { reseeded, seeded, useParameters, useUnitIds } from './params.ts';
 import { DashboardTabs, LAST_KEY } from './tabs.tsx';
 
 /** A dashboard asks the report engine, which reads any span: the unit page's 31 days do not hold. */
@@ -125,11 +125,14 @@ function BoardPage({
     before.current = next;
   }, [screen]);
 
+  /// Set by Reload: the address still holds the draft's parameters, and the stored ones replace them.
+  const rereading = useRef(false);
   /// Opened from a bare link, the address takes the saved parameters; any it names win.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per dashboard, not per address change
   useEffect(() => {
     if (!fresh && !screen) return;
-    const next = seeded(params, screen?.definition.parameters);
+    const next = (rereading.current ? reseeded : seeded)(params, screen?.definition.parameters);
+    rereading.current = false;
     if (next) setParams(next, { replace: true });
   }, [screen, fresh]);
 
@@ -180,6 +183,7 @@ function BoardPage({
   const reloadBoard = () => {
     clear();
     clearConflict();
+    rereading.current = true;
     reloadScreen();
   };
 
