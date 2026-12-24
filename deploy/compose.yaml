@@ -14,7 +14,7 @@ x-logging: &logging
 
 services:
   gateway:
-    image: ghcr.io/assettrackhq/routly-gateway:${FS_GATEWAY_TAG:-latest}
+    image: ghcr.io/assettrackhq/routly-gateway:${FS_GATEWAY_TAG:-0.3.0}
     restart: unless-stopped
     environment:
       FS_INGEST_URL: http://server:5181/v1/ingest
@@ -84,7 +84,7 @@ services:
     logging: *logging
 
   server:
-    image: ghcr.io/assettrackhq/routly:${FS_TAG:-latest}
+    image: ghcr.io/assettrackhq/routly:${FS_TAG:-0.3.0}
     build:
       context: ..
       dockerfile: apps/server/Dockerfile

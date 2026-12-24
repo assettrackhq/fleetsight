@@ -160,9 +160,23 @@ find ./media -mindepth 1 -maxdepth 1 \
 
 ## Install
 
+The host behind `https://get.routly.app` is **not live yet**. Until it is, download the installer
+from the release tag you intend to run, and pass that same tag as `FS_VERSION` (`v0.3.0` here):
+
 ```sh
-curl -fsSL https://get.routly.app -o install.sh && sudo sh install.sh
+curl -fsSL https://raw.githubusercontent.com/assettrackhq/routly/v0.3.0/deploy/install.sh -o install.sh
+sudo FS_VERSION=v0.3.0 sh install.sh
 ```
+
+The installer downloads `compose.yaml`, `Caddyfile` and `postgres-init.sh` from that tag, never
+from the moving `main` branch. `FS_VERSION` defaults to `v0.3.0`; it sets both image tags to the
+version without its leading `v`. Set `FS_TAG` and `FS_GATEWAY_TAG` separately only when the two
+images must differ. The installer writes both into `.env`, whose defaults are otherwise `0.3.0`,
+and pulls those explicit tags rather than `latest`.
+
+For a manual install, take `compose.yaml`, `Caddyfile`, `postgres-init.sh` and `.env.example`
+from the same release tag instead, copy the example to `.env`, fill its required values and run
+`docker compose up -d` beside those files. A source checkout can use `deploy/compose.yaml`.
 
 It asks for the domain and an e-mail for the certificate (or reads `FS_DOMAIN` and `FS_ACME_EMAIL`),
 installs Docker, writes `/opt/routly/.env` with generated secrets, starts four containers,
@@ -180,8 +194,11 @@ The token is printed once, on stdout alone, so it can be piped.
 Or, on Hetzner, paste `deploy/install.sh` into the **user-data** field of the create-server
 form: the machine comes up already serving.
 
-Run the same line again to upgrade: it keeps the `.env` and the data volume, pulls the new images,
-starts Postgres first, and runs `postgres-init.sh` (mounted in the postgres container as
+## Upgrade
+
+Run the installer for the next release in the same way: set `FS_VERSION` to its tag. It keeps the
+`.env` and the data volume, updates both image tags, pulls the new images, starts Postgres first,
+and runs `postgres-init.sh` (mounted in the postgres container as
 `/usr/local/bin/routly-app-role`) to create or update the `routly_app` login from
 `FS_DB_APP_PASSWORD` before the rest of the stack starts. If an older `.env` has no
 `FS_DB_APP_PASSWORD`, the installer adds a generated value to it and the role is updated from
@@ -192,6 +209,66 @@ that. The helper is idempotent and safe on an existing cluster; nothing deletes 
 docker compose up -d --wait postgres
 docker compose exec -T postgres sh /usr/local/bin/routly-app-role
 ```
+
+Before pulling or restarting anything on an upgrade, the installer checks for a running Postgres
+container and attempts `pg_dump -U routly -Fc routly`. A successful dump is named
+`/opt/routly/routly-pre-upgrade-<UTC timestamp>.dump`. The attempt is best effort: a failure
+prints a warning and the upgrade continues, so check for the **Pre-upgrade dump complete** line
+before relying on it. Copy the dump off the host together with `.env` and the media backup.
+
+Release publication requires a successful CI run for the exact tagged commit. The release workflow
+also writes keyless build provenance to GHCR and uploads an SPDX SBOM for each image. Verify the
+provenance before installing a release (with the GitHub CLI installed and authenticated):
+
+```sh
+gh attestation verify oci://ghcr.io/assettrackhq/routly:0.3.0 --owner assettrackhq
+gh attestation verify oci://ghcr.io/assettrackhq/routly-gateway:0.3.0 --owner assettrackhq
+```
+
+The release run's `sbom-server` and `sbom-gateway` artifacts contain the corresponding SBOMs.
+
+## Roll back
+
+The server runs forward-only migrations when it starts. Do not run an older image against a schema
+a newer image has migrated: roll back the image **and** restore the pre-upgrade dump. Restoring
+replaces every database change made since that dump; media files and S3 objects are not rolled
+back. Take another dump first if anything written since the upgrade must be recovered manually.
+
+From `/opt/routly`, set `FS_TAG` and `FS_GATEWAY_TAG` in `.env` to the previous version, set `DUMP`
+to the pre-upgrade dump's actual name, then run:
+
+```sh
+DUMP=routly-pre-upgrade-20261224T120000Z.dump
+docker compose exec -T postgres pg_dump -U routly -Fc routly > routly-before-rollback.dump
+docker compose stop caddy server gateway
+docker compose pull server gateway
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U routly -d routly \
+  --clean --if-exists --exit-on-error < "$DUMP"
+docker compose exec -T postgres sh /usr/local/bin/routly-app-role
+docker compose up -d
+```
+
+## Uninstall
+
+To stop the install but keep its database, media, certificates and configuration:
+
+```sh
+cd /opt/routly
+docker compose down
+```
+
+For full cleanup, first copy the backup somewhere else. The following **irreversibly deletes the
+database and media volumes**, Caddy's certificates, the generated secrets and the deploy files:
+
+```sh
+cd /opt/routly
+docker compose down --volumes --remove-orphans
+cd /
+rm -rf /opt/routly
+```
+
+Neither command removes Docker, pulled images or objects in a separately managed S3 bucket.
 
 ## Three steps that stay manual
 
@@ -219,9 +296,10 @@ camera connections and FTP, and `caddy` for its own settings such as `FS_MOST_BO
 docker compose up -d server gateway caddy
 ```
 
-`deploy/.env.example` lists every server name, commented out, with the default it falls back to;
-the server is handed the whole file, so a name that is not there changes nothing. Three kinds of
-number are deliberately **not** in that table: arithmetic (`DAY_MS` is a day on every install),
+`deploy/.env.example` lists every server, compose and installer name, commented out unless a value
+is required, with the default it falls back to. Entries whose value compose decides are marked as
+such. The server is handed the whole file, so a name that is not there changes nothing. Three kinds
+of number are deliberately **not** in that table: arithmetic (`DAY_MS` is a day on every install),
 wire constants the protocol fixes (the TOTP step is thirty seconds because RFC 6238 says so), and
 parameters the stored data was written against (the length of a scrypt key — change it and every
 password already in the database stops verifying).

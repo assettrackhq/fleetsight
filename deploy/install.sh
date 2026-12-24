@@ -1,17 +1,27 @@
 #!/bin/sh
 # One command on a fresh Debian or Ubuntu box: Docker, the compose file, secrets, TLS.
-# curl -fsSL https://get.routly.app | sh -- and answer two questions.
+# curl -fsSL https://get.routly.app | sh -- and answer two questions (the host is not live yet).
 #
 # Run again to upgrade: it keeps the .env and data volume it wrote the first time, updates the
-# database role from .env, and pulls new images.
+# database role from .env, attempts a database dump, and pulls the selected image tags.
 set -eu
 
+umask 077
 DIR=${FS_DIR:-/opt/routly}
-RAW=${FS_RAW:-https://raw.githubusercontent.com/assettrackhq/routly/main/deploy}
+VERSION=${FS_VERSION:-v0.3.0}
+RAW=${FS_RAW:-https://raw.githubusercontent.com/assettrackhq/routly/$VERSION/deploy}
 CR=$(printf '\r')
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+case $VERSION in
+v[0-9]*) ;;
+*) die "FS_VERSION must be a release tag such as v0.3.0" ;;
+esac
+IMAGE_TAG=${VERSION#v}
+FS_TAG=${FS_TAG:-$IMAGE_TAG}
+FS_GATEWAY_TAG=${FS_GATEWAY_TAG:-$IMAGE_TAG}
 
 [ "$(id -u)" = 0 ] || die "run this as root: sudo sh install.sh"
 
@@ -129,6 +139,16 @@ env_line() {
 	printf '\n'
 }
 
+# Replaces one key without interpreting the rest of the file. cat keeps the existing .env inode
+# and mode; the final chmod below also covers a file an older installer left more permissive.
+env_set() {
+	key=$1
+	sed "/^[[:space:]]*$key=/d" .env > .env.new
+	env_line "$key" "$2" >> .env.new
+	cat .env.new > .env
+	rm .env.new
+}
+
 if ! command -v docker >/dev/null 2>&1; then
 	say "Installing Docker."
 	curl -fsSL https://get.docker.com | sh
@@ -138,7 +158,7 @@ docker compose version >/dev/null 2>&1 || die "this Docker has no compose plugin
 mkdir -p "$DIR"
 cd "$DIR"
 
-say "Downloading the compose file."
+say "Downloading the deploy files from $VERSION."
 curl -fsSL "$RAW/compose.yaml" -o compose.yaml.new
 curl -fsSL "$RAW/Caddyfile" -o Caddyfile.new
 curl -fsSL "$RAW/postgres-init.sh" -o postgres-init.sh.new
@@ -147,6 +167,7 @@ mv Caddyfile.new Caddyfile
 mv postgres-init.sh.new postgres-init.sh
 
 if [ -f .env ]; then
+	upgrade=yes
 	say "Keeping the .env already here."
 	if [ -z "$(env_get FS_DB_APP_PASSWORD)" ]; then
 		say "Adding FS_DB_APP_PASSWORD to .env for the server's database role."
@@ -179,12 +200,30 @@ else
 		env_line FS_DEVICE_TZ "${FS_DEVICE_TZ:-Asia/Shanghai}"
 	} > .env
 	say "Wrote $DIR/.env with fresh secrets."
+	upgrade=no
 fi
+
+# A rerun selects this release even when an older .env had no tag (or had another one).
+env_set FS_TAG "$FS_TAG"
+env_set FS_GATEWAY_TAG "$FS_GATEWAY_TAG"
 
 # An existing file keeps its mode when an upgrade reopens it; all of the secrets live here.
 chmod 600 .env
 
-say "Pulling images."
+# The server migrates on start, so preserve the pre-migration database before any container is
+# restarted. A failed dump is loud but does not strand an install whose database is already down.
+if [ "$upgrade" = yes ] && docker compose ps --status running --services | grep -qx postgres; then
+	backup="routly-pre-upgrade-$(date -u +%Y%m%dT%H%M%SZ).dump"
+	say "Taking the pre-upgrade database dump $DIR/$backup."
+	if docker compose exec -T postgres pg_dump -U routly -Fc routly > "$backup"; then
+		say "Pre-upgrade dump complete: $DIR/$backup"
+	else
+		rm -f "$backup"
+		say "WARNING: the pre-upgrade dump failed; continuing without it."
+	fi
+fi
+
+say "Pulling server tag $FS_TAG and gateway tag $FS_GATEWAY_TAG."
 docker compose pull
 
 say "Starting the database."
