@@ -299,8 +299,9 @@ jobs:
     env:
       NODE_VERSION: 26.15.1
       NPM_VERSION: 11.21.3
-      # Runtime and device identifiers come from this pinned hosted Xcode, never a latest alias.
-      XCODE_VERSION: 26.1.1
+      XCODE_VERSION: 26.5
+      IOS_RUNTIME_VERSION: 26.5
+      SIMULATOR_MODEL: iPhone 17 Pro
       MAESTRO_CLI_NO_ANALYTICS: "true"
       MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
     steps:
@@ -319,9 +320,14 @@ jobs:
         run: |
           echo "Node $(node -v), npm $(npm -v)" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(node -v)" = "v$NODE_VERSION"
-          # The image may ship a patched npm; the runner variable records the version actually used.
+          # The image may revise npm through a non-overridable runner variable.
           test -n "$(npm -v)"
           test "$(plutil -extract CFBundleShortVersionString raw "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Info.plist")" = "$XCODE_VERSION"
+          mkdir -p "$RUNNER_TEMP/ios-evidence" "$RUNNER_TEMP/ios-evidence/takeScreenshot"
+          xcodebuild -version > "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          sw_vers >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          xcrun simctl list runtimes available > "$RUNNER_TEMP/ios-evidence/simulators.txt"
+          xcrun simctl list devicetypes >> "$RUNNER_TEMP/ios-evidence/simulators.txt"
       - if: steps.scope.outputs.mobile == 'true'
         run: npm ci
         working-directory: mobile
@@ -331,27 +337,29 @@ jobs:
         run: |
           set -euo pipefail
           cd mobile
-          npx expo prebuild --platform ios --no-install
-          npx pod-install ios --non-interactive
+          npx expo prebuild --platform ios --no-install > "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
+          npx pod-install ios --non-interactive >> "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
       - if: steps.scope.outputs.mobile == 'true'
         id: simulator
         run: |
           set -euo pipefail
-          ios_sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
-          runtime=$(xcrun simctl list runtimes available -j | jq -r --arg sdk "$ios_sdk" '[.runtimes[] | select(.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS")) | select(.version == $sdk) | .identifier] | first')
-          type=$(xcrun simctl list devicetypes -j | jq -r '.devicetypes[] | select(.name == "iPhone 17 Pro") | .identifier')
-          test -n "$runtime"
-          test -n "$type"
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS_RUNTIME_VERSION//./-}"
+          xcrun simctl list runtimes available -j | jq -e --arg runtime "$runtime" 'any(.runtimes[]; .identifier == $runtime)'
+          [[ "$runtime" =~ ^com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9]+-[0-9]+$ ]]
+          type=$(xcrun simctl list devicetypes -j | jq -r --arg model "$SIMULATOR_MODEL" '[.devicetypes[] | select(.name == $model) | .identifier] | first // empty')
+          [[ "$type" =~ ^com\.apple\.CoreSimulator\.SimDeviceType\..+ ]]
           udid=$(xcrun simctl create "M23b navigation" "$type" "$runtime")
+          [[ "$udid" =~ ^[[:xdigit:]-]{36}$ ]]
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
+          xcrun simctl list devices "$udid" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - if: steps.scope.outputs.mobile == 'true'
         env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
-          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
           app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
           xcrun simctl install "$SIMULATOR" "$app"
@@ -376,7 +384,7 @@ jobs:
         run: |
           set -euo pipefail
           trap 'kill ${stand:-} ${metro:-} 2>/dev/null || true' EXIT
-          sh apps/web/e2e/stand.sh > "$RUNNER_TEMP/mobile-demo.log" 2>&1 &
+          sh apps/web/e2e/stand.sh > "$RUNNER_TEMP/ios-evidence/mobile-demo.log" 2>&1 &
           stand=$!
           for attempt in $(seq 1 120); do
             if curl --fail --silent http://localhost:5189/health; then break; fi
@@ -384,7 +392,7 @@ jobs:
             sleep 2
           done
           curl --fail --silent http://localhost:5189/health
-          (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1) &
+          (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/ios-evidence/metro.log" 2>&1) &
           metro=$!
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://localhost:8081/status; then break; fi
@@ -393,14 +401,17 @@ jobs:
           done
           curl --fail --silent http://localhost:8081/status
           driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
-          "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml
-          sw_vers >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
-          xcodebuild -version >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"
           node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
-          xcrun simctl list devices "$SIMULATOR" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           for name in 00-sign-in 01-fleet 02-events 03-find 04-videos; do
             test -s "$RUNNER_TEMP/ios-evidence/takeScreenshot/$name.png"
+          done
+      - if: failure() && steps.scope.outputs.mobile == 'true'
+        run: |
+          for log in prebuild build navigation mobile-demo metro; do
+            file="$RUNNER_TEMP/ios-evidence/$log.log"
+            if test -f "$file"; then tail -200 "$file"; fi
           done
       - if: always() && steps.scope.outputs.mobile == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -409,10 +420,6 @@ jobs:
           path: ${{ runner.temp }}/ios-evidence/
           if-no-files-found: error
           retention-days: 14
-      - if: failure() && steps.scope.outputs.mobile == 'true'
-        run: |
-          cat "$RUNNER_TEMP/mobile-demo.log"
-          cat "$RUNNER_TEMP/metro.log"
 
   # One name for every mobile job. It runs whatever became of them, because a job skipped over a
   # failed need counts as passed, and only "success" from each one is a pass.
