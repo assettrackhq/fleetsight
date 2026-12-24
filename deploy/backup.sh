@@ -12,7 +12,10 @@ usage() {
 Usage: backup.sh
 
 Back up the Routly database, media volume and environment, then prune old backups.
-The gateway and server stop briefly for a consistent media archive and are restarted.
+The gateway and server stop briefly for a consistent database dump, media archive and env copy.
+
+Usage: backup.sh --prune-partials
+Remove incomplete remote backup directories after checking them for anything still needed.
 
 Required environment:
   BACKUP_DEST       rclone remote:path, or an absolute path on a separate filesystem
@@ -31,6 +34,16 @@ EOF
 }
 
 case ${1:-} in
+-m|--prune-partials)
+	[ -n "${BACKUP_DEST:-}" ] || die 'set BACKUP_DEST to the remote to prune'
+	command -v rclone >/dev/null 2>&1 || die 'rclone is required for --prune-partials'
+	rclone lsf --dirs-only "$BACKUP_DEST" | while IFS= read -r entry; do
+		[[ $entry =~ ^routly-[0-9]{8}T[0-9]{6}Z\.partial/$ ]] || continue
+		say "Removing incomplete ${entry%/}"
+		rclone purge "$BACKUP_DEST/${entry%/}"
+	done
+	exit 0
+	;;
 -h|--help) usage; exit 0 ;;
 '') ;;
 *) die "unknown argument '$1' (try --help)" ;;
@@ -85,6 +98,10 @@ stage=$work/$backup_name
 mkdir "$stage"
 media_stopped=false
 
+# Keep a partial directory and remove it on failure. A completion marker is written last: an
+# operator can discard every bundle that lacks it, on either a mounted or a remote destination.
+# The remote payload moves from .partial to its final directory before the last, marking copy.
+partial=$BACKUP_DEST/$backup_name.partial
 cleanup() {
 	status=$?
 	trap - EXIT
@@ -95,6 +112,7 @@ cleanup() {
 		fi
 	fi
 	rm -rf -- "$work"
+	if ! $remote && [ -d "${partial:-}" ]; then rm -rf -- "$partial"; fi
 	if [ "$status" -ne 0 ]; then
 		printf 'error: Routly backup failed; inspect %s before removing any older backup\n' "$BACKUP_DEST" >&2
 	fi
@@ -104,32 +122,37 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-say 'Dumping Postgres in custom format.'
-"${compose[@]}" exec -T "$db_service" pg_dump -U "$db_user" -Fc "$db_name" > "$stage/routly.dump"
-
-say 'Stopping server and gateway for the media archive.'
+say 'Stopping server and gateway for a consistent database, media and environment snapshot.'
 # Set this before stop: a partial stop also needs a best-effort restart from the exit trap.
 media_stopped=true
 "${compose[@]}" stop server gateway
+say 'Dumping Postgres in custom format.'
+"${compose[@]}" exec -T "$db_service" pg_dump -U "$db_user" -Fc "$db_name" > "$stage/routly.dump"
 "${compose[@]}" run --rm --no-deps -T --entrypoint tar "$media_service" \
 	-C /media -cf - . > "$stage/media.tar"
+cp "$ROUTLY_ENV" "$stage/routly.env"
 "${compose[@]}" start server gateway
 media_stopped=false
 
-cp "$ROUTLY_ENV" "$stage/routly.env"
-
 if $remote; then
-	rclone copy "$stage" "$BACKUP_DEST/$backup_name"
+	rclone copy "$stage" "$partial"
+	rclone check --one-way "$stage" "$partial"
+	rclone copy "$partial" "$BACKUP_DEST/$backup_name"
 	rclone check --one-way "$stage" "$BACKUP_DEST/$backup_name"
+	: > "$stage/COMPLETE"
+	rclone copyto "$stage/COMPLETE" "$BACKUP_DEST/$backup_name/COMPLETE"
+	rclone purge "$partial"
 else
 	[ ! -e "$BACKUP_DEST/$backup_name" ] || die "backup already exists: $BACKUP_DEST/$backup_name"
-	[ ! -e "$BACKUP_DEST/$backup_name.partial" ] || die "partial backup already exists: $BACKUP_DEST/$backup_name.partial"
-	mkdir "$BACKUP_DEST/$backup_name.partial"
-	cp -a "$stage/." "$BACKUP_DEST/$backup_name.partial/"
-	cmp "$stage/routly.dump" "$BACKUP_DEST/$backup_name.partial/routly.dump" >/dev/null
-	cmp "$stage/media.tar" "$BACKUP_DEST/$backup_name.partial/media.tar" >/dev/null
-	cmp "$stage/routly.env" "$BACKUP_DEST/$backup_name.partial/routly.env" >/dev/null
-	mv "$BACKUP_DEST/$backup_name.partial" "$BACKUP_DEST/$backup_name"
+	[ ! -e "$partial" ] || die "partial backup already exists: $partial"
+	chmod 0755 "$stage"
+	: > "$stage/COMPLETE"
+	mkdir "$partial"
+	cp -a "$stage/." "$partial/"
+	cmp "$stage/routly.dump" "$partial/routly.dump" >/dev/null
+	cmp "$stage/media.tar" "$partial/media.tar" >/dev/null
+	cmp "$stage/routly.env" "$partial/routly.env" >/dev/null
+	mv "$partial" "$BACKUP_DEST/$backup_name"
 fi
 
 # Names, rather than object mtimes, make age-based retention behave the same on disk and object

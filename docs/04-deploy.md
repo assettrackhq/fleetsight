@@ -341,9 +341,15 @@ BACKUP_KEEP_DAYS=14
 ```
 
 Run once by hand and require success before enabling the daily timer. The rclone transfer is
-checked against the staged files; a mounted copy is compared byte for byte. Logs make a failed
-upload or prune visible instead of silently keeping only the local staging files (which are
-removed either way).
+checked against the staged files, then copied from `.partial` into a timestamped bundle whose
+`COMPLETE` marker is written last. A mounted copy is compared byte for byte before its rename.
+Logs make a failed upload or prune visible instead of silently keeping only the local staging
+files (which are removed either way). Retention removes only timestamped complete backups, never
+`.partial` directories. Inspect and discard an interrupted remote partial with:
+
+```sh
+BACKUP_DEST=routly-backup:routly /opt/routly/backup.sh --prune-partials
+```
 
 ```sh
 systemctl daemon-reload
@@ -353,9 +359,12 @@ systemctl enable --now routly-backup.timer
 systemctl list-timers routly-backup.timer
 ```
 
-The service also restarts the server and gateway if archiving fails, but inspect the service and
-containers after any failure. Do not regard a new directory at the destination as proof of a good
-backup: its dump must be listed and a restore must be drilled as below.
+The service stops the server and gateway while it takes the database dump, media tar and `.env`;
+the dump is transactionally consistent in itself, and this short stop coordinates its window with
+the captured media and environment. The service also restarts the server and gateway if archiving
+fails, but inspect the service and containers after any failure. Do not regard a new directory at
+the destination as proof of a good backup: it must have `COMPLETE`, its dump must be listed and a
+restore must be drilled as below.
 
 When `FS_S3_BUCKET` is set, clips and tachograph originals are in the bucket, not the media tar.
 The tar still carries the disk-only `live`, `n9m-probe`, `spool`, `clocks.json` and `usage.json`.
@@ -380,16 +389,22 @@ its camera/DNS settings before starting the replacement: two gateways must not r
 camera traffic. Use the same Routly release or a newer one, and Postgres 17 as in the compose
 file. The following assumes a checkout of that release and a root shell at its top level.
 
-1. **Fetch one complete backup and install its environment.** Choose `STAMP`, then use either the
-   rclone command or the mounted-path copy. Do not run `install.sh`: it is allowed to generate a
-   new environment when none exists, and a new `FS_SECRET_KEY` would make stored third-party keys
-   unreadable.
+1. **Fetch one complete backup and install its environment.** Nothing serves before the saved
+   environment is installed; the explicit `stop` below also covers an existing test installation.
+   Choose `STAMP`, then use either the rclone command or the mounted-path copy. Restore only a
+   bundle with `COMPLETE`; its absence means the upload may be incomplete even when the three
+   larger files are present. On root-squashed NFS, restore through rclone from the backup server's
+   local view: the private secret must not be made world-readable to get it past NFS permissions.
+   Do not run `install.sh`: it is allowed to generate a new environment when none exists, and a
+   new `FS_SECRET_KEY` would make stored third-party keys unreadable.
 
    ```sh
    STAMP=routly-20261224T020000Z
    RESTORE=/root/routly-restore
    mkdir -m 0700 "$RESTORE"
+   # Or, on a mounted destination: test -f "/mnt/routly-offhost/$STAMP/COMPLETE"
    rclone copy "routly-backup:routly/$STAMP" "$RESTORE"
+   test -f "$RESTORE/COMPLETE"
    # Or, on a mounted destination: cp -a "/mnt/routly-offhost/$STAMP/." "$RESTORE/"
 
    install -d -m 0755 /opt/routly
@@ -397,6 +412,7 @@ file. The following assumes a checkout of that release and a root shell at its t
    install -m 0755 deploy/postgres-init.sh /opt/routly/postgres-init.sh
    install -m 0600 "$RESTORE/routly.env" /opt/routly/.env
    cd /opt/routly
+   docker compose stop server gateway
    ```
 
 2. **Start only the empty database, then recreate its cluster-wide roles before restoring.** The
@@ -428,15 +444,14 @@ file. The following assumes a checkout of that release and a root shell at its t
    docker compose exec -T postgres sh /usr/local/bin/routly-app-role
    ```
 
-4. **Restore media into the empty volume as UID/GID 10001.** The one-off containers do not start
-   the application or its dependencies. `chown` covers both files and directories and matches the
-   non-root server and gateway users; do not leave the volume root-owned.
+4. **Restore media as the existing UID/GID 10001.** Both application containers use that user and
+   the backup tar is created from that same server image, so no privileged `chown` nor bypass of
+   `cap_drop: ALL` is necessary. The one-off container does not start the application or its
+   dependencies.
 
    ```sh
-   docker compose run --rm --no-deps -T --user root --entrypoint tar \
+   docker compose run --rm --no-deps -T --user 10001:10001 --entrypoint tar \
      server -C /media -xf - < "$RESTORE/media.tar"
-   docker compose run --rm --no-deps -T --user root --entrypoint chown \
-     server -R 10001:10001 /media
    ```
 
    If `.env` names an S3 bucket, restore the separately copied objects into that bucket before
