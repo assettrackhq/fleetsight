@@ -38,6 +38,12 @@ export const personByEmail = async (email: string): Promise<User | undefined> =>
     )
   )[0];
 
+/// Whether the address is in use on the install. People of a deleted organisation cannot sign in, but
+/// they keep theirs for the restore, so it is free for nobody else.
+export const emailTaken = async (email: string): Promise<boolean> =>
+  (await acrossOrgs(() => db.select({ id: user.id }).from(user).where(eq(user.email, email))))
+    .length > 0;
+
 /** The organisation a person belongs to, for the calls that find them before anyone signed in. */
 export const personOrg = async (id: string): Promise<string | undefined> =>
   (await acrossOrgs(() => db.select({ org: user.orgId }).from(user).where(eq(user.id, id))))[0]
