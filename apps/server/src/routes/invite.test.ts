@@ -19,7 +19,8 @@ vi.mock('../infra/mail.js', () => ({
 
 const { db } = await import('../db/client.js');
 const { eq } = await import('drizzle-orm');
-const { audit, user } = await import('../db/schema.js');
+const { acrossOrgs } = await import('../db/org.js');
+const { audit, invite: invitation, organization, user } = await import('../db/schema.js');
 const { env } = await import('../config/env.js');
 const { users } = await import('./users.js');
 
@@ -103,4 +104,19 @@ it('writes an audit row for the person an invitation makes', async () => {
   expect(rows).toEqual([
     expect.objectContaining({ actorId: joined?.id, actorName: 'Nina', target: joined?.id }),
   ]);
+});
+
+it('makes no invitation for the address of a person whose organisation is deleted', async () => {
+  await acrossOrgs(async () => {
+    await db.insert(organization).values({ id: 'org-gone', name: 'Gone', deletedAt: new Date() });
+    await db
+      .insert(user)
+      .values({ ...owner, orgId: 'org-gone', id: 'u-gone', email: 'gone@example.com' });
+  });
+  const res = await invite('gone@example.com', 'fleet.example.com');
+  expect(res.status).toBe(409);
+  expect(
+    await db.select().from(invitation).where(eq(invitation.email, 'gone@example.com')),
+  ).toEqual([]);
+  expect(mail.sent).toEqual([]);
 });

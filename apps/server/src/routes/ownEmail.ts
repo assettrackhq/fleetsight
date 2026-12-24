@@ -8,7 +8,7 @@ import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { MINUTE_MS } from '../config/time.js';
 import type { User } from '../db/schema.js';
-import { personByEmail } from '../domain/people/index.js';
+import { emailTaken } from '../domain/people/index.js';
 import { accountLetter, readSettings } from '../domain/settings/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { inBackground } from '../infra/background.js';
@@ -57,7 +57,7 @@ ownEmail.post('/', signedIn, async (c) => {
       const asks = `email-change:${me.id}`;
       return oneTry(c, asks, async () => {
         await noteFailure(asks);
-        if (await personByEmail(email)) {
+        if (await emailTaken(email)) {
           return c.json({ error: 'somebody already signs in with that address' }, 409);
         }
         const token = await makeEmailChange(me, email);
