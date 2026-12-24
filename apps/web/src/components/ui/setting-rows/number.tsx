@@ -38,8 +38,7 @@ export function NumberFieldRow({
   const format = show ?? ((n: number) => String(n));
   const shown = value === null ? '' : format(value);
   const draft = (parsed: number | null) => {
-    if (same(parsed, value)) return;
-    return onValue(parsed);
+    if (!same(parsed, value)) onValue(parsed);
   };
   return (
     <FieldRow
@@ -62,7 +61,9 @@ export function NumberFieldRow({
         const kept = parsed === null ? '' : format(parsed);
         // A valid value typed with another spelling takes the draft's display on leaving.
         if (text.trim() !== kept) return false;
-        return draft(parsed);
+        // The last keystroke drafted it already: a form that rounded or capped it holds another
+        // number, which the field goes back to.
+        return same(parsed, value);
       }}
     />
   );
