@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Routly off-host backup daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15m
+Unit=routly-backup.service
+
+[Install]
+WantedBy=timers.target

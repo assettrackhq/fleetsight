@@ -304,29 +304,182 @@ finish for up to `FS_SHUTDOWN_GRACE_SECONDS`, and closes the database before it 
 
 ## Backup
 
+`deploy/backup.sh` writes one timestamped directory containing a custom-format Postgres dump,
+a tar archive of the whole media volume and the install's `.env`. It copies that directory to an
+rclone remote or a mounted filesystem and only then prunes backups older than `BACKUP_KEEP_DAYS`
+(default 14 days). The dump runs while Postgres is up; the gateway and server stop for the media
+archive so no clip is changing while it is read, then start again. A failure stops the run with a
+non-zero status, and an exit trap makes a best-effort attempt to start those services again.
+
+The destination is required and must actually be another host or storage service. An rclone
+`remote:path` is the preferred form. An absolute path is accepted only on another mounted
+filesystem (for example NFS); the script compares device IDs with `.env` and both data volumes
+and refuses another directory on any of those filesystems. A directory elsewhere on `/`, including
+`/opt/routly/backups`, is **not** an off-host backup. The bundle contains fleet data and every
+secret in `.env`, so the remote must be private and access-controlled. An rclone `crypt` remote is
+appropriate when the storage provider is not trusted with plaintext.
+
+Run from a checkout, as root. Configure an off-host rclone remote with `rclone config` (run it as
+the same root user that the service uses), or mount the off-host filesystem before installing the
+units. Then:
+
 ```sh
-docker compose exec -T postgres pg_dump -U routly -Fc routly > routly.dump
-docker compose cp server:/media/. ./media
+install -m 0755 deploy/backup.sh /opt/routly/backup.sh
+install -m 0644 deploy/routly-backup.service deploy/routly-backup.timer /etc/systemd/system/
+install -m 0600 /dev/null /etc/routly-backup.conf
 ```
 
-The first command dumps the database while the server keeps running; `pg_restore -l
-routly.dump` lists what is in it. The second pulls the clips and tachograph files off the box onto
-its disk; when `FS_S3_BUCKET` is set they live in the bucket instead, while `live`, `n9m-probe`,
-`spool`, `clocks.json` and `usage.json` stay on the disk. Copy the bucket with the same CLI key,
-secret, region and endpoint as the switch:
+Put the following in `/etc/routly-backup.conf`, replacing the example destination. For a mounted
+destination use `BACKUP_DEST=/mnt/routly-offhost` instead. `ROUTLY_DIR`, `ROUTLY_ENV` and
+`ROUTLY_COMPOSE_FILE` can override the defaults `/opt/routly`, its `.env` and its `compose.yaml`;
+`BACKUP_WORK_DIR` chooses local scratch space, which must have room for a complete dump and media
+tar. These are separate from the install's `.env`, which the backup itself never edits.
 
 ```sh
-aws s3 sync s3://<bucket>/ ./media-backup --endpoint-url "$FS_S3_ENDPOINT"
+BACKUP_DEST=routly-backup:routly
+BACKUP_KEEP_DAYS=14
 ```
 
-Back up the five S3 settings alongside `.env`. That is the whole procedure.
+Run once by hand and require success before enabling the daily timer. The rclone transfer is
+checked against the staged files; a mounted copy is compared byte for byte. Logs make a failed
+upload or prune visible instead of silently keeping only the local staging files (which are
+removed either way).
 
-Row-level security is forced on every table that carries an `org_id`, so `pg_dump` has to run as
-a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, the superuser
-the image is created with (`FS_DB_PASSWORD`), which the command above uses, and `routly_app`
-(`FS_DB_APP_PASSWORD`), which the server connects as. The server's login is not a superuser, so the
-policies hold it like anyone else; it owns the database and may create roles, which the migrations
-need. `postgres-init.sh` creates it the first time the volume is empty, and `install.sh` runs it on
-every upgrade to keep the role's password and ownership in step with `.env`, so both passwords are
-set before the first `docker compose up`. Run as `routly_app` the dump fails, and with
-`--enable-row-security` it succeeds with every table empty.
+```sh
+systemctl daemon-reload
+systemctl start routly-backup.service
+systemctl status routly-backup.service
+systemctl enable --now routly-backup.timer
+systemctl list-timers routly-backup.timer
+```
+
+The service also restarts the server and gateway if archiving fails, but inspect the service and
+containers after any failure. Do not regard a new directory at the destination as proof of a good
+backup: its dump must be listed and a restore must be drilled as below.
+
+When `FS_S3_BUCKET` is set, clips and tachograph originals are in the bucket, not the media tar.
+The tar still carries the disk-only `live`, `n9m-probe`, `spool`, `clocks.json` and `usage.json`.
+Use a second bucket at the same endpoint as the automatic off-host object copy, with its own
+lifecycle retention; do not use the live bucket itself as its only backup. With the AWS settings
+from `.env`, this command can be scheduled alongside the timer (substitute a different bucket):
+
+```sh
+aws s3 sync s3://<bucket>/ s3://<backup-bucket>/routly/ \
+  --endpoint-url "$FS_S3_ENDPOINT"
+```
+
+Keep the AWS access key in root's environment or its standard root-only credentials files, not on
+a command line. The restore below must include this object copy as well as the three files in the
+backup bundle.
+
+### Restore onto a fresh host
+
+Use a fresh host with empty Docker volumes, Docker with the compose plugin, and enough storage
+for both the current media volume and what it will grow into. Keep the old host stopped or change
+its camera/DNS settings before starting the replacement: two gateways must not receive the same
+camera traffic. Use the same Routly release or a newer one, and Postgres 17 as in the compose
+file. The following assumes a checkout of that release and a root shell at its top level.
+
+1. **Fetch one complete backup and install its environment.** Choose `STAMP`, then use either the
+   rclone command or the mounted-path copy. Do not run `install.sh`: it is allowed to generate a
+   new environment when none exists, and a new `FS_SECRET_KEY` would make stored third-party keys
+   unreadable.
+
+   ```sh
+   STAMP=routly-20261224T020000Z
+   RESTORE=/root/routly-restore
+   mkdir -m 0700 "$RESTORE"
+   rclone copy "routly-backup:routly/$STAMP" "$RESTORE"
+   # Or, on a mounted destination: cp -a "/mnt/routly-offhost/$STAMP/." "$RESTORE/"
+
+   install -d -m 0755 /opt/routly
+   install -m 0644 deploy/compose.yaml deploy/Caddyfile /opt/routly/
+   install -m 0755 deploy/postgres-init.sh /opt/routly/postgres-init.sh
+   install -m 0600 "$RESTORE/routly.env" /opt/routly/.env
+   cd /opt/routly
+   ```
+
+2. **Start only the empty database, then recreate its cluster-wide roles before restoring.** The
+   database image and `postgres-init.sh` create the `routly` superuser and `routly_app` login and
+   take their passwords from the restored `.env`. `pg_dump` does not save roles, while ownership,
+   grants and forced row-level security in the dump refer to `fs_app` and `fs_system`, so create
+   those NOLOGIN roles explicitly. Do not use the application login to read the backup: unlike
+   `routly`, it cannot dump rows behind `FORCE ROW LEVEL SECURITY`.
+
+   ```sh
+   docker compose up -d --wait postgres
+   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U routly -d routly <<'SQL'
+   CREATE ROLE fs_app NOLOGIN;
+   CREATE ROLE fs_system NOLOGIN;
+   GRANT fs_app TO routly_app;
+   GRANT fs_system TO routly_app WITH INHERIT FALSE, SET TRUE;
+   SQL
+   ```
+
+3. **Restore the database before the server can run migrations.** A fresh database needs no drop
+   or clean. Keep ownership and ACLs from the dump: `--no-owner` would make restored objects belong
+   to the wrong role. `postgres-init.sh` afterwards reasserts the current role passwords, ownership
+   and grants; `routly_app` owns the database and application objects but remains `NOSUPERUSER` and
+   `NOBYPASSRLS`.
+
+   ```sh
+   docker compose exec -T postgres pg_restore -U routly -d routly --exit-on-error \
+     < "$RESTORE/routly.dump"
+   docker compose exec -T postgres sh /usr/local/bin/routly-app-role
+   ```
+
+4. **Restore media into the empty volume as UID/GID 10001.** The one-off containers do not start
+   the application or its dependencies. `chown` covers both files and directories and matches the
+   non-root server and gateway users; do not leave the volume root-owned.
+
+   ```sh
+   docker compose run --rm --no-deps -T --user root --entrypoint tar \
+     server -C /media -xf - < "$RESTORE/media.tar"
+   docker compose run --rm --no-deps -T --user root --entrypoint chown \
+     server -R 10001:10001 /media
+   ```
+
+   If `.env` names an S3 bucket, restore the separately copied objects into that bucket before
+   serving restored records. For a copy at the same endpoint:
+
+   ```sh
+   aws s3 sync s3://<backup-bucket>/routly/ s3://<bucket>/ \
+     --endpoint-url "$FS_S3_ENDPOINT"
+   ```
+
+5. **Start and inspect the whole install.** The server may run migrations from an older backup;
+   wait for health and read these logs before sending traffic to the new gateway.
+
+   ```sh
+   docker compose up -d
+   docker compose ps
+   docker compose logs --no-color server gateway
+   ```
+
+### Restore drill
+
+Do this on an isolated fresh host periodically, not merely after a disaster. A directory listing,
+a successful timer or `pg_restore -l` alone does not prove recovery.
+
+- [ ] Fetch a complete timestamped bundle, restore it by the steps above, and see every service
+      healthy with no database migration or ownership errors in the logs.
+- [ ] Check the database contains known pre-backup people and vehicles, rather than a newly seeded
+      empty install:
+
+  ```sh
+  docker compose exec -T postgres psql -U routly -d routly -c \
+    'SELECT (SELECT count(*) FROM "user") AS users, (SELECT count(*) FROM vehicle) AS vehicles;'
+  docker compose exec -T postgres pg_restore -l < "$RESTORE/routly.dump"
+  ```
+
+- [ ] Put a uniquely named sentinel under `/media` on the source before a drill backup. After the
+      restore, check that exact file with `docker compose exec -T server test -f
+      /media/<sentinel>`, download one older clip through the console, and download an older
+      tachograph original. Where object storage is enabled, those last two checks prove the object
+      copy, not the media tar.
+- [ ] Sign in as an existing user, confirm a known vehicle and its history, and check that the
+      gateway accepts a test device. Verify `.env` is mode 0600 and `FS_SECRET_KEY` still opens an
+      outside-service credential that was saved before the backup.
+- [ ] Check `/media` ownership is 10001:10001 and record the backup stamp, operator, date and
+      results. Fix failures and repeat the drill; the production backup is not trustworthy until
+      this pass is complete.
