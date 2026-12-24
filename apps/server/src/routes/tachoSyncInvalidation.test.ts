@@ -1,9 +1,10 @@
 // A pass that started against one link must not finish against another, or after the organization
 // is deleted: its late completion leaves the new link without a result and imports nothing stale.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, afterEach, expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Jobs } from '../ports/index.js';
 
@@ -11,6 +12,19 @@ const KEY = 'tachosync-key-for-invalidation';
 const ROOT = '3f1c2a54-1d1e-4c55-9a0e-1f2a3b4c5d6e';
 const CHILD = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const CARD = readFileSync(join(import.meta.dirname, '../domain/tacho/fixtures/card-gen1.ddd'));
+const VIN = 'WDB9634031L123456';
+/// The sample VU file with its masked VIN written over by a real-looking one, so it can match.
+const VU = (() => {
+  const bytes = Buffer.from(
+    readFileSync(join(import.meta.dirname, '../domain/tacho/fixtures/vu-gen1.ddd')),
+  );
+  bytes.write(VIN, 390, 'latin1');
+  return bytes;
+})();
+const storedKey = (bytes: Uint8Array) =>
+  `tacho/routly-core/${createHash('sha256').update(bytes).digest('hex')}`;
+let listing: 'driver' | 'vehicle' = 'driver';
+let downloadBytes: Buffer = CARD;
 
 type Hold = {
   arrived: Promise<void>;
@@ -19,10 +33,10 @@ type Hold = {
   release: () => void;
 };
 let heldList: Hold | null = null;
-const holdNextList = (): Hold => {
+const holdOf = (): Hold => {
   let signal = () => {};
   let release = () => {};
-  const hold: Hold = {
+  return {
     arrived: new Promise<void>((done) => {
       signal = done;
     }),
@@ -32,6 +46,9 @@ const holdNextList = (): Hold => {
     signal: () => signal(),
     release: () => release(),
   };
+};
+const holdNextList = (): Hold => {
+  const hold = holdOf();
   heldList = hold;
   return hold;
 };
@@ -76,16 +93,24 @@ const remote: Server = createServer(async (req, res) => {
         held.signal();
         await held.released;
       }
-      return send(200, page([item(url.searchParams.get('CompanyId') ?? ROOT)]));
+      return send(
+        200,
+        page(listing === 'driver' ? [item(url.searchParams.get('CompanyId') ?? ROOT)] : []),
+      );
     }
-    if (url.pathname === '/v1/VehicleFiles') return send(200, page([]));
+    if (url.pathname === '/v1/VehicleFiles') {
+      return send(
+        200,
+        page(listing === 'vehicle' ? [item(url.searchParams.get('CompanyId') ?? ROOT)] : []),
+      );
+    }
     if (url.pathname.endsWith('/Download')) {
       downloads += 1;
       res.writeHead(200, {
         'content-type': 'application/octet-stream',
-        'content-length': String(CARD.length),
+        'content-length': String(downloadBytes.length),
       });
-      return res.end(CARD);
+      return res.end(downloadBytes);
     }
     send(404, { statusCode: 404, message: 'Not found', entries: [] });
   } catch {
@@ -104,12 +129,24 @@ process.env.FS_SECRET_KEY = 'a secret long enough to seal a key with';
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs } = await import('../db/org.js');
-const { tachoFile, tachoSync, user } = await import('../db/schema.js');
+const {
+  ORG,
+  organization,
+  tachoFile,
+  tachoLock,
+  tachoSync,
+  tachoSyncSeen,
+  tachoUnit,
+  user,
+  vehicle,
+} = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { timerJobs } = await import('../ports/timers.js');
 const { buildApp } = await import('../app.js');
-const { defaultInstallName, softDeleteOrganization } = await import('../domain/settings/index.js');
+const { defaultInstallName, restoreOrganization, softDeleteOrganization } = await import(
+  '../domain/settings/index.js'
+);
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -153,6 +190,29 @@ const jobs: Jobs = {
     return started;
   },
 };
+let heldWrite: Hold | null = null;
+const mediaPort = deps().media;
+const realWrite = mediaPort.write.bind(mediaPort);
+mediaPort.write = async (key, bytes) => {
+  const held = heldWrite;
+  if (held) {
+    heldWrite = null;
+    held.signal();
+    await held.released;
+  }
+  await realWrite(key, bytes);
+};
+const holdNextImport = (): Hold => {
+  const hold = holdOf();
+  heldWrite = hold;
+  return hold;
+};
+
+afterEach(() => {
+  listing = 'driver';
+  downloadBytes = CARD;
+});
+
 const app = buildApp({ ...deps(), jobs });
 
 const signedIn = await app.request('/v1/auth/sign-in', {
@@ -185,6 +245,24 @@ async function startAndHold(): Promise<Hold> {
   expect(startedRuns.length).toBe(before + 1);
   await hold.arrived;
   return hold;
+}
+
+async function startAndHoldImport(): Promise<Hold> {
+  const hold = holdNextImport();
+  const before = startedRuns.length;
+  const res = await call('POST', '/v1/tacho/sync/run');
+  expect(res.status).toBe(200);
+  expect(startedRuns.length).toBe(before + 1);
+  await hold.arrived;
+  return hold;
+}
+
+async function noImportStored(bytes: Uint8Array): Promise<void> {
+  expect(await acrossOrgs(() => db.select().from(tachoFile))).toEqual([]);
+  expect(await acrossOrgs(() => db.select().from(tachoSyncSeen))).toEqual([]);
+  expect(await db.select().from(tachoUnit)).toEqual([]);
+  expect(await db.select().from(tachoLock)).toEqual([]);
+  expect(await mediaPort.size(storedKey(bytes))).toBeNull();
 }
 
 async function settle(): Promise<void> {
@@ -238,4 +316,93 @@ it('leaves the link without a result when the organization is deleted during the
   expect(row?.lastRunAt).toBeNull();
   expect(row?.lastError).toBeNull();
   expect(downloads).toBe(0);
+});
+
+it('keeps no archive, unit or media when the link is removed during the import', async () => {
+  await restoreOrganization(ORG);
+  await db
+    .insert(vehicle)
+    .values({ id: 'u-sync-vu', ident: 'u-sync-vu', name: 'Sync van', vin: VIN });
+  listing = 'vehicle';
+  downloadBytes = VU;
+  expect((await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: ROOT })).status).toBe(200);
+  const hold = await startAndHoldImport();
+  let unlinked: Response;
+  try {
+    unlinked = await call('DELETE', '/v1/tacho/sync');
+  } finally {
+    hold.release();
+  }
+  expect(unlinked.status).toBe(200);
+  await settle();
+  await noImportStored(VU);
+  expect((await json<State>(call('GET', '/v1/tacho/sync'))).imported).toBe(0);
+  expect((await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: ROOT })).status).toBe(200);
+  expect(await json<State>(call('GET', '/v1/tacho/sync'))).toMatchObject({ imported: 0 });
+});
+
+it('keeps no archive or media when the link is replaced during the import', async () => {
+  expect((await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: ROOT })).status).toBe(200);
+  const hold = await startAndHoldImport();
+  let relinked: Response;
+  try {
+    relinked = await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: CHILD });
+  } finally {
+    hold.release();
+  }
+  expect(relinked.status).toBe(200);
+  await settle();
+  await noImportStored(CARD);
+  expect(await json<State>(call('GET', '/v1/tacho/sync'))).toMatchObject({
+    configured: true,
+    company: { id: CHILD },
+    checkpoint: null,
+    lastRunAt: null,
+    lastError: null,
+    imported: 0,
+  });
+});
+
+it('keeps no archive or media when the same company is linked again during the import', async () => {
+  expect((await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: ROOT })).status).toBe(200);
+  const hold = await startAndHoldImport();
+  let relinked: Response;
+  try {
+    await new Promise((done) => setTimeout(done, 10));
+    relinked = await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: ROOT });
+  } finally {
+    hold.release();
+  }
+  expect(relinked.status).toBe(200);
+  await settle();
+  await noImportStored(CARD);
+  expect(await json<State>(call('GET', '/v1/tacho/sync'))).toMatchObject({
+    configured: true,
+    company: { id: ROOT },
+    checkpoint: null,
+    lastRunAt: null,
+    lastError: null,
+    imported: 0,
+  });
+});
+
+it('keeps no archive or media when the organization is deleted during the import', async () => {
+  await db.delete(vehicle);
+  expect((await call('PUT', '/v1/tacho/sync', { apiKey: KEY, companyId: ROOT })).status).toBe(200);
+  const hold = await startAndHoldImport();
+  let deleted: Awaited<ReturnType<typeof softDeleteOrganization>>;
+  try {
+    deleted = await softDeleteOrganization(defaultInstallName);
+  } finally {
+    hold.release();
+  }
+  expect(deleted).toEqual({ ok: true });
+  await settle();
+  await noImportStored(CARD);
+  const [row] = await acrossOrgs(() => db.select().from(tachoSync));
+  expect(row?.checkpoint).toBeNull();
+  expect(row?.lastRunAt).toBeNull();
+  expect(row?.lastError).toBeNull();
+  await restoreOrganization(ORG);
+  expect((await acrossOrgs(() => db.select().from(organization)))[0]?.deletedAt).toBeNull();
 });

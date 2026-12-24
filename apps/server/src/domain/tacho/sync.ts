@@ -5,7 +5,7 @@ import { and, count, eq, isNotNull } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { db, detached } from '../../db/client.js';
+import { db, detached, type Tx } from '../../db/client.js';
 import { currentOrg, withOrg } from '../../db/org.js';
 import { tachoSync, tachoSyncSeen } from '../../db/schema.js';
 import { log } from '../../infra/log.js';
@@ -18,6 +18,7 @@ import {
   TachoSyncError,
 } from '../../infra/tachosync.js';
 import { jobs } from '../../ports/index.js';
+import { lockKey } from '../core/index.js';
 import { lockLiveOrganization, organizationIsLive } from '../settings/index.js';
 import { intake } from './files.js';
 
@@ -36,6 +37,11 @@ const sameLink = (left: LinkIdentity, right: LinkIdentity) =>
   left.linkedAt.getTime() === right.linkedAt.getTime();
 
 const sealContext = () => `tachosync:${currentOrg()}`;
+/// One transaction-scoped lock per organization orders link changes, guarded imports and the pass's
+/// final write. Where a writer also takes the organization row lock and the link row, it takes this
+/// key first. Deletion needs no advisory lock: its `update` on the organization row waits for the
+/// `key share` that guarded imports and final writes hold.
+const syncKey = (org: string) => `tacho-sync:${org}`;
 
 function refusal(e: unknown): SyncRefusal {
   if (!(e instanceof TachoSyncError)) throw e;
@@ -102,9 +108,16 @@ export async function linkSync(
   if (!company) return { error: 'this API key does not reach that company', status: 400 };
   const sealed = seal(apiKey, sealContext());
   await db.transaction(async (tx) => {
-    const [earlier] = await tx.select({ companyId: tachoSync.companyId }).from(tachoSync);
-    if (earlier && earlier.companyId !== companyId) await tx.delete(tachoSyncSeen);
+    await lockKey(syncKey(currentOrg()));
+    const [earlier] = await tx
+      .select({ companyId: tachoSync.companyId, linkedAt: tachoSync.linkedAt })
+      .from(tachoSync);
+    const sameCompany = earlier?.companyId === companyId;
+    if (!sameCompany) await tx.delete(tachoSyncSeen);
     const row = { companyId, companyName: company.name, apiKey: sealed };
+    /// Advances even when two replacements land in the same millisecond, so every pass's identity
+    /// check sees the new link generation.
+    const linkedAt = new Date(Math.max(Date.now(), (earlier?.linkedAt.getTime() ?? 0) + 1));
     await tx
       .insert(tachoSync)
       .values(row)
@@ -112,9 +125,9 @@ export async function linkSync(
         target: tachoSync.orgId,
         set: {
           ...row,
-          linkedAt: new Date(),
+          linkedAt,
           lastError: null,
-          ...(earlier?.companyId === companyId ? {} : { checkpoint: null, lastRunAt: null }),
+          ...(sameCompany ? {} : { checkpoint: null, lastRunAt: null }),
         },
       });
   });
@@ -123,6 +136,7 @@ export async function linkSync(
 
 export async function unlinkSync(): Promise<boolean> {
   return db.transaction(async (tx) => {
+    await lockKey(syncKey(currentOrg()));
     await tx.delete(tachoSyncSeen);
     const gone = await tx.delete(tachoSync).returning({ orgId: tachoSync.orgId });
     return gone.length > 0;
@@ -150,25 +164,16 @@ async function stillCurrent(link: Link, org: string): Promise<boolean> {
   return now !== undefined && sameLink(now, link);
 }
 
-/** Marks a download seen only while the same link and a live organization still hold it. */
-async function markSeen(
-  link: Link,
-  org: string,
-  kind: RemoteKind,
-  remoteId: string,
-  fileId: string,
-): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    if (!(await lockLiveOrganization(tx, 'key share'))) return false;
-    const [now] = await tx
-      .select(identity)
-      .from(tachoSync)
-      .where(eq(tachoSync.orgId, org))
-      .for('update');
-    if (!now || !sameLink(now, link)) return false;
-    await tx.insert(tachoSyncSeen).values({ kind, remoteId, fileId }).onConflictDoNothing();
-    return true;
-  });
+/** Holds the link and organization the pass started from until the transaction ends. */
+async function lockCurrentLink(tx: Tx, link: Link, org: string): Promise<boolean> {
+  await lockKey(syncKey(org));
+  if (!(await lockLiveOrganization(tx, 'key share'))) return false;
+  const [now] = await tx
+    .select(identity)
+    .from(tachoSync)
+    .where(eq(tachoSync.orgId, org))
+    .for('update');
+  return now !== undefined && sameLink(now, link);
 }
 
 /**
@@ -230,7 +235,7 @@ export async function syncOnce(
   }
   if (!(await current())) return syncState();
   const saved = await db.transaction(async (tx) => {
-    if (!(await lockLiveOrganization(tx, 'key share'))) return false;
+    if (!(await lockCurrentLink(tx, link, org))) return false;
     const updated = await tx
       .update(tachoSync)
       .set({
@@ -238,14 +243,7 @@ export async function syncOnce(
         lastError: summary(failures),
         ...(failures.length ? {} : { checkpoint: now }),
       })
-      .where(
-        and(
-          eq(tachoSync.orgId, org),
-          eq(tachoSync.companyId, link.companyId),
-          eq(tachoSync.apiKey, link.apiKey),
-          eq(tachoSync.linkedAt, link.linkedAt),
-        ),
-      )
+      .where(eq(tachoSync.orgId, org))
       .returning({ orgId: tachoSync.orgId });
     return updated.length > 0;
   });
@@ -275,8 +273,20 @@ async function pullKind(
       try {
         const bytes = await remoteDownload(apiKey, kind, item.id);
         if (!(await current())) return false;
-        const { file } = await intake(bytes, { fileName: item.fileName, source: 'tachosync' });
-        if (!(await markSeen(link, org, kind, item.id, file.id))) return false;
+        const taken = await intake(
+          bytes,
+          { fileName: item.fileName, source: 'tachosync' },
+          {
+            guard: (tx) => lockCurrentLink(tx, link, org),
+            record: async (tx, fileId) => {
+              await tx
+                .insert(tachoSyncSeen)
+                .values({ kind, remoteId: item.id, fileId })
+                .onConflictDoNothing();
+            },
+          },
+        );
+        if ('cancelled' in taken) return false;
       } catch (e) {
         if (!(await current())) return false;
         failures.push(`${item.fileName ?? item.id}: ${reason(e)}`);
