@@ -36,6 +36,7 @@ const OWN_GRAPH = [
   'screens/monitoring/replay/still.test.ts',
   'screens/monitoring/replay/tools.test.tsx',
   'screens/objects/Shell.test.tsx',
+  'screens/objects/Tacho/sync.test.tsx',
   'screens/objects/UnitViews/index.test.tsx',
   'screens/reports/ReportList.test.tsx',
   'screens/reports/export.test.ts',
@@ -63,8 +64,8 @@ const OWN_GRAPH = [
   'screens/video/Library/panel.test.tsx',
 ];
 
-// Coverage counts the console's own source, not its tests, test helpers, stories or the messages
-// Paraglide compiles into the tree as generated artifacts.
+// Coverage counts the console's own source, not tests, test helpers, stories, generated Paraglide
+// messages or type declarations. src/mock/** stays included: the demo build ships it from main.tsx.
 export default defineConfig(
   mergeConfig(viteConfig, {
     test: {
@@ -93,6 +94,7 @@ export default defineConfig(
         include: ['src/**/*.{ts,tsx}'],
         exclude: [
           'src/**/*.test.{ts,tsx}',
+          'src/**/*.d.ts',
           'src/**/*.stories.{ts,tsx}',
           'src/paraglide/**',
           'src/stories/**',
