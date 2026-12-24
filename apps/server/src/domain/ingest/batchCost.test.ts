@@ -14,7 +14,7 @@ const UNITS = 50;
 const PER_UNIT = 10;
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const MINUTE = 60_000;
-const STATEMENTS_FOR_SPEED = 46;
+const STATEMENTS_FOR_SPEED = 47; // One more to notice a swept speed episode still within its silence.
 
 let statements = 0;
 const execute = PglitePreparedQuery.prototype.execute;
