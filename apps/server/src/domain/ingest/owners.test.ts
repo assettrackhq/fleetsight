@@ -9,11 +9,10 @@ ports.install({ ...ports.deps(), org: undefined });
 
 const { db } = await import('../../db/client.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
-const { eachOrg } = await import('../core/index.js');
 const { batchQueue, organization, sdRequest, telemetry, vehicle } = await import(
   '../../db/schema.js'
 );
-const { drainQueue, queueBatch } = await import('./index.js');
+const { drainQueue, queueBatch, INTAKE } = await import('./index.js');
 const { splitByOrg } = await import('./owners.js');
 
 const control = vi.hoisted(() => ({
@@ -103,8 +102,8 @@ it('sends a unit with no vehicle to the install’s own organisation when it has
 
 it('queues one row per organisation and stores each unit’s fixes as its owner’s', async () => {
   await queueBatch(batch);
-  // One drain sees all organisations; the job's next organisation finds an empty queue.
-  await eachOrg(() => drainQueue());
+  // Wait with the scheduler: a separate manual drain races the automatic intake run.
+  await ports.jobs().run(INTAKE);
   expect(await acrossOrgs(() => db.select().from(batchQueue))).toEqual([]);
   const stored = await acrossOrgs(() =>
     db

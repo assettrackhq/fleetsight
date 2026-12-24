@@ -205,6 +205,65 @@ it('preserves the transitive hold behind a waiting batch', async () => {
   expect([waiting?.tries, between?.tries, last?.tries]).toEqual([1, 0, 0]);
 });
 
+it('keeps an active uploads-only row for its retry bookkeeping', async () => {
+  await db.insert(sdRequest).values({
+    id: 'pull-queue-upload',
+    vehicleId: 'veh-queue',
+    channels: [1],
+    from: new Date(Date.UTC(2026, 4, 4, 8)),
+    to: new Date(Date.UTC(2026, 4, 4, 9)),
+    mediaIds: [],
+    status: 'running',
+    sentAt: new Date(Date.UTC(2026, 4, 4, 8)),
+  });
+  const upload: IngestBatch = {
+    gateway: 'test',
+    sentAt: new Date().toISOString(),
+    uploads: [{ requestId: 'pull-queue-upload', at: '2026-12-04T08:00:00.000Z', result: 1 }],
+  };
+  const rows = await db
+    .insert(batchQueue)
+    .values([
+      { batch: upload, units: [] },
+      { batch: batch(48, OTHER), units: [OTHER] },
+    ])
+    .returning({ seq: batchQueue.seq });
+  const first = rows[0]?.seq;
+  const started = deferred();
+  const slow = deferred();
+  const otherFinished = deferred();
+  let attempts = 0;
+  control.ingest = async (_sent, seq) => {
+    if (seq === first) {
+      attempts += 1;
+      started.resolve();
+      await slow.promise;
+      throw new Error('upload retry later');
+    }
+    await started.promise;
+    otherFinished.resolve();
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  const running = drainQueue();
+  try {
+    await started.promise;
+    await otherFinished.promise;
+    await vi.waitFor(async () => {
+      expect((await queued()).every((row) => row.seq !== rows[1]?.seq)).toBe(true);
+    });
+    expect(attempts).toBe(1);
+    const [stillRunning] = await queued();
+    expect(stillRunning).toMatchObject({ seq: first, tries: 1, retryAt: null });
+  } finally {
+    slow.resolve();
+    expect(await running).toBe(1);
+    control.ingest = null;
+  }
+  const [waiting] = await queued();
+  expect(waiting).toMatchObject({ seq: first, tries: 1, error: 'upload retry later' });
+  expect(waiting?.retryAt?.getTime()).toBeGreaterThan(Date.now());
+});
+
 it('waits for active siblings when queue bookkeeping rejects', async () => {
   await db.insert(batchQueue).values([
     { batch: batch(46), units: [IDENT] },

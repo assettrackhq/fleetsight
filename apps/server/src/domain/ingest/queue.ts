@@ -93,16 +93,14 @@ async function runHead(head: Head): Promise<boolean> {
     /// instead of being tried on every start.
     const tries = head.tries + 1;
     const setAside = tries >= limits.intake.mostTries;
-    /// A stale scan must not apply and count a completed queue row again.
+    /// A stale scan must not apply and count a completed queue row again. An unsuccessful claim
+    /// belongs to an active earlier attempt or a row already gone; neither needs another delete.
     const claimed = await db
       .update(batchQueue)
       .set({ tries })
       .where(and(eq(batchQueue.seq, head.seq), eq(batchQueue.tries, head.tries)))
       .returning({ seq: batchQueue.seq });
-    if (!claimed.length) {
-      await db.delete(batchQueue).where(eq(batchQueue.seq, head.seq));
-      return false;
-    }
+    if (!claimed.length) return false;
     try {
       await applyHead(head);
     } catch (err) {
@@ -153,7 +151,9 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
         );
         const held = new Set<string>();
         for (const run of active.values()) for (const key of unitKeys(run.head)) held.add(key);
-        const ready = readyHeads(heads, Date.now(), held, limits.intake.atOnce - active.size);
+        /// Uploads-only batches have no unit keys, so active seqs must also stay out of the scan.
+        const candidates = heads.filter((head) => !active.has(head.seq));
+        const ready = readyHeads(candidates, Date.now(), held, limits.intake.atOnce - active.size);
         for (const head of ready) {
           const done = runHead(head)
             .then((appliedOne) => {
