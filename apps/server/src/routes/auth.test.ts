@@ -16,6 +16,9 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
+// Read the proxy's hop as the caller, so the rate-limit test does not share one empty test address.
+process.env.FS_TRUSTED_PROXIES = '1';
+
 const { db } = await import('../db/client.js');
 const { audit, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
@@ -239,6 +242,26 @@ it('records each accepted preference change with the person as target', async ()
       { action: 'users.notifying', actorId: owner.id, target: owner.id },
     ]),
   );
+});
+
+it('caps password checks from one address even when every try names another account', async () => {
+  const { limits } = await import('../config/limits.js');
+  const headers = { 'content-type': 'application/json', 'x-forwarded-for': '192.0.2.44' };
+  const tryAnother = (index: number) =>
+    app.request('/v1/auth/sign-in', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: `unknown-${index}@example.com`, password: 'not the password' }),
+    });
+  for (let index = 0; index < limits.access.signInStarts; index += 1) {
+    expect((await tryAnother(index)).status).toBe(401);
+  }
+  const held = await tryAnother(limits.access.signInStarts);
+  expect(held.status).toBe(429);
+  expect(Number(held.headers.get('retry-after'))).toBeGreaterThan(0);
+
+  /// Another address can still try its own password.
+  expect(await signIn()).toBeTruthy();
 });
 
 it('checks one password at a time for an address, and turns a burst away', async () => {
