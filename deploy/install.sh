@@ -144,6 +144,8 @@ env_line() {
 env_set() {
 	key=$1
 	sed "/^[[:space:]]*$key=/d" .env > .env.new
+	# sed keeps a missing final newline, which would join the new line to the operator's last one.
+	[ -z "$(tail -c 1 .env.new)" ] || printf '\n' >> .env.new
 	env_line "$key" "$2" >> .env.new
 	cat .env.new > .env
 	rm .env.new
