@@ -42,6 +42,96 @@ it('spends no second attempt on candidates clamped to the same start', async () 
   expect(proved?.holeStart).toBe(later.toISOString());
 });
 
+it('shares two chunks across every failed candidate in a turn', async () => {
+  const hole = {
+    from: '2026-05-04T08:00:00.000Z',
+    to: '2026-05-04T08:20:00.000Z',
+  };
+  const starts = [0, 1, 2, 3].map((hour) => new Date(Date.parse(hole.from) + hour * 3_600_000));
+  const pending: Pending = { from: hole.from, ask: 'four' };
+  let reads = 0;
+  await expect(
+    aroundHole(
+      'four-candidates',
+      'placed',
+      hole,
+      starts.map((at) => ({ at, requested: at })),
+      pending,
+      {
+        cursor: (row) => row,
+        plan: async (at) => at,
+        dry: async () => ({ pending, feeder: {} as Feeder }),
+        feed: async () => {
+          reads += 1;
+          throw new Error(`unreadable ${reads}`);
+        },
+        proved: () => pending,
+      },
+    ),
+  ).rejects.toThrow('unreadable 2');
+  expect(reads).toBe(2);
+});
+
+it('prepares a new feeder after a chunk fails and resumes its candidates next turn', async () => {
+  const hole = {
+    from: '2026-05-04T08:00:00.000Z',
+    to: '2026-05-04T08:20:00.000Z',
+  };
+  const starts: [Date, Date] = [new Date(hole.from), new Date(Date.parse(hole.from) + 3_600_000)];
+  const pending: Pending = { from: hole.from, ask: 'failed-feed' };
+  type StatefulFeeder = { value: number; shouldFail: boolean };
+  let prepared = 0;
+  let reads = 0;
+  const work = {
+    cursor: (row: Pending) => row,
+    plan: async (at: Date) => at,
+    dry: async (at: Date) => {
+      prepared += 1;
+      return {
+        pending: { ...pending, from: at.toISOString() },
+        feeder: { value: 0, shouldFail: prepared === 1 } as unknown as Feeder,
+      };
+    },
+    feed: async (row: Pending, feeder: Feeder) => {
+      reads += 1;
+      const held = feeder as unknown as StatefulFeeder;
+      /// A fresh feeder is required after each failure: advanced state must not feed the
+      /// old cursor again on the next turn.
+      expect(held.value).toBe(0);
+      held.value += 1;
+      if (held.shouldFail) {
+        held.shouldFail = false;
+        throw new Error('failed after advancing state');
+      }
+      return {
+        ...row,
+        next: row.from === starts[0].toISOString() ? hole.to : hole.from,
+        after: true,
+      };
+    },
+    proved: (_at: Date, requested: Date) => ({
+      ...pending,
+      holeStart: requested.toISOString(),
+    }),
+  };
+  const candidates = starts.map((at) => ({ at, requested: at }));
+  expect(await aroundHole('failed-feed', 'placed', hole, candidates, pending, work)).toBe(pending);
+  expect(reads).toBe(2);
+  expect(prepared).toBe(2);
+
+  const recovered = await aroundHole(
+    'failed-feed',
+    'placed',
+    hole,
+    candidates.slice(0, 1),
+    pending,
+    work,
+  );
+  expect(recovered.holeStart).toBe(starts[0].toISOString());
+  expect(reads).toBe(3);
+  expect(prepared).toBe(3);
+});
+
 it('forgets the sensor span of an unfinished probe when a new ask starts', async () => {
   const hole = {
     from: '2026-05-04T08:00:00.000Z',

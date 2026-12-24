@@ -61,10 +61,17 @@ async function feedHoleProbe(
     probe = { attempt, passed: false, ...(await prepare()) };
     cache.set(key, probe);
   }
-  const row = await feed(probe.pending, probe.feeder);
-  if (!row || isPast(hole, cursor(row))) probe.passed = true;
-  else probe.pending = row;
-  return probe;
+  try {
+    const row = await feed(probe.pending, probe.feeder);
+    if (!row || isPast(hole, cursor(row))) probe.passed = true;
+    else probe.pending = row;
+    return probe;
+  } catch (err) {
+    /// The feeder holds mutable lane, trip and thread states. Replaying the old cursor through its
+    /// partially advanced state would compute wrong intervals, so a failed try is prepared afresh.
+    cache.delete(key);
+    throw err;
+  }
 }
 
 export function forgetHoleProbe(vehicleId: string): void {
