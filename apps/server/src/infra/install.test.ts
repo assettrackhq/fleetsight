@@ -1,7 +1,7 @@
 // Runs deploy/install.sh in a folder of its own, against this checkout's deploy files and a `docker`
 // that only records its arguments. `id` answers as root, which the script insists on.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,15 +9,22 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 
 const deploy = fileURLToPath(new URL('../../../../deploy', import.meta.url));
 
-const DOCKER = `#!/bin/sh
-printf '%s\\n' "$*" >> "$FS_DIR/calls"
-case "$*" in *"ps --status running"*) echo postgres ;; esac
-`;
-
 let dir: string;
+function useDocker(cases: string) {
+  writeFileSync(
+    join(dir, 'docker'),
+    `#!/bin/sh
+printf '%s\\n' "$*" >> "$FS_DIR/calls"
+case "$*" in
+${cases}
+esac
+`,
+    { mode: 0o755 },
+  );
+}
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'routly-install-'));
-  writeFileSync(join(dir, 'docker'), DOCKER, { mode: 0o755 });
+  useDocker('*"ps --status running"*) echo postgres ;;');
   writeFileSync(join(dir, 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -50,4 +57,42 @@ it.each([
   const { status, said, env } = install(`${BEFORE}FS_S3_SECRET=abc${end}`);
   expect(status, said).toBe(0);
   expect(env).toBe(`${AFTER}FS_S3_SECRET=abc\n${TAGS}`);
+});
+
+it('starts a stopped Postgres and dumps it before the server starts', () => {
+  useDocker(`*"ps --status running"*) ;;
+*"up -d --wait postgres"*) ;;
+*"exec -T postgres pg_dump"*) printf 'dump' ;;`);
+  const { status, said, calls } = install(BEFORE);
+  expect(status, said).toBe(0);
+  const dumps = readdirSync(dir).filter((name) => /^routly-pre-upgrade-.*\.dump$/.test(name));
+  expect(dumps).toHaveLength(1);
+  const dumpFile = dumps[0];
+  if (dumpFile === undefined) throw new Error('no pre-upgrade dump was written');
+  expect(readFileSync(join(dir, dumpFile), 'utf8')).toBe('dump');
+  const startPostgres = calls.indexOf('compose up -d --wait postgres');
+  const dump = calls.findIndex((call) => call.startsWith('compose exec -T postgres pg_dump'));
+  const startServer = calls.indexOf('compose up -d');
+  expect(startPostgres).toBeGreaterThanOrEqual(0);
+  expect(dump).toBeGreaterThan(startPostgres);
+  expect(startServer).toBeGreaterThan(dump);
+  expect(said).toContain('Pre-upgrade dump complete');
+});
+
+it('warns and continues when Postgres cannot start for the dump', () => {
+  useDocker(`*"ps --status running"*) ;;
+*"up -d --wait postgres"*)
+	if [ ! -f "$FS_DIR/start-failed" ]; then
+		: > "$FS_DIR/start-failed"
+		echo 'cannot start postgres' >&2
+		exit 1
+	fi
+	;;
+*"exec -T postgres pg_dump"*) printf 'dump' ;;`);
+  const { status, said, calls } = install(BEFORE);
+  expect(status, said).toBe(0);
+  expect(said).toContain('WARNING: the pre-upgrade dump failed; continuing without it.');
+  expect(calls).toContain('compose pull');
+  expect(calls.filter((call) => call === 'compose up -d --wait postgres')).toHaveLength(2);
+  expect(readdirSync(dir).filter((name) => name.startsWith('routly-pre-upgrade-'))).toEqual([]);
 });

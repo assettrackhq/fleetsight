@@ -216,13 +216,25 @@ env_set FS_GATEWAY_TAG "$FS_GATEWAY_TAG"
 chmod 600 .env
 
 # The server migrates on start, so preserve the pre-migration database before any container is
-# restarted. A failed dump is loud but does not strand an install whose database is already down.
-if [ "$upgrade" = yes ] && docker compose ps --status running --services | grep -qx postgres; then
+# restarted. A stopped Postgres is started first so its database can still be dumped; when
+# Postgres cannot start or the dump fails, the warning is loud but does not strand an install
+# whose database is already down.
+if [ "$upgrade" = yes ]; then
 	backup="routly-pre-upgrade-$(date -u +%Y%m%dT%H%M%SZ).dump"
-	say "Taking the pre-upgrade database dump $DIR/$backup."
-	if docker compose exec -T postgres pg_dump -U routly -Fc routly > "$backup"; then
-		say "Pre-upgrade dump complete: $DIR/$backup"
-	else
+	dumped=no
+	can_dump=yes
+	if ! docker compose ps --status running --services | grep -qx postgres; then
+		say "Starting Postgres to take the pre-upgrade dump."
+		docker compose up -d --wait postgres || can_dump=no
+	fi
+	if [ "$can_dump" = yes ]; then
+		say "Taking the pre-upgrade database dump $DIR/$backup."
+		if docker compose exec -T postgres pg_dump -U routly -Fc routly > "$backup"; then
+			say "Pre-upgrade dump complete: $DIR/$backup"
+			dumped=yes
+		fi
+	fi
+	if [ "$dumped" = no ]; then
 		rm -f "$backup"
 		say "WARNING: the pre-upgrade dump failed; continuing without it."
 	fi
