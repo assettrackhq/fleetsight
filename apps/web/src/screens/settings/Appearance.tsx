@@ -5,9 +5,9 @@
 
 import type { Appearance as Look } from '@routly/contract';
 import { ACCENTS, MOTIONS, THEMES, THOUSANDS } from '@routly/contract/plain';
-import { lazy, Suspense } from 'react';
 import { setAppearance, useAppearance } from '@/app/appearance';
 import { Activity, Hash, Monitor, Moon, Sun } from '@/components/icons';
+import { download, LazyPart } from '@/components/ui/lazy-part';
 import { PickRow, RowGroup } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { AccentDot, withGlyphs } from './look.tsx';
@@ -15,7 +15,7 @@ import { optionsOf } from './options';
 
 // The chart preview draws with the console's chart packages; they come with it, once this screen
 // shows it, so the other Settings sections download no chart code.
-const ChartLook = lazy(() => import('./Charts.tsx').then((m) => ({ default: m.ChartLook })));
+const CHART_LOOK = download(() => import('./Charts.tsx').then((m) => m.ChartLook));
 
 /** A choice of many, in a menu. */
 const PICKS = {
@@ -58,9 +58,7 @@ export function AppearanceRows() {
         {pick('motion')}
         {pick('thousands')}
       </RowGroup>
-      <Suspense fallback={null}>
-        <ChartLook />
-      </Suspense>
+      <LazyPart part={CHART_LOOK} props={{}} fallback={null} />
     </>
   );
 }
