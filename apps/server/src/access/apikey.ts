@@ -7,7 +7,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
-import { type ApiKey, apiKey, type User, user } from '../db/schema.js';
+import { type ApiKey, apiKey, organization, type User, user } from '../db/schema.js';
 import { newId } from '../infra/id.js';
 import { type Action, can, type Role } from './rbac.js';
 
@@ -92,7 +92,8 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
         })
         .from(apiKey)
         .leftJoin(user, ownerOf)
-        .where(eq(apiKey.hash, hashApiKey(token))),
+        .innerJoin(organization, eq(organization.id, apiKey.orgId))
+        .where(and(eq(apiKey.hash, hashApiKey(token)), isNull(organization.deletedAt))),
     )
   )[0];
   if (!row) return { unresolved: 'unknown' };

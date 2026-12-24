@@ -8,6 +8,8 @@ import {
   eventTypes,
   readSettings,
   type SettingsChange,
+  softDeleteOrganization,
+  unitsLeft,
 } from '../domain/settings/index.js';
 import { mailConfigured } from '../infra/mail.js';
 import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
@@ -24,8 +26,20 @@ settings.get('/', signedIn, async (c) =>
     camera: { host: env.publicHost, ...env.cameraPorts },
     mail: { configured: mailConfigured(), from: env.mailFrom, link: env.consoleUrl },
     eventTypes: await eventTypes(),
+    unitsLeft: await unitsLeft(),
   }),
 );
+
+settings.delete('/organization', may('organization.delete'), async (c) => {
+  const { name } = await bodyOf<{ name: string }>(c);
+  const done = await softDeleteOrganization(name);
+  if ('error' in done) {
+    if (done.units !== undefined) return c.json({ error: done.error, units: done.units }, 409);
+    return c.json({ error: done.error }, 400);
+  }
+  await audited(c, 'organization.delete', 'organization');
+  return c.json({ ok: true });
+});
 
 settings.put('/', may('settings.write'), async (c) => {
   const body = await bodyOf<SettingsChange>(c);

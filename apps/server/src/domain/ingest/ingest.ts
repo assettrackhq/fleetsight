@@ -22,7 +22,7 @@ import { toUtc } from '../core/index.js';
 import { noteProtocols } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { type SensorDefs, sensorsOf } from '../sensors/index.js';
-import { type RunSettings, readRunSettings } from '../settings/index.js';
+import { organizationIsLive, type RunSettings, readRunSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
 import { feedEngine, replayOwed } from './feedEngine.js';
 import { writeHealth, writeUsage } from './health.js';
@@ -281,6 +281,9 @@ async function owedLanes(owed: Owed): Promise<string[]> {
 
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
+  if (!(await organizationIsLive())) {
+    return { positions: 0, events: 0, media: 0, unknownIdents: [] };
+  }
   const batch = await toUtc(sanitize(sent));
   for (;;) {
     const { lanes, owners } = await batchLanes(batch);

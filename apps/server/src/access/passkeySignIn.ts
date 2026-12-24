@@ -5,12 +5,12 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { startSession } from '../auth/session.js';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs } from '../db/org.js';
-import { passkey, type User, user } from '../db/schema.js';
+import { organization, passkey, type User, user } from '../db/schema.js';
 import { whileUnchanged } from '../domain/people/index.js';
 import { state } from '../ports/index.js';
 import type { PasskeySite } from './passkeySite.js';
@@ -55,7 +55,8 @@ export async function readPasskey(
         .select({ passkey: columns(passkey), person: columns(user), org: user.orgId })
         .from(passkey)
         .innerJoin(user, eq(user.id, passkey.userId))
-        .where(eq(passkey.credentialId, answer.id)),
+        .innerJoin(organization, eq(organization.id, user.orgId))
+        .where(and(eq(passkey.credentialId, answer.id), isNull(organization.deletedAt))),
     )
   )[0];
   if (!row) return null;

@@ -88,7 +88,7 @@ bucket can stay private because files are always served through the server. View
 opened share links are written to the audit log.
 
 **Who can see what?**
-Three roles answer from one table of twenty-six actions: a viewer watches and reads and takes no copy,
+Three roles answer from one table of twenty-seven actions: a viewer watches and reads and takes no copy,
 an operator works the fleet, and only an owner hands out access. Two-step verification is a TOTP
 secret per account, and a passkey signs in instead of a password. [docs/03-console.md](docs/03-console.md) has the details.
 
@@ -96,6 +96,11 @@ secret per account, and a passkey signs in instead of a password. [docs/03-conso
 Yes, over MCP, with fifty-two tools for units, events, trips, reports, footage and share links:
 `/v1/mcp` with an API key, or `routly mcp` over stdio. A key holds an explicit subset of its role's actions,
 and cannot create keys, manage people or delete footage.
+
+**Can an owner remove the organization?**
+Once every unit is gone, the owner types the organization's name in Settings → General to delete it.
+This retains its history, accounts, settings and audit while refusing sign-ins, keys and device
+intake. An install operator restores access and its retained data with `routly org restore <id>`.
 
 **Is it ready?**
 Early: it runs against real cameras on a test install, and the host behind the one-line installer

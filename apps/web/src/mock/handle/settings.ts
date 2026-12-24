@@ -24,6 +24,7 @@ export let settings: Settings = {
   sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
   letters: DEFAULT_LETTERS,
   unitsLocked: false,
+  unitsLeft: 0,
   eventTypes: [...TYPES],
 };
 
@@ -143,7 +144,7 @@ export function setSettings(patch: Partial<Settings>): Settings {
 export function handleSettings(
   root: string | undefined,
   method: string,
-  _one: string | undefined,
+  one: string | undefined,
   _two: string | undefined,
   _query: URLSearchParams,
   body: Body,
@@ -160,6 +161,12 @@ export function handleSettings(
   }
   if (root === 'brand') return { name: settings.installName, passkeyOrigin: null, ...PLAIN_BRAND };
   if (root === 'settings') {
+    if (one === 'organization' && method === 'DELETE') {
+      const { name } = body as { name: string };
+      if (name !== settings.installName)
+        return refusal('Type the organization name exactly as it is shown', 400);
+      return { ok: true };
+    }
     if (method === 'PUT') setSettings(body as Partial<Settings>);
     return settings;
   }

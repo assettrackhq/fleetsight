@@ -6,6 +6,7 @@ import { ACTIONS, type Action, allowedOf, can } from './rbac.js';
 
 const OWNER_ONLY: Action[] = [
   'media.delete',
+  'organization.delete',
   'settings.write',
   'sensors.write',
   'users.write',
@@ -54,6 +55,7 @@ it('counts the actions the way the README says', () => {
     'twenty-four',
     'twenty-five',
     'twenty-six',
+    'twenty-seven',
   ];
   const word = words[ACTIONS.length - 13];
   expect(word, `no word for ${ACTIONS.length} actions`).toBeDefined();

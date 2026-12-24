@@ -13,7 +13,7 @@ import { endOtherSessions } from '../auth/session.js';
 import { env } from '../config/env.js';
 import { db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
-import { vehicle } from '../db/schema.js';
+import { organization, vehicle } from '../db/schema.js';
 import { atomically } from '../domain/core/index.js';
 import { addUnit } from '../domain/fleet/index.js';
 import { retrySetAside } from '../domain/ingest/index.js';
@@ -24,6 +24,7 @@ import {
   personOrg,
   setPasswordHash,
 } from '../domain/people/index.js';
+import { restoreOrganization as restoreMarked } from '../domain/settings/index.js';
 import { writeAudit } from '../infra/audit.js';
 import { deps } from '../ports/index.js';
 
@@ -52,6 +53,30 @@ export async function issueKey(
     });
     return { token, prefix: row.prefix, id: row.id };
   });
+}
+
+/** Restore all retained rows with the organization's access, never by recreating its accounts. */
+export async function restoreOrganization(
+  id: string,
+): Promise<{ ok: true; name: string } | { ok: false; why: string }> {
+  const existing = (
+    await acrossOrgs(() => db.select().from(organization).where(eq(organization.id, id)))
+  )[0];
+  if (!existing) return { ok: false, why: `no such organization: ${id}` };
+  if (!existing.deletedAt) return { ok: false, why: `${existing.name} is not deleted` };
+  return withOrg(id, () =>
+    db.transaction(async () => {
+      const restored = await restoreMarked(id);
+      if (!restored) return { ok: false as const, why: `${existing.name} is not deleted` };
+      await writeAudit({
+        actorName: 'cli',
+        action: 'organization.restore',
+        target: id,
+        detail: { name: restored.name },
+      });
+      return { ok: true as const, name: restored.name };
+    }),
+  );
 }
 
 /**

@@ -57,3 +57,33 @@ test('menus open inside the Settings window and Appearance has only the kept row
   await expect(dialog.getByRole('textbox', { name: 'Search', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 });
+
+test('organization deletion confirms the exact name without deleting the shared fleet', async ({
+  page,
+}) => {
+  await page.route('**/v1/settings', async (route) => {
+    const response = await route.fetch();
+    const settings = (await response.json()) as { installName: string };
+    await route.fulfill({ response, json: { ...settings, unitsLeft: 0 } });
+  });
+  await page.route('**/v1/settings/organization', (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: 'Confirmation checked; no organization was deleted' },
+    }),
+  );
+  await page.goto('/settings/general');
+  const name = await page.getByRole('textbox', { name: 'Name', exact: true }).inputValue();
+  await page.getByRole('button', { name: /Delete organization.*No units remain/ }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Delete this organization?' });
+  const confirm = dialog.getByRole('button', { name: 'Delete organization', exact: true });
+  const input = dialog.getByRole('textbox', { name: /^Type .* to confirm$/ });
+  await expect(confirm).toBeDisabled();
+  await input.fill('wrong');
+  await expect(confirm).toBeDisabled();
+  await input.fill(name);
+  await expect(confirm).toBeEnabled();
+  await input.press('Enter');
+  await expect(dialog.getByText('Confirmation checked; no organization was deleted')).toBeVisible();
+});

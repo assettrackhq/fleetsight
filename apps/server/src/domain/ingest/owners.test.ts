@@ -121,6 +121,51 @@ it('queues one row per organisation and stores each unitâ€™s fixes as its ownerâ
   expect(pull?.status).toBe('failed');
 });
 
+it('skips deleted organizations in a shared gateway batch without a caller organization', async () => {
+  const queued = () => acrossOrgs(() => db.select({ orgId: batchQueue.orgId }).from(batchQueue));
+  await acrossOrgs(() =>
+    db.update(organization).set({ deletedAt: new Date() }).where(eq(organization.id, 'beta')),
+  );
+  try {
+    await expect(queueBatch({ ...batch, positions: [fix('cam-b')] })).rejects.toThrow(
+      'organization is deleted',
+    );
+    await queueBatch(batch);
+    expect(await queued()).toEqual([{ orgId: 'acme' }]);
+    await ports.jobs().run(INTAKE);
+    expect(await queued()).toEqual([]);
+  } finally {
+    await acrossOrgs(() =>
+      db.update(organization).set({ deletedAt: null }).where(eq(organization.id, 'beta')),
+    );
+  }
+});
+
+it('holds batches queued before deletion until the organization is restored', async () => {
+  await acrossOrgs(() =>
+    db.insert(batchQueue).values({
+      orgId: 'beta',
+      batch: { ...batch, positions: [fix('cam-b')] },
+      units: ['cam-b'],
+      owed: { replays: [], refresh: [], pulls: [], verdicts: [] },
+    }),
+  );
+  await acrossOrgs(() =>
+    db.update(organization).set({ deletedAt: new Date() }).where(eq(organization.id, 'beta')),
+  );
+  control.started = [];
+  try {
+    expect(await drainQueue()).toBe(0);
+    expect(control.started).toEqual([]);
+    expect(await withOrg('beta', () => db.select().from(batchQueue))).toHaveLength(1);
+  } finally {
+    await acrossOrgs(() =>
+      db.update(organization).set({ deletedAt: null }).where(eq(organization.id, 'beta')),
+    );
+    await ports.jobs().run(INTAKE);
+  }
+});
+
 it('runs disjoint organisations beside each other in their own scopes', async () => {
   await acrossOrgs(() =>
     db.insert(batchQueue).values([

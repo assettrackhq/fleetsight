@@ -7,7 +7,7 @@ import { hashPassword } from '../auth/password.js';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
-import { type Invite, invite, user } from '../db/schema.js';
+import { type Invite, invite, organization, user } from '../db/schema.js';
 import { personByEmail, splitName } from '../domain/people/index.js';
 import { putInTrash, registerTrashKind } from '../domain/trash/index.js';
 import { newId } from '../infra/id.js';
@@ -98,7 +98,14 @@ export async function acceptInvite(
           db
             .select({ ...columns(invite), org: invite.orgId })
             .from(invite)
-            .where(and(eq(invite.tokenHash, hash(token)), isNull(invite.acceptedAt))),
+            .innerJoin(organization, eq(organization.id, invite.orgId))
+            .where(
+              and(
+                eq(invite.tokenHash, hash(token)),
+                isNull(invite.acceptedAt),
+                isNull(organization.deletedAt),
+              ),
+            ),
         )
       )[0]
     : undefined;
