@@ -68,9 +68,25 @@ export function bareOf(profile: ResolvedProfile<'calculators'>): ResolvedProfile
 
 export type Episode = { slug: string; key: string; begin: number; end: number };
 
+/// The episodes the unit's states hold, open or still pending. A state a recompute under way made
+/// before its cut (`was`) began in the middle of an episode, so its begin says nothing.
+export async function heldEpisodes(
+  unitId: string,
+  was: Cuts | undefined,
+): Promise<{ slug: string; key: string; begin: number; part: Partitioned[string] }[]> {
+  const states = await db.select(columns(calcState)).from(calcState).where(statesOf(unitId));
+  return states.flatMap((row) => {
+    const slug = row.name.slice(STATES.length);
+    return Object.entries(row.state as Partitioned).flatMap(([partition, part]) => {
+      const begin = Date.parse(part.openedAt ?? part.pendingSince ?? '');
+      const own = !Number.isNaN(begin) && (!was || begin >= cutOf(was, slug, partition));
+      return own ? [{ slug, key: cutKey(slug, partition), begin, part }] : [];
+    });
+  });
+}
+
 /// The episodes stored or held for the unit that began before `from` and reach `since` or later,
-/// latest first. A state a recompute under way made before its cut (`was`) began in the middle of
-/// an episode, so its begin says nothing. `lapsed` names a held state that lasts no longer.
+/// latest first. `lapsed` names a held state whose silence is over.
 export async function episodes(
   unitId: string,
   since: Date,
@@ -100,16 +116,8 @@ export async function episodes(
     begin: row.begin.getTime(),
     end: row.end.getTime(),
   }));
-  const states = await db.select(columns(calcState)).from(calcState).where(statesOf(unitId));
-  const held = states.flatMap((row) => {
-    const slug = row.name.slice(STATES.length);
-    return Object.entries(row.state as Partitioned).flatMap(([partition, part]) => {
-      const begin = Date.parse(part.openedAt ?? part.pendingSince ?? '');
-      const own = begin < from.getTime() && (!was || begin >= cutOf(was, slug, partition));
-      return own && !lapsed(slug, part)
-        ? [{ slug, key: cutKey(slug, partition), begin, end: Number.POSITIVE_INFINITY }]
-        : [];
-    });
-  });
+  const held = (await heldEpisodes(unitId, was))
+    .filter((one) => one.begin < from.getTime() && !lapsed(one.slug, one.part))
+    .map(({ slug, key, begin }) => ({ slug, key, begin, end: Number.POSITIVE_INFINITY }));
   return [...stored, ...held].sort((a, b) => b.begin - a.begin);
 }

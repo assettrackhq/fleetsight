@@ -21,8 +21,29 @@ const S = 1_000;
 const at = (second: number) => new Date(START + second * S);
 
 const TASK = { kind: 'task', assignee: null, note: '' } as const;
-const FIRST = Math.trunc(Number(process.env.THREAD_SEED ?? 1));
-const STREAMS = Math.max(1, Math.trunc(Number(process.env.THREAD_STREAMS ?? 10)));
+
+/// How a stream's reads fail: as the seed draws it, once, until the cause is gone, on both threads at
+/// once, or wherever one message is among those read.
+const FAILS = ['drawn', 'passing', 'lasting', 'both', 'message'] as const;
+type Fails = (typeof FAILS)[number];
+const seedsFrom = (first: number, count: number, fails: Fails): [number, Fails][] =>
+  Array.from({ length: count }, (_, i) => [first + i, fails]);
+const { THREAD_SEED, THREAD_STREAMS = 1, THREAD_FAILS } = process.env;
+/// Seeds 1013 and 5101 have an episode open where its thread is given up.
+const STREAMS: [number, Fails][] = THREAD_SEED
+  ? seedsFrom(
+      Number(THREAD_SEED),
+      Number(THREAD_STREAMS),
+      FAILS.find((one) => one === THREAD_FAILS) ?? 'drawn',
+    )
+  : [
+      ...seedsFrom(1, 5, 'drawn'),
+      [1013, 'drawn'],
+      [6, 'passing'],
+      [7, 'lasting'],
+      [8, 'both'],
+      [5101, 'message'],
+    ];
 
 /// A small deterministic generator, so a failing seed reproduces the same stream.
 function seeded(seed: number) {
@@ -39,8 +60,9 @@ function seeded(seed: number) {
 const pick = <T>(rng: () => number, values: T[]): T =>
   values[Math.min(values.length - 1, Math.floor(rng() * values.length))] as T;
 
-/// How many more reads of each thread fail.
-const broken = { placed: 0, heard: 0 };
+/// How many more reads of each thread fail, and the moment of the message neither can read.
+const broken = { placed: 0, heard: 0, message: '' };
+const mended = { placed: 0, heard: 0, message: '' };
 const units = limits.units as {
   replayChunk: number;
   replayChunksPerSweep: number;
@@ -50,19 +72,22 @@ const kept = { ...units };
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  Object.assign(broken, { placed: 0, heard: 0 });
+  Object.assign(broken, mended);
   for (const [thread, reads] of [
     ['placed', storedFixes],
     ['heard', storedMessages],
   ] as const)
     for (const name of ['chunk', 'before'] as const) {
-      const real = reads[name].bind(reads) as (...args: unknown[]) => Promise<never>;
+      const real = reads[name].bind(reads) as (...args: unknown[]) => Promise<never[]>;
       vi.spyOn(reads, name).mockImplementation(async (...args: unknown[]) => {
         if (broken[thread] > 0) {
           broken[thread] -= 1;
           throw new Error(`${thread} broke`);
         }
-        return await real(...args);
+        const rows = await real(...args);
+        if (rows.some((row: { timestamp: string }) => row.timestamp === broken.message))
+          throw new Error('a message broke');
+        return rows;
       });
     }
 });
@@ -177,11 +202,23 @@ const startsOf = async (id: string) =>
     .map((row) => row.key)
     .sort();
 
-it.each(Array.from({ length: STREAMS }, (_, i) => FIRST + i))(
-  'matches a whole recompute after late batches, failures and new asks on both threads (seed %i)',
-  async (seed) => {
+/// Sets the failure the seed drew, for a thread and a number of reads, as the stream's kind has it.
+function breakReads(
+  fails: Fails,
+  thread: 'placed' | 'heard',
+  reads: number,
+  sent: IngestPosition[],
+) {
+  if (fails === 'message') broken.message = sent.at(-1)?.timestamp ?? '';
+  else if (fails === 'both') Object.assign(broken, { placed: reads, heard: reads });
+  else broken[thread] = fails === 'passing' ? 1 : fails === 'lasting' ? 1_000_000 : reads;
+}
+
+it.each(STREAMS)(
+  'matches a whole recompute after late batches, failures and new asks on both threads (seed %i, %s)',
+  async (seed, fails) => {
     const rng = seeded(seed);
-    const id = `threads-${seed}`;
+    const id = `threads-${seed}-${fails}`;
     const [speed, alarm, temperature] = await unitWith(id, rng);
     const names = new Map([
       ['trip', 'trip'],
@@ -209,17 +246,24 @@ it.each(Array.from({ length: STREAMS }, (_, i) => FIRST + i))(
         positions: positionsNow.map((p) => ({ ...p, receivedAt })),
       });
       for (let n = pick(rng, [0, 1, 1, 2, 5]); n > 0; n--) {
-        if (rng() < 0.3) broken[pick(rng, ['placed', 'heard'] as const)] = pick(rng, [1, 2, 9]);
+        if (rng() < 0.3)
+          breakReads(
+            fails,
+            pick(rng, ['placed', 'heard'] as const),
+            pick(rng, [1, 2, 9]),
+            positionsNow,
+          );
         clock += S;
         vi.setSystemTime(clock);
         await runSweeps(new Date(clock));
       }
-      if (rng() < 0.5) Object.assign(broken, { placed: 0, heard: 0 });
+      const causeGone = fails === 'lasting' || fails === 'message' ? 0.1 : 0.5;
+      if (rng() < causeGone) Object.assign(broken, mended);
     }
 
     /// What failed has passed. The recompute under way ends, since an ask it still has to read joins
     /// it, and the next one, for the stream's last moment, fills what was given up.
-    Object.assign(broken, { placed: 0, heard: 0 });
+    Object.assign(broken, mended);
     Object.assign(units, { replayChunksPerSweep: 50 });
     const end = at(last + 7_200);
     vi.setSystemTime(end);

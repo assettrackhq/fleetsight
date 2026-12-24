@@ -582,6 +582,114 @@ it.each(['placed', 'heard'] as const)(
   },
 );
 
+/// What the unit has stored of one type, as seconds.
+const spansOf = async (id: string, type: string) =>
+  (await db.select().from(interval).where(eq(interval.vehicleId, id)))
+    .filter((one) => one.type === type)
+    .map((one) => [(one.begin.getTime() - START) / 1_000, (one.end.getTime() - START) / 1_000])
+    .sort(([a = 0], [b = 0]) => a - b);
+
+const settle = async (id: string, now: number) => {
+  for (let n = 0; n < 100 && (await row(id)); n += 1) await runSweeps(at(now));
+  await runSweeps(at(now));
+  expect(await row(id)).toBeUndefined();
+};
+
+it('stores an episode that was open where the heard thread was given up', async () => {
+  const id = 'open-at-give-up';
+  const alertId = await watched(id);
+  /// A message that says nothing of the alarm leaves its episode open.
+  const silent = (second: number) => ({
+    ...message(id, second, false),
+    params: { 'position.valid': true, 'jt808.status': 0 },
+  });
+  await db
+    .update(vehicle)
+    .set({ trip: { gapMinutes: 5 } })
+    .where(eq(vehicle.id, id));
+  await apply({
+    gateway: 't',
+    sentAt: iso(720),
+    positions: [
+      silent(50),
+      message(id, 100, false, true),
+      silent(300),
+      silent(500),
+      message(id, 700, false, true),
+      message(id, 710, false, true),
+    ].map((one) => ({ ...one, receivedAt: iso(720) })),
+  });
+  Object.assign(units, { replayChunk: 2, replayChunksPerSweep: 1 });
+  await requestReplay(id, at(0));
+  for (let n = 0; n < 10 && (await row(id))?.heard?.next !== iso(500); n += 1)
+    await runReplays(at(730));
+  expect((await row(id))?.heard?.next).toBe(iso(500));
+  const broken = vi.spyOn(storedMessages, 'chunk').mockRejectedValue(new Error('heard broke'));
+  for (let n = 0; n < 20 && (await row(id)); n += 1) await runReplays(at(730));
+  broken.mockRestore();
+  expect(await row(id)).toBeUndefined();
+
+  Object.assign(units, kept);
+  await requestReplay(id, at(710));
+  await settle(id, 5_000);
+  const live = await spansOf(id, `alert-${alertId}`);
+  expect(live).toEqual([
+    [100, 100],
+    [700, 710],
+  ]);
+  await requestReplay(id, at(0));
+  await settle(id, 5_000);
+  expect(await spansOf(id, `alert-${alertId}`)).toEqual(live);
+});
+
+it('gives a unit up when the next message of both threads cannot be read', async () => {
+  const id = 'both-unread';
+  await watched(id);
+  await send(
+    Array.from({ length: 6 }, (_, i) => message(id, i * 10, true, false)),
+    55,
+  );
+  await requestReplay(id, at(0));
+  const unread = new Error('unreadable message');
+  vi.spyOn(storedFixes, 'chunk').mockRejectedValue(unread);
+  vi.spyOn(storedMessages, 'chunk').mockRejectedValue(unread);
+  for (let n = 0; n < 3 * limits.units.replayMostFailures && (await row(id)); n += 1)
+    await runReplays(at(60 + n));
+  expect(await row(id)).toBeUndefined();
+  const logged = await db.select().from(deviceLog).where(eq(deviceLog.vehicleId, id));
+  expect(logged.some((one) => one.event === 'recompute.failed')).toBe(true);
+});
+
+it('keeps the open trip when the placed thread never began on a row the heard one did', async () => {
+  const id = 'heard-began';
+  await speedWatched(id);
+  const drive = (second: number) => ({
+    ...message(id, second, true, false),
+    'position.speed': 50,
+  });
+  await send(
+    Array.from({ length: 13 }, (_, i) => i * 10)
+      .filter((second) => second !== 90)
+      .map(drive),
+    125,
+  );
+  Object.assign(units, { replayChunk: 2, replayChunksPerSweep: 1 });
+  await requestReplay(id, at(0), undefined, true);
+  await runReplays(at(126));
+  expect(await row(id)).toMatchObject({ heardOnly: true, began: expect.any(String) });
+  await send([drive(90)], 127);
+  expect((await row(id))?.heardOnly).toBeFalsy();
+  const broken = vi.spyOn(storedFixes, 'before').mockRejectedValue(new Error('placed broke'));
+  for (let n = 0; n < 40 && !(await row(id))?.givenUp; n += 1) await runReplays(at(128));
+  expect((await row(id))?.givenUp).toBe(true);
+  broken.mockRestore();
+  Object.assign(units, kept);
+  for (let n = 0; n < 100 && (await row(id)); n += 1) await runReplays(at(129));
+  await send([130, 140, 150, 160].map(drive), 165);
+  await runSweeps(at(3_000));
+  expect(await spansOf(id, 'trip')).toEqual([[0, 160]]);
+});
+
 it('fires an alarm once through the sweep after the heard thread was given up before its first step', async () => {
   const id = 'given-up-heard-alarm';
   const alertId = await watched(id);

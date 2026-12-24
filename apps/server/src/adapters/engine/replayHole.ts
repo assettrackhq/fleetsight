@@ -1,5 +1,5 @@
 // The hole a recompute given up leaves in a unit's intervals, and what a later one does about it.
-import { and, asc, eq, gte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { calcState, telemetry, vehicle } from '../../db/schema.js';
@@ -8,8 +8,8 @@ import { stampedInTime } from './heardReads.js';
 import type { Thread } from './thread.js';
 
 /**
- * Intervals are missing from `from` on, and what failed lies at or before `to`, the last fix of the
- * chunk that failed. The row does not hold the sweeper or the live feed as a REPLAY row does, and it
+ * Intervals are missing from `from` on, where the chunk that failed starts or an episode open there
+ * began, and what failed lies at or before `to`, the last fix of that chunk. The row does not hold the sweeper or the live feed as a REPLAY row does, and it
  * stays until a recompute from `from` or earlier has gone past `to`. Each thread has its own.
  */
 export type Hole = { from: string; to: string };
@@ -36,11 +36,17 @@ const saveHole = async (vehicleId: string, thread: Thread, state: Hole) => {
 
 const earlier = (a: string, b: string) => (Date.parse(a) <= Date.parse(b) ? a : b);
 
-/// Leaves a hole from `from` on, whose chunk failed, joined with the one already there. Only the
-/// times of the chunk's messages are read, since the messages themselves may be what failed. With
-/// none stored from there on nothing is missing.
-export async function leaveHole(vehicleId: string, thread: Thread, from: string): Promise<void> {
-  const chunk = await db
+/// The times of the next `most` messages a thread reads from a cursor on. Giving a thread up reads
+/// nothing else of a message, since the messages themselves may be what failed.
+export async function timesFrom(
+  vehicleId: string,
+  thread: Thread,
+  { next, after }: { next: string; after?: boolean },
+  most: number,
+  until?: Date,
+): Promise<Date[]> {
+  const from = new Date(next);
+  const rows = await db
     .select({ at: telemetry.at })
     .from(telemetry)
     .innerJoin(vehicle, eq(vehicle.ident, telemetry.ident))
@@ -48,12 +54,25 @@ export async function leaveHole(vehicleId: string, thread: Thread, from: string)
       and(
         eq(vehicle.id, vehicleId),
         thread === 'placed' ? eq(telemetry.valid, true) : stampedInTime,
-        gte(telemetry.at, new Date(from)),
+        after ? gt(telemetry.at, from) : gte(telemetry.at, from),
+        until && lte(telemetry.at, until),
       ),
     )
     .orderBy(asc(telemetry.at))
-    .limit(limits.units.replayChunk + 1);
-  const to = chunk.at(-1)?.at.toISOString();
+    .limit(most);
+  return rows.map((row) => row.at);
+}
+
+/// Leaves a hole over the chunk that failed at `cursor`, reaching back to `from`, joined with the one
+/// already there. With nothing stored from the cursor on and nothing lost before it, none is left.
+export async function leaveHole(
+  vehicleId: string,
+  thread: Thread,
+  cursor: string,
+  from: string,
+): Promise<void> {
+  const chunk = await timesFrom(vehicleId, thread, { next: cursor }, limits.units.replayChunk + 1);
+  const to = chunk.at(-1)?.toISOString() ?? (from === cursor ? undefined : cursor);
   if (!to) return;
   const old = await holeOf(vehicleId, thread);
   await saveHole(vehicleId, thread, {

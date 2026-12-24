@@ -5,7 +5,7 @@ import { and, eq, gte, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { type Db, db } from '../../db/client.js';
-import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
+import { calcState, deviceLog, interval } from '../../db/schema.js';
 import type { RunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
@@ -20,10 +20,9 @@ import {
   statesOf,
   turnedAt,
 } from './feed.js';
-import { storedMessages } from './heardReads.js';
-import { storedFixes } from './jobContext.js';
 import { heardPair } from './judged.js';
-import { leaveHole } from './replayHole.js';
+import { leaveHole, timesFrom } from './replayHole.js';
+import { heldEpisodes } from './replayPages.js';
 import { forgetReplaySpans, forgetSpans } from './spans.js';
 import type { Thread } from './thread.js';
 import { ZONE_MEMORY } from './zoneMemory.js';
@@ -87,29 +86,42 @@ export async function dropThread(
   await tx.delete(calcState).where(thread === 'heard' ? states : or(states, memories));
 }
 
-async function identOf(vehicleId: string): Promise<string | undefined> {
-  const [row] = await db
-    .select({ ident: vehicle.ident })
-    .from(vehicle)
-    .where(eq(vehicle.id, vehicleId));
-  return row?.ident;
-}
-
-async function morePlaced(pending: Pending, ident: string): Promise<boolean> {
+async function morePlaced(vehicleId: string, pending: Pending): Promise<boolean> {
   if (pending.givenUp || pending.heardOnly) return false;
-  const next = pending.next ?? pending.from;
-  const after = pending.next === undefined ? false : (pending.after ?? false);
-  const rows = await storedFixes.chunk(ident, new Date(next), after, 1);
-  return rows.length > 0;
+  const { next = pending.from } = pending;
+  const after = pending.next !== undefined && pending.after;
+  return (await timesFrom(vehicleId, 'placed', { next, after }, 1)).length > 0;
 }
 
-async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<boolean> {
-  const next = heard.next ?? heard.from;
-  if (heard.givenUp || next === undefined) return false;
-  const clock = new Date(Math.max(now.getTime(), Date.now()));
-  const until = new Date(clock.getTime() + limits.units.fixAhead);
-  const rows = await storedMessages.chunk(ident, new Date(next), heard.after ?? false, 1, until);
-  return rows.length > 0;
+async function moreHeard(vehicleId: string, heard: HeardState, now: Date): Promise<boolean> {
+  const { givenUp, after, next = heard.from } = heard;
+  if (givenUp || next === undefined) return false;
+  const until = new Date(Math.max(now.getTime(), Date.now()) + limits.units.fixAhead);
+  return (await timesFrom(vehicleId, 'heard', { next, after }, 1, until)).length > 0;
+}
+
+/**
+ * Ends one thread, whose chunk at `next` failed, and leaves its hole. A thread that has a cursor, or
+ * the cuts of the run an ask interrupted, dropped its states when it began, so those it holds are its
+ * own, half made: they go, with the intervals from its cursor on. Any other never began, and the live
+ * feed's states stay. An episode open in a state that goes is stored nowhere, so the hole reaches
+ * back to where it began.
+ */
+async function endThread(
+  tx: Tx,
+  vehicleId: string,
+  { next, from, cuts }: { next?: string; from: string; cuts?: Cuts },
+  heardIds: string[],
+  thread: Thread,
+): Promise<void> {
+  const cursor = next ?? from;
+  if (!next && !cuts) return await leaveHole(vehicleId, thread, cursor, cursor);
+  const open = (await heldEpisodes(vehicleId, cuts)).filter(
+    (one) => one.part.openedAt && heardIds.includes(one.slug) === (thread === 'heard'),
+  );
+  const begin = Math.min(Date.parse(cursor), ...open.map((one) => one.begin));
+  await dropThread(tx, vehicleId, next ? new Date(next) : null, heardIds, thread, cuts);
+  await leaveHole(vehicleId, thread, cursor, new Date(begin).toISOString());
 }
 
 /**
@@ -119,9 +131,7 @@ async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<b
  * the other's states or intervals. The row stays while the other has chunks, else goes, so the
  * sweeper and the live feed take the unit again.
  *
- * The chunk that failed starts at the thread's `next`: its intervals that began there or later go,
- * every state it holds goes, and what the chunks before wrote stays. A recompute that has dropped
- * nothing yet drops nothing here either: the live feed kept the states. All of it goes in one
+ * What the chunks before wrote stays, and what goes is `endThread`'s to say. All of it goes in one
  * transaction, which leaves the thread's hole behind. The messages stay stored, so the next ask can
  * fill it.
  */
@@ -159,7 +169,6 @@ export async function failedTurn(
   );
   const covering = await alertsFor([vehicleId]);
   const heardIds = (covering.get(vehicleId) ?? []).filter(isHeard).map((row) => alertSlug(row.id));
-  const ident = await identOf(vehicleId);
   /// A placed thread failing before its first cursor leaves the heard thread at the row's own
   /// start.
   const starts =
@@ -167,10 +176,9 @@ export async function failedTurn(
       ? { ...heardPair(pending), from: pending.from }
       : heardNow;
   const otherActive =
-    ident !== undefined &&
-    (which === 'heard'
-      ? await morePlaced(pending, ident)
-      : starts !== undefined && heardIds.length > 0 && (await moreHeard(starts, ident, now)));
+    which === 'heard'
+      ? await morePlaced(vehicleId, pending)
+      : starts !== undefined && heardIds.length > 0 && (await moreHeard(vehicleId, starts, now));
   const gone = { cuts: undefined, failures: undefined, givenUp: true };
   const left: Pending =
     which === 'heard'
@@ -181,12 +189,8 @@ export async function failedTurn(
   const ends: Thread[] = both ? ['placed', 'heard'] : [which];
   const heardAt = { ...heardNow, from: heardNow?.from ?? pending.from };
   await db.transaction(async (tx) => {
-    for (const one of ends) {
-      const { next: cut, from, cuts } = one === 'heard' ? heardAt : pending;
-      if (pending.began)
-        await dropThread(tx, vehicleId, cut ? new Date(cut) : null, heardIds, one, cuts);
-      await leaveHole(vehicleId, one, cut ?? from);
-    }
+    for (const one of ends)
+      await endThread(tx, vehicleId, one === 'heard' ? heardAt : pending, heardIds, one);
     await saved(vehicleId, otherActive ? left : null, tx);
     await tx
       .insert(deviceLog)
