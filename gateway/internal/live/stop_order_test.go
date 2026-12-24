@@ -170,6 +170,21 @@ func TestAStopOrderWithNothingRecordedSaysSo(t *testing.T) {
 		b.feed(40, true)
 		b.answers(nothing)
 	})
+	// The queued stop control is handed back when the stalled segmenter's pipe write
+	// reaches feedWait, and it must still recover with nothing to record. The gate lets the
+	// test release the segmenter after that assertion, so Close does not also wait out
+	// segmenterWait for a process that never exits on its own.
+	t.Run("nobody pressed record while the segmenter stalls", func(t *testing.T) {
+		t.Parallel()
+		gate := filepath.Join(t.TempDir(), "gate")
+		release := func() { _ = os.WriteFile(gate, []byte("go"), 0o644) }
+		stalled := `head -c 50000 > "$last"; while [ ! -f "` + gate + `" ]; do sleep 0.01; done`
+		b := newOrderBench(t, keeps, stalled)
+		// Cleanup releases the stalled segmenter before newOrderBench's Close waits for it.
+		t.Cleanup(release)
+		b.feed(40, true)
+		b.answers(nothing)
+	})
 	t.Run("no key frame came", func(t *testing.T) {
 		t.Parallel()
 		b := newOrderBench(t, keeps, keeps)
