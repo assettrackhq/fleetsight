@@ -33,7 +33,7 @@ export function DriverPanel({
 }) {
   const path = `/drivers/${encodeURIComponent(id)}`;
   const { data, error: failed, reload } = useLoad<DriverDetail>(path);
-  const { send, busy, error } = useSend();
+  const { send, ask, busy, error } = useSend();
   const [erasing, setErasing] = useState(false);
   const looked = useLooks(useMe(), [id]);
   const driver = data?.driver;
@@ -44,8 +44,18 @@ export function DriverPanel({
     reload();
     onChanged();
   };
-  const patch = async (body: DriverPatch) => {
-    if (await send(() => api.patch<Driver>(path, body))) changed();
+  /** A picker's change: a refusal stays on the page's error line. */
+  const patch = async (body: DriverPatch): Promise<boolean> => {
+    const saved = await send(() => api.patch<Driver>(path, body));
+    if (!saved) return false;
+    changed();
+    return true;
+  };
+  /** A dialog's change: a rejection reaches the dialog that took the edit. */
+  const save = async (body: DriverPatch): Promise<unknown> => {
+    await ask(() => api.patch<Driver>(path, body));
+    changed();
+    return true;
   };
   const erase = async () => {
     const done = await send(
@@ -99,14 +109,15 @@ export function DriverPanel({
               label={m.common_term_name()}
               disabled={!editable || busy}
               value={driver.name}
-              onChange={(name) => name && void patch({ name })}
+              blank={false}
+              onChange={(name) => save({ name })}
             />
             <TextRow
               icon={Hash}
               label={m.objects_field_employee_number()}
               disabled={!editable || busy}
               value={driver.employeeNumber ?? ''}
-              onChange={(text) => void patch({ employeeNumber: text || null })}
+              onChange={(text) => save({ employeeNumber: text || null })}
             />
             <SegmentRow
               icon={CircleDot}

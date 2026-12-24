@@ -31,11 +31,12 @@ test('a unit keeps its trip detection settings and the default returns when clea
   const movingRow = page.getByRole('button', { name: new RegExp(`^${MOVING}`) });
   const detection = page.getByRole('button', { name: /^Movement detection/ });
 
-  // Enter closes the menu, which sends the edit; the receipt follows the answer.
+  // Enter in the dialog saves and sends the edit; the receipt follows the answer.
+  const dialog = page.getByRole('dialog', { name: MOVING, exact: true });
   const type = async (text: string) => {
     await movingRow.click();
-    await page.getByRole('textbox', { name: MOVING }).fill(text);
-    await page.getByRole('textbox', { name: MOVING }).press('Enter');
+    await dialog.getByRole('textbox', { name: MOVING, exact: true }).fill(text);
+    await dialog.getByRole('textbox', { name: MOVING, exact: true }).press('Enter');
   };
 
   try {
@@ -58,14 +59,17 @@ test('a unit keeps its trip detection settings and the default returns when clea
     await expect(movingRow).toContainText('7.5 km/h');
     expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
 
-    // Out of range: nothing is sent, the problem line says why in words and the row keeps what was saved.
+    // Out of range: nothing is sent, the dialog says why in words and the row keeps what was saved.
     for (const refused of ['0', '60']) {
       await type(refused);
       await expect(
-        page.getByText('Minimum moving speed is a number from 1 km/h to 50 km/h.'),
+        dialog.getByText('Minimum moving speed is a number from 1 km/h to 50 km/h.'),
       ).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
       await expect(movingRow).toContainText('7.5 km/h');
       expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(dialog).toBeHidden();
     }
 
     await type('');

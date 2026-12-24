@@ -16,7 +16,7 @@ import { SensorsSection } from './sensors/list';
 
 export function UnitSettings({ unit, me, onSaved }: { unit: Unit; me: Me; onSaved: () => void }) {
   const may = can(me, 'settings.write');
-  const { send, error } = useSend();
+  const { send, ask, error } = useSend();
   const { groups, error: groupsError, reload: reloadGroups } = useUnitGroups();
   const mine = groups ? groupsOf(unit.id, groups).map((g) => g.name) : null;
   const pending = mine ? undefined : groupsError ? (
@@ -30,9 +30,21 @@ export function UnitSettings({ unit, me, onSaved }: { unit: Unit; me: Me; onSave
     <Skeleton className="m-3 h-5" />
   );
 
+  /** A picker's change: a refusal stays on the page's error line. */
   async function update(patch: UnitPatch) {
-    await send(() => api.patch(`/vehicles/${unit.id}`, patch), m.common_receipt_saved());
+    const saved = await send(
+      () => api.patch(`/vehicles/${unit.id}`, patch),
+      m.common_receipt_saved(),
+    );
     onSaved();
+    return saved !== undefined;
+  }
+
+  /** A dialog's change: a rejection reaches the dialog that took the edit. */
+  async function save(patch: UnitPatch) {
+    await ask(() => api.patch(`/vehicles/${unit.id}`, patch), m.common_receipt_saved());
+    onSaved();
+    return true;
   }
 
   return (
@@ -47,7 +59,8 @@ export function UnitSettings({ unit, me, onSaved }: { unit: Unit; me: Me; onSave
               groupsRow={pending}
               mayWrite={may}
               named
-              onUpdate={(patch) => void update(patch)}
+              onUpdate={save}
+              onPick={update}
             />
           </Card>
           <UnitAlerts unitId={unit.id} me={me} />

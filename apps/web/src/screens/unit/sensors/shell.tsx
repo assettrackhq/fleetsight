@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, PaneSection, TitleInput } from '@/components/ui/panel';
-import { FieldRow, SectionRows } from '@/components/ui/setting-rows';
+import { FieldRow, SectionRows, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { renamed } from './panel-state';
 import { IntervalsSection, LimitsSection } from './ranges';
@@ -29,14 +29,14 @@ type Change = Omit<SensorPatch, 'formula'>;
 export function useSensorEdit<D extends Shown>(
   sensor: D,
   fresh: boolean,
-  onPatch: (patch: Change) => Promise<boolean>,
+  onPatch: (patch: Change) => Promise<boolean | string>,
   lens: number | null = 1,
 ) {
   const [draft, setDraft] = useState(sensor);
   const shown = fresh ? draft : sensor;
   const [name, setName] = useState(sensor.name);
   const change = (patch: Change) =>
-    fresh ? setDraft((d) => ({ ...d, ...patch })) : void onPatch(patch);
+    fresh ? setDraft((d) => ({ ...d, ...patch })) : onPatch(patch);
   const retype = (type: SensorType) => {
     if (type === shown.type) return;
     const channel = type === 'lensCovered' ? (shown.channel ?? lens) : null;
@@ -99,25 +99,43 @@ export function SensorShell({
 }) {
   const { shown, name, setName, change, retype, rename, keep } = edit;
   const [dropping, setDropping] = useState(false);
-  const props = { sensor: shown, others, change, disabled: !editable };
+  const props = {
+    sensor: shown,
+    others,
+    change,
+    disabled: !editable,
+    form: add !== undefined,
+  };
   const menu = [...items, ...(editable && onDelete ? [deleteItem(() => setDropping(true))] : [])];
   const heading = editable ? name.trim() || (add ? m.unit_title_new_sensor() : saved) : saved;
   const nameField = flat ? (
-    <FieldRow
-      icon={Tag}
-      label={m.common_term_name()}
-      placeholder={m.common_term_name()}
-      value={editable ? name : saved}
-      disabled={!editable}
-      autoFocus={editable && add !== undefined}
-      blank={add !== undefined}
-      onInput={editable && add !== undefined ? setName : undefined}
-      onCommit={(next) => {
-        if (!editable) return;
-        if (add !== undefined) return setName(next);
-        return keep(next);
-      }}
-    />
+    add !== undefined ? (
+      <FieldRow
+        icon={Tag}
+        label={m.common_term_name()}
+        placeholder={m.common_term_name()}
+        value={editable ? name : saved}
+        disabled={!editable}
+        autoFocus={editable}
+        blank
+        onInput={editable ? setName : undefined}
+        onCommit={(next) => {
+          if (!editable) return false;
+          setName(next);
+          return true;
+        }}
+      />
+    ) : (
+      <TextRow
+        icon={Tag}
+        label={m.common_term_name()}
+        placeholder={m.common_term_name()}
+        value={editable ? name : saved}
+        disabled={!editable}
+        blank={false}
+        onChange={(next) => (editable ? keep(next) : false)}
+      />
+    )
   ) : undefined;
   return (
     <Panel

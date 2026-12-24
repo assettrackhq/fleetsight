@@ -3,7 +3,9 @@
 
 import type { SensorIcon, SensorTone, SensorWord } from '@routly/contract';
 import { SENSOR_ICONS, SENSOR_TONES, SENSOR_WORD_MAX } from '@routly/contract/plain';
-import { MenuRow, TextEdit } from '@/components/ui/setting-rows';
+import { useState } from 'react';
+import { Input } from '@/components/ui/field';
+import { DialogRow, EditDialog, MenuRow, TextEdit } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { SENSOR_GLYPH, TONE_DOT, TONE_TEXT } from './look';
@@ -136,43 +138,94 @@ const dots = Object.fromEntries(
   ]),
 ) as Record<SensorTone, (p: { className?: string }) => React.JSX.Element>;
 
-/** A word a value reads as, in its tone; the menu edits both, the word kept as the menu closes. */
+function wordTone(tone: SensorTone, word: string) {
+  return <span className={cn(tone !== 'neutral' && TONE_TEXT[tone])}>{word}</span>;
+}
+
+function WordDialog({
+  label,
+  value,
+  onChange,
+  close,
+}: {
+  label: string;
+  value: SensorWord;
+  onChange: (word: SensorWord) => unknown;
+  close: () => void;
+}) {
+  const [word, setWord] = useState(value.word);
+  const [tone, setTone] = useState(value.tone);
+  const next = word.trim();
+  const ready = next !== '' && (next !== value.word || tone !== value.tone);
+  return (
+    <EditDialog
+      title={label}
+      onClose={close}
+      ready={ready}
+      onSave={() => onChange({ word: next, tone })}
+    >
+      <Input
+        aria-label={label}
+        autoFocus
+        data-select=""
+        value={word}
+        maxLength={SENSOR_WORD_MAX}
+        onChange={(e) => setWord(e.currentTarget.value)}
+      />
+      <ToneSwatches value={tone} onChange={setTone} />
+    </EditDialog>
+  );
+}
+
+/** A word a value reads as, in its tone: a dialog alone, or in a draft form the menu that edits both. */
 export function WordRow({
   label,
   value,
   onChange,
   disabled,
+  form = false,
 }: {
   label: string;
   value: SensorWord;
-  onChange: (word: SensorWord) => void;
+  onChange: (word: SensorWord) => unknown;
   disabled?: boolean;
+  /** A sensor not made yet keeps its own editor until Add. */
+  form?: boolean;
 }) {
+  if (form)
+    return (
+      <MenuRow
+        icon={dots[value.tone]}
+        label={label}
+        value={wordTone(value.tone, value.word)}
+        disabled={disabled}
+        className="grid w-72 gap-2 p-2"
+        look="editor"
+      >
+        {(close) => (
+          <>
+            <TextEdit
+              label={label}
+              value={value.word}
+              maxLength={SENSOR_WORD_MAX}
+              close={close}
+              onChange={(word) => {
+                if (word) onChange({ ...value, word });
+              }}
+            />
+            <ToneSwatches value={value.tone} onChange={(tone) => onChange({ ...value, tone })} />
+          </>
+        )}
+      </MenuRow>
+    );
   return (
-    <MenuRow
+    <DialogRow
       icon={dots[value.tone]}
       label={label}
-      value={
-        <span className={cn(value.tone !== 'neutral' && TONE_TEXT[value.tone])}>{value.word}</span>
-      }
+      value={wordTone(value.tone, value.word)}
       disabled={disabled}
-      className="grid w-72 gap-2 p-2"
-      look="editor"
     >
-      {(close) => (
-        <>
-          <TextEdit
-            label={label}
-            value={value.word}
-            maxLength={SENSOR_WORD_MAX}
-            close={close}
-            onChange={(word) => {
-              if (word) onChange({ ...value, word });
-            }}
-          />
-          <ToneSwatches value={value.tone} onChange={(tone) => onChange({ ...value, tone })} />
-        </>
-      )}
-    </MenuRow>
+      {(close) => <WordDialog label={label} value={value} onChange={onChange} close={close} />}
+    </DialogRow>
   );
 }

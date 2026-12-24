@@ -46,7 +46,7 @@ describe('sensor template editors', () => {
         channels={[]}
         mayWrite
         onClose={() => {}}
-        onRename={async () => {}}
+        onRename={async () => true}
         onDelete={async () => {}}
         flat
       />,

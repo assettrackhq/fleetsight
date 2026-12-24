@@ -33,8 +33,11 @@ export function Modal({
     if (open && !node.open) {
       node.showModal();
       // showModal hands focus to the first control, the close button; a field marked
-      // data-autofocus asks for it instead (React's autoFocus runs before the dialog opens).
-      node.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+      // data-autofocus asks for it instead (React's autoFocus runs before the dialog opens),
+      // and data-select asks for its text to be selected ready to replace.
+      const first = node.querySelector<HTMLElement>('[data-autofocus]');
+      first?.focus();
+      if (first instanceof HTMLInputElement && first.hasAttribute('data-select')) first.select();
     }
     if (!open && node.open) node.close();
   }, [open, node]);

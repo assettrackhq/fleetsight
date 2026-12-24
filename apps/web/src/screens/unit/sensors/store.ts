@@ -36,6 +36,7 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
 ) {
   let defs: T[] | null = null;
   let stale = false;
+  let refusal: string | null = null;
   // Writes begun so far: a load that one began under answers from before it, even once it is done.
   let writes = 0;
   // The newest load: an older one answering after it is dropped.
@@ -67,12 +68,15 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
 
   async function write<A>(run: () => Promise<A>, done?: string) {
     writes += 1;
+    refusal = null;
     try {
       const answer = await run();
       if (done) say(done);
       return answer;
     } catch (e) {
-      say((e as Error).message);
+      const message = (e as Error).message;
+      refusal = message;
+      say(message);
       stale = true;
       return undefined;
     }
@@ -96,6 +100,8 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
   return {
     load,
     arrange,
+    /** The sentence the last refused write was answered with, or null after a write it kept. */
+    refusal: () => refusal,
     /** False when refused: the receipt said why, and the list reloads once the queue is idle. */
     async patch(id: string, change: P) {
       map(id, (s) => ({ ...s, ...change }));

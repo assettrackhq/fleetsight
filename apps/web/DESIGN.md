@@ -100,6 +100,9 @@ A screen composes these and does not redraw them. If one does not fit, change it
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | The page's header row: back or icon, title, tabs, actions | `Page` (`components/layout/Page.tsx`)                                                                                                       |
 | Settings read top to bottom                               | `FormPage`, rows from `components/ui/setting-rows/`                                                                                         |
+| A text setting saved on its own                           | `TextRow`, edited in a dialog (`EditDialog`) with Cancel and Save                                                                           |
+| A field in a form with its own button                     | `FieldRow` in the row, valid text drafting every keystroke and its unit beside it; no dialog over a form                                    |
+| A mixed editor in a form                                  | its `MenuRow` editor stays; a dialog only when stored at once                                                                               |
 | A list with a detail or editor beside it                  | `SplitView`                                                                                                                                 |
 | A panel over the map                                      | `Panel` (`components/ui/panel.tsx`)                                                                                                         |
 | A surface                                                 | `Card`; a metric `StatCard`; a grid widget `Widget`                                                                                         |

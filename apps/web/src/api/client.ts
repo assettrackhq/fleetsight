@@ -305,7 +305,8 @@ export function useLoad<T>(
   return { data, error, loading: path !== null && data === null && error === null, reload };
 }
 
-/** The other half of every screen: one in-flight write and its failure; its receipt goes to the bubble. */
+/** One in-flight write and its failure; its receipt goes to the bubble. `send` reports a refusal
+ *  in the page's error line; `ask` rethrows it for a dialog and leaves the page's error alone. */
 export function useSend() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -319,28 +320,31 @@ export function useSend() {
       alive.current = false;
     };
   }, []);
-
-  const send = useCallback(
-    async <T>(run: () => Promise<T>, note?: string, undo?: () => void): Promise<T | undefined> => {
+  const ask = useCallback(
+    async <T>(run: () => Promise<T>, note?: string, undo?: () => void): Promise<T> => {
       setBusy(true);
       setError(null);
       try {
         const answer = await run();
         if (note) say(note, undo ? { undo } : {});
         return answer;
-      } catch (failed) {
-        if (alive.current) setError((failed as Error).message);
-        return undefined;
       } finally {
         if (alive.current) setBusy(false);
       }
     },
     [],
   );
-
-  const clear = useCallback(() => {
-    setError(null);
-  }, []);
-
-  return { send, busy, error, clear };
+  const send = useCallback(
+    async <T>(run: () => Promise<T>, note?: string, undo?: () => void): Promise<T | undefined> => {
+      try {
+        return await ask(run, note, undo);
+      } catch (failed) {
+        if (alive.current) setError((failed as Error).message);
+        return undefined;
+      }
+    },
+    [ask],
+  );
+  const clear = useCallback(() => setError(null), []);
+  return { send, ask, busy, error, clear };
 }

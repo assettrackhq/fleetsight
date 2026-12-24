@@ -30,29 +30,42 @@ test('menus open inside the Settings window and Appearance has only the kept row
   await dialog.getByRole('button', { name: /^Accent/ }).click();
   await dialog.getByRole('button', { name: 'Brand', exact: true }).click();
 
-  // The name rows are plain fields in the row: blank reverts and Escape restores the stored value.
+  // The account's names open their dialogs: blank keeps Save off and Escape restores the stored value.
   await dialog.getByRole('button', { name: 'Account' }).click();
-  const first = dialog.getByRole('textbox', { name: 'First name' });
+  const firstRow = dialog.getByRole('button', { name: /^First name/ });
+  const firstStored = await firstRow.textContent();
+  await firstRow.click();
+  const firstDialog = dialog.getByRole('dialog', { name: 'First name', exact: true });
+  const first = firstDialog.getByRole('textbox', { name: 'First name', exact: true });
+  await expect(first).toBeFocused();
   await expect(first).toHaveValue(/\S/);
-  const firstStored = await first.inputValue();
+  const firstValue = await first.inputValue();
   await first.fill('   ');
-  await first.press('Enter');
-  await expect(first).toHaveValue(firstStored);
+  await expect(firstDialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await first.fill('Changed');
   await first.press('Escape');
-  await expect(first).toHaveValue(firstStored);
+  await expect(firstDialog).toBeHidden();
+  await expect(firstRow).toContainText(firstValue);
+  await expect(firstRow).toBeFocused();
+  expect(firstStored).toContain(firstValue);
 
-  // Another menu row in the window: General's time zone picker.
+  // General's organization Name opens the same dialog; its Time zone stays a menu row.
   await dialog.getByRole('button', { name: 'General' }).click();
-  const org = dialog.getByRole('textbox', { name: 'Name', exact: true });
-  await expect(org).toHaveValue(/\S/);
-  const orgStored = await org.inputValue();
+  const orgRow = dialog.getByRole('button', { name: /^Name/ });
+  const orgStored = await orgRow.textContent();
+  await orgRow.click();
+  const orgDialog = dialog.getByRole('dialog', { name: 'Name', exact: true });
+  const org = orgDialog.getByRole('textbox', { name: 'Name', exact: true });
+  const orgValue = await org.inputValue();
+  expect(orgValue).toMatch(/\S/);
   await org.fill('   ');
-  await org.press('Enter');
-  await expect(org).toHaveValue(orgStored);
+  await expect(orgDialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await org.fill('Changed');
   await org.press('Escape');
-  await expect(org).toHaveValue(orgStored);
+  await expect(orgDialog).toBeHidden();
+  await expect(orgRow).toContainText(orgValue);
+  await expect(orgRow).toBeFocused();
+  expect(orgStored).toContain(orgValue);
   await dialog.getByRole('button', { name: /^Time zone/ }).click();
   await expect(dialog.getByRole('textbox', { name: 'Search', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -73,7 +86,11 @@ test('organization deletion confirms the exact name without deleting the shared 
     }),
   );
   await page.goto('/settings/general');
-  const name = await page.getByRole('textbox', { name: 'Name', exact: true }).inputValue();
+  const name = await page.evaluate(
+    async () =>
+      ((await (await fetch('/v1/settings')).json()) as { installName: string }).installName,
+  );
+  await expect(page.getByRole('button', { name: /^Name/ })).toContainText(name);
   await page.getByRole('button', { name: /Delete organization.*No units remain/ }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Delete this organization?' });

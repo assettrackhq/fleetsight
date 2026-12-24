@@ -251,7 +251,7 @@ export function AlertPanel({
                 icon={Timer}
                 label={m.settings_field_longer_than()}
                 value={timing.forAtLeastS}
-                read={m.settings_text_seconds}
+                unit={m.common_term_seconds()}
                 onChange={(n) => time({ forAtLeastS: Math.round(n ?? 0) })}
                 disabled={off}
               />
@@ -259,7 +259,7 @@ export function AlertPanel({
                 icon={Split}
                 label={m.settings_field_ignore_breaks()}
                 value={timing.ignoreUnderS}
-                read={m.settings_text_seconds}
+                unit={m.common_term_seconds()}
                 onChange={(n) => time({ ignoreUnderS: Math.round(n ?? 0) })}
                 disabled={off}
               />
@@ -269,7 +269,7 @@ export function AlertPanel({
             icon={Hourglass}
             label={m.settings_field_cooldown()}
             value={timing.cooldownMin}
-            read={m.settings_text_minutes}
+            unit={m.common_term_minutes()}
             onChange={(n) => time({ cooldownMin: Math.round(n ?? 0) })}
             disabled={off}
           />

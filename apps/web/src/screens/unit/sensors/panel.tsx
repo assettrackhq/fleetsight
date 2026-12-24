@@ -50,8 +50,8 @@ export function SensorPanel({
   /** A write is in flight: Add waits for it, or a second click would make a second sensor. */
   busy?: boolean;
   onClose: () => void;
-  /** Resolves false when the server refused the change. */
-  onPatch: (patch: SensorPatch) => Promise<boolean>;
+  /** False when the server refused the change; its sentence, when one was answered. */
+  onPatch: (patch: SensorPatch) => Promise<boolean | string>;
   /** Resolves false when the server refused the deletion. */
   onDelete: () => Promise<boolean>;
   /** Given for a sensor not made yet: nothing is kept until Add. */
@@ -106,7 +106,7 @@ export function SensorPanel({
     const attempted = formula.trim();
     const before = confirmed.current;
     void onPatch({ formula: attempted }).then((ok) => {
-      if (ok) confirmed.current = attempted;
+      if (ok === true) confirmed.current = attempted;
       else setFormula((cur) => revertedFormula(cur, attempted, before));
     });
   };

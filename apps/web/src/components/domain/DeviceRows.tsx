@@ -23,12 +23,15 @@ export function DeviceRows({
   kind,
   ident,
   onUpdate,
+  onPick,
 }: {
   /** Null for a device on a protocol no unit is added as. */
   kind: UnitProtocol | null;
   ident: string;
-  onUpdate: (patch: UnitPatch) => void;
+  onUpdate: (patch: UnitPatch) => unknown;
+  onPick?: (patch: UnitPatch) => unknown;
 }) {
+  const pick = onPick ?? onUpdate;
   const [asking, setAsking] = useState<UnitProtocol | null>(null);
   return (
     <>
@@ -40,7 +43,7 @@ export function DeviceRows({
         onChange={(picked) => {
           const protocol = picked as UnitProtocol;
           if (idRefusal(protocol, ident)) setAsking(protocol);
-          else onUpdate({ protocol });
+          else pick({ protocol });
         }}
       />
       <TextRow
@@ -48,9 +51,9 @@ export function DeviceRows({
         label={kind ? DEVICE_KINDS[kind].idLabel : m.common_term_device_id()}
         value={ident}
         mono
-        onChange={(next) => {
-          if (next.trim() && next !== ident) onUpdate({ ident: next });
-        }}
+        blank={false}
+        validate={(next) => (kind ? idRefusal(kind, next) : null)}
+        onChange={(next) => onUpdate({ ident: next })}
       />
       {asking ? (
         <DeviceTypeDialog
@@ -58,7 +61,7 @@ export function DeviceRows({
           onClose={() => setAsking(null)}
           onSave={(patch) => {
             setAsking(null);
-            onUpdate(patch);
+            pick(patch);
           }}
         />
       ) : null}

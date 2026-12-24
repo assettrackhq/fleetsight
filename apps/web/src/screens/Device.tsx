@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { FailedState, Skeleton } from '@/components/ui/feedback';
 import { Input, Label } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
-import { RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
+import { FieldRow, RowGroup, ValueRow } from '@/components/ui/setting-rows';
 import { at } from '@/format';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
@@ -238,7 +238,14 @@ export function Approval({
         <ValueRow icon={Hourglass} label={m.common_term_expires()} value={at(data.expiresAt)} />
       </RowGroup>
       <RowGroup title={m.settings_term_key()}>
-        <TextRow icon={Tag} label={m.common_term_name()} value={name} onChange={onName} />
+        <FieldRow
+          icon={Tag}
+          label={m.common_term_name()}
+          value={name}
+          blank
+          onInput={onName}
+          onCommit={onName}
+        />
       </RowGroup>
       <p className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-body">
         {m.settings_tip_device_only_yours()}
@@ -248,7 +255,7 @@ export function Approval({
         <Button
           variant="primary"
           className="w-full justify-center"
-          disabled={busy || !name}
+          disabled={busy || !name.trim()}
           onClick={onApprove}
         >
           {m.settings_button_device_approve()}

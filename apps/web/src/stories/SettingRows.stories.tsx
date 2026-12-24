@@ -33,7 +33,6 @@ import {
   PickRow,
   RowGroup,
   RowSection,
-  TextEdit,
   TextRow,
   ValueRow,
 } from '@/components/ui/setting-rows';
@@ -151,22 +150,7 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
               ))
             }
           </MenuRow>
-          <MenuRow
-            icon={Type}
-            label={m.common_term_name()}
-            value={label}
-            className="w-72 p-2"
-            look="editor"
-          >
-            {(close) => (
-              <TextEdit
-                label={m.common_term_name()}
-                value={label}
-                onChange={setLabel}
-                close={close}
-              />
-            )}
-          </MenuRow>
+          <TextRow icon={Type} label={m.common_term_name()} value={label} onChange={setLabel} />
           <PickRow
             icon={Clock}
             label={m.settings_field_keep_video_for()}

@@ -11,7 +11,7 @@ import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
 import { Problem, RetryProblem } from '@/components/ui/notice';
-import { FieldRow, PickRow } from '@/components/ui/setting-rows';
+import { PickRow, TextRow } from '@/components/ui/setting-rows';
 import { DAY_MS } from '@/domain/time';
 import { zoneOptions } from '@/domain/zones';
 import { dayTitle } from '@/format';
@@ -40,7 +40,7 @@ export function General({
 }) {
   const me = useMe();
   const { data, error: loadError, reload } = useLoad<Settings>('/settings');
-  const { send, error } = useSend();
+  const { send, ask, error } = useSend();
 
   if (!data)
     return (
@@ -60,6 +60,13 @@ export function General({
     return saved !== undefined;
   }
 
+  async function keepName(installName: string): Promise<unknown> {
+    await ask(() => api.put('/settings', { installName }), m.common_receipt_saved());
+    reload();
+    brandChanged();
+    return true;
+  }
+
   return (
     <ContentColumn>
       <SectionHead />
@@ -74,6 +81,7 @@ export function General({
         mayDeleteOrganization={can(me, 'organization.delete')}
         onDelete={(name) => api.del('/settings/organization', { name })}
         keep={keep}
+        rename={keepName}
       />
     </ContentColumn>
   );
@@ -110,12 +118,16 @@ export function GeneralForm({
   mayDeleteOrganization = false,
   onDelete,
   keep,
+  rename,
 }: {
   data: Settings;
   mayWrite: boolean;
   mayDeleteOrganization?: boolean;
   onDelete?: (name: string) => Promise<unknown>;
+  /** A picker's write: a refusal stays on the page's error line. */
   keep: (patch: SettingsPatch) => unknown;
+  /** The Name dialog's write: a refusal rejects into its dialog. */
+  rename: (installName: string) => Promise<unknown>;
 }) {
   const [shorter, setShorter] = useState<number | null>(null);
   /// Offered only while it is what stands: a zone once picked is changed, never taken back.
@@ -153,16 +165,13 @@ export function GeneralForm({
           title: m.settings_panel_organization(),
           body: (
             <>
-              <FieldRow
+              <TextRow
                 icon={Tag}
                 label={m.common_term_name()}
                 value={data.installName}
                 disabled={!mayWrite}
-                onCommit={(value) => {
-                  const installName = value.trim();
-                  if (installName && installName !== data.installName) return keep({ installName });
-                  return false;
-                }}
+                blank={false}
+                onChange={rename}
               />
               {onDelete ? (
                 <OrganizationDelete

@@ -53,7 +53,7 @@ export function UnitsSettings() {
     error: knocksError,
     reload: reloadKnocks,
   } = useLoad<Knocks>('/cameras/knocking', POLL_MS.steady, 'units');
-  const { send, busy, error } = useSend();
+  const { send, ask, busy, error } = useSend();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dropping, setDropping] = useState<Unit | null>(null);
   const mayWrite = can(me, 'settings.write');
@@ -106,11 +106,20 @@ export function UnitsSettings() {
     reload();
   }
 
+  /** A picker's or title's change: a refusal stays on the page's error line. */
   async function update(patch: UnitPatch) {
     if (!unit) return false;
     const kept = await send(() => api.patch(`/vehicles/${unit.id}`, patch));
     reload();
     return kept !== undefined;
+  }
+
+  /** A dialog's change: a rejection reaches the dialog that took the edit. */
+  async function savePatch(patch: UnitPatch) {
+    if (!unit) return false;
+    await ask(() => api.patch(`/vehicles/${unit.id}`, patch));
+    reload();
+    return true;
   }
 
   const start = (ident = '') => {
@@ -187,6 +196,7 @@ export function UnitsSettings() {
               camera={settings?.camera ?? null}
               onClose={() => setOpen(null)}
               onUpdate={update}
+              onSave={savePatch}
               onRemove={() => setDropping(unit)}
             />
           ) : null

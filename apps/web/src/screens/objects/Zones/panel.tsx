@@ -23,12 +23,13 @@ import { Confirm } from '@/components/ui/modal';
 import { Panel, TitleInput } from '@/components/ui/panel';
 import {
   ColourRow,
+  FieldRow,
   MenuRow,
+  NumberFieldRow,
   Options,
   PickManyRow,
   RowGroup,
   SegmentRow,
-  TextRow,
   ValueRow,
 } from '@/components/ui/setting-rows';
 import {
@@ -59,10 +60,10 @@ export type Edit = {
 
 const KINDS: ZoneKind[] = ['line', 'circle', 'polygon'];
 
-/** Metres typed into a row: a finite number from 1, a decimal comma allowed; null otherwise. */
-const metres = (text: string) => {
+/** Metres typed into a row: a finite number from 1, a decimal comma allowed; unreadable is none. */
+const parsedMetres = (text: string) => {
   const n = Number(text.replace(',', '.'));
-  return Number.isFinite(n) && n >= 1 ? n : null;
+  return Number.isFinite(n) && n >= 1 ? n : undefined;
 };
 
 /** A row under Edit for each area and hole, when there is more than one ring to pick from. */
@@ -210,29 +211,27 @@ export function ZonePanel({
           options={KINDS.map((kind) => ({ value: kind, label: kindName(kind) }))}
         />
         {draft.kind === 'circle' ? (
-          <TextRow
+          <NumberFieldRow
             icon={Circle}
             label={m.objects_field_radius()}
-            inputMode="decimal"
             disabled={!mayWrite || drawn.length === 0}
-            value={drawn.length ? String(draft.radiusM) : ''}
-            onChange={(text) => {
-              const radiusM = metres(text);
-              if (radiusM) onChange({ draft: { ...draft, radiusM } });
-            }}
+            value={drawn.length ? draft.radiusM || null : null}
+            parse={parsedMetres}
+            unit={m.common_term_metres()}
+            blank={false}
+            onValue={(radiusM) => onChange({ draft: { ...draft, radiusM: radiusM ?? 0 } })}
           />
         ) : null}
         {draft.kind === 'line' ? (
-          <TextRow
+          <NumberFieldRow
             icon={Ruler}
             label={m.objects_field_width()}
-            inputMode="decimal"
             disabled={!mayWrite}
-            value={draft.widthM ? String(draft.widthM) : ''}
-            onChange={(text) => {
-              const widthM = metres(text);
-              if (widthM) onChange({ draft: { ...draft, widthM } });
-            }}
+            value={draft.widthM || null}
+            parse={parsedMetres}
+            unit={m.common_term_metres()}
+            blank={false}
+            onValue={(widthM) => onChange({ draft: { ...draft, widthM: widthM ?? 0 } })}
           />
         ) : null}
         {draft.kind === 'circle' ? null : (
@@ -281,12 +280,14 @@ export function ZonePanel({
           value={edit.unitGroups}
           onChange={(next) => onChange({ unitGroups: next })}
         />
-        <TextRow
+        <FieldRow
           icon={FileText}
           label={m.common_table_description()}
           disabled={!mayWrite}
           value={edit.description}
-          onChange={(description) => onChange({ description })}
+          blank
+          onInput={(description) => onChange({ description })}
+          onCommit={(description) => onChange({ description })}
         />
         {unitsInside === null ? null : (
           <ValueRow icon={VehicleFront} label={m.objects_table_inside_now()} value={unitsInside} />

@@ -17,8 +17,8 @@ vi.mock('@/components/ui/setting-rows', async (original) => {
   const actual = await original<typeof import('@/components/ui/setting-rows')>();
   return {
     ...actual,
-    FieldRow: (props: { value: string; onInput?: (text: string) => void }) => {
-      probe.onInput = props.onInput;
+    FieldRow: (props: { label?: string; value: string; onInput?: (text: string) => void }) => {
+      if (props.label === 'Name') probe.onInput = props.onInput;
       return <input aria-label="name probe" value={props.value} readOnly />;
     },
   };

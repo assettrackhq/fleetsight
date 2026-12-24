@@ -13,13 +13,13 @@ import {
   Video,
 } from '@/components/icons';
 import { useGo } from '@/components/nav';
-import { Switch } from '@/components/ui/field';
+import { Input, Switch } from '@/components/ui/field';
 import {
   ActionRow,
-  MenuRow,
+  DialogRow,
+  EditDialog,
   PickRow,
   RowGroup,
-  TextEdit,
   TextRow,
   ValueRow,
 } from '@/components/ui/setting-rows';
@@ -30,7 +30,7 @@ import { TripRows } from './TripRows';
 import { COLOR_NAME, ICON_NAME } from './unit-names';
 import { VehicleIcon } from './vehicle-icon';
 
-/** One channel's menu: its name, and its switch named by the channel rather than its state. */
+/** One channel's dialog: its name, and its switch named by the channel rather than its state. */
 export function ChannelMenu({
   index,
   channel,
@@ -39,24 +39,36 @@ export function ChannelMenu({
 }: {
   index: number;
   channel: Channel;
-  onChange: (next: Partial<Channel>) => void;
+  onChange: (next: Partial<Channel>) => unknown;
   close: () => void;
 }) {
+  const [name, setName] = useState(channel.name);
+  const [on, setOn] = useState(channel.on);
+  const next = name.trim().slice(0, 40);
+  const ready = next !== channel.name || on !== channel.on;
+  const label = m.labels_term_channel_n({ n: index + 1 });
   return (
-    <>
-      <TextEdit
-        label={m.settings_field_channel_name({ n: index + 1 })}
-        value={channel.name}
-        onChange={(name) => onChange({ name: name.slice(0, 40) })}
-        close={close}
+    <EditDialog
+      title={label}
+      onClose={close}
+      ready={ready}
+      onSave={() => onChange({ name: next, on })}
+    >
+      <Input
+        aria-label={m.settings_field_channel_name({ n: index + 1 })}
+        autoFocus
+        data-select=""
+        value={name}
+        maxLength={40}
+        onChange={(e) => setName(e.currentTarget.value)}
       />
       <Switch
-        aria-label={m.labels_term_channel_n({ n: index + 1 })}
-        label={channel.on ? m.common_badge_on() : m.common_badge_off()}
-        checked={channel.on}
-        onChange={(on) => onChange({ on })}
+        aria-label={label}
+        label={on ? m.common_badge_on() : m.common_badge_off()}
+        checked={on}
+        onChange={setOn}
       />
-    </>
+    </EditDialog>
   );
 }
 
@@ -66,6 +78,7 @@ export function UnitRows({
   groups,
   mayWrite,
   onUpdate,
+  onPick,
   named = false,
   locked = true,
   groupsRow,
@@ -73,7 +86,10 @@ export function UnitRows({
   unit: Unit;
   groups: string[];
   mayWrite: boolean;
-  onUpdate: (patch: UnitPatch) => void;
+  /** A dialog's write, whose rejection keeps the row in its dialog. */
+  onUpdate: (patch: UnitPatch) => unknown;
+  /** A picker's write; without one it shares `onUpdate`. */
+  onPick?: (patch: UnitPatch) => unknown;
   /** A row for the name too, where no panel head holds it. */
   named?: boolean;
   /** The device ID and type stay as they are: the install's provider adds units, or it is unknown. */
@@ -81,23 +97,40 @@ export function UnitRows({
   /** Stands in for the groups row while `groups` is not known. */
   groupsRow?: ReactNode;
 }) {
-  // Each write sends the whole list, so it builds on the last one sent, not on the copy from the
-  // last reload: a toggle then a rename in one menu would otherwise undo the toggle.
+  // Each write sends the whole list the server last accepted plus this channel's change; a save
+  // waits for the one before it, so two quick edits compose and a refusal changes nothing.
   const go = useGo();
   const made = unit.expectedProtocol ?? unit.protocol;
   // A device on a protocol no unit is added as yet (Howen) shows no type to pick.
   const kind = isDeviceProtocol(made) ? made : null;
   const channels = useRef(unit.channels);
   const [shown, setShown] = useState(unit.channels);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     channels.current = unit.channels;
     setShown(unit.channels);
   }, [unit.channels]);
   const setChannel = (i: number, next: Partial<Channel>) => {
-    channels.current = channels.current.map((c, n) => (n === i ? { ...c, ...next } : c));
-    setShown(channels.current);
-    onUpdate({ channels: channels.current });
+    const save = queue.current.then(async () => {
+      const list = channels.current.map((c, n) => (n === i ? { ...c, ...next } : c));
+      const result = await onUpdate({ channels: list });
+      const refused =
+        result === false ||
+        (typeof result === 'string' && result !== '') ||
+        result instanceof Error;
+      if (!refused) {
+        channels.current = list;
+        setShown(list);
+      }
+      return result;
+    });
+    queue.current = save.then(
+      () => undefined,
+      () => undefined,
+    );
+    return save;
   };
+  const pick = onPick ?? onUpdate;
   return (
     <>
       <RowGroup title={m.common_term_unit()}>
@@ -107,9 +140,8 @@ export function UnitRows({
             label={m.common_term_name()}
             value={unit.name}
             disabled={!mayWrite}
-            onChange={(name) => {
-              if (name) onUpdate({ name });
-            }}
+            blank={false}
+            onChange={(name) => onUpdate({ name })}
           />
         ) : null}
         <TextRow
@@ -137,7 +169,7 @@ export function UnitRows({
           }))}
           value={unit.icon}
           disabled={!mayWrite}
-          onChange={(icon) => onUpdate({ icon: icon as Unit['icon'] })}
+          onChange={(icon) => pick({ icon: icon as Unit['icon'] })}
         />
         <PickRow
           icon={Palette}
@@ -149,7 +181,7 @@ export function UnitRows({
           }))}
           value={unit.color}
           disabled={!mayWrite}
-          onChange={(color) => onUpdate({ color: color as Unit['color'] })}
+          onChange={(color) => pick({ color: color as Unit['color'] })}
         />
         <TextRow
           icon={Truck}
@@ -177,7 +209,7 @@ export function UnitRows({
         }
       >
         {mayWrite && !locked ? (
-          <DeviceRows kind={kind} ident={unit.ident} onUpdate={onUpdate} />
+          <DeviceRows kind={kind} ident={unit.ident} onUpdate={onUpdate} onPick={pick} />
         ) : (
           <ValueRow
             icon={Fingerprint}
@@ -187,15 +219,13 @@ export function UnitRows({
           />
         )}
         {(unit.cameraChannels === null ? [] : shown).map((channel, i) => (
-          <MenuRow
+          <DialogRow
             // biome-ignore lint/suspicious/noArrayIndexKey: a channel is its position on the camera
             key={i}
             icon={Video}
             label={m.labels_term_channel_n({ n: i + 1 })}
             disabled={!mayWrite}
             value={channel.on ? channel.name : m.settings_text_channel_off({ name: channel.name })}
-            className="grid w-72 gap-1 p-2"
-            look="editor"
           >
             {(close) => (
               <ChannelMenu
@@ -205,10 +235,10 @@ export function UnitRows({
                 onChange={(next) => setChannel(i, next)}
               />
             )}
-          </MenuRow>
+          </DialogRow>
         ))}
       </RowGroup>
-      <TripRows trip={unit.trip} mayWrite={mayWrite} onUpdate={onUpdate} />
+      <TripRows trip={unit.trip} mayWrite={mayWrite} onUpdate={onUpdate} onPick={pick} />
     </>
   );
 }

@@ -7,7 +7,7 @@ import { Fingerprint, Tag, VehicleFront as Truck, Video } from '@/components/ico
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
-import { RowGroup, SegmentRow, TextRow } from '@/components/ui/setting-rows';
+import { FieldRow, RowGroup, SegmentRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { ProtocolStep } from './protocol-step';
 
@@ -62,7 +62,7 @@ export function NewUnitPanel({
           {kind ? (
             <Button
               variant="accent"
-              disabled={busy || !draft.name || !draft.ident.trim() || refused !== null}
+              disabled={busy || !draft.name.trim() || !draft.ident.trim() || refused !== null}
               onClick={onAdd}
             >
               {m.common_button_add()}
@@ -84,29 +84,35 @@ export function NewUnitPanel({
       ) : (
         <>
           <RowGroup title={m.common_term_unit()}>
-            <TextRow
+            <FieldRow
               icon={Truck}
               label={m.common_term_name()}
               value={draft.name}
               placeholder={m.settings_field_unit_name_placeholder()}
-              onChange={(name) => onDraft({ ...draft, name })}
+              blank
+              onInput={(name) => onDraft({ ...draft, name })}
+              onCommit={(name) => onDraft({ ...draft, name })}
             />
-            <TextRow
+            <FieldRow
               icon={Tag}
               label={m.common_term_plate()}
               value={draft.plate}
               placeholder={m.settings_field_plate_placeholder()}
-              onChange={(plate) => onDraft({ ...draft, plate })}
+              blank
+              onInput={(plate) => onDraft({ ...draft, plate })}
+              onCommit={(plate) => onDraft({ ...draft, plate })}
             />
           </RowGroup>
           <RowGroup title={kind.label}>
-            <TextRow
+            <FieldRow
               icon={Fingerprint}
               label={kind.idLabel}
               value={draft.ident}
               placeholder={kind.idRule}
               mono
-              onChange={(ident) => onDraft({ ...draft, ident })}
+              blank
+              onInput={(ident) => onDraft({ ...draft, ident })}
+              onCommit={(ident) => onDraft({ ...draft, ident })}
             />
             {kind.camera ? (
               <SegmentRow

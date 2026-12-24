@@ -16,7 +16,7 @@ import { Users } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { LazyDayCalendar } from '@/components/ui/field/calendar-lazy';
 import { calendarDay, formatDay } from '@/components/ui/field/typed';
-import { MenuRow, Options, SwitchRow, TextEdit } from '@/components/ui/setting-rows';
+import { MenuRow, NumberFieldRow, Options, SwitchRow } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import { ROLE_META, ROLES } from '@/domain/meta';
 import { date, fieldNumber } from '@/format';
@@ -24,13 +24,9 @@ import { numberOf } from '@/lib/number';
 import { m } from '@/paraglide/messages.js';
 import { knowsOrganizationZone, organizationZone } from '@/readerZone';
 
-/**
- * A typed number, undefined when the text is not a number and the saved bound stands. A bound
- * stored in metric is converted back through `convert`; blank clears it.
- */
-export function typedNumber(
+/** A typed number as stored, undefined when unreadable; blank clears it. */
+export function draftNumber(
   text: string,
-  value: number | null,
   convert?: { show: (value: number) => number; store: (value: number) => number },
   signed = false,
 ): number | null | undefined {
@@ -39,17 +35,32 @@ export function typedNumber(
   if (typed === null) return undefined;
   const next = convert ? convert.store(typed) : typed;
   if (next < 0 && !signed) return null;
-  // Text that reads as the same figure already stored changes nothing.
-  if (value !== null && Math.abs(next - value) < 1e-9) return undefined;
   return next;
 }
 
-/** A whole number with its unit; empty reads as `none` and sends null. */
+/**
+ * A typed number, undefined when the text is not a number or reads as the same figure already
+ * stored; blank clears it. A bound stored in metric is converted back through `convert`.
+ */
+export function typedNumber(
+  text: string,
+  value: number | null,
+  convert?: { show: (value: number) => number; store: (value: number) => number },
+  signed = false,
+): number | null | undefined {
+  const next = draftNumber(text, convert, signed);
+  if (next === undefined) return undefined;
+  // Text that reads as the same figure already stored changes nothing.
+  if (value !== null && next !== null && Math.abs(next - value) < 1e-9) return undefined;
+  return next;
+}
+
+/** A whole number with its unit, typed into a plain form field; empty sends null. */
 export function NumberRow({
   icon,
   label,
   value,
-  read,
+  unit,
   none = m.common_badge_none(),
   signed,
   convert,
@@ -59,7 +70,8 @@ export function NumberRow({
   icon: Icon;
   label: string;
   value: number | null;
-  read?: (p: { value: string }) => string;
+  /** The unit shown beside the field, where the row has one. */
+  unit?: string;
   none?: string;
   /** A sensor's bound may be below zero: a temperature, a tilt. */
   signed?: boolean;
@@ -68,30 +80,18 @@ export function NumberRow({
   onChange: (next: number | null) => void;
   disabled?: boolean;
 }) {
-  const display = (n: number) => (convert ? fieldNumber(convert.show(n)) : String(n));
-  const shown = value === null ? none : read ? read({ value: display(value) }) : display(value);
   return (
-    <MenuRow
+    <NumberFieldRow
       icon={icon}
       label={label}
-      value={shown}
+      value={value}
+      show={convert ? (n) => fieldNumber(convert.show(n)) : undefined}
+      parse={(text) => draftNumber(text, convert, signed)}
+      unit={unit}
+      placeholder={value === null ? none : undefined}
       disabled={disabled}
-      className="w-72 p-2"
-      look="editor"
-    >
-      {(close) => (
-        <TextEdit
-          label={label}
-          value={value === null ? '' : display(value)}
-          inputMode="decimal"
-          close={close}
-          onChange={(text) => {
-            const next = typedNumber(text, value, convert, signed);
-            if (next !== undefined) onChange(next);
-          }}
-        />
-      )}
-    </MenuRow>
+      onValue={onChange}
+    />
   );
 }
 
