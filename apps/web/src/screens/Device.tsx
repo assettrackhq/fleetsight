@@ -135,17 +135,29 @@ export function tooMany(failed: unknown): never {
     : failed;
 }
 
-function Request({ code, onAgain }: { code: string; onAgain: () => void }) {
+export function Request({ code, onAgain }: { code: string; onAgain: () => void }) {
   const path = `/device/${encodeURIComponent(code)}`;
   const [data, setData] = useState<DeviceRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    let live = true;
     setData(null);
     setError(null);
     api
       .get<DeviceRequest>(path)
       .catch(tooMany)
-      .then(setData, (failed: Error) => setError(failed.message));
+      .then(
+        (answer) => {
+          if (live) setData(answer);
+        },
+        (failed: Error) => {
+          // A slower answer for the previous code must not replace the matching request or error.
+          if (live) setError(failed.message);
+        },
+      );
+    return () => {
+      live = false;
+    };
   }, [path]);
   const { send, busy, error: failed } = useSend();
   const [typed, setTyped] = useState('');
