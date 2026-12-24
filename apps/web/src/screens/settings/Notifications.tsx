@@ -6,7 +6,13 @@ import type { Settings } from '@routly/contract';
 import { EVENT_TYPES, LEVEL_FLOOR, LEVELS } from '@routly/contract/plain';
 import { useState } from 'react';
 import { useLoad } from '@/api';
-import { askToNotify, notifyPermission, setNotifying, useNotifying } from '@/app/notifying';
+import {
+  askToNotify,
+  notifyPermission,
+  saveNotifying,
+  setNotifying,
+  useNotifying,
+} from '@/app/notifying';
 import { pushSupported, startPush, stopPush, usePushing } from '@/app/push';
 import { Check, Layers, ListChecks, ListFilter, Monitor } from '@/components/icons';
 import {
@@ -125,7 +131,7 @@ export function NotificationRows() {
           value={want.groups}
           onChange={(picked) => setNotifying({ groups: picked })}
         />
-        <QuietRow quiet={want.quiet} onChange={(quiet) => setNotifying({ quiet })} />
+        <QuietRow quiet={want.quiet} onSave={(quiet) => saveNotifying({ quiet })} />
       </RowGroup>
 
       <MutesSection mutes={want.mutes} />

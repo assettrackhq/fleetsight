@@ -180,3 +180,35 @@ test('a refused setting save keeps the dialog open with the server message', asy
     await page.unroute('**/v1/settings');
   }
 });
+
+test('refused quiet hours keep the dialog open and the row as stored', async ({ page }) => {
+  let refuse = true;
+  await page.route('**/v1/auth/notifying', (route) =>
+    refuse
+      ? route.fulfill({ status: 500, json: { error: 'Quiet hours are refused here.' } })
+      : route.continue(),
+  );
+  await page.goto('/settings/notifications');
+  const row = page.getByRole('button', { name: /^Quiet hours/ });
+  await expect(row).toContainText('Off');
+  await row.click();
+  const dialog = page.getByRole('dialog', { name: 'Quiet hours', exact: true });
+  await dialog.getByRole('checkbox').first().press('Space');
+  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Quiet hours are refused here.');
+  await expect(row).toContainText('Off');
+
+  refuse = false;
+  try {
+    await save.click();
+    await expect(dialog).toBeHidden();
+    await expect(row).toContainText('22:00');
+    await page.reload();
+    await expect(row).toContainText('22:00');
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const { notifying } = await read<{ notifying: object }>(page, '/v1/auth/me');
+    await page.request.put('/v1/auth/notifying', { data: { ...notifying, quiet: null } });
+  }
+});
