@@ -1,5 +1,6 @@
 // The engine's turn after a batch's rows are stored: the live heard and placed threads, or the
 // recompute a late or swept batch asks for.
+import type { IngestPosition } from '@routly/contract';
 import {
   decideFeed,
   feed,
@@ -9,6 +10,8 @@ import {
   type Pending,
   pendingReplays,
   requestReplay,
+  spanKey,
+  spans,
   sweptAlertEnds,
   TRIP_DEFAULTS,
   type TripSettings,
@@ -25,6 +28,7 @@ import { decisionInputs } from './decisionInputs.js';
 import { engineInputs } from './engineInputs.js';
 import type { Ingested } from './ingest.js';
 import { keepReadings } from './keptReadings.js';
+import { carriesHeld } from './sensorReadings.js';
 
 /// Pays the recomputes a lost feed still owes, each thread from the first message of its own that
 /// batch added.
@@ -34,6 +38,35 @@ export async function replayOwed(owed: Pick<Ingested['owed'], 'replays'>): Promi
     if (from) await requestReplay(vehicleId, new Date(from), undefined, false, { from: heard });
     else if (heard) await requestReplay(vehicleId, heard, undefined, true);
   }
+}
+
+/// A late alarm behind the live memory changes what it holds, so drop the memory for the next span.
+function forgetLateHeld(
+  allHeard: VehicleMessages[],
+  positions: IngestPosition[],
+  vehicleIdByIdent: Map<string, string>,
+): string[] {
+  const params = new Map<string, IngestPosition['params']>();
+  for (const p of positions) {
+    const id = vehicleIdByIdent.get(p.ident);
+    if (id) params.set(`${id}\u0000${Date.parse(p.timestamp)}`, p.params);
+  }
+  const forgotten: string[] = [];
+  for (const entry of allHeard) {
+    const key = spanKey(entry.vehicleId, 'live');
+    const kept = spans.get(key);
+    if (!kept) continue;
+    const late = entry.messages.some(
+      (m) =>
+        m.timestamp.getTime() <= kept.after.getTime() &&
+        carriesHeld(params.get(`${entry.vehicleId}\u0000${m.timestamp.getTime()}`)),
+    );
+    if (late) {
+      spans.delete(key);
+      forgotten.push(key);
+    }
+  }
+  return forgotten;
 }
 
 /**
@@ -184,8 +217,11 @@ export async function feedEngine(
       );
       inputs.push({ vehicleId: id, organizationId: id, messages });
     }
+    const forgotten = forgetLateHeld(allHeard, written.added, vehicleIdByIdent);
     const read =
       inputs.length > 0 ? await engineInputs(inputs, undefined, undefined, sensors, covering) : [];
+    /// The late span engineInputs just read must not become the live memory either.
+    for (const key of forgotten) spans.delete(key);
     const placedFeed: VehicleMessages[] = [];
     const heardFeed: VehicleMessages[] = [];
     for (const entry of read) {

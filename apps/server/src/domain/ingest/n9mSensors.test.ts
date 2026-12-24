@@ -53,9 +53,10 @@ async function delayed(
   second: number,
   received: number,
   params: Record<string, number | string | boolean> = {},
+  placed = true,
 ) {
   return send(
-    { positions: [{ ...position(ident, second, params), receivedAt: iso(received) }] },
+    { positions: [{ ...position(ident, second, params, placed), receivedAt: iso(received) }] },
     received,
   );
 }
@@ -568,6 +569,131 @@ it('holds a calibrated custom N9M alarm above its threshold through ordinary mes
     ['start', 10, 'fired'],
     ['end', 20, 'fired'],
   ]);
+});
+
+it('keeps an ended N9M alert ended when its placeless end arrives late', async () => {
+  await n9m('n9m-flat-end');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-flat-end',
+  );
+  await send({ positions: [position('n9m-flat-end', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-flat-end', second)] }, second);
+  await delayed('n9m-flat-end', 35, 67, { 'video.loss.alarm': false }, false);
+  await drained('n9m-flat-end', 67);
+  await send({ positions: [position('n9m-flat-end', 80)] }, 80);
+  await send({ positions: [position('n9m-flat-end', 90)] }, 90);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await requestReplay('n9m-flat-end', new Date(0));
+  await drained('n9m-flat-end', 100);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('starts an N9M alert once when its placeless start arrives late', async () => {
+  await n9m('n9m-flat-start');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-flat-start',
+  );
+  for (let second = 10; second <= 60; second += 10)
+    await send({ positions: [position('n9m-flat-start', second)] }, second);
+  await delayed('n9m-flat-start', 35, 67, { 'video.loss.alarm': true }, false);
+  await drained('n9m-flat-start', 67);
+  await send({ positions: [position('n9m-flat-start', 80)] }, 80);
+  await send({ positions: [position('n9m-flat-start', 90)] }, 90);
+  expect(await seen(alertId)).toEqual([['start', 35, 'fired']]);
+  await send({ positions: [position('n9m-flat-start', 100, { 'video.loss.alarm': false })] }, 100);
+  expect(await seen(alertId)).toEqual([
+    ['start', 35, 'fired'],
+    ['end', 90, 'fired'],
+  ]);
+
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await requestReplay('n9m-flat-start', new Date(0));
+  await drained('n9m-flat-start', 110);
+  expect(await seen(alertId)).toEqual([
+    ['start', 35, 'fired'],
+    ['end', 90, 'fired'],
+  ]);
+});
+
+it('forgets a late placeless end in a batch that also holds a new ordinary message', async () => {
+  await n9m('n9m-flat-batch');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-flat-batch',
+  );
+  await send({ positions: [position('n9m-flat-batch', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-flat-batch', second)] }, second);
+  await send(
+    {
+      positions: [
+        {
+          ...position('n9m-flat-batch', 35, { 'video.loss.alarm': false }, false),
+          receivedAt: iso(67),
+        },
+        { ...position('n9m-flat-batch', 65), receivedAt: iso(67) },
+      ],
+    },
+    67,
+  );
+  await drained('n9m-flat-batch', 67);
+  await send({ positions: [position('n9m-flat-batch', 80)] }, 80);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await requestReplay('n9m-flat-batch', new Date(0));
+  await drained('n9m-flat-batch', 90);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('keeps the alarm ended when ordinary messages arrive before its late recompute drains', async () => {
+  await n9m('n9m-flat-wait-end');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-flat-wait-end',
+  );
+  await send({ positions: [position('n9m-flat-wait-end', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-flat-wait-end', second)] }, second);
+  await delayed('n9m-flat-wait-end', 35, 67, { 'video.loss.alarm': false }, false);
+  await send({ positions: [position('n9m-flat-wait-end', 80)] }, 80);
+  await send({ positions: [position('n9m-flat-wait-end', 90)] }, 90);
+  await drained('n9m-flat-wait-end', 90);
+  await send({ positions: [position('n9m-flat-wait-end', 100)] }, 100);
+  expect((await seen(alertId)).at(-1)?.[0]).toBe('end');
+});
+
+it('keeps the alarm started when ordinary messages arrive before its late recompute drains', async () => {
+  await n9m('n9m-flat-wait-start');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-flat-wait-start',
+  );
+  for (let second = 10; second <= 60; second += 10)
+    await send({ positions: [position('n9m-flat-wait-start', second)] }, second);
+  await delayed('n9m-flat-wait-start', 35, 67, { 'video.loss.alarm': true }, false);
+  await send({ positions: [position('n9m-flat-wait-start', 80)] }, 80);
+  await send({ positions: [position('n9m-flat-wait-start', 90)] }, 90);
+  await drained('n9m-flat-wait-start', 90);
+  await send({ positions: [position('n9m-flat-wait-start', 100)] }, 100);
+  expect((await seen(alertId)).at(-1)?.[0]).toBe('start');
 });
 
 it('does not bring a deleted N9M sensor back when the unit opens a new session', async () => {

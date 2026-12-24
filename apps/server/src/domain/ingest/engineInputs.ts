@@ -33,7 +33,7 @@ import type { MessageRow } from './along.js';
 import { keepColumns, type Read } from './keepColumns.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
-import { type Asked, alertReadings, askedOf, carriesHeld, derivedOf } from './sensorReadings.js';
+import { type Asked, alertReadings, askedOf, derivedOf } from './sensorReadings.js';
 
 type Values = Map<string, SensorValue>;
 
@@ -273,13 +273,9 @@ export async function engineInputs(
     const end = values.at(-1);
     const kept = spans.get(unit.key);
     /// A late span leaves a later memory in place: what it read changed nothing after that memory's
-    /// end, and a memory moved back would read everything since again. A late span that carries a held
-    /// alarm can change it, so the memory is dropped and the next span reads back.
-    if (!draft && usesPrev(unit.set) && last && end) {
-      if (!kept || kept.after <= last.at)
-        spans.set(unit.key, { thread, set: unit.shape, after: last.at, values: end, state });
-      else if (carriesHeld(unit.asked, span)) spans.delete(unit.key);
-    }
+    /// end, and a memory moved back would read everything since again.
+    if (!draft && usesPrev(unit.set) && last && end && !(kept && kept.after > last.at))
+      spans.set(unit.key, { thread, set: unit.shape, after: last.at, values: end, state });
   }
 
   const columnsOf = new Map<string, Read>();

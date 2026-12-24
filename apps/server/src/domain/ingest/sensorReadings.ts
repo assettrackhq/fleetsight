@@ -1,7 +1,7 @@
 // What a fix's rawData gains for the sensors an alert reads, and the change it asks for.
 import { DIGITAL_TYPES, type SensorDef, type SensorType, SINGLE_TYPES } from '@routly/contract';
 import { changeKey, sensorKey } from '../../adapters/engine/index.js';
-import type { Input, SensorValue } from '../sensors/index.js';
+import type { SensorValue } from '../sensors/index.js';
 
 type Values = Map<string, SensorValue>;
 
@@ -69,12 +69,11 @@ export const heldOf = (def: SensorDef): SensorDef => ({
   channel: null,
 });
 
-/// Whether the span carries the parameter of a held alarm an alert asks for.
-export function carriesHeld(asked: Asked[], inputs: Input[]): boolean {
-  const names = new Set(asked.filter(({ def }) => held(def)).map(({ def }) => def.formula.trim()));
-  if (names.size === 0) return false;
-  return inputs.some(({ params, keys }) =>
-    [...names].some((name) => (keys === null || keys.has(name)) && (params[name] ?? null) !== null),
+/// Whether a message carries a held alarm parameter, present and not null.
+export function carriesHeld(params: Readonly<Record<string, unknown>> | undefined): boolean {
+  return (
+    params !== undefined &&
+    [...HELD_FORMULAS].some((name) => params[name] !== null && params[name] !== undefined)
   );
 }
 
