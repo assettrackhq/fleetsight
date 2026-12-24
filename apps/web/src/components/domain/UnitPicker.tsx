@@ -31,6 +31,7 @@ export function UnitPicker({
   onChange,
   pickGroups = true,
   one = false,
+  oneGroup = false,
   groupsError = null,
   onRetryGroups,
 }: {
@@ -42,6 +43,8 @@ export function UnitPicker({
   pickGroups?: boolean;
   /** Exactly one unit: no "All", no groups and no chips. */
   one?: boolean;
+  /** Exactly one group: search and chips, but no unit rows, filters or "All". */
+  oneGroup?: boolean;
   /** The groups request failed: the group filter is missing, so say why and offer the retry. */
   groupsError?: string | null;
   onRetryGroups?: () => void;
@@ -50,15 +53,19 @@ export function UnitPicker({
   const [model, setModel] = useState('');
   const [groupId, setGroupId] = useState('');
 
-  const shown = shownUnits(units, groups, { query, model, groupId });
+  const shown = oneGroup ? [] : shownUnits(units, groups, { query, model, groupId });
   const filtered = model !== '' || groupId !== '';
   const narrowed = query.trim() !== '' || filtered;
-  const models = [...new Set(units.map((u) => u.model).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b),
-  );
+  const models = oneGroup
+    ? []
+    : [...new Set(units.map((u) => u.model).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const toggle = (picked: string) => {
     if (one) return onChange({ unitIds: [picked], groupIds: [] });
     if (picked === ALL) return onChange({ unitIds: [], groupIds: [] });
+    if (oneGroup) {
+      const id = picked.slice(GROUP.length);
+      return onChange({ unitIds: [], groupIds: value.groupIds.includes(id) ? [] : [id] });
+    }
     onChange(togglePick(units, groups, value, picked));
   };
 
@@ -72,11 +79,11 @@ export function UnitPicker({
   ];
   const covered = scopeIds(value.unitIds, value.groupIds, groups);
   const groupRows =
-    pickGroups && !one && !filtered
+    oneGroup || (pickGroups && !one && !filtered)
       ? groups.filter((g) => g.name.toLowerCase().includes(query.trim().toLowerCase()))
       : [];
   const options = [
-    ...(narrowed || one ? [] : [{ value: ALL, label: m.common_select_all() }]),
+    ...(narrowed || one || oneGroup ? [] : [{ value: ALL, label: m.common_select_all() }]),
     ...groupRows.map((g) => ({
       value: GROUP + g.id,
       label: g.name,
@@ -93,8 +100,8 @@ export function UnitPicker({
   return (
     <div className="w-72 max-w-full">
       <SearchField
-        aria-label={m.parts_field_name_or_plate()}
-        placeholder={m.parts_field_name_or_plate()}
+        aria-label={oneGroup ? m.parts_field_unit_group() : m.parts_field_name_or_plate()}
+        placeholder={oneGroup ? m.parts_field_unit_group() : m.parts_field_name_or_plate()}
         autoFocus
         data-popup-search=""
         value={query}
@@ -117,7 +124,7 @@ export function UnitPicker({
             ))}
           </Select>
         ) : null}
-        {groups.length ? (
+        {groups.length && !oneGroup ? (
           <Select
             aria-label={m.parts_field_unit_group()}
             value={groupId}
@@ -164,7 +171,7 @@ export function UnitPicker({
           </div>
         </div>
       ) : null}
-      {narrowed && shown.length && !one ? (
+      {narrowed && shown.length && !one && !oneGroup ? (
         <Button
           variant="outline"
           size="sm"
@@ -187,7 +194,7 @@ export function UnitPicker({
       />
       {options.length === 0 ? (
         <p className="px-2.5 py-2 text-label text-muted-foreground">
-          {m.parts_empty_no_units_match()}
+          {oneGroup ? m.parts_empty_no_groups_match() : m.parts_empty_no_units_match()}
         </p>
       ) : null}
     </div>

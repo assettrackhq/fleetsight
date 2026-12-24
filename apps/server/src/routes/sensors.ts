@@ -22,6 +22,7 @@ import {
   reorderSensors,
 } from '../domain/sensors/index.js';
 import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from './kit.js';
+import { auditTemplateFollow } from './sensorAudit.js';
 
 export const sensors = new Hono<Vars>();
 
@@ -77,16 +78,7 @@ sensors.put('/:id/sensors/template', may('sensors.write'), async (c) => {
   if (!followed) return c.json(NO_UNIT, 404);
   if (followed === NO_TEMPLATE) return c.json(NO_TEMPLATE, 404);
   if ('error' in followed) return c.json({ error: followed.error }, 400);
-  const { left, to, removed } = followed;
-  if (left !== null || to !== null)
-    await audited(
-      c,
-      'sensors.write',
-      id,
-      to === null
-        ? { op: 'template.leave', templateId: left }
-        : { op: 'template.apply', templateId: to, left, removed },
-    );
+  await auditTemplateFollow(c, id, followed);
   return c.json(await listed(id));
 });
 
