@@ -214,6 +214,6 @@ it('marks the organization’s today on the calendars its days are picked from',
 it('offers quiet hours in the reader’s zone', () => {
   zones('Asia/Tokyo', 'Europe/Warsaw');
   expect(nightHours()).toMatchObject({ zone: 'Asia/Tokyo' });
-  const row = renderToStaticMarkup(<QuietRow quiet={null} onChange={() => {}} />);
+  const row = renderToStaticMarkup(<QuietRow quiet={null} onSave={async () => {}} />);
   expect(row).toContain('Quiet hours');
 });
