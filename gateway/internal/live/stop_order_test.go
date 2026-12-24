@@ -47,7 +47,12 @@ func newOrderBench(t *testing.T, recording, segmenter string) *orderBench {
 		Dir: t.TempDir(), FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Recorded: func(r Recording) { b.kept <- r },
 	})
-	t.Cleanup(func() { _ = b.Close() })
+	t.Cleanup(func() {
+		_ = b.Close()
+		// The writer's goroutine removes its directory after the linger, once Close has
+		// already returned; wait for that before t.TempDir removes the tree.
+		waitRemoved(t, filepath.Join(b.opts.Dir, "cam", "1"))
+	})
 	return b
 }
 

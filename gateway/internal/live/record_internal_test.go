@@ -2,6 +2,7 @@ package live
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -134,7 +135,16 @@ func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
 	if err := w.write([]byte("frame"), true, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(w.stop)
+	t.Cleanup(func() {
+		w.stop()
+		// shutdown closes the segmenter's pipe and reaps it on its own goroutine, counting
+		// it on s.kept; wait for that so no ffmpeg is still writing into w.dir when
+		// t.TempDir removes the tree.
+		s.kept.Wait()
+		// That goroutine then removes w.dir after w.linger; wait for it so t.TempDir's
+		// RemoveAll does not run alongside the writer's own removal.
+		waitRemoved(t, w.dir)
+	})
 	got, err := w.stopRecording()
 	if err != nil {
 		t.Fatal(err)
@@ -146,4 +156,18 @@ func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
 	if plain.utc {
 		t.Fatal("a JT/T 1078 stream was marked UTC")
 	}
+}
+
+// waitRemoved waits for a writer's goroutine to remove its directory after its linger, so
+// t.TempDir's cleanup never removes the same tree from under that removal.
+func waitRemoved(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("the writer's goroutine still had %s after its linger", path)
 }

@@ -45,12 +45,17 @@ func TestCloseWaitsForARecordingStoppedAtTheSameTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	var handed atomic.Bool
+	dir := t.TempDir()
 	srv := live.New(live.Options{
-		Dir: t.TempDir(), FFmpeg: ffmpeg, Linger: time.Millisecond,
+		Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Ident:    func(sim string) string { return "8699" + sim },
 		Recorded: func(live.Recording) { handed.Store(true) },
 	})
 	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() {
+		_ = srv.Close()
+		waitGone(t, filepath.Join(dir, camera, "1"))
+	})
 
 	conn, err := net.Dial("tcp", l.Addr().String())
 	if err != nil {
@@ -58,10 +63,12 @@ func TestCloseWaitsForARecordingStoppedAtTheSameTime(t *testing.T) {
 	}
 	defer conn.Close()
 	push(t, conn, stream.FrameI, 1, "start")
+	flushStream(t, srv, conn, 2)
 	if _, err := srv.Record(camera, 1, true); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 	push(t, conn, stream.FrameI, 1002, "second")
+	flushStream(t, srv, conn, 1003)
 
 	stopped := make(chan error, 1)
 	go func() {

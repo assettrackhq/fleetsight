@@ -38,6 +38,9 @@ func orderWriter(t *testing.T) (*Server, *writer, string) {
 		case <-done:
 		case <-time.After(3 * time.Second):
 		}
+		// The writer's goroutine removes its directory after the linger, once s.kept has
+		// let Close return; wait for that before t.TempDir removes the tree.
+		waitRemoved(t, filepath.Join(dir, "cam", "1"))
 	})
 	return s, w, dir
 }

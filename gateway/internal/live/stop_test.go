@@ -28,11 +28,15 @@ func TestAStreamsEndKeepsEveryFrameOfABusyFFmpeg(t *testing.T) {
 			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
 			execstub.Write(t, ffmpeg, "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\n"+tc.read)
 			kept := make(chan Recording, 1)
+			dir := t.TempDir()
 			s := New(Options{
-				Dir: t.TempDir(), FFmpeg: ffmpeg, Linger: time.Millisecond,
+				Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 				Recorded: func(r Recording) { kept <- r },
 			})
-			t.Cleanup(func() { _ = s.Close() })
+			t.Cleanup(func() {
+				_ = s.Close()
+				waitRemoved(t, filepath.Join(dir, "cam", "1"))
+			})
 			s.ArmPull("cam", 1, Arm{RequestID: "pull"})
 
 			frame := append([]byte{0, 0, 0, 1, '|'}, bytes.Repeat([]byte("x"), 8000)...)
@@ -75,11 +79,15 @@ func TestAStreamsEndKeepsALargeLastFrame(t *testing.T) {
 		"while dd bs=8192 count=1 of=\"$last.part\" 2>/dev/null && [ -s \"$last.part\" ]; do\n"+
 		"  cat \"$last.part\" >> \"$last\"\n  sleep 0.07\ndone\n")
 	kept := make(chan Recording, 1)
+	dir := t.TempDir()
 	s := New(Options{
-		Dir: t.TempDir(), FFmpeg: ffmpeg, Linger: time.Millisecond,
+		Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Recorded: func(r Recording) { kept <- r },
 	})
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() {
+		_ = s.Close()
+		waitRemoved(t, filepath.Join(dir, "cam", "1"))
+	})
 	s.ArmPull("cam", 1, Arm{RequestID: "pull"})
 
 	small := append([]byte{0, 0, 0, 1}, bytes.Repeat([]byte("x"), 100)...)

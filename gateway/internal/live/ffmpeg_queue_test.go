@@ -34,7 +34,10 @@ func TestAnUnpacedRecordingKeepsEveryFrame(t *testing.T) {
 		Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Recorded: func(r Recording) { kept <- r },
 	})
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() {
+		_ = s.Close()
+		waitRemoved(t, filepath.Join(dir, "cam", "1"))
+	})
 	s.ArmPull("cam", 1, Arm{RequestID: "unpaced"})
 
 	const repeats = 13
