@@ -123,6 +123,50 @@ test('a deleted view says who loses it and comes back from the Settings menu', a
   }
 });
 
+test('a refused delete does not hide the warning the next time it is asked', async ({ page }) => {
+  const id = `refused-${Date.now().toString(36)}`;
+  const warning = 'Every unit loses this view.';
+  try {
+    await page.request.put('/v1/unit-views', {
+      data: { views: [{ id, version: 0, name: 'Refused view', cards: [] }] },
+    });
+    await page.goto('/objects/units/views');
+    await page.getByRole('button', { name: 'Refused view · All units', exact: true }).click();
+    await page.route('**/v1/unit-views', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({ status: 400, json: { error: 'Views are refused here.' } })
+        : route.continue(),
+    );
+    const dialog = page.getByRole('dialog', { name: 'Delete Refused view?' });
+    const ask = async () => {
+      await page.getByTitle('Settings', { exact: true }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(dialog).toContainText(warning);
+    };
+    await ask();
+    await dialog.getByRole('button', { name: 'Delete it', exact: true }).click();
+    await expect(dialog).toContainText('Views are refused here.');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Views are refused here.')).toHaveCount(0);
+    await ask();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    // A refused save of the view is not the delete's error either.
+    await page.getByTitle('Settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Edit view', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Views are refused here.')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await ask();
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.put('/v1/unit-views', {
+      data: { views: [], removed: [{ id, version: 1 }] },
+    });
+  }
+});
+
 test('the delete confirmation names the group or unit that loses the view', async ({ page }) => {
   const made = await page.request.post('/v1/unit-groups', {
     data: { name: 'Confirm group', unitIds: [] },
