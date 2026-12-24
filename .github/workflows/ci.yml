@@ -29,6 +29,7 @@ jobs:
       - run: bash -n deploy/install.sh
       - run: sh -n deploy/install.sh
       - run: sh -n deploy/postgres-init.sh
+      - run: bash -n deploy/backup.sh
       - env:
           FS_DOMAIN: fleet.example.com
           FS_ACME_EMAIL: owner@example.com

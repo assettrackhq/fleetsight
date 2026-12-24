@@ -161,17 +161,17 @@ find ./media -mindepth 1 -maxdepth 1 \
 ## Install
 
 The host behind `https://get.routly.app` is **not live yet**. Until it is, download the installer
-from the release tag you intend to run, and pass that same tag as `FS_VERSION` (`v0.3.0` here):
+from the release tag you intend to run, and pass that same tag as `FS_VERSION` (`v0.4.0` here):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/assettrackhq/routly/v0.3.0/deploy/install.sh -o install.sh
-sudo FS_VERSION=v0.3.0 sh install.sh
+curl -fsSL https://raw.githubusercontent.com/assettrackhq/routly/v0.4.0/deploy/install.sh -o install.sh
+sudo FS_VERSION=v0.4.0 sh install.sh
 ```
 
 The installer downloads `compose.yaml`, `Caddyfile` and `postgres-init.sh` from that tag, never
-from the moving `main` branch. `FS_VERSION` defaults to `v0.3.0`; it sets both image tags to the
+from the moving `main` branch. `FS_VERSION` defaults to `v0.4.0`; it sets both image tags to the
 version without its leading `v`. Set `FS_TAG` and `FS_GATEWAY_TAG` separately only when the two
-images must differ. The installer writes both into `.env`, whose defaults are otherwise `0.3.0`,
+images must differ. The installer writes both into `.env`, whose defaults are otherwise `0.4.0`,
 and pulls those explicit tags rather than `latest`.
 
 For a manual install, take `compose.yaml`, `Caddyfile`, `postgres-init.sh` and `.env.example`
@@ -221,8 +221,8 @@ also writes keyless build provenance to GHCR and uploads an SPDX SBOM for each i
 provenance before installing a release (with the GitHub CLI installed and authenticated):
 
 ```sh
-gh attestation verify oci://ghcr.io/assettrackhq/routly:0.3.0 --owner assettrackhq
-gh attestation verify oci://ghcr.io/assettrackhq/routly-gateway:0.3.0 --owner assettrackhq
+gh attestation verify oci://ghcr.io/assettrackhq/routly:0.4.0 --owner assettrackhq
+gh attestation verify oci://ghcr.io/assettrackhq/routly-gateway:0.4.0 --owner assettrackhq
 ```
 
 The release run's `sbom-server` and `sbom-gateway` artifacts contain the corresponding SBOMs.
@@ -319,7 +319,10 @@ caller's address from the entry that many proxies from the right of `X-Forwarded
 left of it are whatever the client wrote. A server run without compose and reached directly leaves
 it at 0, and the socket's peer is the caller; one behind a load balancer and Caddy sets 2. The
 Caddy request-body ceiling is `FS_MOST_BODY_MB` (64 by default), which compose passes to the
-`caddy` service from `.env`.
+`caddy` service from `.env`. The server's HTTP deadlines are
+`FS_HTTP_HEADERS_TIMEOUT_SECONDS` (30 seconds) for the request line and headers,
+`FS_HTTP_REQUEST_TIMEOUT_SECONDS` (300 seconds) for the whole request to arrive, and
+`FS_HTTP_KEEP_ALIVE_TIMEOUT_SECONDS` (75 seconds) before an idle kept-alive connection closes.
 
 ## The country database
 
@@ -385,9 +388,9 @@ finish for up to `FS_SHUTDOWN_GRACE_SECONDS`, and closes the database before it 
 `deploy/backup.sh` writes one timestamped directory containing a custom-format Postgres dump,
 a tar archive of the whole media volume and the install's `.env`. It copies that directory to an
 rclone remote or a mounted filesystem and only then prunes backups older than `BACKUP_KEEP_DAYS`
-(default 14 days). The dump runs while Postgres is up; the gateway and server stop for the media
-archive so no clip is changing while it is read, then start again. A failure stops the run with a
-non-zero status, and an exit trap makes a best-effort attempt to start those services again.
+(default 14 days). The gateway and server stop before the database dump so the dump, media
+archive and environment describe one quiet window, then start again. A failure stops the run with
+a non-zero status, and an exit trap makes a best-effort attempt to start those services again.
 
 The destination is required and must actually be another host or storage service. An rclone
 `remote:path` is the preferred form. An absolute path is accepted only on another mounted
@@ -422,8 +425,10 @@ Run once by hand and require success before enabling the daily timer. The rclone
 checked against the staged files, then copied from `.partial` into a timestamped bundle whose
 `COMPLETE` marker is written last. A mounted copy is compared byte for byte before its rename.
 Logs make a failed upload or prune visible instead of silently keeping only the local staging
-files (which are removed either way). Retention removes only timestamped complete backups, never
-`.partial` directories. Inspect and discard an interrupted remote partial with:
+files (which are removed either way). Retention removes every old timestamp-named backup
+directory, whether or not it has `COMPLETE`; it never removes `.partial` directories. Discard
+every timestamp-named remote partial without inspecting its contents, only while no backup is
+active, with:
 
 ```sh
 BACKUP_DEST=routly-backup:routly /opt/routly/backup.sh --prune-partials

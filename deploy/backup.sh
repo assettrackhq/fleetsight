@@ -15,7 +15,8 @@ Back up the Routly database, media volume and environment, then prune old backup
 The gateway and server stop briefly for a consistent database dump, media archive and env copy.
 
 Usage: backup.sh --prune-partials
-Remove incomplete remote backup directories after checking them for anything still needed.
+Remove every timestamp-named remote .partial directory without inspecting its contents.
+Never run this during an active backup; it deletes the upload in progress.
 
 Required environment:
   BACKUP_DEST       rclone remote:path, or an absolute path on a separate filesystem
