@@ -62,7 +62,10 @@ export function UnitPicker({
   const toggle = (picked: string) => {
     if (one) return onChange({ unitIds: [picked], groupIds: [] });
     if (picked === ALL) return onChange({ unitIds: [], groupIds: [] });
-    if (oneGroup) return onChange({ unitIds: [], groupIds: [picked.slice(GROUP.length)] });
+    if (oneGroup) {
+      const id = picked.slice(GROUP.length);
+      return onChange({ unitIds: [], groupIds: value.groupIds.includes(id) ? [] : [id] });
+    }
     onChange(togglePick(units, groups, value, picked));
   };
 
