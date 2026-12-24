@@ -2059,6 +2059,80 @@ it('fires a real end delayed by a pending recompute for over an hour', async () 
   expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
 });
 
+/// Stores a speed episode whose last fix is at 10 s, so a sweep can close it at 910 s, then asks
+/// for a single-message-chunk replay at `asked` s and runs sweeps from `firstSweep` until it finishes.
+async function replayHeldSweptEnd(id: string, asked: number, firstSweep: number) {
+  await unit(id);
+  const id_ = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: [id], groupIds: [] },
+  });
+  await send(fixes(id, -5, 10, () => 100, undefined, 1));
+  vi.setSystemTime(at(asked));
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  let finished = 0;
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    await requestReplay(id, new Date(0));
+    for (let second = firstSweep; second <= firstSweep + 100 * 300; second += 300) {
+      vi.setSystemTime(at(second));
+      await runSweeps(at(second));
+      if (!(await pendingReplays([id])).has(id)) {
+        finished = second;
+        break;
+      }
+    }
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+  expect((await pendingReplays([id])).has(id)).toBe(false);
+  return { alertId: id_, finished };
+}
+
+it.each([905, 1000])(
+  'fires an end at 910 s held back by a recompute asked at %i s before the 1200 s sweep',
+  async (asked) => {
+    const { alertId, finished } = await replayHeldSweptEnd(`end-replay-${asked}`, asked, 1_200);
+    expect(finished).toBe(6_000);
+    const rows = await firings(alertId);
+    expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+      ['start', -5, 'fired'],
+      ['end', 10, 'fired'],
+    ]);
+    expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+  },
+);
+
+it('keeps an end at 910 s late when its replay was asked after the 1200 s sweep', async () => {
+  const { alertId, finished } = await replayHeldSweptEnd('end-replay-late', 1_201, 1_500);
+  expect(finished).toBe(6_300);
+  const rows = await firings(alertId);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', -5, 'fired'],
+    ['end', 10, 'late'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toEqual([]);
+});
+
+it('keeps an end at 910 s late and actionless when its replay was asked days later', async () => {
+  const DAY = 86_400;
+  const { alertId, finished } = await replayHeldSweptEnd(
+    'end-replay-days-late',
+    3 * DAY + 1_000,
+    3 * DAY + 1_200,
+  );
+  expect(finished).toBe(3 * DAY + 6_000);
+  const rows = await firings(alertId);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', -5, 'fired'],
+    ['end', 10, 'late'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toEqual([]);
+});
+
 it('records an end found days later late when its start was sent and no end was recorded', async () => {
   await unit('missed-end');
   const id = await made({

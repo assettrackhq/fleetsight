@@ -154,10 +154,10 @@ async function bridging(mine: Firing[], run?: RunSettings): Promise<(f: Firing) 
  * adds the unit's gap, except a heard sensor alert, which closes at max(gap, ignore-under). Only
  * `closedSince` marks a sweep, and it floors a swept start and a swept end whose episode has a
  * fired start with no end firing at or after it and whose unit's recompute was asked no later than
- * the end's closed moment, so a recompute-held end is sent while an old upload, an end-only alert
- * with no start row, or an end a returning message closed stays late. `judged` writes recompute
- * firings over live-judged fixes; `checkReceivedAt` decides footage freshness from source arrival;
- * `askedAt` is each unit's pending recompute ask time.
+ * the sweep that would have closed the end, so a recompute-held end is sent while an old upload, an
+ * end-only alert with no start row, or an end a returning message closed stays late. `judged`
+ * writes recompute firings over live-judged fixes; `checkReceivedAt` decides footage freshness from
+ * source arrival; `askedAt` is each unit's pending recompute ask time.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -243,7 +243,7 @@ export async function writeFirings(
   const delayed = mine.filter(
     (f) => swept(f) && baseAt(f) < floor && now.getTime() - baseAt(f) > limits.firings.latest,
   );
-  const waited = await waitedSweeps(delayed, now, askedAt ?? new Map(), baseAt);
+  const waited = await waitedSweeps(delayed, now, askedAt ?? new Map(), baseAt, floor);
   const heardOf = (f: Firing) => {
     if (f.heard) return f.heard;
     const base = baseAt(f);

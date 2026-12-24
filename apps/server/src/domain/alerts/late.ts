@@ -44,20 +44,24 @@ export async function freshLate(
 }
 
 /// Which ends a sweep closed may have been held behind a recompute: an end whose unit had a pending
-/// recompute asked no later than the end's closed moment and whose episode has a fired start with
-/// no end firing (any status) of the same alert, unit and zone written at or after that start. An
-/// end whose recompute was asked after its moment, or a legacy row without an ask time, is not held
-/// back. One bounded read covers both edges, from the earliest beginning to now; the end being
-/// written in this batch is not in the table yet and does not disqualify its own start.
+/// recompute asked no later than the sweep that would have closed it, on the cadence of the last
+/// sweep, and whose episode has a fired start with no end firing (any status) of the same alert, unit
+/// and zone written at or after that start. An end whose recompute was asked after that sweep, or a
+/// legacy row without an ask time, is not held back. One bounded read covers both edges, from the
+/// earliest beginning to now; the end being written in this batch is not in the table yet and does
+/// not disqualify its own start.
 export async function waitedSweeps(
   ends: Firing[],
   now: Date,
   askedAt: Map<string, Date>,
   baseAt: (f: Firing) => number,
+  lastSweep: number,
 ): Promise<Set<Firing>> {
+  const every = limits.units.sweepEvery;
+  const closingSweep = (base: number) => lastSweep - Math.floor((lastSweep - base) / every) * every;
   const candidates = ends.filter((f) => {
     const asked = askedAt.get(f.t.vehicleId);
-    return asked !== undefined && asked.getTime() <= baseAt(f);
+    return asked !== undefined && asked.getTime() <= closingSweep(baseAt(f));
   });
   if (candidates.length === 0) return new Set();
   const from = new Date(
