@@ -37,6 +37,7 @@ export function TemplatePanel({
   onClose,
   onRename,
   onDelete,
+  onApplied,
   initialEntries,
   autoFocusName = false,
   openAdd = false,
@@ -53,6 +54,8 @@ export function TemplatePanel({
   onClose: () => void;
   onRename: (name: string) => Promise<unknown>;
   onDelete: () => Promise<void>;
+  /** A unit group was put on this template. */
+  onApplied: () => void;
   /** Entries already in hand for a template just made, shown before the list answers. */
   initialEntries?: Entry[];
   /** Focus the name field once on arrival, for a template just made from its name. */
@@ -217,7 +220,13 @@ export function TemplatePanel({
             </ul>
           </SectionRows>
         ) : null}
-        {applying ? <ApplyToGroup template={template} onClose={() => setApplying(false)} /> : null}
+        {applying ? (
+          <ApplyToGroup
+            template={template}
+            onApplied={onApplied}
+            onClose={() => setApplying(false)}
+          />
+        ) : null}
         {mayWrite && entries && !failed ? (
           <div className={flat ? 'pb-3' : 'px-4 pb-3'}>
             <AddSensorMenu

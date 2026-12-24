@@ -48,6 +48,7 @@ describe('sensor template editors', () => {
         onClose={() => {}}
         onRename={async () => true}
         onDelete={async () => {}}
+        onApplied={() => {}}
         flat
       />,
     );

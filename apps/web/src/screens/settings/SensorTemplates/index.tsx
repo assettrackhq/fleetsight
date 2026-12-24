@@ -202,6 +202,7 @@ export function SensorTemplatesSettings() {
         onDelete={async () => {
           if (await write(() => api.del(`${PATH}/${template.id}`))) back();
         }}
+        onApplied={reload}
       />
     </div>
   );

@@ -203,6 +203,53 @@ test('a template is made by its name or Add sensor, and leaving its editor makes
   }
 });
 
+test('the template list counts the units of a group it was just applied to', async ({ page }) => {
+  const tag = STAMP.toUpperCase().padStart(9, '0');
+  const post = async <T>(path: string, data: object) => {
+    const made = await page.request.post(path, { data });
+    expect(made.ok(), await made.text()).toBe(true);
+    return (await made.json()) as T & { id: string };
+  };
+  const template = await post<SensorTemplate>('/v1/sensor-templates', { name: `Counted ${STAMP}` });
+  const unit = await post('/v1/vehicles', {
+    name: `Template count ${tag}`,
+    ident: `${tag}8`,
+    protocol: 'n9m',
+    cameraChannels: 1,
+  });
+  const group = await post('/v1/unit-groups', { name: `Counted ${tag}`, unitIds: [unit.id] });
+  try {
+    await page.goto('/settings/templates/sensors');
+    const row = page.getByRole('row', { name: new RegExp(template.name) });
+    await expect(row.getByText('0', { exact: true })).toBeVisible();
+    await row.click();
+
+    // Nothing picked is no group, not all of them; a list that failed to load is not an empty one.
+    await page.route('**/v1/unit-groups', (route) => route.abort());
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply to a unit group', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /to a unit group/ });
+    const field = dialog.getByRole('button', { name: /^Group/ });
+    await expect(field).toHaveText('GroupNone');
+    await field.click();
+    await expect(page.getByText('Unit groups could not be loaded.')).toBeVisible();
+    await expect(page.getByText('No groups match')).toHaveCount(0);
+
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.getByRole('button', { name: `Counted ${tag}`, exact: true }).click();
+    await dialog.getByRole('button', { name: 'Apply to group', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(row.getByText('1', { exact: true })).toBeVisible();
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.delete(`/v1/unit-groups/${group.id}`);
+    await page.request.delete(`/v1/vehicles/${unit.id}`);
+    await page.request.delete(`/v1/sensor-templates/${template.id}`);
+  }
+});
+
 /** Deletes the template open in Settings through its menu and confirm, expecting `status`. */
 async function deleteTemplate(page: Page, status: number) {
   const panel = page.getByRole('region', { name: TEMPLATE });
