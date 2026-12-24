@@ -26,7 +26,7 @@ export async function lastSweepAt(): Promise<Date | undefined> {
 /// message is before the last sweep: a later message cannot have been closed by it. One query
 /// for the whole batch, reading only each unit's alert types and ends within the longest
 /// threshold before its first input message, and none for a live batch whose messages are all
-/// after the sweep. `gapBehind` selects the placed sweeps' clock, one unit gap earlier.
+/// after the sweep. `gapBehind` selects the placed alerts' sweep clock, one unit gap earlier.
 export async function sweptAlertEnds(
   vehicleIds: string[],
   heardById: Map<string, VehicleMessages>,

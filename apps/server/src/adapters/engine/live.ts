@@ -34,8 +34,8 @@ import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings
 
 /// Where a recompute must start when a thread's batch cannot go on top of its state: the batch is
 /// older than the thread's last message, or that is old enough that the sweeper may have closed
-/// what the batch continues. A swept speed alert may continue from its stored interval's end under
-/// its own, longer silence. Undefined when it can be fed.
+/// what the batch continues. A swept placed alert may continue from its stored interval's end
+/// under its own, longer silence. Undefined when it can be fed.
 function askFrom(
   first: Date | undefined,
   before: Date | undefined,
@@ -102,10 +102,10 @@ export function decideFeed(
   const gap = gapMs(settings);
   const still = stillMs(settings);
   const placedAsk = askFrom(firstPlaced?.timestamp, fixBefore?.at, now, gap, still);
-  /// The placed sweep stands one trip gap behind the clock. A speed alert whose own silence lasts
+  /// The placed sweep stands one trip gap behind the clock. A placed alert whose own silence lasts
   /// longer rejoins there, from the episode end a recompute over the whole history would continue.
   const sweptPlaced = sweptAsk(
-    placedRows.filter((row) => row.trigger.kind === 'speed'),
+    placedRows,
     placedEnds,
     placedMessages,
     lastSweep && new Date(lastSweep.getTime() - gap),

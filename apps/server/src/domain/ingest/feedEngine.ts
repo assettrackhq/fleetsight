@@ -71,15 +71,15 @@ export async function feedEngine(
         return heardRows.length > 0 ? [[id, heardRows] as const] : [];
       }),
     );
-    const speedRowsById = new Map(
+    const placedRowsById = new Map(
       [...covering].flatMap(([id, rows]) => {
-        const speeds = rows.filter((row) => row.trigger.kind === 'speed');
-        return speeds.length > 0 ? [[id, speeds] as const] : [];
+        const placedRows = rows.filter((row) => !isHeard(row));
+        return placedRows.length > 0 ? [[id, placedRows] as const] : [];
       }),
     );
     const hasHeardOf = (id: string) => heardRowsById.has(id);
     const heardIds = ids.filter(hasHeardOf);
-    const speedIds = ids.filter((id) => speedRowsById.has(id));
+    const placedIds = ids.filter((id) => placedRowsById.has(id));
     const rawHeardById = new Map(
       heard
         .filter((entry) => hasHeardOf(entry.vehicleId))
@@ -93,15 +93,15 @@ export async function feedEngine(
     );
     const waiting = new Map<string, Pending>();
     const trips = new Map<string, TripSettings>();
-    if (heardIds.length > 0 || speedIds.length > 0) {
+    if (heardIds.length > 0 || placedIds.length > 0) {
       const [foundWaiting, foundTrips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
       for (const [id, state] of foundWaiting) waiting.set(id, state);
       for (const [id, state] of foundTrips) trips.set(id, state);
     }
-    const lastSweep = heardIds.length > 0 || speedIds.length > 0 ? await lastSweepAt() : undefined;
+    const lastSweep = heardIds.length > 0 || placedIds.length > 0 ? await lastSweepAt() : undefined;
     const [sweptEnds, sweptPlacedEnds] = await Promise.all([
       sweptAlertEnds(heardIds, rawHeardById, heardRowsById, trips, lastSweep),
-      sweptAlertEnds(speedIds, freshById, speedRowsById, trips, lastSweep, true),
+      sweptAlertEnds(placedIds, freshById, placedRowsById, trips, lastSweep, true),
     ]);
     /// Decisions only ask which alert hears a message where a sweep closed one of its episodes or
     /// a held moment names it; those units read their sensor values in one batch first.
@@ -124,7 +124,7 @@ export async function feedEngine(
     const skipped = new Set<string>();
     const heardHeld = new Set<string>();
     const heldHeard = new Map<string, [Date, Date]>();
-    for (const id of [...new Set([...heardIds, ...speedIds])]) {
+    for (const id of [...new Set([...heardIds, ...placedIds])]) {
       const placedRaw = freshById.get(id);
       const heardRaw = heardById.get(id);
       if (!placedRaw && !heardRaw) continue;
@@ -144,7 +144,7 @@ export async function feedEngine(
           ends: sweptEnds?.get(id),
         },
         undefined,
-        (covering.get(id) ?? []).filter((row) => !isHeard(row)),
+        placedRowsById.get(id) ?? [],
         sweptPlacedEnds?.get(id),
       );
       if (decision.kind === 'replay') {
