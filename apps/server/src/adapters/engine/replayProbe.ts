@@ -13,8 +13,13 @@ import { forgetSpans } from './spans.js';
 import { type Thread, threadFeeder } from './thread.js';
 
 type Prepared = { pending: Pending; feeder: Feeder };
-type Probe = Prepared & { attempt: string; passed: boolean };
-const probes = new Map<string, Map<string, Probe>>();
+type Probe = Prepared & { at: Date; passed: boolean };
+type Attempt = {
+  key: string;
+  probes: Map<string, Probe>;
+  failures: Map<string, unknown>;
+};
+const probes = new Map<string, Attempt>();
 
 /// The same calculators as the thread's real feeder, but states and intervals live in this process.
 export async function memoryStart(
@@ -31,35 +36,45 @@ export async function memoryStart(
   return threadFeeder(memoryFeeder(profile), keep, thread === 'heard');
 }
 
-/// Feeds one chunk into the attempt retained for this ask, thread and hole. A candidate resumes
-/// from its last good chunk rather than starting its history over; a new ask forgets old attempts.
-async function feedHoleProbe(
+/// `at` is the start bounded by retention; `requested` is the original candidate the hole needs.
+type AroundStart = { at: Date; requested: Date };
+
+/// Failed and unfinished candidates belong to this ask, not to one sweep. Entries whose logical
+/// candidate vanished are obsolete even when the ask is unchanged.
+function attemptFor(
   vehicleId: string,
-  key: string,
-  attempt: string,
   thread: Thread,
+  key: string,
+  starts: AroundStart[],
+): Attempt {
+  const previous = probes.get(vehicleId);
+  const current =
+    previous?.key === key
+      ? previous
+      : { key, probes: new Map<string, Probe>(), failures: new Map<string, unknown>() };
+  probes.set(vehicleId, current);
+  if (previous !== current) forgetSpans(vehicleId, thread === 'heard' ? 'heard' : 'replay');
+  const wanted = new Set(starts.map(({ requested }) => requested.toISOString()));
+  for (const key of current.probes.keys()) if (!wanted.has(key)) current.probes.delete(key);
+  for (const key of current.failures.keys()) if (!wanted.has(key)) current.failures.delete(key);
+  return current;
+}
+
+/// Feeds one chunk into the candidate retained for this ask. Its original requested start is the
+/// cache identity: an advancing retention floor changes `at`, but not work already read.
+async function feedHoleProbe(
+  attempt: Attempt,
+  candidate: AroundStart,
   hole: Hole,
   cursor: (pending: Pending) => { next?: string; after?: boolean },
-  prepare: () => Promise<Prepared>,
+  prepare: (at: Date) => Promise<Prepared>,
   feed: (pending: Pending, feeder: Feeder) => Promise<Pending | undefined>,
 ): Promise<Probe> {
-  let cache = probes.get(vehicleId);
-  if (!cache) {
-    cache = new Map();
-    probes.set(vehicleId, cache);
-  }
-  let changed = false;
-  for (const [old, probe] of cache)
-    if (probe.attempt !== attempt) {
-      cache.delete(old);
-      changed = true;
-    }
-  /// An unfinished try also moves the sensor spans; a new ask must not read through its memory.
-  if (changed) forgetSpans(vehicleId, thread === 'heard' ? 'heard' : 'replay');
-  let probe = cache.get(key);
+  const key = candidate.requested.toISOString();
+  let probe = attempt.probes.get(key);
   if (!probe) {
-    probe = { attempt, passed: false, ...(await prepare()) };
-    cache.set(key, probe);
+    probe = { at: candidate.at, passed: false, ...(await prepare(candidate.at)) };
+    attempt.probes.set(key, probe);
   }
   try {
     const row = await feed(probe.pending, probe.feeder);
@@ -69,7 +84,7 @@ async function feedHoleProbe(
   } catch (err) {
     /// The feeder holds mutable lane, trip and thread states. Replaying the old cursor through its
     /// partially advanced state would compute wrong intervals, so a failed try is prepared afresh.
-    cache.delete(key);
+    attempt.probes.delete(key);
     throw err;
   }
 }
@@ -86,12 +101,9 @@ type Around<P> = {
   proved: (at: Date, requested: Date) => Pending;
 };
 
-/// `at` is the start bounded by retention; `requested` is the original candidate the hole needs.
-type AroundStart = { at: Date; requested: Date };
-
-/// Candidates with the same retention-bounded start are one attempt. The first, earliest request
-/// decides how the hole is later settled. A failed candidate never gives another candidate fresh
-/// chunks: two is the turn's whole budget, and only a passed candidate may rewrite the hole.
+/// Candidates with the same retention-bounded start are one attempt. Two chunks are every turn's
+/// budget; exhausting it defers rather than records a failure. Only after every candidate has
+/// failed does its error count toward giving up. A passed candidate may rewrite the hole.
 export async function aroundHole<P>(
   vehicleId: string,
   thread: Thread,
@@ -103,22 +115,23 @@ export async function aroundHole<P>(
   const starts = candidates.filter(
     ({ at }, i, all) => all.findIndex((one) => one.at.getTime() === at.getTime()) === i,
   );
-  let [error, chunks] = [undefined as unknown, 0];
-  const attempt = JSON.stringify([thread, pending.ask, hole]);
-  for (const { at, requested } of starts) {
-    if (chunks === 2) throw error;
+  let chunks = 0;
+  const key = JSON.stringify([thread, pending.ask, hole]);
+  const attempt = attemptFor(vehicleId, thread, key, starts);
+  for (const candidate of starts) {
+    const { requested } = candidate;
+    const candidateKey = requested.toISOString();
+    if (attempt.failures.has(candidateKey)) continue;
+    if (chunks === 2) return pending;
     chunks += 1;
     let probe: Probe;
     try {
-      const key = JSON.stringify([attempt, at]);
       probe = await feedHoleProbe(
-        vehicleId,
-        key,
         attempt,
-        thread,
+        candidate,
         hole,
         work.cursor,
-        async () => {
+        async (at) => {
           const planned = await work.plan(at);
           return work.dry(planned);
         },
@@ -129,16 +142,17 @@ export async function aroundHole<P>(
       failed('recompute of a unit around its hole', err, {
         vehicleId,
         thread,
-        from: at.toISOString(),
+        from: candidate.at.toISOString(),
       });
-      error = err;
+      attempt.failures.set(candidateKey, err);
       continue;
     }
     if (!probe.passed) return pending;
 
     forgetHoleProbe(vehicleId);
     forgetSpans(vehicleId, thread === 'heard' ? 'heard' : 'replay');
-    return work.proved(at, requested);
+    /// The feeder retains earlier state and cursor; the durable plan still respects today's floor.
+    return work.proved(new Date(Math.max(probe.at.getTime(), candidate.at.getTime())), requested);
   }
-  throw error;
+  throw [...attempt.failures.values()].at(-1);
 }
