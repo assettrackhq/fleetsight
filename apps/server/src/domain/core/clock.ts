@@ -14,22 +14,37 @@ const STEP = 15 * MINUTE_MS;
 /// No zone is further from UTC than this; a wider gap is a clock that was never set.
 const WIDEST = 14 * HOUR_MS;
 const NAME = 'clock';
+/// One report can be a different, plausible local time; three fresh agreeing reports are evidence.
+const NO_FIX_SAMPLES = 3;
+/// These gateway protocols wrote UTC even before rows carried `utc: true`.
+const UTC_PROTOCOLS = new Set(['n9m', 'teltonika']);
 
-type Clock = { offsetMs: number };
+type Clock = {
+  offsetMs: number;
+  /// Live no-fix reports that round to the same offset; at the third, it is applied.
+  withoutFix?: { offsetMs: number; count: number; lastAtMs: number };
+};
 
-async function vehiclesOf(idents: string[]): Promise<Map<string, string>> {
+async function vehiclesOf(
+  idents: string[],
+): Promise<Map<string, { id: string; protocol: string | null }>> {
   if (idents.length === 0) return new Map();
   return new Map(
     (
       await db
-        .select({ id: vehicle.id, ident: vehicle.ident })
+        .select({
+          id: vehicle.id,
+          ident: vehicle.ident,
+          protocol: vehicle.protocol,
+          expected: vehicle.expectedProtocol,
+        })
         .from(vehicle)
         .where(inArray(vehicle.ident, idents))
-    ).map((row) => [row.ident, row.id]),
+    ).map((row) => [row.ident, { id: row.id, protocol: row.protocol ?? row.expected ?? null }]),
   );
 }
 
-async function stored(vehicleIds: string[]): Promise<Map<string, number>> {
+async function stored(vehicleIds: string[]): Promise<Map<string, Clock>> {
   if (vehicleIds.length === 0) return new Map();
   return new Map(
     (
@@ -37,7 +52,7 @@ async function stored(vehicleIds: string[]): Promise<Map<string, number>> {
         .select({ key: calcState.deviceKey, state: calcState.state })
         .from(calcState)
         .where(and(inArray(calcState.deviceKey, vehicleIds), eq(calcState.name, NAME)))
-    ).map((row) => [row.key, (row.state as Clock).offsetMs]),
+    ).map((row) => [row.key, row.state as Clock]),
   );
 }
 
@@ -51,11 +66,15 @@ export function offsetFrom(occurredAt: string, receivedAt: string): number | nul
 /**
  * The batch with every camera-clock time turned to UTC. A live, valid, unmarked report updates
  * the camera's offset first, so a clock moved for summer time is followed by its next report.
- * A row the gateway already converted is marked `utc: true`: it is left alone and teaches
- * nothing. An unmarked row is read as it always was, including rows from an older gateway's
- * spool or the queue. A live clip the gateway stamped itself is UTC already; a pulled one starts
- * where its request does, which this install holds in UTC (the gateway echoes the window it was
- * sent, in the camera's time).
+ * A local-clock camera with no fix needs three live reports that agree, to a quarter hour, with
+ * arrival. A fix still replaces that learned offset as soon as one arrives. A row the gateway
+ * already converted is marked `utc: true`: it is left alone and teaches nothing. An unmarked row
+ * from N9M or Teltonika also teaches nothing without a fix: the gateway stamps their timestamps
+ * UTC and their media timestamps must never be shifted by a guessed zone. Other unmarked rows are
+ * read as they always were, including rows from an older gateway's spool or the queue. A live clip
+ * the gateway stamped itself is UTC already; a pulled
+ * one starts where its request does, which this install holds in UTC (the gateway echoes the
+ * window it was sent, in the camera's time).
  */
 export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   const idents = new Set<string>();
@@ -63,36 +82,76 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   for (const e of batch.events ?? []) idents.add(e.ident);
   for (const m of batch.media ?? []) idents.add(m.ident);
   const ids = await vehiclesOf([...idents]);
-  const offsets = await stored([...ids.values()]);
+  const storedClocks = await stored([...ids.values()].map((unit) => unit.id));
 
   /// A camera whose clock moved teaches its new offset with its newest live fix. What the batch
   /// holds from before that fix was taken under the old offset, and a catch-up spanning a change of
-  /// summer time would otherwise shift by the hour. With no offset stored yet, the new one is the
-  /// only evidence there is and serves every row.
-  const learned = new Map<string, { at: number; before: number }>();
-  const moved = new Set<string>();
+  /// summer time would otherwise shift by the hour. Without a fix, three fresh reports agreeing on
+  /// one offset are the threshold. Count the newest device timestamp once, however often its report
+  /// is redelivered, and keep a boundary for a new offset even when this batch taught the previous
+  /// one. Their evidence stays in this batch's one write and counts only local-clock protocols.
+  const learned = new Map<
+    string,
+    { at: number; receivedAt: number; before: number; after: number }
+  >();
+  const learnedInBatch = new Set<string>();
+  const changed = new Map<string, Clock>();
   const live = (batch.positions ?? [])
-    .filter((p) => !p.utc && namedOf(p).valid && p.kind === 'live')
-    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    .filter((p) => !p.utc && p.kind === 'live')
+    /// A camera's local timestamps cannot order reports across different learned offsets.
+    .sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
   for (const p of live) {
-    const id = ids.get(p.ident);
-    if (!id) continue;
+    const unit = ids.get(p.ident);
+    if (!unit) continue;
+    const { id } = unit;
+    const current = changed.get(id) ?? storedClocks.get(id) ?? { offsetMs: 0 };
     const offsetMs = offsetFrom(p.timestamp, p.receivedAt);
-    const known = offsets.get(id);
-    if (offsetMs === null || known === offsetMs) continue;
-    if (known !== undefined) learned.set(id, { at: Date.parse(p.timestamp), before: known });
-    offsets.set(id, offsetMs);
-    moved.add(id);
+    if (offsetMs === null) continue;
+
+    if (!namedOf(p).valid) {
+      if (unit.protocol !== null && UTC_PROTOCOLS.has(unit.protocol)) continue;
+      const evidence = current.withoutFix;
+      const at = Date.parse(p.timestamp);
+      if (evidence && at <= evidence.lastAtMs) continue;
+      const next = evidence?.offsetMs === offsetMs ? evidence.count + 1 : 1;
+      const withoutFix = { offsetMs, count: Math.min(next, NO_FIX_SAMPLES), lastAtMs: at };
+      if (next < NO_FIX_SAMPLES) changed.set(id, { ...current, withoutFix });
+      else if (current.offsetMs !== offsetMs || current.withoutFix?.count !== NO_FIX_SAMPLES) {
+        if (storedClocks.has(id) || learnedInBatch.has(id))
+          learned.set(id, {
+            at: at - offsetMs,
+            receivedAt: Date.parse(p.receivedAt),
+            before: current.offsetMs,
+            after: offsetMs,
+          });
+        changed.set(id, { offsetMs, withoutFix });
+        learnedInBatch.add(id);
+      }
+      continue;
+    }
+
+    if (current.offsetMs === offsetMs) {
+      if (storedClocks.has(id) && !current.withoutFix) continue;
+    } else if (storedClocks.has(id) || learnedInBatch.has(id)) {
+      learned.set(id, {
+        at: Date.parse(p.timestamp) - offsetMs,
+        receivedAt: Date.parse(p.receivedAt),
+        before: current.offsetMs,
+        after: offsetMs,
+      });
+    }
+    changed.set(id, { offsetMs });
+    learnedInBatch.add(id);
   }
   /// Together: when a fleet connects for the first time every unit of the batch is here.
-  if (moved.size > 0)
+  if (changed.size > 0)
     await db
       .insert(calcState)
       .values(
-        [...moved].map((id) => ({
+        [...changed].map(([id, state]) => ({
           deviceKey: id,
           name: NAME,
-          state: { offsetMs: offsets.get(id) ?? 0 } satisfies Clock,
+          state,
         })),
       )
       .onConflictDoUpdate({
@@ -100,11 +159,24 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
         set: { state: sql`excluded.state`, updatedAt: new Date() },
       });
 
-  const utc = (ident: string, at: string) => {
-    const id = ids.get(ident) ?? '';
-    const taught = learned.get(id);
-    const offsetMs = (taught && Date.parse(at) < taught.at ? taught.before : offsets.get(id)) ?? 0;
-    return offsetMs ? new Date(Date.parse(at) - offsetMs).toISOString() : at;
+  /// A live report received at or after the learning report is on the new side, even when a
+  /// backward offset change makes its local timestamp look older. Other history predates the
+  /// change when its local timestamp precedes the boundary in the predecessor's clock.
+  const utc = (ident: string, at: string, receivedAt?: string) => {
+    const unit = ids.get(ident);
+    const taught = learned.get(unit?.id ?? '');
+    const rawAt = Date.parse(at);
+    const beforeBoundary = taught && rawAt < taught.at + taught.before;
+    const atBoundary = taught && rawAt === taught.at + taught.after;
+    const afterReceipt =
+      taught && receivedAt !== undefined && Date.parse(receivedAt) >= taught.receivedAt;
+    const offsetMs =
+      (taught && beforeBoundary && !atBoundary && !afterReceipt
+        ? taught.before
+        : unit
+          ? (changed.get(unit.id) ?? storedClocks.get(unit.id))?.offsetMs
+          : 0) ?? 0;
+    return offsetMs ? new Date(rawAt - offsetMs).toISOString() : at;
   };
   const asked = new Map(
     (
@@ -122,7 +194,12 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   return {
     ...batch,
     positions: batch.positions?.map((p) =>
-      p.utc ? p : { ...p, timestamp: utc(p.ident, p.timestamp) },
+      p.utc
+        ? p
+        : {
+            ...p,
+            timestamp: utc(p.ident, p.timestamp, p.kind === 'live' ? p.receivedAt : undefined),
+          },
     ),
     events: batch.events?.map((e) =>
       e.utc ? e : { ...e, occurredAt: utc(e.ident, e.occurredAt) },
@@ -145,7 +222,7 @@ export async function offsetOf(vehicleId: string): Promise<number> {
   /// The gateway converts N9M card times itself with the recorder's own zone, so its card
   /// already speaks UTC; adding this install's learned offset would shift it a second time.
   if ((row?.protocol ?? row?.expected) === 'n9m') return 0;
-  return (await stored([vehicleId])).get(vehicleId) ?? 0;
+  return (await stored([vehicleId])).get(vehicleId)?.offsetMs ?? 0;
 }
 
 /** A UTC instant as the camera's own clock reads it, still written as an ISO string. */
