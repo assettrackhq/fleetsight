@@ -174,7 +174,7 @@ describe('sensorStore', () => {
     const kept = store.patch('b', { name: 'B2' });
     (await next()).refuse(new Error('name taken'));
     expect(await refused).toBe(false);
-    expect(shown()[0]?.name).toBe('Taken');
+    expect(shown()[0]?.name).toBe('A');
     (await next()).answer({ ...B, name: 'B2' });
     expect(await kept).toBe(true);
     const reload = await next();
@@ -183,6 +183,43 @@ describe('sensorStore', () => {
     await vi.waitFor(() => expect(shown()[0]?.name).toBe('A'));
     expect(shown()[1]?.name).toBe('B2');
     expect(said).toEqual(['name taken']);
+  });
+
+  it('takes a failed edit back when the reload after it fails too', async () => {
+    const { store, next, shown } = await loaded([A, B]);
+    const lost = store.patch('a', { unit: 'V' });
+    expect(shown()[0]?.unit).toBe('V');
+    (await next()).refuse(new Error('offline'));
+    expect(await lost).toBe(false);
+    (await next()).refuse(new Error('offline'));
+    expect(shown()).toEqual([A, B]);
+  });
+
+  it('takes back only the refused one of several edits to a sensor', async () => {
+    const { store, next, shown } = await loaded([A]);
+    const first = store.patch('a', { name: 'A2' });
+    const refused = store.patch('a', { name: 'Taken', unit: 'V' });
+    const last = store.patch('a', { icon: 'key' });
+    (await next()).answer({ ...A, name: 'A2' });
+    expect(await first).toBe(true);
+    (await next()).refuse(new Error('name taken'));
+    expect(await refused).toBe(false);
+    expect(shown()).toEqual([{ ...A, name: 'A2', icon: 'key' }]);
+    (await next()).refuse(new Error('offline'));
+    expect(await last).toBe(false);
+    expect(shown()).toEqual([{ ...A, name: 'A2' }]);
+  });
+
+  it('puts the order back when a move and the reload after it fail', async () => {
+    const { store, next, shown } = await loaded([A, B, C, SYS]);
+    const moved = store.reorder('c', 'a');
+    const again = store.reorder('b', 'c');
+    expect(ids(shown())).toEqual(['b', 'c', 'a', 's']);
+    (await next()).refuse(new Error('offline'));
+    (await next()).refuse(new Error('offline'));
+    await vi.waitFor(() => expect(ids(shown())).toEqual(['a', 'b', 'c', 's']));
+    (await next()).refuse(new Error('offline'));
+    await Promise.all([moved, again]);
   });
 
   it('drops a load that a write began and finished under, and reads again', async () => {

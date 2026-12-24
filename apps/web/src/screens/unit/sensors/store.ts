@@ -1,6 +1,6 @@
 // What a sensors list shows, a unit's or a template's, kept in step with its queue. Edits show at once; an answer
-// replaces them only when no write waits behind it, and a refusal leaves the list stale until the
-// queue is idle, when it reloads what the server keeps.
+// replaces them only when no write waits behind it. A refusal takes its own edit back at once, and
+// leaves the list stale until the queue is idle, when it reloads what the server keeps.
 
 import type { SensorKind } from '@routly/contract';
 import type { SensorQueue } from './api';
@@ -26,6 +26,12 @@ export function movedBefore<T extends Item>(all: T[], moved: string, target: str
   return next.length === all.length && next.every((s, i) => s.id === all[i]?.id) ? all : next;
 }
 
+/** The list in the order of these ids; one they do not name stays after them. */
+const inOrder = <T extends Item>(all: T[], ids: string[]): T[] => {
+  const at = (s: T) => (ids.includes(s.id) ? ids.indexOf(s.id) : ids.length);
+  return [...all].sort((a, b) => at(a) - at(b));
+};
+
 export function sensorStore<T extends Item, B, P extends Partial<T>, L extends { sensors: T[] }>(
   queue: SensorQueue<T, B, P, L>,
   show: (defs: T[]) => void,
@@ -37,6 +43,11 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
   let defs: T[] | null = null;
   let stale = false;
   let refusal: string | null = null;
+  // What the server is known to hold of each sensor with edits on the way, those edits in the order
+  // sent, and the same for the order of the list: a refused one is taken back without a load, which
+  // may fail for the same reason.
+  const held = new Map<string, { item: T; changes: P[] }>();
+  let placed: { ids: string[]; waiting: number } | null = null;
   // Writes begun so far: a load that one began under answers from before it, even once it is done.
   let writes = 0;
   // The newest load: an older one answering after it is dropped.
@@ -90,8 +101,17 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
 
   /** Shows the order at once and sends the whole of it. */
   async function arrange(next: T[]) {
+    const order = placed ?? { ids: (defs ?? next).map((s) => s.id), waiting: 0 };
+    placed = order;
+    order.waiting += 1;
     set(next);
     const got = await write(() => queue.order(next.map((s) => s.id)));
+    if (got) order.ids = got.sensors.map((s) => s.id);
+    order.waiting -= 1;
+    if (order.waiting === 0) {
+      placed = null;
+      if (!got && defs) set(systemLast(inOrder(defs, order.ids)));
+    }
     if (got && fresh()) set(systemLast(got.sensors));
     else if (got) stale = true;
     settle();
@@ -104,8 +124,20 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
     refusal: () => refusal,
     /** False when refused: the receipt said why, and the list reloads once the queue is idle. */
     async patch(id: string, change: P) {
+      const item = defs?.find((s) => s.id === id);
+      const edits = held.get(id) ?? (item && { item, changes: [] });
+      if (edits) {
+        held.set(id, edits);
+        edits.changes.push(change);
+      }
       map(id, (s) => ({ ...s, ...change }));
       const got = await write(() => queue.patch(id, change));
+      if (edits) {
+        edits.changes.splice(edits.changes.indexOf(change), 1);
+        if (got) edits.item = got;
+        else map(id, () => Object.assign({}, edits.item, ...edits.changes));
+        if (edits.changes.length === 0) held.delete(id);
+      }
       if (got && fresh()) map(id, () => got);
       else if (got) stale = true;
       settle();
