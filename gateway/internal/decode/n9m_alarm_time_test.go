@@ -348,3 +348,107 @@ func TestN9MOrdinaryPositionsUnchangedByAlarmTime(t *testing.T) {
 		t.Fatalf("ordinary binary position time %s, want %s", bpos.OccurredAt, want)
 	}
 }
+
+// A UTC reading only a little ahead of receipt is a fast clock, not another zone: both
+// fields in UTC in any zone must keep the alarm near receipt.
+func TestN9MAlarmTimeFastUTCClockUsesReceipt(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 16, 45, 0, time.UTC)
+	zones := []struct {
+		name   string
+		offset time.Duration
+		known  bool
+	}{
+		{"utc-5", -5 * time.Hour, true},
+		{"utc", 0, true},
+		{"utc+3", 3 * time.Hour, true},
+		{"utc+5:30", 5*time.Hour + 30*time.Minute, true},
+		{"unknown", 0, false},
+	}
+	for _, zone := range zones {
+		for _, lead := range []time.Duration{5 * time.Minute, 10 * time.Minute, 338 * time.Second} {
+			for _, withP := range []bool{true, false} {
+				name := fmt.Sprintf("%s/lead=%v/withP=%v", zone.name, lead, withP)
+				t.Run(name, func(t *testing.T) {
+					ident := n9mTestIdent
+					if !zone.known {
+						ident = ""
+					}
+					books := n9mTestBooks(t, ident, zone.offset)
+					d := &Decoder{Loc: time.UTC, Clocks: books, Now: func() time.Time { return base }}
+					current := n9mTestWall(base.Add(lead))
+					p := ""
+					if withP {
+						p = n9mTestPosition(base.Add(lead).Format("20060102150405"), true)
+					}
+					a := n9mAlarmAt(t, d, d.LocOf(n9mTestIdent), 1, 1, current, p)
+					pos := d.N9MAlarmPosition(n9mTestIdent, contract.Position{}, a)
+					want := base.Add(n9mTestPositionOffset(1, 1))
+					if !pos.OccurredAt.Equal(want) {
+						t.Fatalf("position time %s, want receipt %s", pos.OccurredAt, want)
+					}
+				})
+			}
+		}
+	}
+}
+
+// With a fast clock and a frozen old P.T, each different alarm is stored at its own receipt.
+func TestN9MAlarmTimeFrozenPTDoesNotReuseReceiptTime(t *testing.T) {
+	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	frozen := `{"C":0,"H":120,"J":"151.209290","S":5500,"T":"20261223090000","V":0,"W":"-33.868820"}`
+	books := n9mTestBooks(t, n9mTestIdent, 3*time.Hour)
+	now := base
+	d := &Decoder{Loc: time.UTC, Clocks: books, Now: func() time.Time { return now }}
+	for i := range 4 {
+		receipt := base.Add(time.Duration(i) * 20 * time.Minute)
+		now = receipt
+		current := n9mTestWall(receipt.Add(338 * time.Second))
+		uuid := fmt.Sprintf("%08x-7b6d-4e5f-8a9b-0c1d2e3f4a5b", i+1)
+		raw := fmt.Sprintf(`{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","ALARMTYPE":0,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":%d,"EVTUUID":%q,"P":%s},"SESSION":"s1"}`,
+			current.Unix(), uuid, frozen)
+		m, err := n9m.Parse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := m.Alarm(d.LocOf(n9mTestIdent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pos := d.N9MAlarmPosition(n9mTestIdent, contract.Position{}, a)
+		want := receipt.Add(n9mTestPositionOffset(1, 1))
+		if !pos.OccurredAt.Equal(want) {
+			t.Fatalf("alarm %d at %s, want its receipt %s", i, pos.OccurredAt, want)
+		}
+	}
+}
+
+// P.T local beside UTC CURRENTTIME proves CURRENTTIME is UTC, both on a fast clock live
+// and uploaded about five hours late on a western recorder.
+func TestN9MAlarmTimeLocalPWithUTCCurrentTimeFastAndLate(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 16, 45, 0, time.UTC)
+	t.Run("utc+3 fast live", func(t *testing.T) {
+		books := n9mTestBooks(t, n9mTestIdent, 3*time.Hour)
+		d := &Decoder{Loc: time.UTC, Clocks: books, Now: func() time.Time { return base }}
+		lead := 5 * time.Minute
+		current := n9mTestWall(base.Add(lead))
+		pWall := base.Add(lead).Add(3 * time.Hour).Format("20060102150405")
+		a := n9mAlarmAt(t, d, d.LocOf(n9mTestIdent), 1, 1, current, n9mTestPosition(pWall, true))
+		pos := d.N9MAlarmPosition(n9mTestIdent, contract.Position{}, a)
+		want := base.Add(n9mTestPositionOffset(1, 1))
+		if !pos.OccurredAt.Equal(want) {
+			t.Fatalf("position time %s, want receipt %s", pos.OccurredAt, want)
+		}
+	})
+	t.Run("utc-5 uploaded five hours late", func(t *testing.T) {
+		books := n9mTestBooks(t, n9mTestIdent, -5*time.Hour)
+		receipt := base.Add(5 * time.Hour)
+		d := &Decoder{Loc: time.UTC, Clocks: books, Now: func() time.Time { return receipt }}
+		pWall := base.Add(-5 * time.Hour).Format("20060102150405")
+		a := n9mAlarmAt(t, d, d.LocOf(n9mTestIdent), 1, 1, base, n9mTestPosition(pWall, true))
+		pos := d.N9MAlarmPosition(n9mTestIdent, contract.Position{}, a)
+		want := base.Add(n9mTestPositionOffset(1, 1))
+		if !pos.OccurredAt.Equal(want) {
+			t.Fatalf("position time %s, want %s", pos.OccurredAt, want)
+		}
+	})
+}

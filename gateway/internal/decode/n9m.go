@@ -491,9 +491,11 @@ func n9mWallIn(wall time.Time, loc *time.Location) time.Time {
 // n9mCurrentTime reads CURRENTTIME, epoch seconds: as UTC when that lies within the slack of
 // the receipt, or as the recorder's local wall clock written as epoch seconds when that does.
 // When neither fits and UTC lies ahead of receipt by more than the slack, UTC is impossible:
-// use the recorder's clock if that is not ahead, else receipt. Otherwise UTC is kept. A late
-// alarm whose CURRENTTIME is local cannot be told from UTC here, because both lie behind the
-// receipt; P.T only proves the same clock, not the zone, so that case can still read as UTC.
+// a lead up to ZoneStep is a fast clock, since zones differ by at least that, and takes receipt;
+// beyond that use the recorder's clock if that is not ahead, else receipt. Otherwise UTC is
+// kept. A late alarm whose CURRENTTIME is local cannot be told from UTC here, because both lie
+// behind the receipt; P.T only proves the same clock, not the zone, so that case can still read
+// as UTC.
 func (d *Decoder) n9mCurrentTime(a *n9m.Alarm, now time.Time, loc *time.Location) (time.Time, bool) {
 	utc := a.Time.UTC()
 	if clock.WithinSlack(utc, now) {
@@ -503,7 +505,10 @@ func (d *Decoder) n9mCurrentTime(a *n9m.Alarm, now time.Time, loc *time.Location
 	if clock.WithinSlack(local, now) {
 		return local, true
 	}
-	if utc.Sub(now) > clock.Slack {
+	if lead := utc.Sub(now); lead > clock.Slack {
+		if lead <= clock.ZoneStep {
+			return now, false
+		}
 		if !local.After(now) {
 			return local, true
 		}
@@ -512,38 +517,41 @@ func (d *Decoder) n9mCurrentTime(a *n9m.Alarm, now time.Time, loc *time.Location
 	return utc, false
 }
 
-// n9mAlarmTime is the alarm's one clock, used by its event and its position. P.T and
-// CURRENTTIME are compared as written wall clocks before any zone: when they agree they run on
-// one clock and P.T takes the zone CURRENTTIME was read in; when they disagree but P.T in the
-// recorder's zone agrees with CURRENTTIME, P.T keeps its local reading. P.T has no zone, so its
-// wall clock is recovered from a.Position.Time in the location it was parsed with. No time is
-// stored more than Slack ahead of receipt.
+// n9mAlarmTime is the alarm's one clock for its event and position: P.T and CURRENTTIME are
+// compared as written wall clocks before any zone, P.T is read in the location it was parsed
+// with, and CURRENTTIME is read as UTC or the recorder's zone. P.T in the zone agreeing with UTC
+// CURRENTTIME proves that reading; otherwise CURRENTTIME is used when the two disagree, and no
+// time is stored more than Slack ahead of receipt.
 func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
 	now := d.Now()
 	loc := d.LocOf(ident)
+	var pWall time.Time
 	if p := a.Position; p != nil {
 		loc = p.Time.Location()
+		pWall = n9mWall(p.Time)
 	}
 	cur, curLocal := d.n9mCurrentTime(a, now, loc)
 	at := cur
 	if p := a.Position; p != nil {
-		pWall := n9mWall(p.Time)
+		pLocal := n9mWallIn(pWall, loc)
 		switch {
 		case clock.WithinSlack(pWall, n9mWall(a.Time)):
 			if curLocal {
-				at = n9mWallIn(pWall, loc)
+				at = pLocal
 			} else {
 				at = pWall
 			}
-		case clock.WithinSlack(n9mWallIn(pWall, loc), cur):
-			at = n9mWallIn(pWall, loc)
+		case clock.WithinSlack(pLocal, a.Time.UTC()):
+			at = pLocal
+		case clock.WithinSlack(pLocal, cur):
+			at = pLocal
 		default:
 			// Neither agrees, so P may be an old fix: CURRENTTIME is the alarm's own time.
 			at = cur
 		}
 	}
 	if limit := now.Add(clock.Slack); at.After(limit) {
-		at = limit
+		at = now
 	}
 	return at
 }
