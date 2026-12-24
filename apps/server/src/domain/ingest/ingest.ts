@@ -4,35 +4,30 @@
 import type { IngestBatch } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
 import {
-  feed,
+  alertsFor,
+  isHeard,
   requestReplay,
   serially,
-  toVehicleMessages,
   unitLane,
 } from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
+import { DAY_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import { batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
+import { type AlertRow, batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
 import { publish } from '../../infra/stream.js';
 import { media as storage } from '../../ports/index.js';
-import {
-  cameraMoments,
-  cameraRows,
-  fireMoments,
-  fireTransitions,
-  type Moment,
-} from '../alerts/index.js';
+import { cameraMoments, cameraRows, fireMoments, type Moment } from '../alerts/index.js';
 import { toUtc } from '../core/index.js';
 import { noteProtocols } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { type SensorDefs, sensorsOf } from '../sensors/index.js';
 import { type RunSettings, readRunSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
-import { engineInputs } from './engineInputs.js';
+import { feedEngine, replayOwed } from './feedEngine.js';
 import { writeHealth, writeUsage } from './health.js';
 import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
-import { keepReadings } from './keptReadings.js';
 import { stateAtWith } from './momentState.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
@@ -54,8 +49,10 @@ export interface Owed {
   pulls: { requestId: string; mediaIds: string[]; sizeBytes: number }[];
   /// The camera's verdicts on card pulls (0x1206): 0 done, 1 failed, 2 cancelled.
   verdicts: { requestId: string; result: number }[];
-  /// Each unit's earliest new fix: where a recompute starts when the feed itself was lost.
-  replays: { vehicleId: string; from: string }[];
+  /// Where a recompute of each unit starts when the feed itself was lost: `from` its earliest new
+  /// fix, `heardFrom` the earliest new message its heard alerts take. A queue row written before the
+  /// two were apart holds the earlier of them as `from`.
+  replays: { vehicleId: string; from?: string; heardFrom?: string }[];
   /// The events stored and the camera reasons begun or cleared, for the alerts to match. Absent on
   /// a queue row written before alerts heard moments.
   moments?: Moment[];
@@ -71,8 +68,11 @@ export interface Owed {
  */
 export type Ingested = Applied & {
   vehicleIdByIdent: Map<string, string>;
-  written: Pick<Written, 'fresh' | 'prior' | 'added' | 'heardBefore'>;
+  written: Pick<Written, 'fresh' | 'prior' | 'added' | 'heardBefore' | 'storedBefore'>;
   owed: Owed;
+  covering: Map<string, AlertRow[]>;
+  /// The oldest moment the install still keeps messages for, or null when it keeps all.
+  floor: Date | null;
 };
 
 function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
@@ -116,8 +116,16 @@ export async function apply(
       media: 0,
       unknownIdents: [],
       vehicleIdByIdent: new Map(),
-      written: { fresh: [], prior: new Map(), added: [], heardBefore: new Map() },
+      written: {
+        fresh: [],
+        prior: new Map(),
+        added: [],
+        heardBefore: new Map(),
+        storedBefore: new Map(),
+      },
       owed: none,
+      covering: new Map(),
+      floor: null,
     };
 
   const known = new Map<string, string>();
@@ -133,16 +141,50 @@ export async function apply(
   }
 
   const { retentionDays } = run ?? (await readRunSettings());
+  const now = new Date();
+  const floor = retentionDays >= 1 ? new Date(now.getTime() - retentionDays * DAY_MS) : null;
 
-  const { written, alarms, clips, owed } = await db.transaction(async (tx) => {
-    const written = await writePositions(tx, batch.positions ?? []);
+  const { written, alarms, clips, owed, covering } = await db.transaction(async (tx) => {
+    const written = await writePositions(tx, batch.positions ?? [], floor);
+    const newest = Date.now() + limits.units.fixAhead;
+    const heardPositions = written.added.filter((p) => {
+      const stamp = Date.parse(p.timestamp);
+      return stamp <= newest && (!floor || stamp >= floor.getTime());
+    });
+    const unitIds = [
+      ...new Set(
+        [...written.added, ...written.fresh].flatMap((p) => {
+          const id = known.get(p.ident);
+          return id ? [id] : [];
+        }),
+      ),
+    ];
+    const covering = unitIds.length > 0 ? await alertsFor(unitIds) : new Map();
+    const heardFirst = new Map<string, Date>();
+    for (const p of heardPositions) {
+      const id = known.get(p.ident);
+      if (id && !heardFirst.has(id)) heardFirst.set(id, new Date(p.timestamp));
+    }
+    const fixedFirst = new Map<string, Date>();
+    for (const p of written.fresh) {
+      const id = known.get(p.ident);
+      if (id && !fixedFirst.has(id)) fixedFirst.set(id, new Date(p.timestamp));
+    }
+    const replays: Owed['replays'] = [];
+    for (const vehicleId of unitIds) {
+      const heard = (covering.get(vehicleId) ?? []).some(isHeard);
+      const from = fixedFirst.get(vehicleId)?.toISOString();
+      const heardFrom = heard ? heardFirst.get(vehicleId)?.toISOString() : undefined;
+      if (from || heardFrom)
+        replays.push({ vehicleId, ...(from ? { from } : {}), ...(heardFrom ? { heardFrom } : {}) });
+    }
     const alarms = await writeEvents(tx, batch.events ?? [], known);
     const clips = await writeMedia(tx, batch.media ?? [], known, retentionDays);
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
     await writeLog(tx, batch.log ?? [], known);
     const firstHeard = new Set(
-      written.added.map((p) => p.ident).filter((ident) => !written.heardBefore.has(ident)),
+      written.added.map((p) => p.ident).filter((ident) => !written.storedBefore.has(ident)),
     );
     const learned = await noteProtocols(tx, batch.log ?? [], known, firstHeard);
     /// Read against the rows before the batch: a fix brings a camera back online as a notice does,
@@ -169,14 +211,11 @@ export async function apply(
       ],
       moments: [...alarms.moments, ...moments],
       pulls: [...clips.pulled].map(([requestId, got]) => ({ requestId, ...got })),
-      replays: toVehicleMessages(written.fresh, known).flatMap((entry) => {
-        const first = entry.messages[0];
-        return first ? [{ vehicleId: entry.vehicleId, from: first.timestamp.toISOString() }] : [];
-      }),
+      replays,
       learned,
     };
     if (seq !== undefined) await tx.update(batchQueue).set({ owed }).where(eq(batchQueue.seq, seq));
-    return { written, alarms, clips, owed };
+    return { written, alarms, clips, owed, covering };
   });
   // The key is the gateway's word for which file to delete, and a batch that named a clip someone
   // keeps would otherwise take that clip's file with it: a key any row still points at stays.
@@ -205,6 +244,8 @@ export async function apply(
     vehicleIdByIdent: known,
     written,
     owed,
+    covering,
+    floor,
   };
 }
 
@@ -220,50 +261,6 @@ async function settle(owed: Owed, run: RunSettings, sensors: SensorDefs): Promis
   for (const id of owed.learned ?? []) await requestReplay(id, new Date(0));
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
   await fireMoments(owed.moments ?? [], new Date(), stateAtWith(sensors), undefined, false, run);
-}
-
-async function replay(owed: Owed): Promise<void> {
-  for (const unit of owed.replays) await requestReplay(unit.vehicleId, new Date(unit.from));
-}
-
-/**
- * Hands the fixes the batch added to the interval engine, which reads the rows `apply` has already
- * committed. It runs after that transaction, so an engine that fails leaves the stored fixes in place.
- * A redelivered fix is not among them, so the engine never counts the same road twice.
- */
-async function feedEngine(
-  { vehicleIdByIdent, written, owed }: Ingested,
-  seq: number | undefined,
-  run: RunSettings,
-  sensors: SensorDefs,
-): Promise<Moment[]> {
-  const heard = toVehicleMessages(written.added, vehicleIdByIdent);
-  const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
-  if (heard.length === 0) return [];
-  let sensed: Moment[] = [];
-  try {
-    /// Every message, a fix or not, may carry a reading the unit shows.
-    sensed = await keepReadings(heard, written.heardBefore, seq, sensors);
-    if (perVehicle.length === 0) return sensed;
-    const read = await engineInputs(perVehicle, undefined, undefined, sensors);
-    /// Inside the try: a firing not written is written by the recompute, whose transitions carry
-    /// the same ids, so none is lost and none doubled.
-    await fireTransitions(
-      await feed(read, written.prior, undefined, run),
-      undefined,
-      undefined,
-      undefined,
-      false,
-      undefined,
-      run,
-    );
-  } catch (err) {
-    /// The positions are stored and the next sweep recomputes the units from them, so a failed run
-    /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
-    failed('engine failed', err);
-    await replay(owed);
-  }
-  return sensed;
 }
 
 /// What paying a stored batch touches: its recomputed, learned and heard units, and the units that
@@ -321,6 +318,6 @@ export async function settleOwed(owed: Owed): Promise<void> {
     const units = [...new Set((owed.moments ?? []).map((one) => one.vehicleId))];
     const sensors = await sensorsOf(units);
     await settle(owed, run, sensors);
-    await replay(owed);
+    await replayOwed(owed);
   });
 }

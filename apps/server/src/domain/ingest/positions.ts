@@ -3,6 +3,7 @@
 
 import type { IngestPosition } from '@routly/contract';
 import { sql } from 'drizzle-orm';
+import { stampedInTime } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';
 import { NAMED, namedOf, placeable } from '../core/index.js';
@@ -24,16 +25,23 @@ export interface Written {
   prior: Map<string, Prior>;
   added: IngestPosition[];
   heardBefore: Map<string, Date>;
+  /// The newest message of any kind stored before the batch, one stamped ahead included.
+  storedBefore: Map<string, Date>;
 }
 
-export async function writePositions(tx: Tx, positions: Part<'positions'>): Promise<Written> {
+export async function writePositions(
+  tx: Tx,
+  positions: Part<'positions'>,
+  floor: Date | null = null,
+): Promise<Written> {
   const idents = [...new Set(positions.map((p) => p.ident))];
+  const newest = Date.now() + limits.units.fixAhead;
   /// A lateral `limit 1` per ident walks the (ident, at) key backwards; `distinct on` over the same
   /// idents sorts each unit's whole history first.
   const last = idents.length
     ? (
         (await tx.execute(sql`
-        select i.ident, t.at, t.lat, t.lon, a.at as heard_at
+        select i.ident, t.at, t.lat, t.lon, a.at as heard_at, s.at as stored_at
         from unnest(array[${sql.join(
           idents.map((ident) => sql`${ident}`),
           sql`, `,
@@ -44,15 +52,28 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
           order by ${telemetry.at} desc limit 1
         ) t on true
         left join lateral (
+          select recent.at from (
+            select ${telemetry.at} as at, ${stampedInTime} as in_time
+            from ${telemetry}
+            where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${new Date(newest)}
+              ${floor ? sql`and ${telemetry.at} >= ${floor}` : sql``}
+            order by ${telemetry.at} desc
+            limit ${limits.units.inTimeLookback}
+          ) recent
+          where recent.in_time
+          order by recent.at desc limit 1
+        ) a on true
+        left join lateral (
           select at from ${telemetry} where ${telemetry.ident} = i.ident
           order by ${telemetry.at} desc limit 1
-        ) a on true`)) as unknown as {
+        ) s on true`)) as unknown as {
           rows: {
             ident: string;
             at: Date | string | null;
             lat: number;
             lon: number;
             heard_at: Date | string | null;
+            stored_at: Date | string | null;
           }[];
         }
       ).rows
@@ -66,7 +87,10 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
     last.flatMap((row) => (row.heard_at === null ? [] : [[row.ident, new Date(row.heard_at)]])),
   );
 
-  const newest = Date.now() + limits.units.fixAhead;
+  const storedBefore = new Map(
+    last.flatMap((row) => (row.stored_at === null ? [] : [[row.ident, new Date(row.stored_at)]])),
+  );
+
   /// A position without a satellite fix is still where the device says it is: its fix is kept as a
   /// reading and decides nothing here, only garbage and a time ahead of this clock do.
   const rows = positions.map((p) => ({
@@ -121,6 +145,7 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
     prior,
     added: added.sort(byTime),
     heardBefore,
+    storedBefore,
   };
 }
 

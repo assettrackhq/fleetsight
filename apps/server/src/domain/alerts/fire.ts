@@ -9,6 +9,7 @@ import {
   alertTransition,
   engineContextIn,
   gapMs,
+  isHeard,
   type Judged,
   type Transition,
   tripSettingsOf,
@@ -130,12 +131,13 @@ async function bridging(mine: Firing[], run?: RunSettings): Promise<(f: Firing) 
  * what it holds on last changed.
  *
  * A start is heard at its moment and an end at its last moment plus its bridge; a sweep closure
- * adds the unit's gap. Only `closedSince` marks a sweep, and it floors a swept start and a swept
- * end whose episode has a fired start with no end firing at or after it and whose unit's recompute
- * was asked no later than the end's closed moment, so a recompute-held end is sent while an old
- * upload, an end-only alert with no start row, or an end a returning message closed stays late.
- * `judged` writes recompute firings over live-judged fixes; `checkReceivedAt` decides footage
- * freshness from source arrival; `askedAt` is each unit's pending recompute ask time.
+ * adds the unit's gap, except a heard sensor alert, which closes at max(gap, ignore-under). Only
+ * `closedSince` marks a sweep, and it floors a swept start and a swept end whose episode has a
+ * fired start with no end firing at or after it and whose unit's recompute was asked no later than
+ * the end's closed moment, so a recompute-held end is sent while an old upload, an end-only alert
+ * with no start row, or an end a returning message closed stays late. `judged` writes recompute
+ * firings over live-judged fixes; `checkReceivedAt` decides footage freshness from source arrival;
+ * `askedAt` is each unit's pending recompute ask time.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -196,6 +198,7 @@ export async function writeFirings(
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));
   const gaps = new Map(units.map((unit) => [unit.id, gapMs(tripSettingsOf(unit))]));
   const defaultGap = gapMs(tripSettingsOf({ trip: {} }));
+  const heard = new Set(alerts.filter(isHeard).map((row) => row.id));
   const zone = run?.timezone ?? (await installZone());
   const bridge = await bridging(mine, run);
   const floor = closedSince?.getTime() ?? 0;
@@ -209,8 +212,11 @@ export async function writeFirings(
   const baseAt = (f: Firing) => {
     const at = f.t.timestamp.getTime();
     if (f.edge !== 'end' || !alertTransition(f.t.type)) return at;
-    const bridged = at + bridge(f) * SECOND_MS;
-    return swept(f) ? bridged + (gaps.get(f.t.vehicleId) ?? defaultGap) : bridged;
+    const bridged = bridge(f) * SECOND_MS;
+    if (!swept(f)) return at + bridged;
+    const gap = gaps.get(f.t.vehicleId) ?? defaultGap;
+    /// A heard sensor alert closes at its own silence, max(gap, ignore-under); the rest add the gap.
+    return at + (heard.has(f.alertId) ? Math.max(gap, bridged) : bridged + gap);
   };
   /// A swept end whose silence completed before the last sweep may still be a real one if a
   /// recompute held the unit back; only an open fired start of its episode shows that.

@@ -42,7 +42,7 @@ interface LatestRow {
  * Our row in the engine's vocabulary. The engine names a few channels this box has no device for,
  * so those stay null rather than inventing a zero the calculators would trust.
  */
-function toRow(row: TelemetrySelect): TelemetryRow {
+export function toRow(row: TelemetrySelect): TelemetryRow {
   return {
     ident: row.ident,
     timestamp: row.at.toISOString(),

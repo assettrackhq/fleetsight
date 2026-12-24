@@ -14,6 +14,10 @@ import { groupIdsOf } from './zones.js';
 
 export const alertSlug = (id: string) => `alert-${id}`;
 
+/// A sensor alert without a zone filter: it needs no place, so every message is fed to it.
+export const isHeard = (row: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>): boolean =>
+  row.enabled && row.trigger.kind === 'sensor' && !row.filters.some((one) => one.kind === 'zone');
+
 /// The alert and the edge a transition of an alert's calculator names.
 const TRANSITION = /^alert-([a-z0-9]+):(start|end)$/;
 export function alertTransition(type: string): { alertId: string; edge: 'start' | 'end' } | null {

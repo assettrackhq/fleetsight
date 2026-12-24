@@ -66,7 +66,7 @@ function channelSeries(lenses: SensorDef[], values: Map<string, SensorValue>[]) 
  */
 export async function keepReadings(
   entries: VehicleMessages[],
-  heardBefore: Map<string, Date>,
+  storedBefore: Map<string, Date>,
   seq?: number,
   known?: SensorDefs,
 ): Promise<Moment[]> {
@@ -77,7 +77,7 @@ export async function keepReadings(
     const [first, last] = [entry.messages[0], entry.messages.at(-1)];
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (!first?.ident || !last || fed.length === 0 || 'error' in set) return [];
-    const before = heardBefore.get(first.ident);
+    const before = storedBefore.get(first.ident);
     if (before && last.timestamp <= before) return [];
     /// Stored at the millisecond, so the one after `before` is the first message newer than it.
     const from = before ? new Date(before.getTime() + 1) : first.timestamp;

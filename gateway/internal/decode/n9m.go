@@ -462,8 +462,8 @@ func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n
 		pos.Params["position.valid"] = true
 	} else {
 		pos.Params["position.valid"] = false
-		// The server feeds alerts only positions with a place, and a late alarm must not
-		// put the unit's current place into its past track.
+		// An alert that looks at zones hears only positions with a place, and a late alarm
+		// must not put the unit's current place into its past track.
 		if !lastFix.OccurredAt.IsZero() && !at.Before(lastFix.OccurredAt.Add(-time.Minute)) {
 			pos.Lat, pos.Lon = lastFix.Lat, lastFix.Lon
 			pos.SpeedKmh = lastFix.SpeedKmh

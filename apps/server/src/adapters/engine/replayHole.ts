@@ -1,28 +1,33 @@
 // The hole a recompute given up leaves in a unit's intervals, and what a later one does about it.
-import { and, asc, eq, gte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { calcState, telemetry, vehicle } from '../../db/schema.js';
-import type { Pending } from './feed.js';
+import type { Cuts } from './cuts.js';
+import { stampedInTime } from './heardReads.js';
+import type { Thread } from './thread.js';
 
 /**
- * Intervals are missing from `from` on, and what failed lies at or before `to`, the last fix of the
- * chunk that failed. The row does not hold the sweeper or the live feed as a REPLAY row does, and it
- * stays until a recompute from `from` or earlier has gone past `to`.
+ * Intervals are missing from `from` on, where the chunk that failed starts or an episode open there
+ * began, and what failed lies at or before `to`, the last fix of that chunk. The row does not hold the sweeper or the live feed as a REPLAY row does, and it
+ * stays until a recompute from `from` or earlier has gone past `to`. Each thread has its own.
  */
 export type Hole = { from: string; to: string };
-const HOLE = 'replay-hole';
+const HOLES: Record<Thread, string> = { placed: 'replay-hole', heard: 'replay-hole-heard' };
 
-const rowOf = (vehicleId: string) =>
-  and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, HOLE));
+const rowOf = (vehicleId: string, thread: Thread) =>
+  and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, HOLES[thread]));
 
-export async function holeOf(vehicleId: string): Promise<Hole | undefined> {
-  const [row] = await db.select({ state: calcState.state }).from(calcState).where(rowOf(vehicleId));
+export async function holeOf(vehicleId: string, thread: Thread): Promise<Hole | undefined> {
+  const [row] = await db
+    .select({ state: calcState.state })
+    .from(calcState)
+    .where(rowOf(vehicleId, thread));
   return row?.state as Hole | undefined;
 }
 
-const saveHole = async (vehicleId: string, state: Hole) => {
-  const row = { deviceKey: vehicleId, name: HOLE, state };
+const saveHole = async (vehicleId: string, thread: Thread, state: Hole) => {
+  const row = { deviceKey: vehicleId, name: HOLES[thread], state };
   await db
     .insert(calcState)
     .values(row)
@@ -31,21 +36,46 @@ const saveHole = async (vehicleId: string, state: Hole) => {
 
 const earlier = (a: string, b: string) => (Date.parse(a) <= Date.parse(b) ? a : b);
 
-/// Leaves a hole from `from` on, whose chunk failed, joined with the one already there. Only the
-/// times of the chunk's fixes are read, since the fixes themselves may be what failed.
-export async function leaveHole(vehicleId: string, from: string): Promise<void> {
-  const chunk = await db
+/// The times of the next `most` messages a thread reads from a cursor on. Giving a thread up reads
+/// nothing else of a message, since the messages themselves may be what failed.
+export async function timesFrom(
+  vehicleId: string,
+  thread: Thread,
+  { next, after }: { next: string; after?: boolean },
+  most: number,
+  until?: Date,
+): Promise<Date[]> {
+  const from = new Date(next);
+  const rows = await db
     .select({ at: telemetry.at })
     .from(telemetry)
     .innerJoin(vehicle, eq(vehicle.ident, telemetry.ident))
     .where(
-      and(eq(vehicle.id, vehicleId), eq(telemetry.valid, true), gte(telemetry.at, new Date(from))),
+      and(
+        eq(vehicle.id, vehicleId),
+        thread === 'placed' ? eq(telemetry.valid, true) : stampedInTime,
+        after ? gt(telemetry.at, from) : gte(telemetry.at, from),
+        until && lte(telemetry.at, until),
+      ),
     )
     .orderBy(asc(telemetry.at))
-    .limit(limits.units.replayChunk + 1);
-  const to = chunk.at(-1)?.at.toISOString() ?? from;
-  const old = await holeOf(vehicleId);
-  await saveHole(vehicleId, {
+    .limit(most);
+  return rows.map((row) => row.at);
+}
+
+/// Leaves a hole over the chunk that failed at `cursor`, reaching back to `from`, joined with the one
+/// already there. With nothing stored from the cursor on and nothing lost before it, none is left.
+export async function leaveHole(
+  vehicleId: string,
+  thread: Thread,
+  cursor: string,
+  from: string,
+): Promise<void> {
+  const chunk = await timesFrom(vehicleId, thread, { next: cursor }, limits.units.replayChunk + 1);
+  const to = chunk.at(-1)?.toISOString() ?? (from === cursor ? undefined : cursor);
+  if (!to) return;
+  const old = await holeOf(vehicleId, thread);
+  await saveHole(vehicleId, thread, {
     from: old ? earlier(old.from, from) : from,
     to: old && earlier(old.to, to) === to ? old.to : to,
   });
@@ -56,15 +86,15 @@ export async function leaveHole(vehicleId: string, from: string): Promise<void> 
  * for; and what the recompute this ask interrupted was asked for, since that one has already dropped
  * intervals it must write again.
  */
-export function startsAround(hole: Hole, pending: Pending, asked: Date): Date[] {
+export function startsAround(hole: Hole, was: Cuts | undefined, asked: Date): Date[] {
   const wanted = asked.getTime();
   const starts = [Math.min(wanted, Date.parse(hole.from)), wanted];
-  if (pending.began && pending.cuts) starts.push(Math.max(wanted, Date.parse(pending.cuts.from)));
+  if (was) starts.push(Math.max(wanted, Date.parse(was.from)));
   return [...new Set(starts)].map((at) => new Date(at));
 }
 
 /// Whether the recompute has read every fix up to the hole's end.
-export const isPast = (hole: Hole, { next = '', after }: Pending): boolean => {
+export const isPast = (hole: Hole, { next = '', after }: { next?: string; after?: boolean }) => {
   const [at, end] = [Date.parse(next), Date.parse(hole.to)];
   return after ? at >= end : at > end;
 };
@@ -73,10 +103,13 @@ export const isPast = (hole: Hole, { next = '', after }: Pending): boolean => {
 /// what was asked for and could not be recomputed.
 export async function settleHole(
   vehicleId: string,
+  thread: Thread,
   hole: Hole,
   start: Date,
   asked: Date,
 ): Promise<void> {
-  if (start.getTime() <= Date.parse(hole.from)) await db.delete(calcState).where(rowOf(vehicleId));
-  else await saveHole(vehicleId, { ...hole, from: earlier(hole.from, asked.toISOString()) });
+  if (start.getTime() <= Date.parse(hole.from))
+    await db.delete(calcState).where(rowOf(vehicleId, thread));
+  else
+    await saveHole(vehicleId, thread, { ...hole, from: earlier(hole.from, asked.toISOString()) });
 }

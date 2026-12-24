@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
 const { calcState, sensor, vehicle } = await import('../../db/schema.js');
-const { pendingReplays, REPLAY, requestReplay, savePending } = await import(
+const { pendingReplays, REPLAY, requestReplay, savePending, savePendingState } = await import(
   '../../adapters/engine/index.js'
 );
 const { ingestBatch } = await import('./index.js');
@@ -147,12 +147,12 @@ it('moves each row on by itself and leaves the others as they were', async () =>
   await db.insert(calcState).values({ deviceKey: 's-on', name: 'other', state: { kept: 1 } });
 
   await savePending([
-    ['s-first', { ...base, unheard }, at(30), at(25)],
-    ['s-on', { ...base, ...live }, at(30), at(25)],
-    ['s-back', { ...base, ...live }, at(15), at(12)],
-    ['s-unheard', { ...base, ...live, unheard }],
-    ['s-gone', { ...base }, at(30), at(25)],
+    ['s-first', { ...base, unheard }, { placed: [at(30), at(25)] }],
+    ['s-on', { ...base, ...live }, { placed: [at(30), at(25)] }],
+    ['s-back', { ...base, ...live }, { placed: [at(15), at(12)] }],
+    ['s-gone', { ...base }, { placed: [at(30), at(25)] }],
   ]);
+  await savePendingState('s-unheard', { ...base, ...live, unheard });
 
   const rows = await pendingReplays([...ids, 's-gone']);
   expect(Object.fromEntries(rows)).toEqual({

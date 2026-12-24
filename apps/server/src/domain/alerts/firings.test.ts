@@ -7,8 +7,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
 vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, unitGroup, unitGroupMember, user, vehicle, zone } =
-  await import('../../db/schema.js');
+const {
+  alert,
+  alertAction,
+  alertFiring,
+  calcState,
+  interval,
+  unitGroup,
+  unitGroupMember,
+  user,
+  vehicle,
+  zone,
+} = await import('../../db/schema.js');
 const { runFirings } = await import('./act.js');
 const { apply, ingestBatch } = await import('../ingest/ingest.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
@@ -54,6 +64,32 @@ async function send(positions: IngestPosition[], late = 0) {
   vi.setSystemTime(newest + 5_000 + late);
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
+const unit = async (id: string, trip: Record<string, unknown> = {}) =>
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808', trip });
+
+/// A message without a place: the receiver has no fix, but its parameters are still its own.
+const placeless = (
+  ident: string,
+  second: number,
+  params: Record<string, number | string | boolean> = {},
+): IngestPosition => ({
+  ident,
+  timestamp: at(second).toISOString(),
+  receivedAt: at(second).toISOString(),
+  'position.latitude': 0,
+  'position.longitude': 0,
+  'position.speed': 0,
+  'position.direction': 0,
+  'position.altitude': 0,
+  params: { 'position.valid': true, 'jt808.status': 0, ...params },
+});
+
+const alarmSensor = async (id: string) =>
+  await sensors.createSensor(id, {
+    name: 'Alarm',
+    type: 'customDigital',
+    formula: 'io.alarm',
+  });
 
 /// The messages arrive now for moments that happened hours ago.
 async function sendLate(positions: IngestPosition[], now: Date) {
@@ -64,15 +100,6 @@ async function sendLate(positions: IngestPosition[], now: Date) {
     positions: positions.map((p) => ({ ...p, receivedAt: now.toISOString() })),
   });
 }
-const unit = async (id: string, trip: Record<string, unknown> = {}) =>
-  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808', trip });
-
-const alarmSensor = async (id: string) =>
-  await sensors.createSensor(id, {
-    name: 'Alarm',
-    type: 'customDigital',
-    formula: 'io.alarm',
-  });
 
 const TASK = { kind: 'task', assignee: null, note: '' } as const;
 /// An alert as a person saves it, made long ago so history is not before it.
@@ -927,6 +954,416 @@ it('fires live while a recompute waits to begin, and the recompute fires nothing
   ]);
   expect((await db.select().from(alertAction)).length).toBe(actions);
 });
+
+it('fires a sensor alarm on a unit that never had a place, with no coordinates on its firings', async () => {
+  await unit('never-placed');
+  await alarmSensor('never-placed');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['never-placed'], groupIds: [] },
+  });
+  await send([
+    placeless('never-placed', 0, { 'io.alarm': true }),
+    placeless('never-placed', 10, { 'io.alarm': true }),
+    placeless('never-placed', 20, { 'io.alarm': false }),
+  ]);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 10, 'fired'],
+  ]);
+  for (const firing of await firings(id)) {
+    expect(firing.trigger).toMatchObject({ lat: null, lon: null });
+  }
+});
+
+it('fires one episode across alternating fixes and placeless messages, leaving placed intervals alone', async () => {
+  await unit('alt');
+  await unit('plain');
+  await alarmSensor('alt');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['alt'], groupIds: [] },
+  });
+  const alarm = (second: number) => ({ 'io.alarm': second >= 120 && second < 300 });
+  const all: IngestPosition[] = [
+    ...fixes(
+      'plain',
+      0,
+      600,
+      () => 50,
+      () => ({}),
+      60,
+    ),
+    ...fixes(
+      'plain',
+      660,
+      1200,
+      () => 0,
+      () => ({}),
+      60,
+    ),
+  ];
+  for (let second = 0; second <= 1200; second += 30) {
+    const isFix = second % 60 === 0;
+    if (isFix)
+      all.push(
+        ...fixes(
+          'alt',
+          second,
+          second,
+          () => (second <= 600 ? 50 : 0),
+          () => alarm(second),
+          60,
+        ),
+      );
+    else all.push(placeless('alt', second, alarm(second)));
+  }
+  await send(all);
+  expect(await seen(id)).toEqual([
+    ['start', 120, 'fired'],
+    ['end', 270, 'fired'],
+  ]);
+  const rows = await db.select().from(interval);
+  const shape = (vehicleId: string) =>
+    rows
+      .filter((row) => row.vehicleId === vehicleId && !row.type.startsWith('alert-'))
+      .map((row) => ({
+        type: row.type,
+        severity: row.severity,
+        begin: row.begin.toISOString(),
+        end: row.end.toISOString(),
+        partitionKey: row.partitionKey,
+        metrics: row.metrics,
+      }))
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  expect(shape('alt').length).toBeGreaterThan(0);
+  expect(shape('alt')).toEqual(shape('plain'));
+});
+
+it('ends a trip in a silence between fixes while placeless messages keep a sensor episode on', async () => {
+  await unit('quiet-sensor', { gapMinutes: 6, leastKm: 0 });
+  await alarmSensor('quiet-sensor');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['quiet-sensor'], groupIds: [] },
+  });
+  await send(
+    fixes(
+      'quiet-sensor',
+      0,
+      180,
+      () => 50,
+      () => ({ 'io.alarm': false }),
+      10,
+    ),
+  );
+  const bridge: IngestPosition[] = [];
+  for (let second = 210; second <= 570; second += 30)
+    bridge.push(placeless('quiet-sensor', second, { 'io.alarm': true, 'jt808.status': true }));
+  await send(bridge);
+  await send(
+    fixes(
+      'quiet-sensor',
+      600,
+      600,
+      () => 0,
+      () => ({ 'io.alarm': true, 'jt808.status': false }),
+      10,
+    ),
+  );
+  await send([placeless('quiet-sensor', 630, { 'io.alarm': false })]);
+  expect(await seen(id)).toEqual([
+    ['start', 210, 'fired'],
+    ['end', 600, 'fired'],
+  ]);
+  const trips = (await db.select().from(interval).where(eq(interval.vehicleId, 'quiet-sensor')))
+    .filter((row) => row.type === 'trip')
+    .map((row) => [row.begin.getTime(), row.end.getTime()]);
+  expect(trips).toEqual([[at(0).getTime(), at(180).getTime()]]);
+});
+
+it('recomputes a late placeless batch once, so its start and end are written once', async () => {
+  await unit('late-heard');
+  await alarmSensor('late-heard');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['late-heard'], groupIds: [] },
+  });
+  await send([
+    placeless('late-heard', 100, { 'io.alarm': false }),
+    placeless('late-heard', 110, { 'io.alarm': false }),
+  ]);
+  await send(
+    [
+      placeless('late-heard', 0, { 'io.alarm': true }),
+      placeless('late-heard', 10, { 'io.alarm': true }),
+      placeless('late-heard', 50, { 'io.alarm': false }),
+    ],
+    100_000,
+  );
+  expect(await firings(id)).toEqual([]);
+  await runSweeps(at(180));
+  expect((await pendingReplays(['late-heard'])).has('late-heard')).toBe(false);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 10, 'fired'],
+  ]);
+  expect((await firings(id)).map((f) => f.edge).sort()).toEqual(['end', 'start']);
+});
+
+it('recomputes a mixed heard history in small chunks with the same firings and no row left', async () => {
+  await unit('mixed');
+  await alarmSensor('mixed');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['mixed'], groupIds: [] },
+  });
+  const alarm = (second: number) => ({
+    'io.alarm': (second >= 60 && second < 180) || (second >= 360 && second < 480),
+  });
+  const all: IngestPosition[] = [];
+  for (let second = 0; second <= 600; second += 30) {
+    if (second % 60 === 0)
+      all.push(
+        ...fixes(
+          'mixed',
+          second,
+          second,
+          () => (second <= 300 ? 50 : 0),
+          () => alarm(second),
+          60,
+        ),
+      );
+    else all.push(placeless('mixed', second, alarm(second)));
+  }
+  await send(all);
+  const live = await seen(id);
+  expect(live.length).toBeGreaterThan(2);
+  const chunk = limits.units.replayChunk;
+  try {
+    (limits.units as { replayChunk: number }).replayChunk = 3;
+    await requestReplay('mixed', new Date(0));
+    for (let turns = 0; turns < 500 && (await pendingReplays(['mixed'])).has('mixed'); turns += 1)
+      await runReplays(at(900));
+    expect((await pendingReplays(['mixed'])).has('mixed')).toBe(false);
+  } finally {
+    (limits.units as { replayChunk: number }).replayChunk = chunk;
+  }
+  expect(await seen(id)).toEqual(live);
+  expect((await firings(id)).length).toBe(live.length);
+});
+
+it('finishes a recompute that has a held jump followed by a long placeless tail', async () => {
+  await unit('held-tail');
+  await alarmSensor('held-tail');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['held-tail'], groupIds: [] },
+  });
+  const tail: IngestPosition[] = [];
+  for (let second = 120; second <= 360; second += 10)
+    tail.push(placeless('held-tail', second, { 'io.alarm': second >= 150 && second < 330 }));
+  await send([
+    ...fixes(
+      'held-tail',
+      0,
+      60,
+      () => 50,
+      () => ({ 'io.alarm': false }),
+      30,
+    ),
+    {
+      ...placeless('held-tail', 90),
+      'position.latitude': 61.5,
+      'position.longitude': 18.06,
+      'position.speed': 50,
+    },
+    ...tail,
+  ]);
+  const live = await seen(id);
+  expect(live.length).toBeGreaterThan(0);
+  const chunk = limits.units.replayChunk;
+  try {
+    (limits.units as { replayChunk: number }).replayChunk = 2;
+    await requestReplay('held-tail', new Date(0));
+    let turns = 0;
+    while ((await pendingReplays(['held-tail'])).has('held-tail') && turns < 500) {
+      await runReplays(at(900));
+      turns += 1;
+    }
+  } finally {
+    (limits.units as { replayChunk: number }).replayChunk = chunk;
+  }
+  expect((await pendingReplays(['held-tail'])).has('held-tail')).toBe(false);
+  expect(await seen(id)).toEqual(live);
+});
+
+it('acts on a late alarm between the last fix and the last message while a recompute waits', async () => {
+  await unit('between');
+  await alarmSensor('between');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['between'], groupIds: [] },
+  });
+  const quiet = { 'io.alarm': false };
+  await send(
+    fixes(
+      'between',
+      0,
+      100,
+      () => 50,
+      () => quiet,
+    ),
+  );
+  await send([placeless('between', 55, quiet)]);
+  await send(
+    fixes(
+      'between',
+      110,
+      110,
+      () => 50,
+      () => quiet,
+    ),
+  );
+  await send([placeless('between', 200, quiet)]);
+  await send([
+    placeless('between', 150, { 'io.alarm': true }),
+    placeless('between', 155, { 'io.alarm': true }),
+    placeless('between', 160, quiet),
+  ]);
+  expect(await firings(id)).toEqual([]);
+  await runSweeps(at(260));
+  expect(await seen(id)).toEqual([
+    ['start', 150, 'fired'],
+    ['end', 155, 'fired'],
+  ]);
+});
+
+it('fires nothing twice when a placeless batch is redelivered', async () => {
+  await unit('redelivered');
+  await alarmSensor('redelivered');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['redelivered'], groupIds: [] },
+  });
+  const batch = [
+    placeless('redelivered', 0, { 'io.alarm': true }),
+    placeless('redelivered', 10, { 'io.alarm': true }),
+    placeless('redelivered', 20, { 'io.alarm': false }),
+  ];
+  await send(batch);
+  const once = await seen(id);
+  await send(batch);
+  expect(await seen(id)).toEqual(once);
+  expect(once).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 10, 'fired'],
+  ]);
+});
+
+it('keeps a zoned sensor, a speed alert and a trip alert away from placeless messages', async () => {
+  await unit('zoned');
+  await alarmSensor('zoned');
+  await db.insert(zone).values({
+    id: 'zoned-depot',
+    name: 'Zoned Depot',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+  const scope = { unitIds: ['zoned'], groupIds: [] };
+  const zoned = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    filters: [{ kind: 'zone', zoneIds: ['zoned-depot'], groupIds: [], inside: true }],
+    units: scope,
+  });
+  const speed = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: scope,
+  });
+  const trip = await made({ trigger: { kind: 'trip' }, units: scope });
+  await send(
+    Array.from({ length: 6 }, (_, i) =>
+      placeless('zoned', i * 10, {
+        'io.alarm': true,
+        'position.speed': 100,
+        'jt808.status': true,
+      }),
+    ),
+  );
+  for (const id of [zoned, speed, trip]) expect(await firings(id)).toEqual([]);
+});
+
+it('ignores a message dated in 2080 live and still fires later alerts', async () => {
+  await unit('future-skip');
+  await alarmSensor('future-skip');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['future-skip'], groupIds: [] },
+  });
+  vi.setSystemTime(at(0).getTime() + 5_000);
+  await ingestBatch({
+    gateway: 't',
+    sentAt: new Date().toISOString(),
+    positions: [
+      {
+        ...placeless('future-skip', 0, { 'io.alarm': true }),
+        timestamp: '2080-01-01T00:00:00.000Z',
+        receivedAt: '2080-01-01T00:00:00.000Z',
+      },
+    ],
+  });
+  expect(await firings(id)).toEqual([]);
+  vi.setSystemTime(at(300).getTime() + 5_000);
+  await ingestBatch({
+    gateway: 't',
+    sentAt: new Date().toISOString(),
+    positions: [
+      placeless('future-skip', 300, { 'io.alarm': true }),
+      placeless('future-skip', 310, { 'io.alarm': true }),
+    ],
+  });
+  expect(await seen(id)).toEqual([['start', 300, 'fired']]);
+});
+
+it('finishes a REPLAY row in the old shape without error', async () => {
+  await unit('old-row');
+  await alarmSensor('old-row');
+  await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['old-row'], groupIds: [] },
+  });
+  await send([
+    placeless('old-row', 0, { 'io.alarm': true }),
+    placeless('old-row', 30, { 'io.alarm': false }),
+  ]);
+  await db.delete(calcState).where(eq(calcState.name, 'replay'));
+  await db.insert(calcState).values({
+    deviceKey: 'old-row',
+    name: 'replay',
+    state: {
+      from: new Date(0).toISOString(),
+      ask: 'old-ask',
+      next: at(0).toISOString(),
+      after: false,
+      prior: null,
+      reached: at(30).toISOString(),
+      failures: 1,
+      began: at(0).toISOString(),
+      live: at(0).toISOString(),
+      liveFrom: at(0).toISOString(),
+    },
+  });
+  let turns = 0;
+  while ((await pendingReplays(['old-row'])).has('old-row') && turns < 50) {
+    await runReplays(at(100));
+    turns += 1;
+  }
+  expect((await pendingReplays(['old-row'])).has('old-row')).toBe(false);
+});
+
 /// Stores the messages as an upload that arrived at `now` and recomputes the unit from the start.
 async function uploadAndRecompute(ident: string, positions: IngestPosition[], now: Date) {
   vi.setSystemTime(now);
@@ -1268,6 +1705,185 @@ it('fires swept ends after the sum of the gap and ignore-under, keeping each old
       ['end', 'late'],
     ]);
     for (const rowSeen of found) expect(await actionsOf(rowSeen.id)).toEqual([]);
+  }
+});
+
+it.each([
+  {
+    gapMinutes: 15,
+    ignoreUnderS: 300,
+    placed: false,
+    label: 'silence shorter than gap, placeless',
+  },
+  {
+    gapMinutes: 15,
+    ignoreUnderS: 300,
+    placed: true,
+    label: 'silence shorter than gap, with a place',
+  },
+  {
+    gapMinutes: 5,
+    ignoreUnderS: 1_800,
+    placed: false,
+    label: 'silence longer than gap, placeless',
+  },
+  {
+    gapMinutes: 5,
+    ignoreUnderS: 1_800,
+    placed: true,
+    label: 'silence longer than gap, with a place',
+  },
+])(
+  'records a swept sensor end late at its own silence: $label',
+  async ({ gapMinutes, ignoreUnderS, placed }) => {
+    const id = `sensor-silence-${gapMinutes}-${ignoreUnderS}-${placed}`;
+    await unit(id, { gapMinutes });
+    await alarmSensor(id);
+    const alertId = await made({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      timing: { ignoreUnderS },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    const positions = placed
+      ? fixes(
+          id,
+          0,
+          100,
+          () => 50,
+          () => ({ 'io.alarm': true }),
+          100,
+        )
+      : [placeless(id, 0, { 'io.alarm': true }), placeless(id, 100, { 'io.alarm': true })];
+    await send(positions);
+    await runSweeps(at(105));
+    const silence = Math.max(gapMinutes * 60, ignoreUnderS);
+    const now = at(100 + silence + limits.firings.latest / S + 1);
+    vi.setSystemTime(now);
+    await runSweeps(now);
+    expect(await seen(alertId)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'late'],
+    ]);
+    const end = (await firings(alertId)).find((one) => one.edge === 'end');
+    expect(await actionsOf(end?.id ?? '')).toEqual([]);
+  },
+);
+
+it.each([false, true])(
+  'recognises a swept sensor end at its own shorter-than-gap silence, placed: %s',
+  async (placed) => {
+    const id = `sensor-short-${placed}`;
+    await unit(id, { gapMinutes: 15 });
+    await alarmSensor(id);
+    const alertId = await made({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      timing: { ignoreUnderS: 300 },
+      units: { unitIds: [id], groupIds: [] },
+    });
+    await send(
+      placed
+        ? fixes(
+            id,
+            0,
+            100,
+            () => 50,
+            () => ({ 'io.alarm': true }),
+            100,
+          )
+        : [placeless(id, 0, { 'io.alarm': true }), placeless(id, 100, { 'io.alarm': true })],
+    );
+    await runSweeps(at(105));
+    const now = at(100 + 300 + limits.firings.latest / S + 1);
+    vi.setSystemTime(now);
+    await runSweeps(now);
+    expect(await seen(alertId)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', 100, 'fired'],
+    ]);
+    const end = (await firings(alertId)).find((one) => one.edge === 'end');
+    expect(await actionsOf(end?.id ?? '')).toHaveLength(1);
+  },
+);
+
+it('fires a real sensor end delayed by a pending recompute for over an hour', async () => {
+  await unit('sensor-pending');
+  await alarmSensor('sensor-pending');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['sensor-pending'], groupIds: [] },
+  });
+  await send(
+    Array.from({ length: 21 }, (_, i) => placeless('sensor-pending', i * 10, { 'io.alarm': true })),
+  );
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    await requestReplay('sensor-pending', new Date(0));
+    for (let second = 300; second <= 9_000; second += 300) {
+      if (!(await pendingReplays(['sensor-pending'])).has('sensor-pending')) break;
+      vi.setSystemTime(at(second));
+      await runSweeps(at(second));
+    }
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+  expect((await pendingReplays(['sensor-pending'])).has('sensor-pending')).toBe(false);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 200, 'fired'],
+  ]);
+  const end = (await firings(id)).find((one) => one.edge === 'end');
+  expect(await actionsOf(end?.id ?? '')).toHaveLength(1);
+});
+
+it('does not send a sensor end again when an upload moves its episode beginning back', async () => {
+  await unit('sensor-twice');
+  await alarmSensor('sensor-twice');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['sensor-twice'], groupIds: [] },
+  });
+  await send(
+    [0, 100, 300].map((second) => placeless('sensor-twice', second, { 'io.alarm': true })),
+  );
+  vi.setSystemTime(at(1_300));
+  await runSweeps(at(1_300));
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 300, 'fired'],
+  ]);
+
+  const now = at(3 * 86_400 + 200);
+  vi.setSystemTime(at(3 * 86_400 - 100));
+  await runSweeps(at(3 * 86_400 - 100));
+  await uploadAndRecompute(
+    'sensor-twice',
+    [-100, -10].map((second) => placeless('sensor-twice', second, { 'io.alarm': true })),
+    now,
+  );
+  vi.setSystemTime(now);
+  await runSweeps(now);
+
+  const rows = await firings(id);
+  const starts = rows
+    .filter((one) => one.edge === 'start')
+    .map((one) => [(one.at.getTime() - START) / S, one.status])
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  expect(starts).toEqual([
+    [-100, 'late'],
+    [0, 'fired'],
+  ]);
+  const ends = rows.filter((one) => one.edge === 'end');
+  expect(ends.map((one) => [one.status, (one.at.getTime() - START) / S]).sort()).toEqual([
+    ['fired', 300],
+    ['late', 300],
+  ]);
+  for (const end of ends) {
+    expect(await actionsOf(end.id)).toHaveLength(end.status === 'fired' ? 1 : 0);
   }
 });
 

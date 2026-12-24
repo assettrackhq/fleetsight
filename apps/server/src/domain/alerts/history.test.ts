@@ -13,6 +13,7 @@ const { DAY_MS } = await import('../../config/time.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
 const { saveAlert, testAlert } = await import('./index.js');
+const sensors = await import('../sensors/index.js');
 const { judge } = await import('./judge.js');
 const { count, sql } = await import('drizzle-orm');
 
@@ -387,4 +388,40 @@ it('holds a speed trigger to an inside zone filter over stored fixes', async () 
   expect(start).toBeLessThanOrEqual(70);
   expect(end).toBeGreaterThanOrEqual(230);
   expect(end).toBeLessThanOrEqual(250);
+});
+
+it('finds a sensor alarm on a unit that never had a place over its stored messages', async () => {
+  await unit('no-place');
+  await sensors.createSensor('no-place', {
+    name: 'Alarm',
+    type: 'customDigital',
+    formula: 'io.alarm',
+  });
+  const placeless = (second: number, alarm: boolean): IngestPosition => ({
+    ident: 'no-place',
+    timestamp: iso(second),
+    receivedAt: iso(second),
+    'position.latitude': 0,
+    'position.longitude': 0,
+    'position.speed': 0,
+    'position.direction': 0,
+    'position.altitude': 0,
+    params: { 'position.valid': true, 'io.alarm': alarm },
+  });
+  await send({ positions: [placeless(0, true), placeless(10, true), placeless(20, false)] }, 20);
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      edges: ['start', 'end'],
+    }),
+    'no-place',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.edge, f.at, f.status])).toEqual([
+    ['start', iso(0), 'fired'],
+    ['end', iso(10), 'fired'],
+  ]);
+  for (const firing of test.firings) expect(firing.trigger).toMatchObject({ lat: null, lon: null });
 });

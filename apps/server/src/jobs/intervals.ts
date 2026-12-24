@@ -3,15 +3,21 @@
 
 import { and, eq } from 'drizzle-orm';
 import {
+  type AnalysisProfileKind,
   ConnectivityMonitor,
   type ConnectivityResult,
   IntervalSweeper,
+  type JobContext,
+  type ResolvedProfile,
   type SweepResult,
   type TrackedDevice,
 } from 'fleet-telematics-engine';
 import {
   ALL,
+  alertSlug,
+  alertsFor,
   gapMs,
+  isHeard,
   jobContextIn,
   type Pending,
   pendingReplays,
@@ -19,6 +25,7 @@ import {
   runReplays,
   serially,
   TRIP_DEFAULTS,
+  threadFeeder,
   tripsOf,
 } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
@@ -30,27 +37,92 @@ import { type RunSettings, readRunSettings } from '../domain/settings/index.js';
 import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
-/// The sweeper leaves a unit with a recompute pending alone: its states stand at the recompute's
-/// cursor, and closing what is open there would end a trip the next chunk continues. Each unit is
+/// The sweeper's alert calculators measure silence from `now - gap`, so their own
+/// `maxInactiveS` is lowered by that gap: the sweep closes at max(unit gap, ignoreUnderS) from
+/// the state's last active message, live feeding keeps the alert's own `ignoreUnderS`.
+function sweepContext(
+  context: JobContext,
+  gapS: number,
+  heard: Map<string, Set<string>>,
+): JobContext {
+  return {
+    ...context,
+    async profiles<K extends AnalysisProfileKind>(
+      kind: K,
+      deviceIds: string[],
+    ): Promise<Map<string, ResolvedProfile<K>>> {
+      const profiles = await context.profiles(kind, deviceIds);
+      if (kind !== 'calculators') return profiles;
+      const out = new Map<string, ResolvedProfile<K>>();
+      for (const [id, profile] of profiles) {
+        const config = Object.fromEntries(
+          Object.entries(profile.config as Record<string, unknown>).map(([slug, definition]) => {
+            if (!heard.get(id)?.has(slug)) return [slug, definition];
+            const one = definition as { behavior?: { maxInactiveS?: number } };
+            return [
+              slug,
+              {
+                ...one,
+                behavior: {
+                  ...(one.behavior ?? {}),
+                  maxInactiveS: Math.max(0, (one.behavior?.maxInactiveS ?? 0) - gapS),
+                },
+              },
+            ];
+          }),
+        );
+        out.set(id, { ...profile, config } as unknown as ResolvedProfile<K>);
+      }
+      return out;
+    },
+  };
+}
+
+/// The sweeper leaves a unit with a full recompute pending alone: its states stand at the
+/// recompute's cursor, and closing what is open there would end a trip the next chunk continues.
+/// A heard-only row's placed thread is live, so only its heard alerts are hidden. Each unit is
 /// swept its own gap behind the clock, so the units are swept a gap at a time.
 async function sweepByGap(now: Date, run?: RunSettings): Promise<SweepResult> {
   const ctx = jobContextIn(run);
   const all = await ctx.devices.tracked();
   const ids = all.map((one) => one.deviceId);
-  const [pending, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
+  const [pending, trips, covering] = await Promise.all([
+    pendingReplays(ids),
+    tripsOf(ids),
+    alertsFor(ids),
+  ]);
+  const heard = new Map<string, Set<string>>();
+  for (const [id, rows] of covering) {
+    const slugs = rows.filter(isHeard).map((row) => alertSlug(row.id));
+    if (slugs.length > 0) heard.set(id, new Set(slugs));
+  }
   const byGap = new Map<number, TrackedDevice[]>();
+  const heardOnly = new Set<string>();
   for (const one of all) {
-    if (pending.has(one.deviceId)) continue;
+    const waiting = pending.get(one.deviceId);
+    if (waiting && !waiting.heardOnly) continue;
+    if (waiting?.heardOnly) heardOnly.add(one.deviceId);
     const gap = gapMs(trips.get(one.deviceId) ?? TRIP_DEFAULTS);
     byGap.set(gap, [...(byGap.get(gap) ?? []), one]);
   }
+  const hiding = new Set([...heardOnly].filter((id) => heard.has(id)));
   const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0, transitions: [] };
   for (const [gap, devices] of byGap) {
-    const sweeper = new IntervalSweeper({
-      ...ctx,
-      devices: { ...ctx.devices, tracked: async () => devices },
-    });
-    const done = await sweeper.sweep(new Date(now.getTime() - gap));
+    const sweepAt = new Date(now.getTime() - gap);
+    const base: JobContext = { ...ctx, devices: { ...ctx.devices, tracked: async () => devices } };
+    const hidden = devices.some((one) => hiding.has(one.deviceId));
+    const context = sweepContext(
+      hidden
+        ? threadFeeder(
+            { context: base, dropPending: async () => {} },
+            (id, slug) => !(hiding.has(id) && heard.get(id)?.has(slug)),
+            true,
+          ).context
+        : base,
+      gap / 1_000,
+      heard,
+    );
+    const done = await new IntervalSweeper(context).sweep(sweepAt);
     total.vehiclesChecked += done.vehiclesChecked;
     total.intervalsWritten += done.intervalsWritten;
     total.transitions.push(...done.transitions);

@@ -4,26 +4,34 @@ import type { AlertTest } from '@routly/contract';
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { rowsToMessages } from 'fleet-telematics-engine';
 import {
+  alertSlug,
   alertTransition,
   type CalculatorDocument,
   draftProfile,
   dropJumps,
   engineContext,
   type Fix,
+  feedHeard,
   feedVehicle,
   fixOf,
   gapMs,
   geofenceOf,
   hasPlace,
+  heardRows,
+  isHeard,
   jobContext,
+  judgeStored,
   lastFixBefore,
   memoryFeeder,
   placeIds,
   placesOf,
   storedFixes,
+  storedMessages,
   TEST_ALERT,
   type Transition,
+  threadFeeder,
   tripSettingsOf,
+  unplaceJumps,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS, SECOND_MS } from '../../config/time.js';
@@ -46,9 +54,58 @@ const candidateOf = (f: Firing): Candidate => ({
   began: beganAt(f) ?? undefined,
 });
 
+/// A heard draft over every stored message, a fix or not, up to `to`: the same rule the live heard
+/// thread runs.
+async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
+  const zone = draft.filters.some((one) => one.kind === 'schedule') ? await installZone() : 'UTC';
+  const profile = await draftProfile(unit.id, draft, zone);
+  if (!profile) return [];
+  const slug = alertSlug(TEST_ALERT);
+  const feeder = threadFeeder(memoryFeeder(profile), (_id, kept) => kept === slug, true);
+  const settings = tripSettingsOf(unit);
+  // Loaded here: the ingest module imports this one.
+  const { engineInputs } = await import('../ingest/index.js');
+  const found: Candidate[] = [];
+  let next = from;
+  let after = false;
+  for (;;) {
+    const rows = await storedMessages.chunk(unit.ident, next, after, limits.units.replayChunk, to);
+    const inWindow = rows.filter((row) => Date.parse(row.timestamp) < to.getTime());
+    const last = inWindow.at(-1);
+    if (!last) break;
+    const entry = {
+      vehicleId: unit.id,
+      organizationId: unit.id,
+      messages: heardRows(inWindow).map((m) => ({ ...m, deviceId: unit.id })),
+    };
+    const read =
+      (await engineInputs([entry], undefined, [draft], undefined, undefined, true))[0]?.messages ??
+      [];
+    const verdict = await judgeStored(unit.ident, entry.messages, gapMs(settings));
+    const messages = unplaceJumps(read, verdict?.kept ?? []);
+    const made = await feedHeard(
+      entry,
+      messages,
+      [{ id: TEST_ALERT, trigger: draft.trigger, timing: draft.timing }],
+      settings,
+      () => feeder,
+    );
+    for (const t of made) {
+      const named = alertTransition(t.type);
+      if (named?.alertId !== TEST_ALERT) continue;
+      found.push(candidateOf({ t, ...named }));
+    }
+    if (inWindow.length < limits.units.replayChunk) break;
+    next = new Date(last.timestamp);
+    after = true;
+  }
+  return found;
+}
+
 /// The starts and ends the draft's calculator makes over the unit's stored fixes from `from` to
 /// `to`, fed a chunk at a time through an engine that keeps everything in memory.
 async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
+  if (isHeard(draft)) return fromHeard(unit, draft, from, to);
   const schedules = draft.filters.some((one) => one.kind === 'schedule');
   const ctx = hasPlace(draft) ? await placeContext() : undefined;
   const zone = schedules ? await installZone() : 'UTC';
@@ -194,6 +251,8 @@ export async function testAlert(
       : body,
   );
   if ('error' in draft) return draft;
+  /// A test asks what the alert would do, whether or not it is switched on now.
+  draft.enabled = true;
   if (draft.trigger.kind === 'camera')
     return { error: 'a camera keeps no history of its health, so a camera alert cannot be tested' };
 

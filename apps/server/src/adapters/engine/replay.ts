@@ -1,243 +1,97 @@
-// A recompute: a unit's intervals and engine states dropped from a moment on and its stored fixes
+// A recompute: a unit's intervals and engine states dropped from a moment on and its stored messages
 // fed again, a chunk per turn of the engine's queue so every other unit's batches go between them.
-import { and, asc, eq, gte, inArray, ne, or, sql } from 'drizzle-orm';
-import { rowsToMessages } from 'fleet-telematics-engine';
+import { asc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
-import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
+import { calcState, vehicle } from '../../db/schema.js';
 import { type RunSettings, readRunSettings } from '../../domain/settings/index.js';
-import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { mapLimit } from '../../infra/mapLimit.js';
-import {
-  feederIn,
-  feedVehicle,
-  lastFixBefore,
-  MONITOR_TYPE,
-  type Pending,
-  pendingReplays,
-  REPLAY,
-  statesOf,
-  turnedAt,
-} from './feed.js';
-import { fixOf } from './fixJumps.js';
-import { judgeJumps, saveHeldJumps } from './heldJumps.js';
-import { storedFixes } from './jobContext.js';
-import { judgedOf } from './judged.js';
+import { alertsFor, isHeard } from './alerts.js';
+import type { Cuts } from './cuts.js';
+import { type Pending, pendingReplays, REPLAY } from './feed.js';
+import { beginHeard, feedHeardChunk, planHeardTurn, type Turn } from './heardTurn.js';
+import { heardPair } from './judged.js';
 import { serially, unitLane } from './lanes.js';
-import { holeOf, isPast, leaveHole, settleHole, startsAround } from './replayHole.js';
-import { type Cuts, madeFrom, type Plan, planStart, writingFrom } from './replayStart.js';
-import { forgetSpans } from './spans.js';
-import { gapMs, type TripSettings, tripSettingsOf } from './tripSettings.js';
-import { ZONE_MEMORY } from './zoneMemory.js';
+import { beginPlaced, feedPlaced, planPlaced } from './placedTurn.js';
+import { type Hole, holeOf, isPast, settleHole, startsAround } from './replayHole.js';
+import { failedTurn, retentionFloor, saved } from './replayStore.js';
+import { forgetReplaySpans, forgetSpans } from './spans.js';
+import type { Thread } from './thread.js';
+import { tripSettingsOf } from './tripSettings.js';
 
-const saved = (vehicleId: string, state: Pending | null) =>
-  state
-    ? db
-        .update(calcState)
-        .set({ state, updatedAt: turnedAt() })
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)))
-    : db
-        .delete(calcState)
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+/// How one thread of a recompute goes, for the steps the two share.
+type Way = {
+  /// The moment the thread was asked for.
+  from: (row: Pending) => string;
+  cuts: (row: Pending) => Cuts | undefined;
+  cursor: (row: Pending) => { next?: string; after?: boolean };
+  /// Where the thread would start from a moment, as the step that begins it there.
+  plan: (turn: Turn, row: Pending, at: Date) => Promise<(row: Pending) => Promise<Pending>>;
+  feed: (turn: Turn, row: Pending) => Promise<Pending | undefined>;
+};
+
+const WAYS: Record<Thread, Way> = {
+  placed: {
+    from: (row) => row.from,
+    cuts: (row) => row.cuts,
+    cursor: (row) => row,
+    plan: async (turn, row, at) => {
+      const plan = await planPlaced(turn, row, at);
+      return (now) => beginPlaced(turn, now, plan);
+    },
+    feed: feedPlaced,
+  },
+  heard: {
+    from: (row) => row.heard?.from ?? row.from,
+    cuts: (row) => row.heard?.cuts,
+    cursor: (row) => row.heard ?? {},
+    plan: async (turn, row, at) => {
+      const plan = await planHeardTurn(turn, row, at);
+      return (now) => beginHeard(turn, now, plan);
+    },
+    feed: (turn, row) => feedHeardChunk(turn, row),
+  },
+};
+
+const askedOn = (thread: Thread, { floor }: Turn, row: Pending): Date => {
+  const from = Date.parse(WAYS[thread].from(row));
+  return new Date(Math.max(Number.isNaN(from) ? 0 : from, floor.getTime()));
+};
 
 /**
- * One chunk of a unit's recompute, and whether there is more. The first drops the intervals the
- * recompute rewrites (`planStart`), with every state the engine holds; each feeds the next
- * `replayChunk` stored fixes and leaves in the REPLAY row where the next begins.
- * The engine keeps its states in calc_state, so a chunk resumes from what the one before left there.
- * The recompute ends at a chunk that finds no fix: it runs up to the newest one stored, including
- * fixes that arrived while it ran, since `feed` leaves a unit with a REPLAY row to it.
- *
- * Between chunks the last kept fix is the next one's prior, and a fix still held back for a jump is
- * read again at the head of the next, so the chunks keep and cut exactly what one pass would.
- *
- * Nothing before `floor` is touched: the fixes older than that may already be gone, and an interval
- * deleted for want of them could not be written again.
- *
- * A unit with a hole (`replayHole.ts`) has the first turn go past the hole's end in one transaction.
+ * Begins a thread with a hole (`replayHole.ts`) and goes past the hole's end in one transaction.
  * What made the last recompute fail may still be there, and then nothing is dropped: the turn tries
  * the next later start, and the hole stays for the next ask.
  */
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
-/// moment, so a recompute that kept them would read every fix as older than what they remember.
-const ENGINE_MEMORIES = ['gps-harsh-fallback', ZONE_MEMORY];
-
-/// The intervals that began at `start` or later and not before their calculator's cut, and every
-/// state and memory the engine holds for the unit.
-async function dropSince(
-  tx: Tx,
-  vehicleId: string,
-  start: Date | null,
-  cuts: Cuts | undefined,
+async function beginAround(
+  thread: Thread,
+  hole: Hole,
+  turn: Turn,
+  pending: Pending,
 ): Promise<void> {
-  if (start)
-    await tx.delete(interval).where(
-      and(
-        eq(interval.vehicleId, vehicleId),
-        ne(interval.type, MONITOR_TYPE),
-        gte(interval.begin, start),
-        cuts &&
-          sql`${interval.begin} >= coalesce(
-              ${JSON.stringify(cuts.open)}::jsonb ->> (${interval.type} || ':' || ${interval.partitionKey}),
-              ${cuts.from})::timestamptz`,
-      ),
-    );
-  await tx
-    .delete(calcState)
-    .where(
-      or(
-        statesOf(vehicleId),
-        and(eq(calcState.deviceKey, vehicleId), inArray(calcState.name, ENGINE_MEMORIES)),
-      ),
-    );
-}
-
-type Turn = {
-  unit: { id: string; ident: string; settings: TripSettings };
-  floor: Date;
-  now: Date;
-  run: RunSettings;
-};
-
-/// Drops what the recompute rewrites and answers its row with the first chunk's place in it.
-async function begin({ unit }: Turn, pending: Pending, plan: Plan): Promise<Pending> {
-  const { start, cuts, memory } = plan;
-  const prior = (await lastFixBefore(unit.ident, start))?.at.toISOString() ?? null;
-  const next = start.toISOString();
-  const begun: Pending = { ...pending, next, prior, began: next, cuts };
-  await db.transaction(async (tx) => {
-    await dropSince(tx, unit.id, start, cuts);
-    if (memory.last)
-      await tx.insert(calcState).values({ deviceKey: unit.id, name: ZONE_MEMORY, state: memory });
-    /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
-    await saved(unit.id, begun);
-  });
-  return begun;
-}
-
-/// Feeds the chunk the row points at and answers the row for the next; nothing when no fix is left.
-async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefined> {
-  const { unit, now, run } = turn;
-  const { id: vehicleId, ident, settings } = unit;
-  const { next = pending.from, after = false, held = false, prior: priorAt = null } = pending;
-  const { cuts } = pending;
-  const fixAt = async (at: string) => {
-    const [stored] = rowsToMessages(await storedFixes.chunk(ident, new Date(at), false, 1));
-    return stored && fixOf(stored);
-  };
-  const prior = priorAt ? await fixAt(priorAt) : undefined;
-  const most = limits.units.replayChunk + (held ? 1 : 0);
-  const rows = await storedFixes.chunk(ident, new Date(next), after, most);
-  /// A held last fix is dropped here too, but the prior chunk saved its carry for live ingest.
-  /// Clear it only when this recompute judged that fix: an unfinished carry is not resolved.
-  if (rows.length <= (held ? 1 : 0)) {
-    await db.transaction(async () => {
-      await saved(vehicleId, null);
-      if (!held) await saveHeldJumps([[vehicleId, undefined]]);
-    });
-    forgetSpans(vehicleId, 'replay');
-    return undefined;
-  }
-  const entry = {
-    vehicleId,
-    organizationId: vehicleId,
-    messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
-  };
-
-  // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
-  const { engineInputs } = await import('../../domain/ingest/index.js');
-  const { fireTransitions } = await import('../../domain/alerts/index.js');
-  /// Re-read every turn: a sensor edited while the recompute runs is what the later chunks read.
-  const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
-  const clean = judgeJumps(messages, prior, gapMs(settings));
-  const kept = clean.messages.at(-1);
-  const carry = clean.held !== undefined;
-  const cursor = clean.held
-    ? clean.held.message.timestamp.toISOString()
-    : (rows.at(-1)?.timestamp ?? next);
-  const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
-  /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
-  /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
-  /// firings go with it: one already written by the live feed or an earlier turn has its key.
-  const feeder = cuts ? writingFrom(feederIn(run), cuts) : feederIn(run);
-  const row: Pending = {
-    ...pending,
-    next: cursor,
-    after: !carry,
-    held: carry,
-    prior: clean.held?.prior.at.toISOString() ?? kept?.timestamp.toISOString() ?? priorAt,
-    reached: further ? cursor : pending.reached,
-    failures: further ? undefined : pending.failures,
-  };
-  await db.transaction(async () => {
-    const made = await feedVehicle({ ...entry, messages }, prior, settings, feeder);
-    await fireTransitions(
-      cuts ? madeFrom(made, cuts) : made,
-      now,
-      undefined,
-      judgedOf(pending),
-      undefined,
-      undefined,
-      run,
-    );
-    if (clean.held) await saveHeldJumps([[vehicleId, clean.held]]);
-    await saved(vehicleId, row);
-  });
-  return row;
-}
-
-async function step(
-  vehicleId: string,
-  floor: Date,
-  asking: { ask?: string },
-  now: Date,
-  run: RunSettings,
-): Promise<boolean> {
-  const pending = (await pendingReplays([vehicleId])).get(vehicleId);
-  asking.ask = pending?.ask;
-  const unit = (
-    await db
-      .select({ ident: vehicle.ident, trip: vehicle.trip })
-      .from(vehicle)
-      .where(eq(vehicle.id, vehicleId))
-  )[0];
-  if (!pending || !unit?.ident) {
-    if (pending) await saved(vehicleId, null);
-    forgetSpans(vehicleId, 'replay');
-    return false;
-  }
-  const one = { id: vehicleId, ident: unit.ident, settings: tripSettingsOf(unit) };
-  const turn: Turn = { unit: one, floor, now, run };
-  if (pending.next !== undefined) return (await feedChunk(turn, pending)) !== undefined;
-
-  const from = Date.parse(pending.from);
-  const asked = new Date(Math.max(Number.isNaN(from) ? 0 : from, floor.getTime()));
-  const planFrom = (at: Date) => planStart(one, at, floor, pending.cuts, run);
-  const hole = await holeOf(vehicleId);
-  if (!hole) {
-    const begun = await begin(turn, pending, await planFrom(asked));
-    return (await feedChunk(turn, begun)) !== undefined;
-  }
+  const { plan, feed, cuts, cursor } = WAYS[thread];
+  const vehicleId = turn.unit.id;
+  const asked = askedOn(thread, turn, pending);
   let error: unknown;
-  for (const at of startsAround(hole, pending, asked)) {
+  for (const at of startsAround(hole, cuts(pending), asked)) {
     try {
-      const start = new Date(Math.max(at.getTime(), floor.getTime()));
-      const plan = await planFrom(start);
+      const begin = await plan(
+        turn,
+        pending,
+        new Date(Math.max(at.getTime(), turn.floor.getTime())),
+      );
       // note: one transaction from the start to the hole's end, long when two far apart holes were
       // joined; keep a list of holes if that shows.
-      return await db.transaction(async () => {
-        let row = await feedChunk(turn, await begin(turn, pending, plan));
-        while (row && !isPast(hole, row)) row = await feedChunk(turn, row);
-        await settleHole(vehicleId, hole, at, asked);
-        return row !== undefined;
+      await db.transaction(async () => {
+        let row = await feed(turn, await begin(pending));
+        while (row && !isPast(hole, cursor(row))) row = await feed(turn, row);
+        await settleHole(vehicleId, thread, hole, at, asked);
       });
+      return;
     } catch (err) {
       /// The spans moved with the chunks that were rolled back.
-      forgetSpans(vehicleId, 'replay');
+      forgetSpans(vehicleId, thread === 'heard' ? 'heard' : 'replay');
       failed('recompute of a unit around its hole', err, { vehicleId, from: at.toISOString() });
       error = err;
     }
@@ -245,45 +99,138 @@ async function step(
   throw error;
 }
 
-/**
- * A unit's turn that failed, counted on the ask it ran for; one made since the turn began is left
- * alone. `replayMostFailures` failures with no chunk getting further is the data, not a passing
- * fault: the recompute is given up, said in the unit's log and the server's, and its row goes so the
- * sweeper and the live feed take the unit again. The chunk that failed starts at the row's `next`:
- * the intervals that began there or later go, every state the engine holds goes, and the trips the
- * chunks before it wrote stay. A recompute that has dropped nothing yet drops nothing here either: the
- * live feed kept the unit's states. All of it and the row go in one transaction, which leaves the
- * hole behind. The fixes stay stored, so the next ask can fill it.
- */
-async function failedTurn(vehicleId: string, ask: string | undefined, err: unknown, now: Date) {
-  failed('recompute of a unit', err, { vehicleId });
-  const pending = (await pendingReplays([vehicleId])).get(vehicleId);
-  if (!pending || pending.ask !== ask) return;
-  const failures = (pending.failures ?? 0) + 1;
-  if (failures < limits.units.replayMostFailures) {
-    await saved(vehicleId, { ...pending, failures });
-    return;
-  }
-  const detail = (err instanceof Error ? err.message : String(err)).slice(
-    0,
-    limits.text.errorExcerpt,
-  );
-  const cut = pending.next;
-  await db.transaction(async (tx) => {
-    if (pending.began) await dropSince(tx, vehicleId, cut ? new Date(cut) : null, pending.cuts);
-    await tx
-      .delete(calcState)
-      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
-    await leaveHole(vehicleId, cut ?? pending.from);
-    await tx
-      .insert(deviceLog)
-      .values({ id: newId(), vehicleId, at: now, event: 'recompute.failed', detail });
-  });
-  forgetSpans(vehicleId, 'replay');
-  failed('recompute of a unit given up', err, { vehicleId, failures });
+/// Which of the row's threads have yet to begin.
+function unbegun(row: Pending, hasHeard: boolean): Thread[] {
+  const placed = !row.heardOnly && row.next === undefined && !row.givenUp;
+  const heard = hasHeard && row.heard?.next === undefined && !row.heard?.givenUp;
+  return [
+    ...(placed ? (['placed'] as const) : []),
+    ...(heard && (placed || row.heardOnly || row.heard?.from) ? (['heard'] as const) : []),
+  ];
 }
 
-/// Every recompute the batches asked for, each reaching back as far as it asked, over every fix the
+/**
+ * The row with a thread that goes on after it was given up put back before its begin, when it left a
+ * hole. The other thread kept the row, so the thread has a cursor, at the message that brought it
+ * back, and no cuts; from that cursor alone it would never read what it gave up.
+ */
+async function backToHole(row: Pending, vehicleId: string): Promise<Pending> {
+  const { next, cuts, heard } = row;
+  const left = async (thread: Thread) => (await holeOf(vehicleId, thread)) !== undefined;
+  let back = row;
+  if (heard?.next && !heard.cuts && !heard.givenUp && (await left('heard')))
+    back = { ...back, heard: { ...heard, from: heard.next, next: undefined, after: undefined } };
+  if (next && !cuts && !row.givenUp && !row.heardOnly && (await left('placed')))
+    back = { ...back, from: next, next: undefined, after: undefined };
+  return back;
+}
+
+/// Where a failed turn is counted: the ask it ran for and the thread it was at.
+type At = { ask?: string; thread?: Thread };
+
+/// Begins the threads that have not. Those without a hole begin in one transaction, so neither has
+/// dropped anything when the other's start cannot be found.
+async function beginThreads(turn: Turn, asked: Pending, on: At): Promise<Pending | undefined> {
+  const pending = await backToHole(asked, turn.unit.id);
+  const waiting = unbegun(pending, turn.heard.length > 0);
+  if (waiting.length === 0) return pending;
+  const holes = new Map<Thread, Hole>();
+  for (const thread of waiting) {
+    const hole = await holeOf(turn.unit.id, thread);
+    if (hole) holes.set(thread, hole);
+  }
+  /// The heard thread keeps the row's start as its own once the placed one has a cursor.
+  let row: Pending =
+    waiting.length === 2
+      ? { ...pending, heard: { ...heardPair(pending), from: WAYS.heard.from(pending) } }
+      : pending;
+  const begins: [Thread, (row: Pending) => Promise<Pending>][] = [];
+  for (const thread of waiting.filter((one) => !holes.has(one))) {
+    on.thread = thread;
+    begins.push([thread, await WAYS[thread].plan(turn, row, askedOn(thread, turn, row))]);
+  }
+  row = await db.transaction(async () => {
+    let next = row;
+    for (const [thread, begin] of begins) {
+      on.thread = thread;
+      next = await begin(next);
+    }
+    return next;
+  });
+  const [around] = waiting.filter((one) => holes.has(one));
+  if (!around) return row;
+  on.thread = around;
+  await beginAround(around, holes.get(around) as Hole, turn, row);
+  return undefined;
+}
+
+/**
+ * One chunk of a unit's recompute, and whether there is more. The first drops the intervals each
+ * thread rewrites (`replayStart.ts`, `heardStart.ts`), with every state the engine holds; each feeds
+ * the next `replayChunk` stored messages and leaves in the REPLAY row where the next begins.
+ * The engine keeps its states in calc_state, so a chunk resumes from what the one before left there.
+ * A turn feeds the thread that is behind, or the other when that one has no chunk left; the row goes
+ * only once neither has anything left: it runs up to the newest message stored, including those that
+ * arrived while it ran, since the live feed leaves a unit with a REPLAY row to it.
+ *
+ * Nothing before `floor` is touched: the fixes older than that may already be gone, and an interval
+ * deleted for want of them could not be written again.
+ */
+async function step(
+  vehicleId: string,
+  floor: Date,
+  on: At,
+  now: Date,
+  run: RunSettings,
+): Promise<boolean> {
+  const pending = (await pendingReplays([vehicleId])).get(vehicleId);
+  on.ask = pending?.ask;
+  on.thread = pending?.heardOnly ? 'heard' : undefined;
+  const [unit] = await db
+    .select({ ident: vehicle.ident, trip: vehicle.trip })
+    .from(vehicle)
+    .where(eq(vehicle.id, vehicleId));
+  const finished = async () => {
+    await saved(vehicleId, null);
+    forgetReplaySpans(vehicleId);
+    return false;
+  };
+  if (!pending || !unit?.ident) return await finished();
+  const covering = await alertsFor([vehicleId]);
+  const heard = (covering.get(vehicleId) ?? []).filter(isHeard);
+  if (pending.heardOnly && heard.length === 0) return await finished();
+  const one = { id: vehicleId, ident: unit.ident, settings: tripSettingsOf(unit) };
+  const turn: Turn = { unit: one, floor, now, run, covering, heard };
+
+  let row = await beginThreads(turn, pending, on);
+  if (!row) return true;
+  const hears = heard.length > 0 && !row.heard?.givenUp;
+  /// A sensor alert made while the recompute ran is heard from the row's own cursor on.
+  if (hears && !row.heardOnly && row.heard?.next === undefined)
+    row = { ...row, heard: { ...heardPair(row), next: row.next, after: row.after ?? false } };
+
+  /// The thread that is behind goes first, so the two stay a chunk apart: a late fix restarts both,
+  /// and one left at the start would have the other wait for it there.
+  const [placedAt, heardAt] = [row.next, row.heard?.next];
+  const heardBehind = placedAt && heardAt && Date.parse(heardAt) < Date.parse(placedAt);
+  let placedDone = false;
+  for (const thread of heardBehind
+    ? (['heard', 'placed'] as const)
+    : (['placed', 'heard'] as const)) {
+    if (thread === 'placed' ? !placedAt || row.givenUp || row.heardOnly : !hears) continue;
+    on.thread = thread;
+    const fed =
+      thread === 'placed'
+        ? await feedPlaced(turn, row)
+        : await feedHeardChunk(turn, row, placedDone);
+    if (fed) return true;
+    /// A held fix is read again once another confirms it, so its cursor stays.
+    if (thread === 'placed') placedDone = !row.held;
+  }
+  return await finished();
+}
+
+/// Every recompute the batches asked for, each reaching back as far as it asked, over every message the
 /// install's retention keeps, one chunk per turn of the engine's queue. A round's units take their
 /// chunks `replaysAtOnce` at a time, the one whose last turn or ask is oldest first, until
 /// `replayChunksPerSweep` is spent, so a slow chunk or a long backlog never holds the other units
@@ -297,10 +244,7 @@ export async function runReplays(now = new Date(), run?: RunSettings): Promise<n
     .orderBy(asc(calcState.updatedAt), asc(calcState.deviceKey));
   if (asked.length === 0) return 0;
   const settings = run ?? (await readRunSettings());
-  const kept = settings.retentionDays;
-  /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
-  /// the retention sweep keeps everything then, and so does the recompute.
-  const floor = new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
+  const floor = retentionFloor(now, settings);
   let done = 0;
   let budget = limits.units.replayChunksPerSweep;
   let round = asked.map((row) => row.deviceKey);
@@ -308,15 +252,17 @@ export async function runReplays(now = new Date(), run?: RunSettings): Promise<n
     const batch = round.slice(0, budget);
     budget -= batch.length;
     const outcomes = await mapLimit(batch, limits.units.replaysAtOnce, async (vehicleId) => {
-      const turn: { ask?: string } = {};
+      const on: At = {};
       try {
         const more = await serially(unitLane(vehicleId), () =>
-          step(vehicleId, floor, turn, now, settings),
+          step(vehicleId, floor, on, now, settings),
         );
         return { vehicleId, outcome: more ? 'more' : 'done' };
       } catch (err) {
-        await serially(unitLane(vehicleId), () => failedTurn(vehicleId, turn.ask, err, now)).catch(
-          (again: unknown) => failed('a failed recompute not recorded', again, { vehicleId }),
+        await serially(unitLane(vehicleId), () =>
+          failedTurn(vehicleId, on.ask, err, now, on.thread),
+        ).catch((again: unknown) =>
+          failed('a failed recompute not recorded', again, { vehicleId }),
         );
         return { vehicleId, outcome: 'failed' };
       }

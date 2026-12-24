@@ -36,7 +36,8 @@ const { calcState, interval, sensor, vehicle } = await import('../../db/schema.j
 const { limits } = await import('../../config/limits.js');
 const { ingestBatch } = await import('../../domain/ingest/index.js');
 const { changeSensor } = await import('../../domain/sensors/index.js');
-const { pendingReplays, requestReplay } = await import('./feed.js');
+const { requestReplay } = await import('./ask.js');
+const { pendingReplays } = await import('./feed.js');
 const { runReplays } = await import('./replay.js');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);

@@ -6,7 +6,10 @@ import { HOUR_MS } from '../../config/time.js';
 
 export type Fix = { at: Date; lat: number; lon: number };
 
-export const fixOf = (m: NormalizedMessage): Fix | undefined =>
+/// What a jump is judged by, of a message or of a stored fix alone.
+export type Placed = Pick<NormalizedMessage, 'timestamp' | 'lat' | 'lon'>;
+
+export const fixOf = (m: Placed): Fix | undefined =>
   m.lat === null || m.lon === null ? undefined : { at: m.timestamp, lat: m.lat, lon: m.lon };
 
 /// A silence as long as the unit's gap excuses any distance: it may have been carried, or driven
@@ -19,11 +22,7 @@ export function plausible(a: Fix, b: Fix, gap: number): boolean {
 }
 
 /// Whether the second of two messages is kept after the first; one with no fix says nothing.
-export function agree(
-  a: NormalizedMessage | undefined,
-  b: NormalizedMessage | undefined,
-  gap: number,
-): boolean {
+export function agree(a: Placed | undefined, b: Placed | undefined, gap: number): boolean {
   const [from, to] = [a && fixOf(a), b && fixOf(b)];
   return !from || !to || plausible(from, to, gap);
 }
@@ -33,14 +32,14 @@ export function agree(
  * only if the next agrees with it: then the unit was really there, and the fix before was the bad
  * one. A held fix nothing follows is dropped, so one bad fix costs at most one good one.
  */
-export function dropJumps(
-  messages: NormalizedMessage[],
+export function dropJumps<T extends Placed>(
+  messages: T[],
   prior: Fix | undefined,
   gap: number,
-): NormalizedMessage[] {
-  const kept: NormalizedMessage[] = [];
+): T[] {
+  const kept: T[] = [];
   let last = prior;
-  let held: NormalizedMessage | undefined;
+  let held: T | undefined;
   for (const message of messages) {
     const here = fixOf(message);
     if (!here) continue;

@@ -41,10 +41,7 @@ export function namedOf(p: IngestPosition) {
 /// Coordinates a unit can be placed at, fix or not: inside the globe and not 0,0, which a receiver
 /// with nothing reports and nobody drives in the Gulf of Guinea; a negative or non-finite speed is
 /// a receiver's garbage too.
-export function placeable(p: IngestPosition): boolean {
-  const lat = p['position.latitude'];
-  const lon = p['position.longitude'];
-  const speed = p['position.speed'];
+export function placeableAt(lat: number, lon: number, speed: number): boolean {
   return (
     Number.isFinite(lat) &&
     Number.isFinite(lon) &&
@@ -54,4 +51,8 @@ export function placeable(p: IngestPosition): boolean {
     Number.isFinite(speed) &&
     speed >= 0
   );
+}
+
+export function placeable(p: IngestPosition): boolean {
+  return placeableAt(p['position.latitude'], p['position.longitude'], p['position.speed']);
 }

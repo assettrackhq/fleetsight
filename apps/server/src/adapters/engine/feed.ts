@@ -1,6 +1,6 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { and, desc, eq, like, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
   IntervalEngine,
   IntervalSweeper,
@@ -10,15 +10,13 @@ import {
 import { columns, db } from '../../db/client.js';
 import { calcState, telemetry } from '../../db/schema.js';
 import type { RunSettings } from '../../domain/settings/index.js';
-import { newId } from '../../infra/id.js';
-import { TENANT, tripsOf } from './context.js';
+import { TENANT } from './context.js';
+import type { Cuts } from './cuts.js';
 import { dropJumps, type Fix } from './fixJumps.js';
-import { type HeldJump, judgeJumps, liveProgress, saveHeldJumps } from './heldJumps.js';
+import { liveProgress } from './heldJumps.js';
 import { jobContext, jobContextIn } from './jobContext.js';
-import { savePending, withUnheard } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
-import type { Cuts } from './replayStart.js';
-import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
+import { gapMs, stillMs, type TripSettings } from './tripSettings.js';
 
 /// The engine's names for what it keeps per unit. The connectivity monitor keeps its own state under
 /// the same prefix and writes intervals of its own, and neither is recomputed from fixes.
@@ -27,22 +25,51 @@ export const MONITOR_STATE = 'interval:connectivity-monitor';
 export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
 export const REPLAY = 'replay';
+export type Unheard = [string, string][];
+/// The heard thread's own cursor in a REPLAY row (`thread.ts`), its fields read as the row's are.
+export type HeardState = {
+  next?: string;
+  after?: boolean;
+  reached?: string;
+  failures?: number;
+  live?: string;
+  liveFrom?: string;
+  givenUp?: boolean;
+  unheard?: Unheard;
+  cuts?: Cuts;
+  /// Where the heard thread starts over on its own, before it has a cursor there.
+  from?: string;
+  /// The newest fix the thread heard, when no later fix had yet said whether it jumps.
+  held?: string;
+  /// Until the recompute begins, a message each alert hears up to its moment may continue an episode
+  /// a sweep closed: the live feed leaves it to the recompute, or the episode would notify twice.
+  heldUntil?: Record<string, string>;
+};
+
 /**
  * A REPLAY row: the moment to recompute from, and once a recompute has begun, where its next chunk
  * starts: at `next`, or just after it with `after`. `held` says the fix at `next` was held back as a
  * possible jump and is read again, with one fix more so the chunk always moves on. `prior` is the
  * last fix kept before the chunk, read back by its time.
+ *
  * `ask` names the ask, so late failures stay on it; `askedAt` is its first ask, absent stays late.
  * `reached` is the furthest cursor any recompute of the unit got to, and `failures` counts the turns
  * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
  * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
- * in and one that gets further clears the count. Both live as long as the row.
+ * in and one that gets further clears the count. Both are the placed thread's, the heard thread
+ * keeping its own, and live as long as the row.
+ *
  * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
  * unit to it from then on, even after an ask rewrites the row to start over. `cuts` is what it
- * rewrites (`replayStart.ts`), kept as long to tell which states it made whole. `live` is the newest
- * fix the live feed judged while the row waited to begin and `liveFrom` the first, and `unheard`
- * the batches it did not feed that lie at or before `live`: the recompute acts only on fixes the
- * live feed did not judge (`judged.ts`). All live as long as the row.
+ * rewrites (`cuts.ts`), kept as long to tell which states it made whole. `live` is the newest
+ * message the live feed judged for the placed thread while the row waited to begin and `liveFrom`
+ * the first, and `unheard` the batches it did not feed that lie at or before `live`: the recompute
+ * acts only on messages the live feed did not judge (`judged.ts`). All live as long as the row.
+ *
+ * `heard` is the heard thread's own cursor, cuts and pair; `from` is the placed thread's start, and
+ * the heard one's unless `heard` has its own. `givenUp` says that thread's failures ended it.
+ * `heardOnly` says the placed thread has nothing to do: only the heard alerts are recomputed and
+ * dropped, and the placed thread keeps feeding live. A row without it is a full one.
  */
 export type Pending = {
   from: string;
@@ -54,29 +81,25 @@ export type Pending = {
   prior?: string | null;
   reached?: string;
   failures?: number;
+  givenUp?: boolean;
   began?: string;
   cuts?: Cuts;
   live?: string;
   liveFrom?: string;
-  unheard?: [string, string][];
+  unheard?: Unheard;
+  heard?: HeardState;
+  heardOnly?: boolean;
 };
 
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.
 export const turnedAt = () => sql`clock_timestamp()`;
 
-/// Whether the recompute will take in a fix at `at` by itself: its next chunk, or its start, reads
-/// it, and every calculator is rewritten there. Before `cuts.from` only those with an episode open
-/// are, so what the fix changes for the others would be let go.
-const ahead = (pending: Pending, at: Date) => {
-  if (pending.next && pending.cuts && at.getTime() < Date.parse(pending.cuts.from)) return false;
-  const edge = Date.parse(pending.next ?? pending.from);
-  return pending.after ? at.getTime() > edge : at.getTime() >= edge;
-};
-
 /// A new engine for every call: an engine compiles a unit's calculators the first time it sees the
 /// unit and keeps them for its life, and a unit's calculators change with its settings and sensors.
-const throughEngine = async (batch: VehicleMessages[], feeder = DB_FEEDER): Promise<Transition[]> =>
-  (await new IntervalEngine(feeder.context).process(batch)).transitions;
+export const throughEngine = async (
+  batch: VehicleMessages[],
+  feeder = DB_FEEDER,
+): Promise<Transition[]> => (await new IntervalEngine(feeder.context).process(batch)).transitions;
 
 /// The unit's engine states, minus the monitor's.
 export function statesOf(vehicleId: string) {
@@ -94,7 +117,10 @@ export type Partitioned = Record<
 
 /// Where the engine keeps what it reads and writes while fixes are fed, and how what a silence
 /// left pending is dropped from it.
-export type Feeder = { context: JobContext; dropPending(vehicleId: string): Promise<void> };
+export type Feeder = {
+  context: JobContext;
+  dropPending(vehicleId: string, names?: ReadonlySet<string>): Promise<void>;
+};
 
 /// The feeder for one batch or sweep, with the zone it already read for its calculators' profiles.
 export function feederIn(run?: RunSettings): Feeder {
@@ -104,11 +130,12 @@ export function feederIn(run?: RunSettings): Feeder {
 /// The engine's states and intervals in the database, as the live feed and a recompute keep them.
 export const DB_FEEDER: Feeder = {
   context: jobContext,
-  async dropPending(vehicleId) {
-    for (const row of await db
-      .select(columns(calcState))
-      .from(calcState)
-      .where(statesOf(vehicleId))) {
+  async dropPending(vehicleId, names) {
+    if (names && names.size === 0) return;
+    const where = names
+      ? and(statesOf(vehicleId), inArray(calcState.name, [...names]))
+      : statesOf(vehicleId);
+    for (const row of await db.select(columns(calcState)).from(calcState).where(where)) {
       const state = row.state as Partitioned;
       const open = Object.fromEntries(Object.entries(state).filter(([, part]) => part.openedAt));
       if (Object.keys(open).length === Object.keys(state).length) continue;
@@ -119,6 +146,27 @@ export const DB_FEEDER: Feeder = {
     }
   },
 };
+
+function oneDevice(feeder: Feeder, vehicleId: string, ident: string): JobContext {
+  return {
+    ...feeder.context,
+    devices: {
+      ...feeder.context.devices,
+      tracked: async () => [{ deviceId: vehicleId, tenantId: TENANT, ident }],
+    },
+  };
+}
+
+/// Sweeps one unit at `at` through `feeder`'s calculators, without dropping pending state: the
+/// alert's own state says which episodes went quiet.
+export async function closeAt(
+  vehicleId: string,
+  ident: string,
+  at: Date,
+  feeder: Feeder,
+): Promise<Transition[]> {
+  return (await new IntervalSweeper(oneDevice(feeder, vehicleId, ident)).sweep(at)).transitions;
+}
 
 /**
  * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every
@@ -136,21 +184,16 @@ async function closeBefore(
   still: number,
   feeder: Feeder,
 ): Promise<Transition[]> {
-  const one: JobContext = {
-    ...feeder.context,
-    devices: {
-      ...feeder.context.devices,
-      tracked: async () => [{ deviceId: vehicleId, tenantId: TENANT, ident }],
-    },
-  };
   const past = last ? last.getTime() + still + 1 : 0;
-  const swept = await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
+  const swept = await new IntervalSweeper(oneDevice(feeder, vehicleId, ident)).sweep(
+    new Date(Math.max(at.getTime() - 1, past)),
+  );
   await feeder.dropPending(vehicleId);
   return swept.transitions;
 }
 
 /// One unit's fixes cut wherever the unit was silent for its gap: a run before each cut.
-function runsOf(messages: NormalizedMessage[], prior: Fix | undefined, gap: number) {
+export function runsOf(messages: NormalizedMessage[], prior: Fix | undefined, gap: number) {
   const runs: NormalizedMessage[][] = [[]];
   let previous = prior?.at.getTime();
   for (const message of messages) {
@@ -208,105 +251,4 @@ export async function lastFixBefore(ident: string, at: Date): Promise<Fix | unde
 /// Each unit's recompute still waiting for the sweep or under way, by unit.
 export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, Pending>> {
   return (await liveProgress(vehicleIds)).waiting;
-}
-
-/**
- * Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment. A
- * recompute under way reads every fix from its next chunk on, so a fix there joins it by itself once
- * every calculator is rewritten. One behind that was never fed, or would be fed and not written, so
- * the recompute starts again from it: from what was open then, which keeps what the chunks before
- * it wrote.
- */
-export async function requestReplay(
-  vehicleId: string,
-  from: Date,
-  notFed?: [Date, Date],
-): Promise<void> {
-  const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
-  const unheard = notFed ? withUnheard(waiting, ...notFed) : waiting?.unheard;
-  if (waiting && ahead(waiting, from)) {
-    if (unheard !== waiting.unheard) await savePending([[vehicleId, { ...waiting, unheard }]]);
-    return;
-  }
-  const { reached, failures, began, cuts, live, liveFrom } = waiting ?? {};
-  const askedAt = waiting?.askedAt ?? new Date().toISOString();
-  const asked = { from: from.toISOString(), ask: newId(), askedAt };
-  const state: Pending = { ...asked, reached, failures, began, cuts, live, liveFrom, unheard };
-  await db
-    .insert(calcState)
-    .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })
-    .onConflictDoUpdate({
-      target: [calcState.deviceKey, calcState.name],
-      set: { state, updatedAt: turnedAt() },
-    });
-}
-
-/**
- * The fixes a batch brought, through the engine, and the transitions they made. A unit's fixes
- * that are older than its last stored one, or old enough that the sweeper may have closed what
- * they continue, are not fed on top of the state that came after them: the unit is recomputed
- * instead, on the next sweep.
- *
- * The caller runs it inside the unit's lane, in the same turn as the write that produced `prior`.
- */
-export async function feed(
-  perVehicle: VehicleMessages[],
-  prior: Map<string, Fix>,
-  now = new Date(),
-  run?: RunSettings,
-): Promise<Transition[]> {
-  const feeder = feederIn(run);
-  const ids = perVehicle.map((entry) => entry.vehicleId);
-  const [{ waiting, jumps }, trips] = await Promise.all([liveProgress(ids), tripsOf(ids)]);
-  /// Units whose fixes run without a silence go through the engine together: it reads and writes
-  /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
-  const together: VehicleMessages[] = [];
-  const made: Transition[] = [];
-  const judged: [string, Pending, Date?, Date?][] = [];
-  const heldToSave: [string, HeldJump | undefined][] = [];
-  for (const entry of perVehicle) {
-    const first = entry.messages[0];
-    const newest = entry.messages.at(-1)?.timestamp;
-    if (!first || !newest) continue;
-    const notFed: [Date, Date] = [first.timestamp, newest];
-    /// A unit whose recompute has begun is left to it: its fixes are stored, and the recompute
-    /// reads them. One still waiting to begin is fed as usual, so its alerts are not held back
-    /// until the sweep, and the row learns how far the live feed judged (`live`).
-    const pending = waiting.get(entry.vehicleId);
-    if (pending?.began || pending?.next !== undefined) {
-      await requestReplay(entry.vehicleId, first.timestamp, notFed);
-      continue;
-    }
-    const settings = trips.get(entry.vehicleId) ?? TRIP_DEFAULTS;
-    const gap = gapMs(settings);
-    const still = stillMs(settings);
-    const before = prior.get(first.ident ?? '');
-    const late = before && first.timestamp <= before.at;
-    const swept =
-      before &&
-      before.at.getTime() < now.getTime() - gap - still &&
-      first.timestamp.getTime() - before.at.getTime() < gap;
-    if (late) await requestReplay(entry.vehicleId, first.timestamp, notFed);
-    else if (swept)
-      await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still), notFed);
-    else {
-      const held = jumps.get(entry.vehicleId);
-      /// A recompute may have moved the stored tail past this row, which it then replaces itself.
-      const carried = held?.message.timestamp.getTime() === before?.at.getTime() ? held : undefined;
-      const previous = carried?.prior ?? before;
-      const clean = judgeJumps(entry.messages, before, gap, carried);
-      const kept = clean.messages;
-      if (held || clean.held) heldToSave.push([entry.vehicleId, clean.held]);
-      const runs = runsOf(kept, previous, gap);
-      if (pending) judged.push([entry.vehicleId, pending, kept.at(-1)?.timestamp, first.timestamp]);
-      const [run] = runs;
-      if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
-      else if (runs.length > 1)
-        made.push(...(await feedVehicle({ ...entry, messages: kept }, previous, settings, feeder)));
-    }
-  }
-  if (together.length > 0) made.push(...(await throughEngine(together, feeder)));
-  /// After the engine took them; what a failed feed or a dropped jump left, the recompute judges.
-  await Promise.all([savePending(judged), saveHeldJumps(heldToSave)]);
-  return made;
 }
