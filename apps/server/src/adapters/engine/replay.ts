@@ -1,7 +1,7 @@
 // A recompute: a unit's intervals and engine states dropped from a moment on and its stored fixes
 // fed again, a chunk per turn of the engine's queue so every other unit's batches go between them.
 import { and, asc, eq, gte, inArray, ne, or, sql } from 'drizzle-orm';
-import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
+import { rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
@@ -21,7 +21,8 @@ import {
   statesOf,
   turnedAt,
 } from './feed.js';
-import { dropJumps, fixOf } from './fixJumps.js';
+import { fixOf } from './fixJumps.js';
+import { judgeJumps, saveHeldJumps } from './heldJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { serially, unitLane } from './lanes.js';
@@ -131,9 +132,13 @@ async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefi
   const prior = priorAt ? await fixAt(priorAt) : undefined;
   const most = limits.units.replayChunk + (held ? 1 : 0);
   const rows = await storedFixes.chunk(ident, new Date(next), after, most);
-  /// A held fix nothing follows is dropped, as one pass drops it, and the recompute is done.
+  /// A held last fix is dropped here too, but the prior chunk saved its carry for live ingest.
+  /// Clear it only when this recompute judged that fix: an unfinished carry is not resolved.
   if (rows.length <= (held ? 1 : 0)) {
-    await saved(vehicleId, null);
+    await db.transaction(async () => {
+      await saved(vehicleId, null);
+      if (!held) await saveHeldJumps([[vehicleId, undefined]]);
+    });
     forgetSpans(vehicleId, 'replay');
     return undefined;
   }
@@ -148,11 +153,12 @@ async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefi
   const { fireTransitions } = await import('../../domain/alerts/index.js');
   /// Re-read every turn: a sensor edited while the recompute runs is what the later chunks read.
   const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
-  const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
-  const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
-  const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
-  const carry = tail !== undefined && tail !== kept;
-  const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
+  const clean = judgeJumps(messages, prior, gapMs(settings));
+  const kept = clean.messages.at(-1);
+  const carry = clean.held !== undefined;
+  const cursor = clean.held
+    ? clean.held.message.timestamp.toISOString()
+    : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
   /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
@@ -163,7 +169,7 @@ async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefi
     next: cursor,
     after: !carry,
     held: carry,
-    prior: keptAt ?? priorAt,
+    prior: clean.held?.prior.at.toISOString() ?? kept?.timestamp.toISOString() ?? priorAt,
     reached: further ? cursor : pending.reached,
     failures: further ? undefined : pending.failures,
   };
@@ -178,6 +184,7 @@ async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefi
       undefined,
       run,
     );
+    if (clean.held) await saveHeldJumps([[vehicleId, clean.held]]);
     await saved(vehicleId, row);
   });
   return row;

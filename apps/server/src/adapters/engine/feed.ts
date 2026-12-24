@@ -1,6 +1,6 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, like, lt, ne, sql } from 'drizzle-orm';
 import {
   IntervalEngine,
   IntervalSweeper,
@@ -13,6 +13,7 @@ import type { RunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { TENANT, tripsOf } from './context.js';
 import { dropJumps, type Fix } from './fixJumps.js';
+import { type HeldJump, judgeJumps, liveProgress, saveHeldJumps } from './heldJumps.js';
 import { jobContext, jobContextIn } from './jobContext.js';
 import { savePending, withUnheard } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
@@ -206,12 +207,7 @@ export async function lastFixBefore(ident: string, at: Date): Promise<Fix | unde
 
 /// Each unit's recompute still waiting for the sweep or under way, by unit.
 export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, Pending>> {
-  if (vehicleIds.length === 0) return new Map();
-  const rows = await db
-    .select({ deviceKey: calcState.deviceKey, state: calcState.state })
-    .from(calcState)
-    .where(and(inArray(calcState.deviceKey, vehicleIds), eq(calcState.name, REPLAY)));
-  return new Map(rows.map((row) => [row.deviceKey, row.state as Pending]));
+  return (await liveProgress(vehicleIds)).waiting;
 }
 
 /**
@@ -261,12 +257,13 @@ export async function feed(
 ): Promise<Transition[]> {
   const feeder = feederIn(run);
   const ids = perVehicle.map((entry) => entry.vehicleId);
-  const [waiting, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
+  const [{ waiting, jumps }, trips] = await Promise.all([liveProgress(ids), tripsOf(ids)]);
   /// Units whose fixes run without a silence go through the engine together: it reads and writes
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const together: VehicleMessages[] = [];
   const made: Transition[] = [];
   const judged: [string, Pending, Date?, Date?][] = [];
+  const heldToSave: [string, HeldJump | undefined][] = [];
   for (const entry of perVehicle) {
     const first = entry.messages[0];
     const newest = entry.messages.at(-1)?.timestamp;
@@ -293,16 +290,23 @@ export async function feed(
     else if (swept)
       await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still), notFed);
     else {
-      const kept = dropJumps(entry.messages, before, gap);
-      const runs = runsOf(kept, before, gap);
+      const held = jumps.get(entry.vehicleId);
+      /// A recompute may have moved the stored tail past this row, which it then replaces itself.
+      const carried = held?.message.timestamp.getTime() === before?.at.getTime() ? held : undefined;
+      const previous = carried?.prior ?? before;
+      const clean = judgeJumps(entry.messages, before, gap, carried);
+      const kept = clean.messages;
+      if (held || clean.held) heldToSave.push([entry.vehicleId, clean.held]);
+      const runs = runsOf(kept, previous, gap);
       if (pending) judged.push([entry.vehicleId, pending, kept.at(-1)?.timestamp, first.timestamp]);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
-      else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings, feeder)));
+      else if (runs.length > 1)
+        made.push(...(await feedVehicle({ ...entry, messages: kept }, previous, settings, feeder)));
     }
   }
   if (together.length > 0) made.push(...(await throughEngine(together, feeder)));
   /// After the engine took them; what a failed feed or a dropped jump left, the recompute judges.
-  await savePending(judged);
+  await Promise.all([savePending(judged), saveHeldJumps(heldToSave)]);
   return made;
 }
