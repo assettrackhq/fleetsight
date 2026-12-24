@@ -14,6 +14,11 @@ describe('the calendar placeholder', () => {
     expect(CELL_REM).toBe(2);
   });
 
+  it('keeps the day button and the arrows at the control size', () => {
+    for (const part of ['day_button', 'button_previous', 'button_next'] as const)
+      expect(CALENDAR[part]).toMatch(/(^| )size-control( |$)/);
+  });
+
   it('counts the rows of a Monday-first month', () => {
     expect(weeksOf(new Date(2027, 1, 1))).toBe(4);
     expect(weeksOf(new Date(2026, 1, 1))).toBe(5);

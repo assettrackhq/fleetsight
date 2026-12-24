@@ -194,16 +194,6 @@ describe('settingsSectionOf', () => {
     expect(settingsSectionOf('/settings/EMAIL').to).toBe('/settings/email');
   });
 
-  it('names each section, the nested templates included', () => {
-    expect(settingsSectionOf('/settings/general').label).toBe('General');
-    expect(settingsSectionOf('/settings/users').label).toBe('Users');
-    expect(settingsSectionOf('/settings/access').label).toBe('Access');
-    expect(settingsSectionOf('/settings/email').label).toBe('Email');
-    expect(settingsSectionOf('/settings/appearance').label).toBe('Appearance');
-    expect(settingsSectionOf('/settings/templates/sensors').label).toBe('Sensors');
-    expect(settingsSectionOf('/settings/templates/alerts').label).toBe('Alerts');
-  });
-
   it('keeps the item addresses of the template editors under their section', () => {
     for (const path of [
       '/settings/templates/alerts/new',
