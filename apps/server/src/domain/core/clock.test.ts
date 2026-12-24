@@ -33,6 +33,19 @@ await db.insert(vehicle).values({
 });
 await db.insert(vehicle).values([
   { id: 'veh-blind', ident: 'cam-blind', name: 'Blind camera', expectedProtocol: 'jt808' },
+  { id: 'veh-setback', ident: 'cam-setback', name: 'Setback camera', expectedProtocol: 'jt808' },
+  {
+    id: 'veh-setback-batch',
+    ident: 'cam-setback-batch',
+    name: 'Batched setback camera',
+    expectedProtocol: 'jt808',
+  },
+  {
+    id: 'veh-setback-retry',
+    ident: 'cam-setback-retry',
+    name: 'Retried setback camera',
+    expectedProtocol: 'jt808',
+  },
   { id: 'veh-retried', ident: 'cam-retried', name: 'Retried camera', protocol: 'jt808' },
   { id: 'veh-replaced', ident: 'cam-replaced', name: 'Replaced camera', expectedProtocol: 'jt808' },
   { id: 'veh-moved', ident: 'cam-moved', name: 'Moved camera', expectedProtocol: 'jt808' },
@@ -153,6 +166,111 @@ it('does not count redelivered no-fix reports as new clock evidence', async () =
     await toUtc({ gateway: 'gw', sentAt: retried.receivedAt, positions });
   }
   expect(await offsetOf('veh-retried')).toBe(0);
+});
+
+it('teaches a replacement offset when no-fix device times are earlier than the last counted', async () => {
+  const received = Date.parse('2026-12-06T09:00:00.000Z');
+  const ahead = 8 * 3_600_000;
+  const blind = (minute: number, offsetMs: number, ident = 'cam-setback'): IngestPosition => ({
+    ...report(
+      new Date(received + minute * 60_000 + offsetMs).toISOString(),
+      new Date(received + minute * 60_000).toISOString(),
+    ),
+    ident,
+    params: { 'position.valid': false },
+  });
+  for (let minute = 0; minute < 3; minute++) {
+    await toUtc({
+      gateway: 'gw',
+      sentAt: blind(minute, ahead).receivedAt,
+      positions: [blind(minute, ahead)],
+    });
+  }
+  expect(await offsetOf('veh-setback')).toBe(ahead);
+
+  for (let minute = 3; minute < 5; minute++) {
+    await toUtc({
+      gateway: 'gw',
+      sentAt: blind(minute, 0).receivedAt,
+      positions: [blind(minute, 0)],
+    });
+  }
+  expect(await offsetOf('veh-setback')).toBe(ahead);
+  const learned = await toUtc({
+    gateway: 'gw',
+    sentAt: blind(5, 0).receivedAt,
+    positions: [blind(5, 0)],
+  });
+  expect(learned.positions?.[0]?.timestamp).toBe(blind(5, 0).timestamp);
+  expect(await offsetOf('veh-setback')).toBe(0);
+});
+
+it('teaches a replacement offset from earlier no-fix reports in one batch', async () => {
+  const received = Date.parse('2026-12-06T10:00:00.000Z');
+  const ahead = 8 * 3_600_000;
+  const ident = 'cam-setback-batch';
+  const blind = (minute: number, offsetMs: number): IngestPosition => ({
+    ...report(
+      new Date(received + minute * 60_000 + offsetMs).toISOString(),
+      new Date(received + minute * 60_000).toISOString(),
+    ),
+    ident,
+    params: { 'position.valid': false },
+  });
+  for (let minute = 0; minute < 3; minute++) {
+    await toUtc({
+      gateway: 'gw',
+      sentAt: blind(minute, ahead).receivedAt,
+      positions: [blind(minute, ahead)],
+    });
+  }
+  expect(await offsetOf('veh-setback-batch')).toBe(ahead);
+
+  const fresh = [3, 4, 5].map((minute) => blind(minute, 0));
+  const learned = await toUtc({
+    gateway: 'gw',
+    sentAt: fresh[2]?.receivedAt ?? '',
+    positions: fresh,
+  });
+  expect(learned.positions?.map((p) => p.timestamp)).toEqual(fresh.map((p) => p.timestamp));
+  expect(await offsetOf('veh-setback-batch')).toBe(0);
+});
+
+it('counts a resent no-fix report once while a replacement offset is learned', async () => {
+  const received = Date.parse('2026-12-06T11:00:00.000Z');
+  const ahead = 8 * 3_600_000;
+  const ident = 'cam-setback-retry';
+  const blind = (minute: number, offsetMs: number): IngestPosition => ({
+    ...report(
+      new Date(received + minute * 60_000 + offsetMs).toISOString(),
+      new Date(received + minute * 60_000).toISOString(),
+    ),
+    ident,
+    params: { 'position.valid': false },
+  });
+  for (let minute = 0; minute < 3; minute++) {
+    await toUtc({
+      gateway: 'gw',
+      sentAt: blind(minute, ahead).receivedAt,
+      positions: [blind(minute, ahead)],
+    });
+  }
+  expect(await offsetOf('veh-setback-retry')).toBe(ahead);
+
+  const old = blind(2, ahead);
+  const first = blind(3, 0);
+  const second = blind(4, 0);
+  await toUtc({ gateway: 'gw', sentAt: first.receivedAt, positions: [first, first, first] });
+  await toUtc({ gateway: 'gw', sentAt: old.receivedAt, positions: [old] });
+  await toUtc({ gateway: 'gw', sentAt: second.receivedAt, positions: [second] });
+  for (const positions of [[second, second], [second], [second], [old]]) {
+    await toUtc({ gateway: 'gw', sentAt: second.receivedAt, positions });
+  }
+  expect(await offsetOf('veh-setback-retry')).toBe(ahead);
+
+  const third = blind(5, 0);
+  await toUtc({ gateway: 'gw', sentAt: third.receivedAt, positions: [third] });
+  expect(await offsetOf('veh-setback-retry')).toBe(0);
 });
 
 it('keeps a first batch offset learned without a fix before its first live fix', async () => {

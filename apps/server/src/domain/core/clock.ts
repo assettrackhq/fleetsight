@@ -16,14 +16,32 @@ const WIDEST = 14 * HOUR_MS;
 const NAME = 'clock';
 /// One report can be a different, plausible local time; three fresh agreeing reports are evidence.
 const NO_FIX_SAMPLES = 3;
+/// Remember the previous offset's samples while a replacement offset gathers its own.
+const SEEN_SAMPLES = NO_FIX_SAMPLES * 2;
 /// These gateway protocols wrote UTC even before rows carried `utc: true`.
 const UTC_PROTOCOLS = new Set(['n9m', 'teltonika']);
+
+type WithoutFix = {
+  offsetMs: number;
+  count: number;
+  lastAtMs: number;
+  /// Device timestamps counted for this offset, so a redelivered report counts once and the live
+  /// reports that taught a boundary stay on the new side. Older state has only `lastAtMs`.
+  countedAtMs?: number[];
+  /// Recently counted device timestamps, whichever offset they agreed with, so a redelivered report
+  /// from before a clock was set back still counts once.
+  seenAtMs?: number[];
+};
 
 type Clock = {
   offsetMs: number;
   /// Live no-fix reports that round to the same offset; at the third, it is applied.
-  withoutFix?: { offsetMs: number; count: number; lastAtMs: number };
+  withoutFix?: WithoutFix;
 };
+
+const countedAts = (evidence: WithoutFix): number[] => evidence.countedAtMs ?? [evidence.lastAtMs];
+const seenAts = (evidence: WithoutFix): number[] =>
+  evidence.seenAtMs ?? [...countedAts(evidence), evidence.lastAtMs];
 
 async function vehiclesOf(
   idents: string[],
@@ -87,12 +105,20 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   /// A camera whose clock moved teaches its new offset with its newest live fix. What the batch
   /// holds from before that fix was taken under the old offset, and a catch-up spanning a change of
   /// summer time would otherwise shift by the hour. Without a fix, three fresh reports agreeing on
-  /// one offset are the threshold. Count the newest device timestamp once, however often its report
-  /// is redelivered, and keep a boundary for a new offset even when this batch taught the previous
-  /// one. Their evidence stays in this batch's one write and counts only local-clock protocols.
+  /// one offset are the threshold. Count each device timestamp once, however often its report is
+  /// redelivered, so a clock set back can still teach a replacement offset from earlier device
+  /// times, and keep a boundary for a new offset even when this batch taught the previous one.
+  /// Their evidence stays in this batch's one write and counts only local-clock protocols.
   const learned = new Map<
     string,
-    { at: number; receivedAt: number; before: number; after: number }
+    {
+      at: number;
+      receivedAt: number;
+      before: number;
+      after: number;
+      /// Device timestamps of the reports that taught a no-fix boundary.
+      fresh?: number[];
+    }
   >();
   const learnedInBatch = new Set<string>();
   const changed = new Map<string, Clock>();
@@ -112,9 +138,17 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
       if (unit.protocol !== null && UTC_PROTOCOLS.has(unit.protocol)) continue;
       const evidence = current.withoutFix;
       const at = Date.parse(p.timestamp);
-      if (evidence && at <= evidence.lastAtMs) continue;
-      const next = evidence?.offsetMs === offsetMs ? evidence.count + 1 : 1;
-      const withoutFix = { offsetMs, count: Math.min(next, NO_FIX_SAMPLES), lastAtMs: at };
+      const seen = evidence ? seenAts(evidence) : [];
+      if (seen.includes(at)) continue;
+      const sameOffset = evidence?.offsetMs === offsetMs;
+      const next = sameOffset ? evidence.count + 1 : 1;
+      const withoutFix = {
+        offsetMs,
+        count: Math.min(next, NO_FIX_SAMPLES),
+        lastAtMs: at,
+        countedAtMs: [...(sameOffset ? countedAts(evidence) : []), at].slice(-NO_FIX_SAMPLES),
+        seenAtMs: [...seen, at].slice(-SEEN_SAMPLES),
+      };
       if (next < NO_FIX_SAMPLES) changed.set(id, { ...current, withoutFix });
       else if (current.offsetMs !== offsetMs || current.withoutFix?.count !== NO_FIX_SAMPLES) {
         if (storedClocks.has(id) || learnedInBatch.has(id))
@@ -123,6 +157,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
             receivedAt: Date.parse(p.receivedAt),
             before: current.offsetMs,
             after: offsetMs,
+            fresh: withoutFix.countedAtMs,
           });
         changed.set(id, { offsetMs, withoutFix });
         learnedInBatch.add(id);
@@ -161,7 +196,8 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
 
   /// A live report received at or after the learning report is on the new side, even when a
   /// backward offset change makes its local timestamp look older. Other history predates the
-  /// change when its local timestamp precedes the boundary in the predecessor's clock.
+  /// change when its local timestamp precedes the boundary in the predecessor's clock. The
+  /// live reports that taught a no-fix boundary are on the new side too.
   const utc = (ident: string, at: string, receivedAt?: string) => {
     const unit = ids.get(ident);
     const taught = learned.get(unit?.id ?? '');
@@ -170,8 +206,10 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     const atBoundary = taught && rawAt === taught.at + taught.after;
     const afterReceipt =
       taught && receivedAt !== undefined && Date.parse(receivedAt) >= taught.receivedAt;
+    const fresh =
+      taught !== undefined && receivedAt !== undefined && (taught.fresh?.includes(rawAt) ?? false);
     const offsetMs =
-      (taught && beforeBoundary && !atBoundary && !afterReceipt
+      (taught && beforeBoundary && !atBoundary && !afterReceipt && !fresh
         ? taught.before
         : unit
           ? (changed.get(unit.id) ?? storedClocks.get(unit.id))?.offsetMs
