@@ -291,11 +291,120 @@ jobs:
           jq -r '"npm test: \(.numPassedTests) of \(.numTotalTests) tests passed"' "$results" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -e '.success and .numPassedTests > 0' "$results"
 
+  mobile-ios:
+    name: Mobile / iOS navigation
+    if: github.event.pull_request.draft != true
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      NODE_VERSION: 26.15.1
+      NPM_VERSION: 11.21.3
+      MAESTRO_CLI_NO_ANALYTICS: "true"
+      MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scope
+        uses: ./.github/actions/scope
+      - if: steps.scope.outputs.mobile == 'true'
+        uses: ./.github/actions/node
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - if: steps.scope.outputs.mobile == 'true'
+        run: npm ci
+        working-directory: mobile
+      - if: steps.scope.outputs.mobile == 'true'
+        env:
+          EXPO_PUBLIC_ROUTLY_URL: http://localhost:5189
+        run: |
+          set -euo pipefail
+          cd mobile
+          npx expo prebuild --platform ios --no-install
+          npx pod-install ios --non-interactive
+      - if: steps.scope.outputs.mobile == 'true'
+        id: simulator
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS"))] | sort_by(.identifier) | last | .identifier')
+          type=$(xcrun simctl list devicetypes -j | jq -r '.devicetypes[] | select(.name == "iPhone 17 Pro") | .identifier')
+          test -n "$runtime"
+          test -n "$type"
+          udid=$(xcrun simctl create "M23b navigation" "$type" "$runtime")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.mobile == 'true'
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=NO build
+          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          xcrun simctl install "$SIMULATOR" "$app"
+      - if: steps.scope.outputs.mobile == 'true'
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl --fail --location --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o "$archive"
+          echo "$MAESTRO_SHA256  $archive" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/maestro-driver"
+          unzip -q "$archive" -d "$RUNNER_TEMP/maestro-driver"
+          driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          test -n "$driver"
+          chmod +x "$driver"
+          "$driver" --version
+      - if: steps.scope.outputs.mobile == 'true'
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.udid }}
+          E2E_PORT: 5189
+          E2E_EMAIL: e2e@example.com
+          E2E_PASSWORD: e2e smoke password
+        run: |
+          set -euo pipefail
+          trap 'kill ${stand:-} ${metro:-} 2>/dev/null || true' EXIT
+          sh apps/web/e2e/stand.sh > "$RUNNER_TEMP/mobile-demo.log" 2>&1 &
+          stand=$!
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent http://localhost:5189/health; then break; fi
+            kill -0 "$stand"
+            sleep 2
+          done
+          curl --fail --silent http://localhost:5189/health
+          (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1) &
+          metro=$!
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8081/status; then break; fi
+            kill -0 "$metro"
+            sleep 2
+          done
+          curl --fail --silent http://localhost:8081/status
+          driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml
+          sw_vers > "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          xcodebuild -version >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          xcrun simctl list devices "$SIMULATOR" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          for name in 00-sign-in 01-fleet 02-events 03-find 04-videos; do
+            test -s "$RUNNER_TEMP/ios-evidence/takeScreenshot/$name.png"
+          done
+      - if: always() && steps.scope.outputs.mobile == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-ios-navigation
+          path: ${{ runner.temp }}/ios-evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - if: failure() && steps.scope.outputs.mobile == 'true'
+        run: |
+          cat "$RUNNER_TEMP/mobile-demo.log"
+          cat "$RUNNER_TEMP/metro.log"
+
   # One name for every mobile job. It runs whatever became of them, because a job skipped over a
   # failed need counts as passed, and only "success" from each one is a pass.
   mobile:
     name: Mobile
-    needs: [mobile-linux]
+    needs: [mobile-linux, mobile-ios]
     if: always() && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,50 @@
+---
+# Hosted navigation only. The Debug simulator app uses the loopback demo; no signing or device.
+appId: app.routly.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Sign in to the install you review for."
+    timeout: 90000
+- takeScreenshot: 00-sign-in
+- tapOn:
+    id: Install address
+- inputText: http://localhost:5189
+- tapOn:
+    id: Email
+- inputText: e2e@example.com
+- hideKeyboard
+- tapOn:
+    id: Password
+- inputText: e2e smoke password
+- hideKeyboard
+- tapOn:
+    id: Sign in
+- extendedWaitUntil:
+    visible:
+      id: Fleet
+    timeout: 90000
+- takeScreenshot: 01-fleet
+- tapOn:
+    id: Events
+- extendedWaitUntil:
+    visible:
+      id: Events
+    timeout: 30000
+- takeScreenshot: 02-events
+- tapOn:
+    id: Find
+- extendedWaitUntil:
+    visible:
+      id: Find
+    timeout: 30000
+- takeScreenshot: 03-find
+- tapOn:
+    id: Videos
+- extendedWaitUntil:
+    visible:
+      id: Videos
+    timeout: 30000
+- takeScreenshot: 04-videos

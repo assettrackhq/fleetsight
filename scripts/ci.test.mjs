@@ -97,10 +97,15 @@ const LANE = {
   e2e: 'console',
   gateway: 'gateway',
   'mobile-linux': 'mobile',
+  'mobile-ios': 'mobile',
 };
 // What runs whatever the scope says, and the traces of a run that failed.
 const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
-const isUngated = (step) => UNGATED.includes(step.run) || step.if === 'failure()';
+const isUngated = (step) =>
+  UNGATED.includes(step.run) ||
+  step.if === 'failure()' ||
+  step.if?.startsWith('failure() && steps.scope.outputs.') ||
+  step.if?.startsWith('always() && steps.scope.outputs.');
 
 const workspace = ['console', 'node', 'tests'];
 const every = ['console', 'gateway', 'mobile', 'node', 'tests'];
@@ -180,7 +185,7 @@ test('the names the ruleset requires, and the mobile ones, are reported', () => 
   });
   const servers = [1, 2, 3, 4].map((shard) => `server (${shard})`);
   const required = ['check', 'web', ...servers, 'commits', 'gateway', 'e2e'];
-  for (const name of [...required, 'Mobile / Linux', 'Mobile']) {
+  for (const name of [...required, 'Mobile / Linux', 'Mobile / iOS navigation', 'Mobile']) {
     assert.equal(names.filter((one) => one === name).length, 1, name);
   }
   assert.equal(jobs.server.name, undefined);
