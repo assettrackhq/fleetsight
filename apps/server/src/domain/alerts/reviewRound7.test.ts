@@ -1,6 +1,7 @@
 // The seventh review round: a given-up placed thread keeps feeding live, long alert silences reach
 // back through their own closed episodes, and decisions use heard messages and sensor values within
 // a bounded lookback.
+import { randomUUID } from 'node:crypto';
 import type { AlertBody, IngestPosition } from '@routly/contract';
 import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ vi.mock('../ingest/engineInputs.js', async (original) => {
 });
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, calcState, interval, vehicle } = await import(
+const { alert, alertAction, alertFiring, calcState, interval, vehicle, zone } = await import(
   '../../db/schema.js'
 );
 const { apply, ingestBatch, settleOwed } = await import('../ingest/ingest.js');
@@ -618,4 +619,112 @@ it('keeps a swept alert decision when another unit uses the whole lookback budge
     (await firings(alertId)).map((one) => [one.edge, (one.at.getTime() - START) / S, one.status]);
   expect(await firingKeys(shared)).toEqual(await firingKeys(control));
   expect((await firingKeys(shared)).filter(([edge]) => edge === 'start')).toHaveLength(1);
+}, 30_000);
+
+const run = (id: string, from: number, to: number, speed = 50) =>
+  Array.from({ length: Math.floor((to - from) / 10) + 1 }, (_, i) =>
+    fixed(id, from + i * 10, {}, speed),
+  );
+
+/// The spans and fired starts the live path left, checked against one recompute over everything.
+async function matchesRecompute(id: string, alertId: string) {
+  const seen = async () => ({
+    spans: (await intervalsOf(id, alertId)).map(([, begin, end]) => [begin, end]),
+    starts: (await firings(alertId))
+      .filter((f) => f.edge === 'start' && f.status === 'fired')
+      .map((f) => (f.at.getTime() - START) / S),
+  });
+  const live = await seen();
+  await requestReplay(id, at(0));
+  await finish(id, 10_000);
+  expect(await seen()).toEqual(live);
+  return live;
+}
+
+/// A trip alert ignores 3,000 s on a unit whose gap is 15 minutes. The sweep at 4,200 s closes the
+/// episode at 100 s; driving again at 2,000 s lies inside that silence and rejoins it.
+it('rejoins a swept trip alert inside its own silence and matches a whole recompute', async () => {
+  const id = 'swept-trip-own-silence';
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  const alertId = await made(id, { kind: 'trip' }, { ignoreUnderS: 3_000 }, ['start']);
+  await send(run(id, 0, 100), 105);
+  vi.setSystemTime(at(4_200));
+  await runSweeps(at(4_200));
+  await send(run(id, 2_000, 2_100), 4_210);
+  await finish(id, 10_000);
+  const live = await matchesRecompute(id, alertId);
+  expect(live.starts).toHaveLength(1);
+  expect(live.spans).toHaveLength(1);
+}, 30_000);
+
+it('rejoins a swept stopped alert inside its own silence and matches a whole recompute', async () => {
+  const id = 'swept-stopped-own-silence';
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  const alertId = await made(id, { kind: 'stopped' }, { ignoreUnderS: 3_000 }, ['start']);
+  await send(run(id, 0, 100, 0), 105);
+  vi.setSystemTime(at(4_200));
+  await runSweeps(at(4_200));
+  await send(run(id, 2_000, 2_100, 0), 4_210);
+  await finish(id, 10_000);
+  const live = await matchesRecompute(id, alertId);
+  expect(live.starts).toHaveLength(1);
+  expect(live.spans).toHaveLength(1);
+}, 30_000);
+
+it('rejoins a swept idle alert inside its own silence and matches a whole recompute', async () => {
+  const id = 'swept-idle-own-silence';
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  const alertId = await made(id, { kind: 'idle' }, { ignoreUnderS: 3_000 }, ['start']);
+  await send(run(id, 0, 100, 0), 105);
+  vi.setSystemTime(at(4_200));
+  await runSweeps(at(4_200));
+  await send(run(id, 2_000, 2_100, 0), 4_210);
+  await finish(id, 10_000);
+  const live = await matchesRecompute(id, alertId);
+  expect(live.starts).toHaveLength(1);
+  expect(live.spans).toHaveLength(1);
+}, 30_000);
+
+it('rejoins a swept zone alert inside its own silence and matches a whole recompute', async () => {
+  const id = 'swept-zone-own-silence';
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  const zoneId = randomUUID();
+  await db.insert(zone).values({
+    id: zoneId,
+    name: `Zone ${id}`,
+    kind: 'circle',
+    centerLat: 59.34,
+    centerLon: 18.06,
+    radiusM: 10_000,
+    colour: '#336699',
+  });
+  const alertId = await made(
+    id,
+    { kind: 'zone', zoneIds: [zoneId], groupIds: [], inside: true },
+    { ignoreUnderS: 3_000 },
+    ['start'],
+  );
+  await send(run(id, 0, 100), 105);
+  vi.setSystemTime(at(4_200));
+  await runSweeps(at(4_200));
+  await send(run(id, 2_000, 2_100), 4_210);
+  await finish(id, 10_000);
+  const live = await matchesRecompute(id, alertId);
+  expect(live.starts).toHaveLength(1);
+  expect(live.spans).toHaveLength(1);
+}, 30_000);
+
+/// Driving at 3,200 s is more than the alert's 3,000 s silence past the episode end at 100 s.
+it('starts a new swept trip episode outside its own silence and matches a whole recompute', async () => {
+  const id = 'swept-trip-outside-silence';
+  await unit(id, { ...TRIP, gapMinutes: 15 });
+  const alertId = await made(id, { kind: 'trip' }, { ignoreUnderS: 3_000 }, ['start']);
+  await send(run(id, 0, 100), 105);
+  vi.setSystemTime(at(4_200));
+  await runSweeps(at(4_200));
+  await send(run(id, 3_200, 3_300), 4_210);
+  await finish(id, 10_000);
+  const live = await matchesRecompute(id, alertId);
+  expect(live.starts).toHaveLength(2);
+  expect(live.spans).toHaveLength(2);
 }, 30_000);
