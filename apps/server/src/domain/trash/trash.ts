@@ -11,6 +11,7 @@ import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { trash } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { failed, log } from '../../infra/log.js';
+import { lockLiveOrganization } from '../settings/index.js';
 import { withItemLock } from './itemLock.js';
 
 export type TrashRows = Record<string, Record<string, unknown>[]>;
@@ -154,6 +155,7 @@ export async function putInTrash(
   });
 }
 
+/** Null when there is no such item left, or its organization is deleted. */
 export async function restoreFromTrash(
   trashId: string,
 ): Promise<{ item: TrashItem } | { conflict: string } | null> {
@@ -164,6 +166,10 @@ export async function restoreFromTrash(
     const taken = await withItemLock(trashId, async () => {
       try {
         const consumed = await db.transaction(async (tx) => {
+          /// Deletion holds the organization row `update` until it commits; taking `key share` here
+          /// makes a restore wait for it, and makes a deletion wait for a restored unit to be counted.
+          /// A deleted organization gets nothing back and keeps the row in the trash.
+          if (!(await lockLiveOrganization(tx, 'key share'))) return null;
           /// The row is consumed first, inside the transaction: a drop or purge that took it while the
           /// restore waited on its lanes leaves nothing to put back, and the caller gets `null`.
           const [row] = await tx.delete(trash).where(eq(trash.id, trashId)).returning();
