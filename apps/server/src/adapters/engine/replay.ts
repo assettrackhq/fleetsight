@@ -153,9 +153,14 @@ type At = { ask?: string; thread?: Thread };
 async function beginThreads(turn: Turn, asked: Pending, on: At): Promise<Pending | undefined> {
   const pending = await backToHole(asked, turn.unit.id);
   const waiting = unbegun(pending, turn.heard.length > 0);
-  /// The marker also lives until the durable cursor settles the hole; only an unbegun proof starts.
+  /// The marker also lives until the durable cursor settles the hole; only an active proof starts.
   const proved = (['placed', 'heard'] as const).filter(
-    (one) => WAYS[one].holeStart(pending) && WAYS[one].cursor(pending).next === undefined,
+    (one) =>
+      WAYS[one].holeStart(pending) &&
+      WAYS[one].cursor(pending).next === undefined &&
+      (one === 'placed'
+        ? !pending.heardOnly && !pending.givenUp
+        : turn.heard.length > 0 && !pending.heard?.givenUp),
   );
   if (waiting.length === 0 && proved.length === 0) return pending;
   const holes = new Map<Thread, Hole>();

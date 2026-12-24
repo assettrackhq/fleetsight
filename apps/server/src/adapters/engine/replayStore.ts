@@ -181,7 +181,7 @@ export async function failedTurn(
     which === 'heard'
       ? await morePlaced(vehicleId, pending)
       : starts !== undefined && heardIds.length > 0 && (await moreHeard(vehicleId, starts, now));
-  const gone = { cuts: undefined, failures: undefined, givenUp: true };
+  const gone = { cuts: undefined, failures: undefined, givenUp: true, holeStart: undefined };
   const left: Pending =
     which === 'heard'
       ? { ...pending, heard: { ...heardNow, from: undefined, ...gone } }
