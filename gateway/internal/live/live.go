@@ -68,6 +68,9 @@ type Server struct {
 
 	mu      sync.Mutex
 	writers map[string]*writer
+	// latest is each channel's newest writer, kept after its stream has ended so a stop order
+	// still finds the recording that ended with it.
+	latest map[string]*writer
 	// senders is who each open connection turned out to be, decided at its first packet so
 	// the frame path resolves no ident and asks no device table.
 	senders map[*stream.Stream]sender
@@ -121,7 +124,7 @@ func New(o Options) *Server {
 	s := &Server{
 		opts: o, log: o.Logger, conns: o.Meter.Conns(),
 		gate:    admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now),
-		writers: map[string]*writer{}, senders: map[*stream.Stream]sender{},
+		writers: map[string]*writer{}, latest: map[string]*writer{}, senders: map[*stream.Stream]sender{},
 		refused: map[string]any{}, pending: map[string]Arm{}, cards: map[string]struct{}{},
 	}
 	s.srv = stream.New(stream.Config{
@@ -350,7 +353,11 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 			}
 		}
 		w = s.start(owner, ident, uint8(channel), codec)
-		s.writers[key] = w
+		if before := s.latest[key]; before != nil {
+			// A camera that redials does not lose the answer about the recording it cut short.
+			w.latest.Store(before.latest.Load())
+		}
+		s.writers[key], s.latest[key] = w, w
 		// The start command carried record:true and the camera has now dialled: the
 		// first key frame is what the intent was waiting for. It is set up under s.mu, so no
 		// stop or pull check sees the channel between the two; a writer whose rate is not known
@@ -485,6 +492,9 @@ type writer struct {
 	mu   sync.Mutex
 	done bool
 	rec  *recorder
+	// latest is the recording a stop order is about when rec is nil: the last one begun here, or
+	// on the channel's writer before this one.
+	latest atomic.Pointer[recorder]
 	// fps is the camera's frame rate, read off its own clock; 0 until enough frames came.
 	// Until then the frames wait in held and no ffmpeg runs.
 	fps  int
@@ -632,7 +642,7 @@ func (w *writer) launch(fps int) error {
 	if w.rec != nil {
 		if err := w.rec.launch(w.ffmpeg, w.demuxer, fps); err != nil {
 			w.log.Warn("recording did not start", slog.String("file", w.rec.path), slog.Any("err", err))
-			w.rec = nil
+			w.endRecording()
 		} else {
 			w.recFile.Store(w.rec.in.f)
 		}
@@ -905,21 +915,10 @@ func (w *writer) feed(frame []byte, key bool, at uint64, toRec bool) error {
 	if w.rec != nil && toRec {
 		if err := w.rec.write(frame, key, at); err != nil {
 			w.log.Warn("recording stopped writing", slog.String("file", w.rec.path), slog.Any("err", err))
-			rec := w.rec
-			w.rec = nil
-			w.finishAsync(rec)
+			w.endRecording()
 		}
 	}
 	return writeAnnexB(w.in, frame)
-}
-
-// finishAsync finishes a recording off the caller's path, and Close waits for it.
-func (w *writer) finishAsync(rec *recorder) {
-	w.kept.Add(1)
-	go func() {
-		defer w.kept.Done()
-		rec.finish(w.log, w.onRecorded)
-	}()
 }
 
 // writeAnnexB writes a frame to ffmpeg. Cameras send Annex-B, but not all of them repeat the
@@ -988,19 +987,14 @@ func (w *writer) shutdown() {
 			w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
 		}
 	}
-	rec := w.rec
-	w.rec = nil
+	// A camera that hangs up while it is being recorded still leaves a recording: the
+	// person pressed the button, and what they get is the part that happened.
+	w.endRecording()
 	cmd := w.cmd
 	if cmd != nil {
 		_ = w.in.Close()
 	}
 	w.mu.Unlock()
-
-	// A camera that hangs up while it is being recorded still leaves a recording: the
-	// person pressed the button, and what they get is the part that happened.
-	if rec != nil {
-		w.finishAsync(rec)
-	}
 
 	// Close waits for the segmenter to exit, so nothing writes into dir once it returns.
 	if cmd != nil {

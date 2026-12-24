@@ -23,7 +23,7 @@ import (
 func fakeFFmpeg(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ffmpeg")
-	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\necho \"$@\" > \"$(dirname \"$last\")/args\"\ncat > \"$(dirname \"$last\")/fed.h264\"\ntouch \"$last\"\n"
+	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\necho \"$@\" > \"$(dirname \"$last\")/args\"\ncat > \"$(dirname \"$last\")/fed.h264\"\necho fed > \"$last\"\n"
 	execstub.Write(t, path, script)
 	return path
 }

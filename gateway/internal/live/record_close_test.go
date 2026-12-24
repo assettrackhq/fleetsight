@@ -22,7 +22,7 @@ func slowRecorder(t *testing.T) (ffmpeg, marker string) {
 		"for a in \"$@\"; do last=\"$a\"; done\n" +
 		"case \"$last\" in\n" +
 		"*.mp4)\n" +
-		"  cat > /dev/null\n" +
+		"  cat > \"$last\"\n" +
 		"  touch \"" + marker + "\"\n" +
 		"  sleep 1\n" +
 		"  ;;\n" +
