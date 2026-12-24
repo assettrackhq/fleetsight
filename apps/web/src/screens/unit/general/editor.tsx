@@ -192,7 +192,10 @@ export function ViewsEditor({
         onMove: (by) => {
           void send(() => save(saved, moved(saved, shown, view.id, by)));
         },
-        onDelete: () => setDropping(true),
+        onDelete: () => {
+          clear();
+          setDropping(true);
+        },
         deletedCount: gone.length,
         onDeleted: () => setDeletedOpen(true),
       })
@@ -298,7 +301,10 @@ export function ViewsEditor({
       />
       <Confirm
         open={dropping}
-        onClose={() => setDropping(false)}
+        onClose={() => {
+          setDropping(false);
+          clear();
+        }}
         title={m.common_dialog_delete_name({ name: view.name })}
         body={sendError ?? deleteMessage(view.shownOn, named, known)}
         verb={m.common_dialog_delete_confirm()}
