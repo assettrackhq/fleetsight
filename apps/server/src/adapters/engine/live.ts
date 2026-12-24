@@ -32,7 +32,8 @@ import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings
 
 /// Where a recompute must start when a thread's batch cannot go on top of its state: the batch is
 /// older than the thread's last message, or that is old enough that the sweeper may have closed
-/// what the batch continues. Undefined when it can be fed.
+/// what the batch continues. A swept speed alert may continue from its stored interval's end under
+/// its own, longer silence. Undefined when it can be fed.
 function askFrom(
   first: Date | undefined,
   before: Date | undefined,
@@ -79,6 +80,8 @@ export function decideFeed(
   lastSweep?: Date,
   swept?: { rows?: HeardRow[]; ends?: Map<string, Date> },
   heardHole?: string,
+  placedRows: HeardRow[] = [],
+  placedEnds?: Map<string, Date>,
 ): FeedDecision {
   const placedMessages = placed?.messages ?? [];
   const heardMessages = hasHeard ? (heard?.messages ?? []) : placedMessages;
@@ -97,6 +100,18 @@ export function decideFeed(
   const gap = gapMs(settings);
   const still = stillMs(settings);
   const placedAsk = askFrom(firstPlaced?.timestamp, fixBefore?.at, now, gap, still);
+  /// The placed sweep stands one trip gap behind the clock. A speed alert whose own silence lasts
+  /// longer rejoins there, from the episode end a recompute over the whole history would continue.
+  const sweptPlaced = sweptAsk(
+    placedRows.filter((row) => row.trigger.kind === 'speed'),
+    placedEnds,
+    placedMessages,
+    lastSweep && new Date(lastSweep.getTime() - gap),
+    now,
+    gap,
+  )?.from;
+  const placedFrom = earlier(placedAsk, sweptPlaced);
+
   const heardSilence = hasHeard
     ? Math.max(gap, ...(swept?.rows ?? []).map((row) => silenceOf(row, gap)))
     : gap;
@@ -145,7 +160,7 @@ export function decideFeed(
     from: earlier(earlier(heardFrom, repair), held),
     ...(nextHeld !== undefined ? { heldUntil: nextHeld } : {}),
   };
-  if (placedAsk) return { kind: 'replay', from: placedAsk, notFed, threads: 'both', heardAsk };
+  if (placedFrom) return { kind: 'replay', from: placedFrom, notFed, threads: 'both', heardAsk };
   if (heardAsk.from)
     return { kind: 'replay', from: heardAsk.from, notFed, threads: 'heard', heardAsk };
   return { kind: 'feed', heard: hasHeard && (!pending?.heardOnly || waits) };
@@ -238,6 +253,7 @@ export async function feed(
         ends: ends?.get(vehicleId),
       },
       heardHoles.get(vehicleId),
+      (covering.get(vehicleId) ?? []).filter((row) => !isHeard(row)),
     );
     if (decision.kind === 'none') continue;
     let sendHeard = decision.kind === 'feed' ? decision.heard : false;

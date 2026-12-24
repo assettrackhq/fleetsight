@@ -237,6 +237,28 @@ it('reaches back across an alert own silence longer than the unit gap', async ()
   expect(await intervalsOf(id, alarm)).toEqual([[`alert-${alarm}`, 0, 3_000]]);
 });
 
+it('rejoins a swept speed alert inside its own silence but not outside it', async () => {
+  const id = 'swept-speed-own-silence';
+  await unit(id, { ...TRIP, gapMinutes: 1 });
+  const trigger = { kind: 'speed', test: 'above', above: 90 } as const;
+  const longer = await made(id, trigger, { ignoreUnderS: 600 }, ['start']);
+  const shorter = await made(id, trigger, { ignoreUnderS: 30 }, ['start']);
+  await send([fixed(id, 0, {}, 120), fixed(id, 10, {}, 120)], 15);
+  vi.setSystemTime(at(700));
+  await runSweeps(at(700));
+  expect(await intervalsOf(id, longer)).toEqual([[`alert-${longer}`, 0, 10]]);
+  expect(await intervalsOf(id, shorter)).toEqual([[`alert-${shorter}`, 0, 10]]);
+
+  await send([fixed(id, 570, {}, 120), fixed(id, 580, {}, 120)], 710);
+  await finish(id, 2_000);
+
+  expect(await intervalsOf(id, longer)).toEqual([[`alert-${longer}`, 0, 580]]);
+  expect(await intervalsOf(id, shorter)).toEqual([
+    [`alert-${shorter}`, 0, 10],
+    [`alert-${shorter}`, 570, 580],
+  ]);
+});
+
 it('does not ask a swept alert for an unrelated reading it does not hear', async () => {
   const id = 'swept-unheard-reading';
   await unit(id, { ...TRIP, gapMinutes: 15 });
