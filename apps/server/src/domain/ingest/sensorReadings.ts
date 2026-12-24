@@ -1,5 +1,5 @@
 // What a fix's rawData gains for the sensors an alert reads, and the change it asks for.
-import { DIGITAL_TYPES, type SensorDef, type SensorType, SINGLE_TYPES } from '@routly/contract';
+import { type SensorDef, type SensorType, SINGLE_TYPES } from '@routly/contract';
 import { changeKey, sensorKey } from '../../adapters/engine/index.js';
 import type { SensorValue } from '../sensors/index.js';
 
@@ -53,11 +53,11 @@ const held = (def: SensorDef) => HELD_FORMULAS.has(def.formula.trim());
 export const heldId = (def: SensorDef) => `held:${def.id}`;
 
 /// A held sensor's value: what it read now, or its last reported value when it read nothing.
-export const heldOf = (def: SensorDef): SensorDef => ({
+export const heldOf = (def: SensorDef, name = `held:${def.name}`): SensorDef => ({
   ...def,
   id: heldId(def),
-  name: `held:${def.name}`,
-  type: DIGITAL_TYPES.includes(def.type as SensorType) ? 'customDigital' : 'custom',
+  name,
+  type: 'custom',
   formula: `$[${def.name}] ?? prev($[${def.name}])`,
   calibration: [],
   min: null,
@@ -77,12 +77,28 @@ export function carriesHeld(params: Readonly<Record<string, unknown>> | undefine
   );
 }
 
+/// A name free in the unit's set, as compileSet compares names ignoring case.
+function freeName(base: string, taken: Set<string>): string {
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${base} ${n}`;
+  taken.add(name.toLowerCase());
+  return name;
+}
+
 /// The derived sensors an asked set needs: each change, and each held alarm, once per sensor.
-export function derivedOf(asked: Asked[]): SensorDef[] {
+export function derivedOf(asked: Asked[], names: readonly string[]): SensorDef[] {
+  const taken = new Set(names.map((name) => name.toLowerCase()));
   const out = new Map<string, SensorDef>();
   for (const { def, changed } of asked) {
-    if (changed) out.set(changeId(def), changeOf(def));
-    if (held(def)) out.set(heldId(def), heldOf(def));
+    if (changed && !out.has(changeId(def))) {
+      const made = changeOf(def);
+      out.set(made.id, made);
+      taken.add(made.name.toLowerCase());
+    }
+    if (held(def) && !out.has(heldId(def))) {
+      const made = heldOf(def, freeName(`held:${def.name}`, taken));
+      out.set(made.id, made);
+    }
   }
   return [...out.values()];
 }

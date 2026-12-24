@@ -15,6 +15,12 @@ const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await impo
   '../../adapters/engine/index.js'
 );
 
+vi.mock('./keptReadings.js', async (original) => {
+  const real = await original<typeof import('./keptReadings.js')>();
+  return { ...real, keepReadings: vi.fn(real.keepReadings) };
+});
+const { keepReadings } = await import('./keptReadings.js');
+
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
 const at = (second: number) => new Date(START + second * S);
@@ -694,6 +700,81 @@ it('keeps the alarm started when ordinary messages arrive before its late recomp
   await drained('n9m-flat-wait-start', 90);
   await send({ positions: [position('n9m-flat-wait-start', 100)] }, 100);
   expect((await seen(alertId)).at(-1)?.[0]).toBe('start');
+});
+
+it('drops the live memory when a read fails on the turn that stores a late placeless end', async () => {
+  await n9m('n9m-fail-read');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-fail-read',
+  );
+  await send({ positions: [position('n9m-fail-read', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-fail-read', second)] }, second);
+  vi.mocked(keepReadings).mockRejectedValueOnce(new Error('read failed'));
+  await delayed('n9m-fail-read', 35, 67, { 'video.loss.alarm': false }, false);
+  await drained('n9m-fail-read', 67);
+  await send({ positions: [position('n9m-fail-read', 80)] }, 80);
+  await send({ positions: [position('n9m-fail-read', 90)] }, 90);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('holds a calibrated customDigital N9M alarm above its threshold', async () => {
+  await n9m('n9m-digital-cal');
+  await sensors.createSensor('n9m-digital-cal', {
+    name: 'Digital loss',
+    type: 'customDigital',
+    formula: 'video.loss.alarm',
+    calibration: [
+      { x: 0, y: 0 },
+      { x: 1, y: 100 },
+    ],
+  });
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Digital loss', test: 'above', above: 50 }),
+    'n9m-digital-cal',
+  );
+  await send({ positions: [position('n9m-digital-cal', 10, { 'video.loss.alarm': true })] }, 10);
+  await send({ positions: [position('n9m-digital-cal', 20)] }, 20);
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  await send({ positions: [position('n9m-digital-cal', 30, { 'video.loss.alarm': false })] }, 30);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 20, 'fired'],
+  ]);
+});
+
+it('fires alerts on Video loss and a sensor named held:Video loss on one unit', async () => {
+  await n9m('n9m-name-clash');
+  await sensors.createSensor('n9m-name-clash', {
+    name: 'held:Video loss',
+    type: 'customDigital',
+    formula: 'video.loss.alarm',
+  });
+  const lossId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-name-clash',
+  );
+  const namedId = await made(
+    body({ kind: 'sensor', sensor: 'held:Video loss', test: 'on' }),
+    'n9m-name-clash',
+  );
+  await send(
+    {
+      positions: [
+        position('n9m-name-clash', 10, {
+          'video.loss.alarm': true,
+          'engine.ignition.status': true,
+        }),
+      ],
+    },
+    10,
+  );
+  expect(await seen(lossId)).toEqual([['start', 10, 'fired']]);
+  expect(await seen(namedId)).toEqual([['start', 10, 'fired']]);
 });
 
 it('does not bring a deleted N9M sensor back when the unit opens a new session', async () => {

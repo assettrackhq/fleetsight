@@ -45,7 +45,10 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
         [],
         asked.map((a) => a.def.id),
       ),
-      ...derivedOf(asked),
+      ...derivedOf(
+        asked,
+        all.map((d) => d.name),
+      ),
     ];
     const set = compileSet(fed);
     const rows = (await readRows(just(1), 1, false)).get(ident) ?? [];

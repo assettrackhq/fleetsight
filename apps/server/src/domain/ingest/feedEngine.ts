@@ -84,6 +84,7 @@ export async function feedEngine(
   const allHeard = toVehicleMessages(written.added, vehicleIdByIdent);
   const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
   if (allHeard.length === 0 && perVehicle.length === 0) return [];
+  const forgotten = forgetLateHeld(allHeard, written.added, vehicleIdByIdent);
   const heardPositions = written.added.filter((p) => {
     const stamp = Date.parse(p.timestamp);
     const received = Math.min(Date.parse(p.receivedAt), now.getTime());
@@ -217,11 +218,8 @@ export async function feedEngine(
       );
       inputs.push({ vehicleId: id, organizationId: id, messages });
     }
-    const forgotten = forgetLateHeld(allHeard, written.added, vehicleIdByIdent);
     const read =
       inputs.length > 0 ? await engineInputs(inputs, undefined, undefined, sensors, covering) : [];
-    /// The late span engineInputs just read must not become the live memory either.
-    for (const key of forgotten) spans.delete(key);
     const placedFeed: VehicleMessages[] = [];
     const heardFeed: VehicleMessages[] = [];
     for (const entry of read) {
@@ -269,6 +267,9 @@ export async function feedEngine(
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
     failed('engine failed', err);
     await replayOwed(owed);
+  } finally {
+    /// The late span engineInputs just read must not become the live memory either.
+    for (const key of forgotten) spans.delete(key);
   }
   return sensed;
 }

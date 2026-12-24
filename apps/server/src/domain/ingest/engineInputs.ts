@@ -147,7 +147,10 @@ export async function baseUnits(
     const asked = opts.engine
       ? askedOf(all, refs)
       : askedOf(all, refs).map((one) => ({ ...one, changed: false }));
-    const derived = derivedOf(asked);
+    const derived = derivedOf(
+      asked,
+      all.map((d) => d.name),
+    );
     const signal = opts.engine ? signalSensorOf(all)?.id : undefined;
     const fed = opts.engine
       ? [
