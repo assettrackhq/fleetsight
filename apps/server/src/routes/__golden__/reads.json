@@ -5686,6 +5686,7 @@
       },
       "timezone": "Europe/Warsaw",
       "timezoneSet": true,
+      "unitsLeft": 3,
       "unitsLocked": false
     },
     "status": 200
@@ -5960,6 +5961,7 @@
   "/v1/users/allowed": {
     "body": {
       "actions": [
+        "organization.delete",
         "card.write",
         "video.watch",
         "video.record",
@@ -5988,6 +5990,7 @@
         "audit.read"
       ],
       "allowed": [
+        "organization.delete",
         "card.write",
         "video.watch",
         "video.record",

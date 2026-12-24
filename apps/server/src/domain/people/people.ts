@@ -12,13 +12,13 @@ import {
   type Notifying,
   notifying,
 } from '@routly/contract';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { revokeKeysOf } from '../../access/apikey.js';
 import { isRole } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
-import { type ApiKey, type User, user } from '../../db/schema.js';
+import { type ApiKey, organization, type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { putInTrash } from '../trash/index.js';
 import { fullName, splitName } from './names.js';
@@ -28,7 +28,15 @@ export const listPeople = async (): Promise<User[]> =>
 
 /// An address is unique across organisations, and nobody is signed in yet to say whose it is.
 export const personByEmail = async (email: string): Promise<User | undefined> =>
-  (await acrossOrgs(() => db.select(columns(user)).from(user).where(eq(user.email, email))))[0];
+  (
+    await acrossOrgs(() =>
+      db
+        .select(columns(user))
+        .from(user)
+        .innerJoin(organization, eq(organization.id, user.orgId))
+        .where(and(eq(user.email, email), isNull(organization.deletedAt))),
+    )
+  )[0];
 
 /** The organisation a person belongs to, for the calls that find them before anyone signed in. */
 export const personOrg = async (id: string): Promise<string | undefined> =>

@@ -5,7 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
-import { queueBatch } from '../domain/ingest/index.js';
+import { DeletedOrganization, queueBatch } from '../domain/ingest/index.js';
 import { failed } from '../infra/log.js';
 import { firstTime, forget, verify } from '../infra/signature.js';
 import type { Vars } from './kit.js';
@@ -79,6 +79,7 @@ ingest.post(
     try {
       return c.json(await queueBatch(parsed as IngestBatch), 202);
     } catch (err) {
+      if (err instanceof DeletedOrganization) return c.json({ error: err.message }, 403);
       failed('batch not stored', err);
       /// The gateway resends a batch it got a 5xx for, and may sign it within the same second:
       /// a signature kept for a batch that was never stored would refuse that resend for good.

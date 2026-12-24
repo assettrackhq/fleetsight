@@ -2,13 +2,13 @@
 // Only the token's hash is stored, as with an invitation.
 import { createHash, randomBytes } from 'node:crypto';
 import { PASSWORD_MIN } from '@routly/contract';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { hashPassword } from '../auth/password.js';
 import { endOtherSessions } from '../auth/session.js';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
-import { passwordReset, user } from '../db/schema.js';
+import { organization, passwordReset, user } from '../db/schema.js';
 import { atomically } from '../domain/core/index.js';
 import { lockPerson, setPasswordHash } from '../domain/people/index.js';
 import { USED } from './link.js';
@@ -51,7 +51,8 @@ export async function useReset(
           db
             .select({ ...columns(passwordReset), org: passwordReset.orgId })
             .from(passwordReset)
-            .where(eq(passwordReset.tokenHash, hash(token))),
+            .innerJoin(organization, eq(organization.id, passwordReset.orgId))
+            .where(and(eq(passwordReset.tokenHash, hash(token)), isNull(organization.deletedAt))),
         )
       )[0]
     : undefined;

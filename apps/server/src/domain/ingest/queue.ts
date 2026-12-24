@@ -7,11 +7,13 @@ import { limits } from '../../config/limits.js';
 import { deleteInBites } from '../../db/bites.js';
 import { changed, db } from '../../db/client.js';
 import { acrossOrgs, withOrg } from '../../db/org.js';
-import { batchQueue } from '../../db/schema.js';
+import { batchQueue, organization } from '../../db/schema.js';
 import { failed, log } from '../../infra/log.js';
 import { jobs } from '../../ports/index.js';
 import { ingestBatch, type Owed, settleOwed } from './ingest.js';
-import { splitByOrg, unitsOf } from './owners.js';
+import { DeletedOrganization, liveOrganizations, splitByOrg, unitsOf } from './owners.js';
+
+export { DeletedOrganization } from './owners.js';
 
 export const INTAKE = 'intake';
 
@@ -21,12 +23,17 @@ export const INTAKE = 'intake';
  * no part of the batch belonged to any organisation.
  */
 export async function queueBatch(batch: IngestBatch): Promise<{ seq: number }> {
-  const parts = [...(await splitByOrg(batch))].map(([orgId, part]) => ({
+  const owned = [...(await splitByOrg(batch))].map(([orgId, part]) => ({
     orgId,
     batch: part,
     units: unitsOf(part),
   }));
-  if (!parts.length) return { seq: 0 };
+  const live = await liveOrganizations(owned.map((part) => part.orgId));
+  const parts = owned.filter((part) => live.has(part.orgId));
+  if (!parts.length) {
+    if (owned.length) throw new DeletedOrganization('organization is deleted');
+    return { seq: 0 };
+  }
   /// One statement, so a batch is either queued for every organisation or for none.
   const rows = await acrossOrgs(() =>
     db.insert(batchQueue).values(parts).returning({ seq: batchQueue.seq }),
@@ -145,7 +152,8 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
               owed: batchQueue.owed,
             })
             .from(batchQueue)
-            .where(isNull(batchQueue.failedAt))
+            .innerJoin(organization, eq(organization.id, batchQueue.orgId))
+            .where(and(isNull(batchQueue.failedAt), isNull(organization.deletedAt)))
             .orderBy(asc(batchQueue.seq))
             .limit(limits.intake.scan),
         );

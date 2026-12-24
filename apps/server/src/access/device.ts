@@ -1,11 +1,11 @@
 // Signing a terminal in through the console (RFC 8628's device flow, minus OAuth's envelope): the
 // terminal holds a long device code, a person types the short user code into the console.
 import { randomBytes, randomInt } from 'node:crypto';
-import { and, eq, gt, lt } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
-import { type ApiKey, type DeviceLogin, deviceLogin, user } from '../db/schema.js';
+import { type ApiKey, type DeviceLogin, deviceLogin, organization, user } from '../db/schema.js';
 import { writeAudit } from '../infra/audit.js';
 import { newId } from '../infra/id.js';
 import { roomWait } from '../infra/throttle.js';
@@ -158,15 +158,16 @@ async function collect(hash: string, now: Date): Promise<Collected> {
   }
 
   const org = login.orgId as string;
-  /// The key is the approver's, so it is minted only while the approver is still there: one removed
-  /// between approving and this poll leaves the code refused, and no key that belongs to nobody.
+  /// The key is the approver's, so it is minted only while a live organization still holds the
+  /// approver. A removed approver, or one retained by a soft delete, leaves the code refused.
   const approver = login.approverId
     ? (
-        await withOrg(org, () =>
+        await acrossOrgs(() =>
           db
             .select({ id: user.id, name: user.name, role: user.role })
             .from(user)
-            .where(eq(user.id, login.approverId as string)),
+            .innerJoin(organization, eq(organization.id, user.orgId))
+            .where(and(eq(user.id, login.approverId as string), isNull(organization.deletedAt))),
         )
       )[0]
     : undefined;

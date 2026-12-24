@@ -10,8 +10,10 @@ import { event, setting } from '../../db/schema.js';
 import { brandFrom } from './brand.js';
 import { checkLetters, lettersFrom, lettersToStore } from './lettersStore.js';
 
+export const defaultInstallName = 'Routly Core';
+
 const DEFAULTS = {
-  installName: 'Routly Core',
+  installName: defaultInstallName,
   retentionDays: env.retentionDays,
   timezone: 'UTC',
   sharing: { defaultExpiryDays: limits.shares.defaultDays, whoMayShare: ['owner', 'operator'] },

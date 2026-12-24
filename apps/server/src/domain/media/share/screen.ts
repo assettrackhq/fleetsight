@@ -5,7 +5,7 @@ import { hashPassword } from '../../../auth/password.js';
 import { DAY_MS } from '../../../config/time.js';
 import { columns, db } from '../../../db/client.js';
 import { acrossOrgs } from '../../../db/org.js';
-import { dashboard, dashboardShare } from '../../../db/schema.js';
+import { dashboard, dashboardShare, organization } from '../../../db/schema.js';
 import { newId } from '../../../infra/id.js';
 import type { Actor } from '../../core/index.js';
 import { getDashboard, type Parameters, runLinkedDashboard } from '../../dashboards/index.js';
@@ -100,21 +100,26 @@ const credited = (widgets: unknown[]): unknown[] =>
 
 export async function liveScreenLink(token: string) {
   const [row] = await db
-    .select(columns(dashboardShare))
+    .select({ link: dashboardShare })
     .from(dashboardShare)
-    .where(eq(dashboardShare.token, token));
-  const taken = row?.taken && { ...row.taken, widgets: credited(row.taken.widgets) };
-  return usable(row && { ...row, taken: taken ?? null });
+    .innerJoin(organization, eq(organization.id, dashboardShare.orgId))
+    .where(and(eq(dashboardShare.token, token), isNull(organization.deletedAt)));
+  const taken = row?.link?.taken && {
+    ...row.link.taken,
+    widgets: credited(row.link.taken.widgets),
+  };
+  return usable(row?.link && { ...row.link, taken: taken ?? null });
 }
 
-/** Whose link a token is, live or not: the request that opens it runs for that organisation. */
+/** Whose working link a token is; both live screens and snapshots close with the organization. */
 export const screenLinkOrg = async (token: string): Promise<string | undefined> =>
   (
     await acrossOrgs(() =>
       db
         .select({ org: dashboardShare.orgId })
         .from(dashboardShare)
-        .where(eq(dashboardShare.token, token)),
+        .innerJoin(organization, eq(organization.id, dashboardShare.orgId))
+        .where(and(eq(dashboardShare.token, token), isNull(organization.deletedAt))),
     )
   )[0]?.org;
 

@@ -39,6 +39,8 @@ const ACTIONS: Record<string, string> = {
   'media.release': m.settings_text_audit_media_release(),
   'media.share': m.labels_select_audit_clip_shared(),
   'media.share.revoke': m.settings_text_audit_media_share_revoke(),
+  'organization.delete': m.settings_text_audit_organization_delete(),
+  'organization.restore': m.settings_text_audit_organization_restore(),
   'media.view': m.settings_text_audit_media_view(),
   'report.save': m.settings_text_audit_report_save(),
   'sd.remove': m.settings_text_audit_sd_remove(),

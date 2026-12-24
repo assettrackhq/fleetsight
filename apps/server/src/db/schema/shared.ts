@@ -29,5 +29,7 @@ export const stamp = (name: string) =>
 export const organization = pgTable('organization', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  /// Kept for operator restoration; access layers refuse while this is set.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: stamp('created_at').notNull().defaultNow(),
 });

@@ -13,6 +13,7 @@ import {
   defaultBackupTarget,
   issueKey,
   parse,
+  restoreOrganization,
   retryIntake,
   seedOwner,
   setPassword,
@@ -40,6 +41,8 @@ const HELP = `routly — one fleet, one box
                                       a key for an agent, acting as that person with
                                       their role; the token is shown once
   routly mcp [--key fsk_…]        speak MCP on stdin and stdout
+  routly org restore <id>        restore a soft-deleted organization and all of its
+                                      retained users, keys, settings and fleet data
   routly intake retry             put the gateway batches set aside back in the
                                       queue, once what failed them is fixed
   routly recompute <unit>         work a unit's trips out again from every fix kept,
@@ -213,6 +216,15 @@ async function key(words: string[], flags: Flags): Promise<void> {
   say('Shown once. Paste it into the client now.');
 }
 
+async function org(words: string[]): Promise<void> {
+  const id = (words[1] ?? '').trim();
+  if (words[0] !== 'restore' || !id || words.length !== 2)
+    misuse('`routly org restore <organization-id>`');
+  const done = await restoreOrganization(id);
+  if (!done.ok) stop(done.why);
+  say(`${done.name}  restored; its people and keys can sign in again`);
+}
+
 async function intake(words: string[]): Promise<void> {
   if (words[0] !== 'retry') misuse('Only `routly intake retry` for now.');
   const back = await retryIntake();
@@ -239,6 +251,7 @@ const COMMANDS: Record<string, (words: string[], flags: Flags) => void | Promise
   demo,
   backup,
   key,
+  org,
   intake,
   recompute,
   mcp: (_words, flags) => speakMcp(flags.key),

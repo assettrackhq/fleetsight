@@ -7,7 +7,7 @@ import { limits } from '../../../config/limits.js';
 import { DAY_MS } from '../../../config/time.js';
 import { columns, db } from '../../../db/client.js';
 import { acrossOrgs } from '../../../db/org.js';
-import { media, shareLink, vehicle } from '../../../db/schema.js';
+import { media, organization, shareLink, vehicle } from '../../../db/schema.js';
 import { newId } from '../../../infra/id.js';
 import type { Actor, ClipShare } from '../../core/index.js';
 import { sensorSeries } from '../../ingest/index.js';
@@ -85,14 +85,24 @@ export async function shareClip(
 
 export const liveClipLink = async (token: string) =>
   usable(
-    (await db.select(columns(shareLink)).from(shareLink).where(eq(shareLink.token, token)))[0],
+    (
+      await db
+        .select({ link: shareLink })
+        .from(shareLink)
+        .innerJoin(organization, eq(organization.id, shareLink.orgId))
+        .where(and(eq(shareLink.token, token), isNull(organization.deletedAt)))
+    )[0]?.link,
   );
 
-/** Whose link a token is, live or not: the request that opens it runs for that organisation. */
+/** Whose working link a token is; a deleted organization has no public scope to enter. */
 export const clipLinkOrg = async (token: string): Promise<string | undefined> =>
   (
     await acrossOrgs(() =>
-      db.select({ org: shareLink.orgId }).from(shareLink).where(eq(shareLink.token, token)),
+      db
+        .select({ org: shareLink.orgId })
+        .from(shareLink)
+        .innerJoin(organization, eq(organization.id, shareLink.orgId))
+        .where(and(eq(shareLink.token, token), isNull(organization.deletedAt))),
     )
   )[0]?.org;
 

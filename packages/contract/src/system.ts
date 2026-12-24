@@ -78,6 +78,13 @@ export const SYSTEM_ROUTES: Route[] = [
       'One signed batch in, queued for the engine. 503 when it could not be stored: send it again.',
     action: null,
     body: ingestBatch,
-    answers: { 202: queued, 400: apiError, 401: apiError, 413: apiError, 503: apiError },
+    answers: {
+      202: queued,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      413: apiError,
+      503: apiError,
+    },
   },
 ];

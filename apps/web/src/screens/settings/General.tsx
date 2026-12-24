@@ -16,6 +16,7 @@ import { DAY_MS } from '@/domain/time';
 import { zoneOptions } from '@/domain/zones';
 import { dayTitle } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { OrganizationDelete } from './OrganizationDelete';
 import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
 
@@ -67,7 +68,13 @@ export function General({
         error={problem && m.settings_error_zone_stale({ error: problem })}
         onRetry={refresh}
       />
-      <GeneralForm data={data} mayWrite={can(me, 'settings.write')} keep={keep} />
+      <GeneralForm
+        data={data}
+        mayWrite={can(me, 'settings.write')}
+        mayDeleteOrganization={can(me, 'organization.delete')}
+        onDelete={(name) => api.del('/settings/organization', { name })}
+        keep={keep}
+      />
     </ContentColumn>
   );
 }
@@ -100,10 +107,14 @@ export function RetentionConfirm({
 export function GeneralForm({
   data,
   mayWrite,
+  mayDeleteOrganization = false,
+  onDelete,
   keep,
 }: {
   data: Settings;
   mayWrite: boolean;
+  mayDeleteOrganization?: boolean;
+  onDelete?: (name: string) => Promise<unknown>;
   keep: (patch: SettingsPatch) => unknown;
 }) {
   const [shorter, setShorter] = useState<number | null>(null);
@@ -141,17 +152,27 @@ export function GeneralForm({
           id: 'organization',
           title: m.settings_panel_organization(),
           body: (
-            <FieldRow
-              icon={Tag}
-              label={m.common_term_name()}
-              value={data.installName}
-              disabled={!mayWrite}
-              onCommit={(value) => {
-                const installName = value.trim();
-                if (installName && installName !== data.installName) return keep({ installName });
-                return false;
-              }}
-            />
+            <>
+              <FieldRow
+                icon={Tag}
+                label={m.common_term_name()}
+                value={data.installName}
+                disabled={!mayWrite}
+                onCommit={(value) => {
+                  const installName = value.trim();
+                  if (installName && installName !== data.installName) return keep({ installName });
+                  return false;
+                }}
+              />
+              {onDelete ? (
+                <OrganizationDelete
+                  name={data.installName}
+                  units={data.unitsLeft}
+                  mayDelete={mayDeleteOrganization}
+                  onDelete={onDelete}
+                />
+              ) : null}
+            </>
           ),
         },
         {

@@ -287,6 +287,8 @@
   "settings_text_audit_media_release": "Clip released",
   "settings_text_audit_media_share_revoke": "Clip link revoked",
   "settings_text_audit_media_view": "Footage viewed",
+  "settings_text_audit_organization_delete": "Organization soft-deleted",
+  "settings_text_audit_organization_restore": "Organization restored by the operator",
   "settings_text_audit_report_save": "Report or screen changed",
   "settings_text_audit_run": [
     {
@@ -641,6 +643,26 @@
   "settings_term_webhook": "Webhook",
   "settings_term_zone": "Zone",
   "settings_panel_organization": "Organization",
+  "settings_button_delete_organization": "Delete organization",
+  "settings_dialog_delete_organization_title": "Delete this organization?",
+  "settings_dialog_delete_organization_body": "Everyone is signed out and API keys and device intake stop at once. Trips, events, footage records, settings and audit stay. Nothing is purged on a timer. Only the install operator can restore the organization from the command line.",
+  "settings_field_type_organization_name": "Type {name} to confirm",
+  "settings_text_organization_delete_units": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Delete the {count} remaining unit first",
+        "countPlural=*": "Delete the {count} remaining units first"
+      }
+    }
+  ],
+  "settings_text_organization_delete_ready": "No units remain",
   "settings_field_keep_video_for": "Keep video for",
   "settings_table_owner": "Owner",
   "settings_table_created": "Created",

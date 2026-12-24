@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { role } from './access.js';
 import { letters } from './letters.js';
-import { answer, apiError, bytes, isoDate } from './primitives.js';
+import { answer, apiError, bytes, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
 export const sharingRules = answer({
@@ -53,6 +53,7 @@ export const settings = answer({
   eventTypes: z.array(z.string()),
   /// Set by whoever provides the install, never by its owner: units are then added for them.
   unitsLocked: z.boolean().describe('Adding units, or changing their ID or protocol, is refused.'),
+  unitsLeft: z.number().int().nonnegative().describe('Units that must be deleted first'),
 }).meta({ id: 'Settings' });
 export type Settings = z.infer<typeof settings>;
 
@@ -125,7 +126,26 @@ export const mcpInfo = answer({
 }).meta({ id: 'McpInfo' });
 export type McpInfo = z.infer<typeof mcpInfo>;
 
+export const deleteOrganizationBody = z
+  .strictObject({ name: z.string().min(1) })
+  .meta({ id: 'DeleteOrganization' });
+
 export const SETTINGS_ROUTES: Route[] = [
+  {
+    method: 'delete',
+    path: '/v1/settings/organization',
+    summary: 'Soft-delete the organization, once every unit is gone. An operator can restore it.',
+    action: 'organization.delete',
+    body: deleteOrganizationBody,
+    answers: {
+      200: okAnswer,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      409: apiError.safeExtend({ units: z.number().int().nonnegative().optional() }),
+      413: apiError,
+    },
+  },
   {
     method: 'get',
     path: '/v1/settings',
