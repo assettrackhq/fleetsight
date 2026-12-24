@@ -459,6 +459,34 @@ it.each([
   },
 );
 
+it.each([
+  ['rejects', { 'position.latitude': 59.339 }],
+  ['accepts', { 'position.latitude': 60.331, 'position.longitude': 18.071 }],
+] as const)(
+  'keeps an undecided live carry across a recompute when the next batch %s it',
+  async (verdict, next) => {
+    const id = `replay-${verdict}`;
+    await unit(id);
+    await send([...moving(id, 0, 7), pos(id, 8, { 'position.latitude': 60.33 })]);
+    await recompute(id, 10_000);
+    expect(
+      await db
+        .select()
+        .from(calcState)
+        .where(and(eq(calcState.deviceKey, id), eq(calcState.name, 'live-jump'))),
+    ).toHaveLength(1);
+
+    await send([pos(id, 9, next)]);
+    await sweep(90);
+    const live = await trips(id);
+    expect(live).toHaveLength(1);
+
+    await recompute(id, 10_000);
+    await sweep(90);
+    expect(await trips(id)).toEqual(live);
+  },
+);
+
 /// A late fix agrees with a jump the live feed held back, so the recompute accepts the jump and
 /// ends without a held fix. Its old carry must not be fed again beside the next live one.
 it('clears a live jump carry when a recompute resolves it', async () => {

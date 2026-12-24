@@ -132,11 +132,12 @@ async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefi
   const prior = priorAt ? await fixAt(priorAt) : undefined;
   const most = limits.units.replayChunk + (held ? 1 : 0);
   const rows = await storedFixes.chunk(ident, new Date(next), after, most);
-  /// A held fix nothing follows is dropped, as one pass drops it, and the recompute is done.
+  /// A held last fix is dropped here too, but the prior chunk saved its carry for live ingest.
+  /// Clear it only when this recompute judged that fix: an unfinished carry is not resolved.
   if (rows.length <= (held ? 1 : 0)) {
     await db.transaction(async () => {
       await saved(vehicleId, null);
-      await saveHeldJumps([[vehicleId, undefined]]);
+      if (!held) await saveHeldJumps([[vehicleId, undefined]]);
     });
     forgetSpans(vehicleId, 'replay');
     return undefined;
