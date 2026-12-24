@@ -22,7 +22,7 @@ const UTC_PROTOCOLS = new Set(['n9m', 'teltonika']);
 type Clock = {
   offsetMs: number;
   /// Live no-fix reports that round to the same offset; at the third, it is applied.
-  withoutFix?: { offsetMs: number; count: number };
+  withoutFix?: { offsetMs: number; count: number; lastAtMs: number };
 };
 
 async function vehiclesOf(
@@ -87,13 +87,16 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   /// A camera whose clock moved teaches its new offset with its newest live fix. What the batch
   /// holds from before that fix was taken under the old offset, and a catch-up spanning a change of
   /// summer time would otherwise shift by the hour. Without a fix, three fresh reports agreeing on
-  /// one offset are the threshold. Their evidence stays in this batch's one write, and only counts
-  /// towards a local-clock protocol.
-  const learned = new Map<string, { at: number; before: number }>();
+  /// one offset are the threshold. Count the newest device timestamp once, however often its report
+  /// is redelivered, and keep a boundary for a new offset even when this batch taught the previous
+  /// one. Their evidence stays in this batch's one write and counts only local-clock protocols.
+  const learned = new Map<string, { at: number; before: number; after: number }>();
+  const learnedInBatch = new Set<string>();
   const changed = new Map<string, Clock>();
   const live = (batch.positions ?? [])
     .filter((p) => !p.utc && p.kind === 'live')
-    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    /// A camera's local timestamps cannot order reports across different learned offsets.
+    .sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
   for (const p of live) {
     const unit = ids.get(p.ident);
     if (!unit) continue;
@@ -105,23 +108,31 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     if (!namedOf(p).valid) {
       if (unit.protocol !== null && UTC_PROTOCOLS.has(unit.protocol)) continue;
       const evidence = current.withoutFix;
+      const at = Date.parse(p.timestamp);
+      if (evidence && at <= evidence.lastAtMs) continue;
       const next = evidence?.offsetMs === offsetMs ? evidence.count + 1 : 1;
-      const withoutFix = { offsetMs, count: Math.min(next, NO_FIX_SAMPLES) };
+      const withoutFix = { offsetMs, count: Math.min(next, NO_FIX_SAMPLES), lastAtMs: at };
       if (next < NO_FIX_SAMPLES) changed.set(id, { ...current, withoutFix });
       else if (current.offsetMs !== offsetMs || current.withoutFix?.count !== NO_FIX_SAMPLES) {
-        if (storedClocks.has(id))
-          learned.set(id, { at: Date.parse(p.timestamp), before: current.offsetMs });
+        if (storedClocks.has(id) || learnedInBatch.has(id))
+          learned.set(id, { at: at - offsetMs, before: current.offsetMs, after: offsetMs });
         changed.set(id, { offsetMs, withoutFix });
+        learnedInBatch.add(id);
       }
       continue;
     }
 
     if (current.offsetMs === offsetMs) {
       if (storedClocks.has(id) && !current.withoutFix) continue;
-    } else if (storedClocks.has(id)) {
-      learned.set(id, { at: Date.parse(p.timestamp), before: current.offsetMs });
+    } else if (storedClocks.has(id) || learnedInBatch.has(id)) {
+      learned.set(id, {
+        at: Date.parse(p.timestamp) - offsetMs,
+        before: current.offsetMs,
+        after: offsetMs,
+      });
     }
     changed.set(id, { offsetMs });
+    learnedInBatch.add(id);
   }
   /// Together: when a fleet connects for the first time every unit of the batch is here.
   if (changed.size > 0)
@@ -139,16 +150,22 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
         set: { state: sql`excluded.state`, updatedAt: new Date() },
       });
 
+  /// A boundary's `at` is its UTC instant; `at + after` is its first local timestamp, whose
+  /// report already uses the new offset. An earlier report under the predecessor needs its own
+  /// offset before its instant can be compared with the boundary.
   const utc = (ident: string, at: string) => {
     const unit = ids.get(ident);
     const taught = learned.get(unit?.id ?? '');
+    const rawAt = Date.parse(at);
+    const beforeBoundary = taught && rawAt < taught.at + taught.before;
+    const atBoundary = taught && rawAt === taught.at + taught.after;
     const offsetMs =
-      (taught && Date.parse(at) < taught.at
+      (taught && beforeBoundary && !atBoundary
         ? taught.before
         : unit
           ? (changed.get(unit.id) ?? storedClocks.get(unit.id))?.offsetMs
           : 0) ?? 0;
-    return offsetMs ? new Date(Date.parse(at) - offsetMs).toISOString() : at;
+    return offsetMs ? new Date(rawAt - offsetMs).toISOString() : at;
   };
   const asked = new Map(
     (

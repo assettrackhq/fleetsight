@@ -33,6 +33,9 @@ await db.insert(vehicle).values({
 });
 await db.insert(vehicle).values([
   { id: 'veh-blind', ident: 'cam-blind', name: 'Blind camera', expectedProtocol: 'jt808' },
+  { id: 'veh-retried', ident: 'cam-retried', name: 'Retried camera', protocol: 'jt808' },
+  { id: 'veh-replaced', ident: 'cam-replaced', name: 'Replaced camera', expectedProtocol: 'jt808' },
+  { id: 'veh-moved', ident: 'cam-moved', name: 'Moved camera', expectedProtocol: 'jt808' },
   { id: 'veh-delayed', ident: 'cam-delayed', name: 'Right clock', protocol: 'jt808' },
   { id: 'veh-teltonika', ident: 'cam-teltonika', name: 'UTC tracker', protocol: 'teltonika' },
 ]);
@@ -41,6 +44,7 @@ await db.insert(calcState).values([
   { deviceKey: 'veh-n9m-expected', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
   { deviceKey: 'veh-old-jt', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
   { deviceKey: 'veh-delayed', name: 'clock', state: { offsetMs: 0 } },
+  { deviceKey: 'veh-retried', name: 'clock', state: { offsetMs: 0 } },
 ]);
 await db.insert(sdRequest).values({
   id: 'p1',
@@ -122,6 +126,63 @@ it('learns a local clock from three agreeing live reports without a fix', async 
   });
   expect(out.positions?.[0]?.timestamp).toBe('2026-12-06T09:04:00.000Z');
   expect(await offsetOf('veh-blind')).toBe(-3_600_000);
+});
+
+it('does not count redelivered no-fix reports as new clock evidence', async () => {
+  const retried = {
+    ...report('2026-12-06T09:15:00.000Z', '2026-12-06T09:00:00.000Z'),
+    ident: 'cam-retried',
+    params: { 'position.valid': false },
+  };
+  for (const positions of [[retried, retried, retried], [retried], [retried]]) {
+    await toUtc({ gateway: 'gw', sentAt: retried.receivedAt, positions });
+  }
+  expect(await offsetOf('veh-retried')).toBe(0);
+});
+
+it('keeps a first batch offset learned without a fix before its first live fix', async () => {
+  const received = Date.parse('2026-12-06T09:00:00.000Z');
+  const blind = [0, 1, 2].map((minute) => ({
+    ...report(
+      new Date(received + minute * 60_000 + 3 * 3_600_000).toISOString(),
+      new Date(received + minute * 60_000).toISOString(),
+    ),
+    ident: 'cam-replaced',
+    params: { 'position.valid': false },
+  }));
+  const fixed = {
+    ...report('2026-12-06T08:04:00.000Z', '2026-12-06T09:04:00.000Z'),
+    ident: 'cam-replaced',
+  };
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: fixed.receivedAt,
+    positions: [...blind, fixed],
+  });
+  expect(out.positions?.map((p) => p.timestamp)).toEqual([
+    '2026-12-06T09:00:00.000Z',
+    '2026-12-06T09:01:00.000Z',
+    '2026-12-06T09:02:00.000Z',
+    '2026-12-06T09:04:00.000Z',
+  ]);
+  expect(await offsetOf('veh-replaced')).toBe(-3_600_000);
+});
+
+it('keeps offsets already learned in a new unit first batch', async () => {
+  const positions = [
+    report('2026-12-06T10:00:00.000Z', '2026-12-06T07:00:00.000Z'),
+    report('2026-12-06T08:01:00.000Z', '2026-12-06T09:01:00.000Z'),
+  ].map((p) => ({ ...p, ident: 'cam-moved' }));
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: positions[1]?.receivedAt ?? '',
+    positions,
+  });
+  expect(out.positions?.map((p) => p.timestamp)).toEqual([
+    '2026-12-06T07:00:00.000Z',
+    '2026-12-06T09:01:00.000Z',
+  ]);
+  expect(await offsetOf('veh-moved')).toBe(-3_600_000);
 });
 
 it('does not move a right clock for one delayed live message', async () => {
