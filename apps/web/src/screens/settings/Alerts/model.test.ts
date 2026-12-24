@@ -86,6 +86,18 @@ describe('conditionText', () => {
     ).toBe('Fatigue, Phone use +1 more');
   });
 
+  it('names each fault a device fault is narrowed to', () => {
+    const types = ['device_fault'];
+    expect(conditionText({ kind: 'event', types }, zero, ['start'])).toBe('Device fault');
+    expect(
+      conditionText(
+        { kind: 'event', types, faults: ['video.loss.alarm', 'video.blind.alarm'] },
+        zero,
+        ['start'],
+      ),
+    ).toBe('Device fault: Video loss, Device fault: Camera covered');
+  });
+
   it('reads a sensor by its name and a schedule by its window', () => {
     expect(conditionText({ kind: 'sensor', sensor: 'Door', test: 'on' }, zero, ['start'])).toBe(
       'Door on',

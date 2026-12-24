@@ -56,7 +56,7 @@ export function EventTitle({ data }: { data: EventDetails }) {
     <PaneTitle
       // The library's marks: a live recording is the radio, anything a camera reported the bell.
       icon={event.type === 'live_recording' ? Radio : ClipStack}
-      name={<span className="truncate font-medium">{eventName(event.type)}</span>}
+      name={<span className="truncate font-medium">{eventName(event.type, event.detail)}</span>}
       unit={{
         name: data.vehicleName ?? event.ident,
         to: event.vehicleId ? `/units/${event.vehicleId}` : null,
@@ -252,7 +252,10 @@ function Chips({
     await send(
       () => api.post(`/events/${event.id}/review`, { status }),
       back
-        ? m.events_text_card_moved({ title: eventName(event.type), state: CARD_META[status].label })
+        ? m.events_text_card_moved({
+            title: eventName(event.type, event.detail),
+            state: CARD_META[status].label,
+          })
         : undefined,
       back ? () => void move(back) : undefined,
     );

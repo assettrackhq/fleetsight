@@ -142,6 +142,8 @@ async function conditionError(
   if (one.kind === 'zone') return zoneError(where, one);
   if (one.kind === 'event' && one.types.length > limits.alertParts.types)
     return `${where}: at most ${limits.alertParts.types} event types`;
+  if (one.kind === 'event' && one.faults && !one.types.includes('device_fault'))
+    return `${where}: faults go with the event type device_fault`;
   if (one.kind === 'speed' || one.kind === 'sensor') {
     const range = rangeError(where, one);
     if (range) return range;

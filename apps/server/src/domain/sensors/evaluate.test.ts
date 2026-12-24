@@ -1,4 +1,4 @@
-import { DIGITAL_TYPES, SENSOR_TYPES, type SensorDef } from '@routly/contract';
+import { DEVICE_FAULTS, DIGITAL_TYPES, SENSOR_TYPES, type SensorDef } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import { compileSet } from './compile.js';
 import { withDefaults } from './defaults.js';
@@ -32,6 +32,25 @@ describe('evaluateAlong', () => {
     expect(ids.map((id) => absent?.get(id))).toEqual([null, null, null, null, 3]);
     expect(ids.map((id) => zero?.get(id))).toEqual([0, 1, null, 1, 2]);
     expect(ids.map((id) => four?.get(id))).toEqual([1, 0, 0, 0, 3]);
+  });
+  it('reads each device fault by its raw name, and none where the message carried none', () => {
+    const faults = DEVICE_FAULTS.filter((f) => f.includes('.'));
+    const set = ok(
+      faults.map((f, i) => def({ id: f, name: `F${i}`, type: 'customDigital', formula: f })),
+    );
+    for (const sent of faults) {
+      const [on, off, absent] = evaluateAlong(set, [
+        inp({ [sent]: true }),
+        inp({ [sent]: false }),
+        inp({}),
+      ]);
+      for (const f of faults) {
+        const own = f === sent;
+        expect([on?.get(f), off?.get(f), absent?.get(f)]).toEqual(
+          own ? [1, 0, null] : [null, null, null],
+        );
+      }
+    }
   });
   it('counts a parameter only where the message carried it', () => {
     const set = ok([

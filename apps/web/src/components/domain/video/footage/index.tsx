@@ -98,7 +98,7 @@ export function UnitFootage({
   const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.position.speed }));
   const marks = (events?.events ?? []).map(({ event }) => ({
     at: Date.parse(event.occurredAt),
-    label: eventName(event.type),
+    label: eventName(event.type, event.detail),
   }));
 
   const channels = lanes.map((l) => l.n).filter((n) => !off.includes(n));

@@ -243,7 +243,7 @@ function Row({
               key={card.event.id}
               type="button"
               data-lane-pop
-              aria-label={`${eventName(card.event.type)} ${clock(card.event.occurredAt)}`}
+              aria-label={`${eventName(card.event.type, card.event.detail)} ${clock(card.event.occurredAt)}`}
               onClick={() => onPick(on ? null : card.event.id)}
               className={cn(
                 'absolute top-1/2 z-1 -translate-1/2 rounded-full ring-2 ring-card transition-[width,height]',
@@ -302,7 +302,7 @@ function Pop({
       style={{ left: `clamp(9rem, ${left}, calc(100% - 9rem))` }}
     >
       <p className="font-semibold">
-        {unit} · {eventName(event.type)}
+        {unit} · {eventName(event.type, event.detail)}
       </p>
       <p className="mt-0.5 text-caption text-muted-foreground">{line}</p>
       <Link to={`/events/${event.id}`} className={buttonStyles('accent', 'sm', 'mt-2.5')}>

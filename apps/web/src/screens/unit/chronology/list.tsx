@@ -67,7 +67,7 @@ export function narrowLegs(legs: Leg[], n: Narrow, people: People | null): Leg[]
       (e) =>
         (!n.type || e.type === n.type) &&
         (!n.who || e.assigneeId === n.who) &&
-        (own || has(e.address, eventName(e.type), name(e.assigneeId))),
+        (own || has(e.address, eventName(e.type, e.detail), name(e.assigneeId))),
     );
     return (tasked || !own) && !events.length ? [] : [{ ...leg, events }];
   });

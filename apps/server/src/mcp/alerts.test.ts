@@ -75,6 +75,16 @@ it('makes an alert once under one key, lists, replaces and drops it', async () =
   expect(refused.err.code).toBe('bad_request');
   expect(refused.err.error).toContain('does not hold');
 
+  const fault = (name: string) => ({
+    ...fatigue,
+    alertId: id,
+    trigger: { kind: 'event', types: ['device_fault'], faults: [name] },
+  });
+  expect((await run('save_alert', fault('wheel.off'))).err.code).toBe('bad_request');
+  expect((await run('save_alert', fault('video.loss.alarm'))).data).toMatchObject({
+    trigger: { faults: ['video.loss.alarm'] },
+  });
+
   const timed = await run('save_alert', { ...fatigue, timing: { forAtLeastS: 30 } });
   expect(timed.err.error).toContain('does not hold');
 
@@ -87,6 +97,7 @@ it('makes an alert once under one key, lists, replaces and drops it', async () =
     .orderBy(audit.at);
   expect(rows.filter((row) => row.action.startsWith('alerts.'))).toEqual([
     { action: 'alerts.create', actor: 'Planner' },
+    { action: 'alerts.replace', actor: 'Planner' },
     { action: 'alerts.replace', actor: 'Planner' },
     { action: 'alerts.delete', actor: 'Planner' },
   ]);

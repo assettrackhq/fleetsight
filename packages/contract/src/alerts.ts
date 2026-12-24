@@ -4,6 +4,7 @@
 // which records the actions it will run; each keeps its own result. Firings outlive their alert and
 // go by the install's retention.
 import { z } from 'zod';
+import { eventCondition } from './alertEvent.js';
 import { ROLES } from './plain/access.js';
 import { LEVELS } from './plain/alerting.js';
 import { CAMERA_REASONS } from './plain/camera.js';
@@ -93,11 +94,7 @@ export const alertCondition = z
     speedCondition,
     sensorCondition.describe("A sensor threshold, in the sensor's own unit."),
     zoneCondition,
-    answer({
-      kind: z.literal('event'),
-      types: z.array(z.string().min(1)).min(1).describe('Event types, as a card carries them.'),
-      channel: z.number().int().min(1).optional().describe('1-based; any when absent.'),
-    }),
+    eventCondition,
     answer({ kind: z.literal('trip') }).describe('Start is the trip started, end is it ended.'),
     answer({ kind: z.literal('idle') }).describe('Start is idling begun, end is it over.'),
     answer({ kind: z.literal('stopped') }).describe('Start is the stop begun, end is it over.'),

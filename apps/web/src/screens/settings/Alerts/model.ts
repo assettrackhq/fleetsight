@@ -67,6 +67,14 @@ export const ACTION_NAME: Record<AlertAction['kind'], () => string> = {
   webhook: m.settings_select_action_webhook,
 };
 
+/** The types an event trigger waits for, a narrowed device fault as each of its faults. */
+const eventNames = ({ types, faults }: Extract<AlertCondition, { kind: 'event' }>): string[] =>
+  types.flatMap((type) =>
+    type === 'device_fault' && faults
+      ? faults.map((reason) => eventName(type, { reason }))
+      : [eventName(type)],
+  );
+
 /** A moment only starts and does not hold or break. */
 export const isMoment = (kind: TriggerKind) => kind === 'event';
 /** Whether the trigger waits a while and bridges breaks: not a moment, nor a connection, whose
@@ -227,7 +235,7 @@ export function triggerText(c: AlertCondition, places: Places = new Map()): stri
     case 'sensor':
       return measuredText(c);
     case 'event':
-      return c.types.length ? few(c.types.map(eventName)) : TRIGGER_NAME.event();
+      return c.types.length ? few(eventNames(c)) : TRIGGER_NAME.event();
     case 'camera':
       return few(c.reasons.map((r) => REASON_NAME[r]()));
     case 'zone':

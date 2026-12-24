@@ -95,12 +95,14 @@ export function NumberRow({
   );
 }
 
-/** Several of a list, at least one; the menu stays open while ticking. */
+/** Several of a list, at least one unless `none` says what an empty choice means; the menu stays
+ *  open while ticking. */
 export function ManyRow<T extends string | number>({
   icon,
   label,
   options,
   value,
+  none,
   onChange,
   disabled,
 }: {
@@ -108,6 +110,7 @@ export function ManyRow<T extends string | number>({
   label: string;
   options: { value: T; label: string }[];
   value: T[];
+  none?: string;
   onChange: (next: T[]) => void;
   disabled?: boolean;
 }) {
@@ -116,7 +119,7 @@ export function ManyRow<T extends string | number>({
     <MenuRow
       icon={icon}
       label={label}
-      value={names.length ? names.join(', ') : m.common_badge_none()}
+      value={names.length ? names.join(', ') : (none ?? m.common_badge_none())}
       disabled={disabled}
     >
       {() => (
@@ -127,7 +130,7 @@ export function ManyRow<T extends string | number>({
             const next = options
               .filter((o) => (String(o.value) === v) !== value.includes(o.value))
               .map((o) => o.value);
-            if (next.length) onChange(next);
+            if (next.length || none !== undefined) onChange(next);
           }}
         />
       )}

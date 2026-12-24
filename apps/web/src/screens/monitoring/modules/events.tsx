@@ -80,7 +80,7 @@ export function EventsModule({ unit, when, picked, onEvent }: EventsProps) {
               dot="event"
               active={r.event.id === picked}
               onClick={() => onEvent(r.event.id)}
-              title={eventName(r.event.type)}
+              title={eventName(r.event.type, r.event.detail)}
               line={eventLine(r.event, people)}
               aside={
                 <Badge tone={CARD_META[r.event.reviewStatus].tone}>
@@ -134,7 +134,11 @@ type EventLine = EventRow & { id: string };
 const EVENT_DEFAULTS = ['what', 'state'];
 const EVENT_COLUMNS: Column<EventLine>[] = [
   timeColumn((r) => r.event.occurredAt),
-  { key: 'what', header: m.common_term_type(), cell: (r) => eventName(r.event.type) },
+  {
+    key: 'what',
+    header: m.common_term_type(),
+    cell: (r) => eventName(r.event.type, r.event.detail),
+  },
   {
     key: 'state',
     header: m.common_term_status(),

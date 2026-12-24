@@ -216,7 +216,7 @@ function Line({
   href: string;
 }) {
   const event = row.event;
-  const title = eventName(event.type);
+  const title = eventName(event.type, event.detail);
   const wide = 'hidden @3xl:block';
   return (
     <li

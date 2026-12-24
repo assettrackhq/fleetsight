@@ -81,10 +81,13 @@ function FootageBody({
   const nearby = useNearby(source);
   const ticks = nearby
     .filter((r) => r.event.type !== 'live_recording')
-    .map((r) => ({ at: Date.parse(r.event.occurredAt), label: eventName(r.event.type) }));
+    .map((r) => ({
+      at: Date.parse(r.event.occurredAt),
+      label: eventName(r.event.type, r.event.detail),
+    }));
   const marks: Mark[] = nearby.map((r) => ({
     at: Date.parse(r.event.occurredAt),
-    label: eventName(r.event.type),
+    label: eventName(r.event.type, r.event.detail),
     tone: levelMeta(r.event.severity).tone,
     current: r.event.id === source.current,
   }));

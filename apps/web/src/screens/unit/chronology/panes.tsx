@@ -44,7 +44,7 @@ function Tasks({
             at={e.occurredAt}
             dot="event"
             onClick={() => onOpen({ kind: 'task', id: e.id })}
-            title={eventName(e.type)}
+            title={eventName(e.type, e.detail)}
             line={eventLine(e, people)}
             aside={
               <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>

@@ -50,7 +50,10 @@ export function useMapLayers({
               lon: spot.lon,
               tone: levelMeta(e.severity).tone,
               kind: 'event' as const,
-              title: m.common_tip_event_at({ event: eventName(e.type), time: stamp(e.occurredAt) }),
+              title: m.common_tip_event_at({
+                event: eventName(e.type, e.detail),
+                time: stamp(e.occurredAt),
+              }),
               onClick: () => {
                 acts.current.focusOn(l.id);
                 acts.current.seek(at);

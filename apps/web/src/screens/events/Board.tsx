@@ -136,7 +136,7 @@ export function Board({
     const before = moved[id];
     setMoved((all) => ({ ...all, [id]: { row, from, to } }));
     const text = m.events_text_card_moved({
-      title: eventName(row.event.type),
+      title: eventName(row.event.type, row.event.detail),
       state: CARD_META[to].label,
     });
     setSaid(text);
@@ -324,7 +324,7 @@ export function EventCard({
       unit={{ name: row.vehicleName ?? event.ident, id: event.vehicleId }}
       at={event.occurredAt}
       corner={<Assignee event={event} people={people} mayWrite={mayWrite} onChanged={onChanged} />}
-      title={eventName(event.type)}
+      title={eventName(event.type, event.detail)}
       href={href}
       footer={event.address ? <span className="truncate">{event.address}</span> : null}
       end={

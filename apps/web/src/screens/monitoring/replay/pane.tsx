@@ -172,7 +172,7 @@ function Sensors({
           now={t}
           ticks={events.map((e) => ({
             at: Date.parse(e.occurredAt),
-            label: eventName(e.type),
+            label: eventName(e.type, e.detail),
             tone: levelMeta(e.severity).tone,
           }))}
           onSeek={onSeek}

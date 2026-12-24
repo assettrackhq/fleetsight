@@ -1,5 +1,6 @@
 // The words an alert's templates are filled with, from what its firing measured.
 import {
+  faultName,
   HOUR_S,
   localAt,
   type Measurement,
@@ -53,7 +54,9 @@ export async function valuesOf(
     time: wall.toISOString().replace('T', ' ').slice(0, 16),
     event:
       typeof t.type === 'string'
-        ? typeName(t.type)
+        ? typeof t.fault === 'string'
+          ? `${typeName(t.type)}: ${faultName(t.fault)}`
+          : typeName(t.type)
         : typeof t.reason === 'string'
           ? typeName(t.reason)
           : firing.alertName,

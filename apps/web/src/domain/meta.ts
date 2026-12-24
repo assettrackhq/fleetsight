@@ -1,8 +1,8 @@
 // Presentation metadata: the tones every chip, tile and status in the console reads from.
 // Same values as the platform console, so a status is the same colour in both products.
 
-import type { Action, EventType, Level, SdState } from '@routly/contract';
-import { levelOf } from '@routly/contract/plain';
+import type { Action, DeviceFault, EventType, Level, SdState } from '@routly/contract';
+import { faultOf, levelOf } from '@routly/contract/plain';
 import type { CardStatus, MediaSource, Role, SdRequestStatus, UnitStatus } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
@@ -121,8 +121,26 @@ const PERMISSION_NAMES: Partial<Record<Action, string>> = {
 
 export const permissionName = (action: Action): string => PERMISSION_NAMES[action] ?? action;
 
-/** An event's name as people read it: a known type by its label, any other as its key in words. */
-export function eventName(type: string): string {
+const FAULT_NAMES: Record<string, string> = {
+  'video.loss.alarm': m.labels_term_fault_video_loss(),
+  'video.blind.alarm': m.labels_term_fault_camera_covered(),
+  'storage.media.malfunction': m.labels_term_fault_storage(),
+  'gnss.antenna.disconnected.alarm': m.labels_term_fault_gnss_antenna(),
+  'gnss.failure.alarm': m.labels_term_fault_gnss(),
+  'low.voltage.alarm': m.labels_term_fault_low_voltage(),
+  'shutdown.alarm': m.labels_term_fault_power_off(),
+  jamming: m.labels_term_fault_jamming(),
+} satisfies Record<DeviceFault, string>;
+
+/** A device fault as people read it: a known one by its label, any other as it was sent. */
+export const deviceFaultName = (fault: string): string => FAULT_NAMES[fault] ?? fault;
+
+/** An event's name as people read it: a known type by its label, any other as its key in words. A
+ *  device fault whose detail says what is wrong names that too. */
+export function eventName(type: string, detail?: unknown): string {
+  const fault = faultOf(type, detail);
+  if (fault)
+    return m.labels_text_event_fault({ event: eventName(type), fault: deviceFaultName(fault) });
   const named = EVENT_NAMES[type];
   if (named) return named;
   const words = type.replace(/_/g, ' ');

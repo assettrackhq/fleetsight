@@ -77,7 +77,10 @@ export function Playback({
             lon: spot.lon,
             tone: levelMeta(e.severity).tone,
             kind: 'event' as const,
-            title: m.common_tip_event_at({ event: eventName(e.type), time: timeOf(e.occurredAt) }),
+            title: m.common_tip_event_at({
+              event: eventName(e.type, e.detail),
+              time: timeOf(e.occurredAt),
+            }),
             onClick: () => open.current(e.id),
           },
         ];
@@ -149,7 +152,7 @@ export function Playback({
               id: e.id,
               at: Date.parse(e.occurredAt),
               title: m.common_tip_event_at({
-                event: eventName(e.type),
+                event: eventName(e.type, e.detail),
                 time: timeOf(e.occurredAt),
               }),
             }))}

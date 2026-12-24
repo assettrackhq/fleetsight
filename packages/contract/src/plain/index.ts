@@ -8,6 +8,7 @@ export * from './cards.js';
 export * from './colour.js';
 export * from './dashboards.js';
 export * from './day.js';
+export * from './deviceFaults.js';
 export * from './eventTypes.js';
 export * from './fleet.js';
 export * from './letter-html.js';

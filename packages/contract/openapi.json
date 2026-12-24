@@ -16527,6 +16527,25 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 9007199254740991
+              },
+              "faults": {
+                "description": "Goes with the type `device_fault` and narrows it to these faults, by the `reason` in the event detail; any when absent. Other types listed beside it are not narrowed.",
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "video.loss.alarm",
+                    "video.blind.alarm",
+                    "storage.media.malfunction",
+                    "gnss.antenna.disconnected.alarm",
+                    "gnss.failure.alarm",
+                    "low.voltage.alarm",
+                    "shutdown.alarm",
+                    "jamming"
+                  ]
+                }
               }
             },
             "required": ["kind", "types"],

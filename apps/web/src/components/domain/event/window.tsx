@@ -75,7 +75,7 @@ export function footageOf(data: EventDetails): FootageSource {
     current: event.id,
     media: data.media,
     window: eventWindow(data),
-    mark: spot ? { ...spot, title: eventName(event.type) } : null,
+    mark: spot ? { ...spot, title: eventName(event.type, event.detail) } : null,
   };
 }
 

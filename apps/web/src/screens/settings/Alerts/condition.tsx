@@ -9,7 +9,7 @@ import {
   SENSOR_TESTS,
   SPEED_TESTS,
 } from '@routly/contract';
-import { CAMERA_REASONS } from '@routly/contract/plain';
+import { CAMERA_REASONS, DEVICE_FAULTS } from '@routly/contract/plain';
 import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import {
   Activity,
@@ -18,6 +18,7 @@ import {
   CalendarClock,
   CalendarDays,
   Camera,
+  CircleX,
   Flag,
   Gauge,
   ListChecks,
@@ -27,7 +28,7 @@ import {
 import { Row } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';
 import { FieldRow, MenuRow, Options, PickRow } from '@/components/ui/setting-rows';
-import { eventName } from '@/domain/meta';
+import { deviceFaultName, eventName } from '@/domain/meta';
 import { readingUnits, showSpeed, storeSpeed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import {
@@ -87,9 +88,27 @@ export function TriggerRows({
             label={m.settings_field_event_types()}
             options={eventTypes.map((t) => ({ value: t, label: eventName(t) }))}
             value={trigger.types}
-            onChange={(types) => onTrigger({ ...trigger, types })}
+            onChange={(types) => {
+              const { faults, ...rest } = trigger;
+              const keeps = faults && types.includes('device_fault');
+              onTrigger({ ...rest, types, ...(keeps ? { faults } : {}) });
+            }}
             disabled={disabled}
           />
+          {trigger.types.includes('device_fault') ? (
+            <ManyRow
+              icon={CircleX}
+              label={m.settings_field_device_faults()}
+              options={DEVICE_FAULTS.map((f) => ({ value: f, label: deviceFaultName(f) }))}
+              value={trigger.faults ?? []}
+              none={m.settings_select_any()}
+              onChange={(next) => {
+                const { faults: _, ...rest } = trigger;
+                onTrigger(next.length ? { ...rest, faults: next } : rest);
+              }}
+              disabled={disabled}
+            />
+          ) : null}
           <NumberRow
             icon={Video}
             label={m.unit_field_channel()}

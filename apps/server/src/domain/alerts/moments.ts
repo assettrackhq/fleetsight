@@ -32,6 +32,8 @@ export type Moment =
       speedKmh: number | null;
       lat: number | null;
       lon: number | null;
+      /// What a `device_fault` says is wrong; absent when it names nothing.
+      fault?: string;
     }
   | {
       kind: 'camera';
@@ -127,14 +129,18 @@ function inSchedule(one: Extract<AlertFilter, { kind: 'schedule' }>, ms: number,
   return one.days.includes(local.weekday === 0 ? 7 : local.weekday) && within;
 }
 
-/// Whether the alert's trigger hears the moment: its event type and channel, or its camera reason.
+/// Whether the alert's trigger hears the moment: its event type, channel and fault, or its camera
+/// reason.
 export const matches = (row: Pick<AlertRow, 'trigger'>, moment: Moment) => {
   const trigger = row.trigger;
   if (moment.kind === 'event')
     return (
       trigger.kind === 'event' &&
       trigger.types.includes(moment.type) &&
-      (trigger.channel === undefined || trigger.channel === moment.channel)
+      (trigger.channel === undefined || trigger.channel === moment.channel) &&
+      (trigger.faults === undefined ||
+        moment.type !== 'device_fault' ||
+        trigger.faults.some((one) => one === moment.fault))
     );
   return trigger.kind === 'camera' && trigger.reasons.includes(moment.reason);
 };
@@ -162,6 +168,7 @@ function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment, zone?: string): Fir
         lat: moment.lat,
         lon: moment.lon,
         speed: moment.speedKmh,
+        ...(moment.fault === undefined ? {} : { fault: moment.fault }),
         ...where,
       },
     };

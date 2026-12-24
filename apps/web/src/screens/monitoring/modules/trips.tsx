@@ -209,7 +209,7 @@ function TimelineDay({
           dot="event"
           active={e.id === event}
           onClick={() => onEvent(e)}
-          title={eventName(e.type)}
+          title={eventName(e.type, e.detail)}
           line={eventLine(e, people)}
           aside={
             <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>

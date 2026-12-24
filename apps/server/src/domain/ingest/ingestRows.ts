@@ -1,5 +1,5 @@
 // The rows one part of a gateway batch writes, each inside `apply`'s transaction.
-import type { IngestBatch } from '@routly/contract';
+import { faultOf, type IngestBatch } from '@routly/contract';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -74,6 +74,7 @@ export async function writeEvents(
         speedKmh: row.speedKmh,
         lat: row.lat,
         lon: row.lon,
+        fault: faultOf(row.type, row.detail) ?? undefined,
       });
   }
   return { count, moments };

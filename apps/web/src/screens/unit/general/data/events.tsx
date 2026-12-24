@@ -97,7 +97,7 @@ const CELLS: Record<
   route: { trip: (t) => [t.startAddress, t.endAddress].filter(Boolean).join(' → ') || null },
   purpose: { trip: (t) => (t.purpose ? PURPOSE[t.purpose] : null) },
   note: { trip: (t) => t.note },
-  type: { task: (e) => eventName(e.type) },
+  type: { task: (e) => eventName(e.type, e.detail) },
   status: {
     task: (e) => (
       <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>

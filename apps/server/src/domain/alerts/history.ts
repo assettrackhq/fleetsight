@@ -1,6 +1,6 @@
 // One alert, saved or a draft, run over one unit's stored history with its actions off: what would
 // have fired. Everything is read and kept in memory; no firing, action, interval or state is written.
-import type { AlertTest } from '@routly/contract';
+import { type AlertTest, faultOf } from '@routly/contract';
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { rowsToMessages } from 'fleet-telematics-engine';
 import {
@@ -183,6 +183,7 @@ async function fromEvents(unit: Unit, draft: Draft, from: Date, to: Date): Promi
     speedKmh: row.speedKmh,
     lat: row.lat,
     lon: row.lon,
+    fault: faultOf(row.type, row.detail) ?? undefined,
   }));
   const { stateAt } = await import('../ingest/index.js');
   const hearing = new Map([[unit.id, [{ ...draft, id: TEST_ALERT }]]]);

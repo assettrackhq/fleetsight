@@ -197,6 +197,24 @@ Signal (`jt808.0x30`). Streamax N9M gives Ignition (`engine.ignition.status`), S
 (`gsm.signal.level`) and Power (`external.powersource.voltage / 100`, V); its decoder sends no
 mileage, so its template has no Mileage entry.
 
+### Faults of a Streamax N9M recorder
+
+Every N9M alarm sets a parameter, true at its start and false at its end, for a sensor to read. The
+start of a fault also raises `device_fault`, with the same name in `detail.reason`:
+
+| ALARMTYPE | `detail.reason`                   | Shown as                  |
+| --------- | --------------------------------- | ------------------------- |
+| 0         | `video.loss.alarm`                | Video loss                |
+| 1         | `video.blind.alarm`               | Camera covered            |
+| 3         | `storage.media.malfunction`       | Storage malfunction       |
+| 9         | `low.voltage.alarm`               | Low voltage               |
+| 21        | `gnss.antenna.disconnected.alarm` | GNSS antenna disconnected |
+| 38        | `shutdown.alarm`                  | Illegal power-off         |
+| 55, 105   | `gnss.failure.alarm`              | GNSS failure              |
+
+Only 105 is confirmed by a capture. ADAS and DSM alarms (56) report the driver or the road, so they
+stay parameters. An alert on `device_fault` takes every fault unless its `faults` name some.
+
 ## What the server does with them
 
 - Every unit gets its protocol's default sensors, keeping the ids `ignition`, `odometer` and

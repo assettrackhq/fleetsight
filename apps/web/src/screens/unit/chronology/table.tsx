@@ -66,7 +66,7 @@ function rowsOf(legs: Leg[]): Row[] {
       fromKnown: true,
       end: null,
       ongoing: false,
-      title: eventName(e.type),
+      title: eventName(e.type, e.detail),
       place: e.address,
       km: null,
       status: e.reviewStatus,

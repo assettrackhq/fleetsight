@@ -26,6 +26,20 @@ type n9mAlarmKey struct {
 // n9mDeviceFault is the one event type N9M alarms raise.
 const n9mDeviceFault = "device_fault"
 
+// n9mFaults are the parameters of n9mAlarmNames that say the recorder, a camera or its power is
+// at fault: the start of such an alarm raises n9mDeviceFault with the name as detail.reason.
+// ADAS and DSM alarms (type 56) report the driver or the road, so none of them is here. Each
+// name is in packages/contract/fixtures/device-faults.json.
+var n9mFaults = map[string]bool{
+	"video.loss.alarm":                true,
+	"video.blind.alarm":               true,
+	"storage.media.malfunction":       true,
+	"gnss.antenna.disconnected.alarm": true,
+	"gnss.failure.alarm":              true,
+	"low.voltage.alarm":               true,
+	"shutdown.alarm":                  true,
+}
+
 // n9mAlarmNames maps each Streamax N9M alarm to the standard parameter whose boolean is
 // true on start (CMDTYPE 1) and false on end (CMDTYPE 0). A code with no row, including a
 // type 56 with a missing or unlisted ST, raises alarm.event instead and is still left to
@@ -567,14 +581,15 @@ func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
 	return at
 }
 
-// N9MAlarm reads the start of an alarm into a contract event; the end returns false. The key
-// carries EVTUUID so a resent alarm dedupes. A valid position on the alarm places it there;
-// otherwise it stays at the link's last frame.
+// N9MAlarm reads the start of a fault into a contract event that names it; an end, and an alarm
+// that is no fault, return false. The key carries EVTUUID so a resent alarm dedupes. A valid
+// position on the alarm places it there; otherwise it stays at the link's last frame.
 func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
-	if !a.Start || a.Type != 105 {
+	name, _ := n9mAlarmKeyOf(a)
+	fault := n9mAlarmNames[name]
+	if !a.Start || !n9mFaults[fault] {
 		return contract.Event{}, false
 	}
-	kind := n9mDeviceFault
 	f.ReceivedAt = d.Now()
 	f.OccurredAt = d.n9mAlarmTime(f.Ident, a)
 	if p := a.Position; p != nil && p.Valid {
@@ -587,7 +602,8 @@ func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
 		f.OccurredAt = f.ReceivedAt
 	}
 	key := f.Ident + ":n9m:" + a.UUID
-	e := f.event(key, kind, "n9m/"+strconv.Itoa(a.Type))
+	e := f.event(key, n9mDeviceFault, "n9m/"+strconv.Itoa(a.Type))
+	e.Detail = map[string]any{"reason": fault}
 	e.UTC = true
 	return e, true
 }

@@ -224,6 +224,43 @@ func TestN9MAlarm105KeepsItsEventAndAddsPosition(t *testing.T) {
 	}
 }
 
+// A covered camera and a lost video signal reach the platform as two faults, a resend under the
+// key of the first copy.
+func TestN9MFaultsReachThePlatformByName(t *testing.T) {
+	t.Parallel()
+	addr, plat, _ := newRig(t)
+	c, _ := connectTestRecorder(t, addr)
+
+	faults := map[string]string{
+		"6f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a51": "video.loss.alarm",
+		"6f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a52": "video.blind.alarm",
+	}
+	for uuid, name := range faults {
+		code := 0
+		if name == "video.blind.alarm" {
+			code = 1
+		}
+		frame := syntheticAlarmFrame(code, 1, 1, uuid, 1739870205, "", "")
+		sendJSON(t, c, frame)
+		sendJSON(t, c, frame)
+	}
+	eventually(t, "both faults and their resends", func() bool {
+		plat.mu.Lock()
+		defer plat.mu.Unlock()
+		seen := map[string]int{}
+		for _, b := range plat.batches {
+			for _, e := range b.Events {
+				for uuid, name := range faults {
+					if e.Type == "device_fault" && e.Key == "00D204C553:n9m:"+uuid && e.Detail["reason"] == name {
+						seen[name]++
+					}
+				}
+			}
+		}
+		return seen["video.loss.alarm"] == 2 && seen["video.blind.alarm"] == 2
+	})
+}
+
 func TestN9MAlarmTimesDoNotCollide(t *testing.T) {
 	t.Parallel()
 	addr, plat, _ := newRig(t)

@@ -67,6 +67,7 @@
   "settings_field_current_password": "Current password",
   "settings_field_email_placeholder": "name@company.com",
   "settings_field_event_types": "Event types",
+  "settings_field_device_faults": "Device faults",
   "settings_field_host": "Host",
   "settings_field_import_paste": "Paste rows from a spreadsheet, headers first",
   "settings_field_in_this_browser": "In this browser",

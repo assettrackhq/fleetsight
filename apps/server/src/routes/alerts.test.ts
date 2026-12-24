@@ -227,6 +227,27 @@ it('refuses an alert that names what is not there, or what the engine cannot rea
     }),
   ).toContain('somebody');
 
+  /// A fault is one the catalog names, and only a device fault has one.
+  const faults = (types: string[], ...named: string[]) =>
+    ({ trigger: { kind: 'event', types, faults: named }, edges: ['start'], timing: {} }) as const;
+  expect(await refusal(faults(['device_fault'], 'wheel.off'))).toContain('trigger.faults');
+  expect(await refusal(faults(['device_fault']))).toContain('trigger.faults');
+  expect(await refusal(faults(['fatigue'], 'video.loss.alarm'))).toContain('device_fault');
+  const narrowed = await call('POST', '/v1/alerts', asOwner, {
+    ...speeding,
+    ...faults(['device_fault'], 'video.blind.alarm'),
+  });
+  expect(narrowed.status).toBe(201);
+  const kept = (await narrowed.json()) as { id: string; trigger: unknown };
+  expect(kept.trigger).toEqual(faults(['device_fault'], 'video.blind.alarm').trigger);
+  const replaced = await call('PUT', `/v1/alerts/${kept.id}`, asOwner, {
+    ...speeding,
+    ...faults(['device_fault'], 'wheel.off'),
+  });
+  expect(replaced.status).toBe(400);
+  const after = await call('GET', `/v1/alerts/${kept.id}`, asOwner);
+  expect(await after.json()).toMatchObject({ trigger: kept.trigger });
+
   /// A sensor is named as the units it covers have it, or by a type a unit holds one of.
   const door = { kind: 'sensor', sensor: 'Door', test: 'on' };
   expect(await refusal({ trigger: door, units: { unitIds: ['van'], groupIds: [] } })).toContain(

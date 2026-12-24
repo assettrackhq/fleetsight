@@ -83,7 +83,7 @@ export function ChronologyMap({
                 tone: e.id === open ? 'danger' : 'warning',
                 kind: 'event',
                 title: m.common_tip_event_at({
-                  event: eventName(e.type),
+                  event: eventName(e.type, e.detail),
                   time: stamp(e.occurredAt),
                 }),
                 onClick: () => onOpen({ kind: 'task', id: e.id }),
@@ -140,7 +140,10 @@ export function ChronologyMap({
           ticks={tasks.map((e) => ({
             id: e.id,
             at: Date.parse(e.occurredAt),
-            title: m.common_tip_event_at({ event: eventName(e.type), time: stamp(e.occurredAt) }),
+            title: m.common_tip_event_at({
+              event: eventName(e.type, e.detail),
+              time: stamp(e.occurredAt),
+            }),
           }))}
           t={t}
           scope={scope}

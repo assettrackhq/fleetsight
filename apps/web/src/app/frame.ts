@@ -45,7 +45,7 @@ export function useConsoleHits(query: string, me: Me): Hit[] {
   const events: Hit[] = searching
     ? (found?.events ?? []).map((row) => ({
         key: `event-${row.event.id}`,
-        label: eventName(row.event.type),
+        label: eventName(row.event.type, row.event.detail),
         note: `${row.vehicleName ?? row.event.ident} · ${when(row.event.occurredAt)}`,
         to: `/events/${row.event.id}`,
         group: m.common_term_tasks(),

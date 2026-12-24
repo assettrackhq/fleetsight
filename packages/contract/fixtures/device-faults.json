@@ -1,0 +1,10 @@
+[
+  "video.loss.alarm",
+  "video.blind.alarm",
+  "storage.media.malfunction",
+  "gnss.antenna.disconnected.alarm",
+  "gnss.failure.alarm",
+  "low.voltage.alarm",
+  "shutdown.alarm",
+  "jamming"
+]

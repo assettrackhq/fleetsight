@@ -1,6 +1,13 @@
 // Moments fire as they are stored: an event received and a camera-health reason beginning or
 // clearing, each once, checked against the alert's filters at the moment's own time.
-import type { AlertAction, AlertBody, IngestBatch, IngestPosition } from '@routly/contract';
+import {
+  type AlertAction,
+  type AlertBody,
+  DEVICE_FAULTS,
+  faultName,
+  type IngestBatch,
+  type IngestPosition,
+} from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /// Set to make the next firing of a camera moment throw, as a database gone away would.
@@ -22,7 +29,7 @@ vi.mock('./moments.js', async (original) => {
 const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
 vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, event, vehicle, zone } = await import(
+const { alert, alertAction, alertFiring, event, organization, vehicle, zone } = await import(
   '../../db/schema.js'
 );
 const { runFirings } = await import('./act.js');
@@ -35,7 +42,9 @@ const { sweep } = await import('../../jobs/retention.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { asc, eq, sql } = await import('drizzle-orm');
+const { asc, eq, inArray, sql } = await import('drizzle-orm');
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
+const { valuesOf } = await import('./values.js');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
@@ -159,6 +168,85 @@ it('hears a covered lens under its retired name, sent now or queued before an up
     ['start', 10, 'fired'],
     ['start', 20, 'fired'],
   ]);
+});
+
+it('tells every device fault apart by the reason its gateway names', async () => {
+  await unit('fault');
+  const units = only('fault');
+  const types = ['device_fault'];
+  const any = await made({ trigger: { kind: 'event', types }, units });
+  const each = new Map<string, string>();
+  for (const fault of DEVICE_FAULTS)
+    each.set(fault, await made({ trigger: { kind: 'event', types, faults: [fault] }, units }));
+  const events = [...DEVICE_FAULTS, 'wheel.off'].map((reason, i) =>
+    alarm('fault', `d-${i}`, 10 * (i + 1), { type: 'device_fault', detail: { reason } }),
+  );
+  events.push(alarm('fault', 'd-bare', 200, { type: 'device_fault' }));
+  await send({ events }, 200);
+  await send({ events }, 201);
+
+  /// A reason the catalog lacks, and none at all, reach only the alert that takes any fault.
+  expect(await firings(any)).toHaveLength(events.length);
+  for (const [i, fault] of DEVICE_FAULTS.entries()) {
+    const heard = await firings(each.get(fault) ?? '');
+    expect(heard).toMatchObject([{ at: at(10 * (i + 1)), status: 'fired', trigger: { fault } }]);
+    const [firing] = heard;
+    if (!firing) throw new Error(`${fault} fired nothing`);
+    expect((await valuesOf(firing, null)).event).toBe(`Device fault: ${faultName(fault)}`);
+  }
+});
+
+it('leaves the other types beside a narrowed device fault alone', async () => {
+  await unit('mixed');
+  const id = await made({
+    trigger: { kind: 'event', types: ['fatigue', 'device_fault'], faults: ['video.blind.alarm'] },
+    units: only('mixed'),
+  });
+  const fault = (key: string, second: number, reason: string) =>
+    alarm('mixed', key, second, { type: 'device_fault', detail: { reason } });
+  await send(
+    {
+      events: [
+        alarm('mixed', 'm-1', 10),
+        fault('m-2', 20, 'video.loss.alarm'),
+        fault('m-3', 30, 'video.blind.alarm'),
+      ],
+    },
+    30,
+  );
+  expect(await seen(id)).toEqual([
+    ['start', 10, 'fired'],
+    ['start', 30, 'fired'],
+  ]);
+});
+
+it("fires a device fault for its own organisation's alerts only", async () => {
+  await acrossOrgs(() =>
+    db.insert(organization).values([
+      { id: 'df-a', name: 'A' },
+      { id: 'df-b', name: 'B' },
+    ]),
+  );
+  const trigger = {
+    kind: 'event' as const,
+    types: ['device_fault'],
+    faults: ['video.loss.alarm' as const],
+  };
+  const a = await withOrg('df-a', async () => {
+    await unit('df-cam');
+    return await made({ trigger });
+  });
+  const b = await withOrg('df-b', () => made({ trigger }));
+  const lost = { type: 'device_fault', detail: { reason: 'video.loss.alarm' } };
+  await withOrg('df-a', () => send({ events: [alarm('df-cam', 'o-1', 10, lost)] }, 10));
+  const heard = await acrossOrgs(() =>
+    db
+      .select({ alert: alertFiring.alertId, org: alertFiring.orgId })
+      .from(alertFiring)
+      .where(inArray(alertFiring.alertId, [a, b])),
+  );
+  expect(heard).toEqual([{ alert: a, org: 'df-a' }]);
+  expect(await withOrg('df-b', () => firings(a))).toEqual([]);
 });
 
 it('holds an event to its channel', async () => {

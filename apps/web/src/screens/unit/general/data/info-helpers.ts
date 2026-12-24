@@ -57,7 +57,7 @@ export function marksFor({
                 ...spot,
                 tone: 'warning' as const,
                 kind: 'event' as const,
-                title: eventName(event.type),
+                title: eventName(event.type, event.detail),
                 onClick: () => onTask(event.id),
               },
             ]

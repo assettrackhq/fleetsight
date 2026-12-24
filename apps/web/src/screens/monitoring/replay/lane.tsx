@@ -212,7 +212,7 @@ export function UnitLane({
                 id: e.id,
                 at,
                 title: m.common_tip_event_at({
-                  event: eventName(e.type),
+                  event: eventName(e.type, e.detail),
                   time: stamp(e.occurredAt),
                 }),
               },
