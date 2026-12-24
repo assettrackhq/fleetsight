@@ -1,0 +1,406 @@
+// An N9M unit's alarm and SD card defaults: what they read, how alarms end and recover, and how
+// alerts see them without a position.
+import type { AlertBody, IngestBatch, IngestPosition } from '@routly/contract';
+import { asc, eq } from 'drizzle-orm';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { alert, alertFiring, event, vehicle } = await import('../../db/schema.js');
+const { ingestBatch } = await import('./ingest.js');
+const { latestReadings, sensorSeries } = await import('./index.js');
+const { saveAlert } = await import('../alerts/index.js');
+const sensors = await import('../sensors/index.js');
+const { HANDLERS } = await import('../../mcp/handlers.js');
+const { pendingReplays, requestReplay, runReplays } = await import(
+  '../../adapters/engine/index.js'
+);
+
+const START = Date.UTC(2026, 4, 4, 8, 0, 0);
+const S = 1_000;
+const at = (second: number) => new Date(START + second * S);
+const iso = (second: number) => at(second).toISOString();
+
+function position(
+  ident: string,
+  second: number,
+  params: Record<string, number | string | boolean> = {},
+  placed = true,
+): IngestPosition {
+  return {
+    ident,
+    timestamp: iso(second),
+    receivedAt: iso(second),
+    'position.latitude': placed ? 59.33 : 0,
+    'position.longitude': placed ? 18.06 : 0,
+    'position.speed': placed ? 20 : 0,
+    'position.direction': 0,
+    'position.altitude': 20,
+    params: { 'position.valid': placed, ...params },
+  };
+}
+
+async function send(part: Partial<IngestBatch>, second: number) {
+  vi.setSystemTime(at(second + 5));
+  return ingestBatch({
+    gateway: 't',
+    sentAt: new Date().toISOString(),
+    ...part,
+  } as IngestBatch);
+}
+
+async function n9m(id: string, patch: Partial<typeof vehicle.$inferInsert> = {}) {
+  await db.insert(vehicle).values({
+    id,
+    ident: id,
+    name: id,
+    protocol: 'n9m',
+    ...patch,
+  });
+}
+
+const TASK = { kind: 'task', assignee: null, note: '' } as const;
+const body = (
+  trigger: AlertBody['trigger'],
+  edges: AlertBody['edges'] = ['start', 'end'],
+): AlertBody => ({
+  name: 'Test',
+  level: 'high',
+  actions: [TASK],
+  edges,
+  trigger,
+});
+
+async function made(template: AlertBody, id: string) {
+  const saved = await saveAlert(
+    { ...template, units: { unitIds: [id], groupIds: [] } },
+    { id: null, name: 'Tester' },
+  );
+  if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+  await db
+    .update(alert)
+    .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, saved.id));
+  return saved.id;
+}
+
+const seen = async (alertId: string) =>
+  (
+    await db
+      .select()
+      .from(alertFiring)
+      .where(eq(alertFiring.alertId, alertId))
+      .orderBy(asc(alertFiring.at), asc(alertFiring.edge))
+  ).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]);
+
+const readingOf = async (id: string, key: string) =>
+  ((await latestReadings(id)) ?? []).find((s) => s.key === key);
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => vi.useRealTimers());
+
+it('gives a new N9M unit the added sensors, and a never-sent parameter reads N/A not OK', async () => {
+  await n9m('n9m-new');
+  const config = await sensors.listSensors('n9m-new');
+  const defs = new Map((config?.sensors ?? []).map((s) => [s.id, s]));
+  expect(defs.get('gnssFailure')).toMatchObject({
+    type: 'customDigital',
+    formula: 'gnss.failure.alarm',
+    digital: { on: { word: 'Active', tone: 'red' }, off: { word: 'Off', tone: 'neutral' } },
+  });
+  expect(defs.get('shutdown')).toMatchObject({
+    type: 'customDigital',
+    formula: 'shutdown.alarm ?? false',
+  });
+  expect(defs.get('storage')).toMatchObject({
+    type: 'storage',
+    formula: 'storage.media.malfunction',
+    digital: { on: { word: 'Fault', tone: 'red' }, off: { word: 'OK', tone: 'neutral' } },
+  });
+  expect(defs.get('card1Free')).toMatchObject({
+    type: 'custom',
+    formula: 'storage.media.free.size.1 / storage.media.total.size.1 * 100',
+    unit: '%',
+  });
+  expect(defs.get('card2Free')).toMatchObject({
+    type: 'custom',
+    formula: 'storage.media.free.size.2 / storage.media.total.size.2 * 100',
+    unit: '%',
+  });
+
+  // Card 1 lacks its total; card 2 has a total of zero. Alarm keys were never sent.
+  await send(
+    {
+      positions: [
+        position('n9m-new', 0, {
+          'storage.media.free.size.1': 50,
+          'storage.media.free.size.2': 5,
+          'storage.media.total.size.2': 0,
+        }),
+      ],
+    },
+    0,
+  );
+  for (const key of [
+    'gnssFailure',
+    'videoLoss',
+    'videoBlind',
+    'lowVoltage',
+    'emergency',
+    'storage',
+  ])
+    expect(await readingOf('n9m-new', key)).toMatchObject({
+      value: 'N/A',
+      state: null,
+      raw: null,
+    });
+  expect((await readingOf('n9m-new', 'gnssFailure'))?.tone).toBeUndefined();
+  expect(await readingOf('n9m-new', 'card1Free')).toMatchObject({ value: 'N/A', raw: null });
+  expect(await readingOf('n9m-new', 'card2Free')).toMatchObject({ value: 'N/A', raw: null });
+  // Power off is the one sensor whose fallback makes a never-sent alarm read Off.
+  expect(await readingOf('n9m-new', 'shutdown')).toMatchObject({ state: 'Off', raw: 0 });
+
+  // The MCP answer reports the same reading for the power-off fallback and a never-sent alarm.
+  const answer = await HANDLERS.read_sensors!.run({ unitId: 'n9m-new' }, { key: null });
+  const readings = (answer.structuredContent as { readings: Record<string, unknown>[] }).readings;
+  expect(readings.find((r) => r.key === 'shutdown')).toMatchObject({ state: 'Off', raw: 0 });
+  expect(readings.find((r) => r.key === 'videoLoss')).toMatchObject({ value: 'N/A', raw: null });
+});
+
+it('reads card percentages and keeps an alarm on between messages until its end turns it off', async () => {
+  await n9m('n9m-values');
+  await send(
+    {
+      positions: [
+        position('n9m-values', 0, {
+          'video.loss.alarm': true,
+          'storage.media.malfunction': true,
+          'storage.media.free.size.1': 57646514176,
+          'storage.media.total.size.1': 63149441024,
+          'storage.media.free.size.2': 1,
+          'storage.media.total.size.2': 3,
+        }),
+      ],
+    },
+    0,
+  );
+  expect(await readingOf('n9m-values', 'videoLoss')).toMatchObject({
+    state: 'Active',
+    tone: 'red',
+    raw: 1,
+    at: iso(0),
+  });
+  expect(await readingOf('n9m-values', 'storage')).toMatchObject({
+    state: 'Fault',
+    tone: 'red',
+    raw: 1,
+  });
+  expect(await readingOf('n9m-values', 'card1Free')).toMatchObject({ value: '91.3 %' });
+  expect(await readingOf('n9m-values', 'card2Free')).toMatchObject({ value: '33.3 %' });
+
+  // A regular message between start and end carries no alarm key; the last valid reading holds on.
+  await send({ positions: [position('n9m-values', 10, { 'engine.ignition.status': true })] }, 10);
+  expect(await readingOf('n9m-values', 'videoLoss')).toMatchObject({
+    state: 'Active',
+    at: iso(0),
+  });
+
+  await send(
+    {
+      positions: [
+        position('n9m-values', 20, {
+          'video.loss.alarm': false,
+          'storage.media.malfunction': false,
+        }),
+      ],
+    },
+    20,
+  );
+  expect(await readingOf('n9m-values', 'videoLoss')).toMatchObject({
+    state: 'Off',
+    raw: 0,
+    at: iso(20),
+  });
+  expect((await readingOf('n9m-values', 'videoLoss'))?.tone).toBeUndefined();
+  expect(await readingOf('n9m-values', 'storage')).toMatchObject({ state: 'OK', raw: 0 });
+  expect((await readingOf('n9m-values', 'storage'))?.tone).toBeUndefined();
+
+  const series = await sensorSeries('n9m-values', START, START + 30 * S);
+  if (!series || 'error' in series) throw new Error('no series');
+  expect(series.points.map((p) => p.values.videoLoss)).toEqual([1, undefined, 0]);
+});
+
+it('returns Power off to off on the first regular status after a shutdown, live and recomputed, firing once', async () => {
+  await n9m('n9m-shutdown');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Power off', test: 'on' }, ['start']),
+    'n9m-shutdown',
+  );
+  // Ignition off, then a shutdown alarm, then 35 minutes of silence and regular statuses.
+  await send({ positions: [position('n9m-shutdown', 0, { 'engine.ignition.status': false })] }, 0);
+  await send(
+    {
+      positions: [
+        position('n9m-shutdown', 10, {
+          'engine.ignition.status': false,
+          'shutdown.alarm': true,
+        }),
+      ],
+    },
+    10,
+  );
+  expect(await readingOf('n9m-shutdown', 'shutdown')).toMatchObject({
+    state: 'Active',
+    tone: 'red',
+    raw: 1,
+    at: iso(10),
+  });
+  const during = await HANDLERS.read_sensors!.run({ unitId: 'n9m-shutdown' }, { key: null });
+  expect(
+    (during.structuredContent as { readings: Record<string, unknown>[] }).readings.find(
+      (r) => r.key === 'shutdown',
+    ),
+  ).toMatchObject({ state: 'Active', raw: 1, at: iso(10) });
+
+  const back = 10 + 35 * 60;
+  await send(
+    {
+      positions: [
+        position('n9m-shutdown', back, {
+          'engine.ignition.status': false,
+          'external.powersource.voltage': 1240,
+        }),
+      ],
+    },
+    back,
+  );
+  await send(
+    {
+      positions: [position('n9m-shutdown', back + 10, { 'engine.ignition.status': false })],
+    },
+    back + 10,
+  );
+  expect(await readingOf('n9m-shutdown', 'shutdown')).toMatchObject({
+    state: 'Off',
+    raw: 0,
+    at: iso(back + 10),
+  });
+  const after = await HANDLERS.read_sensors!.run({ unitId: 'n9m-shutdown' }, { key: null });
+  expect(
+    (after.structuredContent as { readings: Record<string, unknown>[] }).readings.find(
+      (r) => r.key === 'shutdown',
+    ),
+  ).toMatchObject({ state: 'Off', raw: 0, at: iso(back + 10) });
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  const live = await sensorSeries('n9m-shutdown', START, START + (back + 20) * S, true);
+  if (!live || 'error' in live) throw new Error('no series');
+  const liveValues = live.points.map((p) => p.values.shutdown);
+  expect(liveValues).toEqual([0, 1, 0, 0]);
+
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await requestReplay('n9m-shutdown', new Date(0));
+  for (let n = 0; n < 50 && (await pendingReplays(['n9m-shutdown'])).has('n9m-shutdown'); n += 1)
+    await runReplays(at(back + 30));
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  const replayed = await sensorSeries('n9m-shutdown', START, START + (back + 20) * S, true);
+  if (!replayed || 'error' in replayed) throw new Error('no replayed series');
+  expect(replayed.points.map((p) => p.values.shutdown)).toEqual(liveValues);
+});
+
+it('keeps an SD fault and a GPS failure on through a network drop and a new session', async () => {
+  await n9m('n9m-drop');
+  await send(
+    {
+      positions: [
+        position('n9m-drop', 0, {
+          'storage.media.malfunction': true,
+          'gnss.failure.alarm': true,
+        }),
+      ],
+    },
+    0,
+  );
+  await send(
+    {
+      log: [
+        {
+          ident: 'n9m-drop',
+          at: iso(100),
+          event: 'session.opened',
+          protocol: 'n9m',
+        },
+      ],
+    },
+    100,
+  );
+  await send(
+    {
+      positions: [
+        position('n9m-drop', 110, {
+          'engine.ignition.status': true,
+          'external.powersource.voltage': 1240,
+        }),
+      ],
+    },
+    110,
+  );
+  expect(await readingOf('n9m-drop', 'storage')).toMatchObject({ state: 'Fault', raw: 1 });
+  expect(await readingOf('n9m-drop', 'gnssFailure')).toMatchObject({ state: 'Active', raw: 1 });
+});
+
+it('makes no events or alerts by itself, and an alert reads an alarm from a message without a position', async () => {
+  await n9m('n9m-quiet');
+  const alertsBefore = await db.select().from(alert);
+  await send(
+    {
+      positions: [
+        position(
+          'n9m-quiet',
+          0,
+          { 'video.loss.alarm': true, 'storage.media.malfunction': true },
+          false,
+        ),
+      ],
+    },
+    0,
+  );
+  expect(await db.select().from(event).where(eq(event.vehicleId, 'n9m-quiet'))).toEqual([]);
+  expect(await db.select().from(alert)).toHaveLength(alertsBefore.length);
+  expect(await db.select().from(alertFiring).where(eq(alertFiring.vehicleId, 'n9m-quiet'))).toEqual(
+    [],
+  );
+
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }, ['start']),
+    'n9m-quiet',
+  );
+  await send({ positions: [position('n9m-quiet', 10, { 'video.loss.alarm': false }, false)] }, 10);
+  await send({ positions: [position('n9m-quiet', 20, { 'video.loss.alarm': true }, false)] }, 20);
+  expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
+});
+
+it('does not bring a deleted N9M sensor back when the unit opens a new session', async () => {
+  await n9m('n9m-delete', { protocol: null, expectedProtocol: 'n9m' });
+  const listed = await sensors.listSensors('n9m-delete');
+  const loss = listed?.sensors.find((s) => s.id === 'videoLoss');
+  if (!loss) throw new Error('no video loss sensor');
+  await sensors.deleteSensor('n9m-delete', loss.id);
+
+  await send(
+    {
+      log: [
+        {
+          ident: 'n9m-delete',
+          at: iso(0),
+          event: 'session.opened',
+          protocol: 'n9m',
+        },
+      ],
+    },
+    0,
+  );
+  const after = await sensors.listSensors('n9m-delete');
+  expect(after?.sensors.some((s) => s.id === 'videoLoss')).toBe(false);
+  expect(after?.sensors.some((s) => s.id === 'gnssFailure')).toBe(true);
+  const unit = (await db.select().from(vehicle).where(eq(vehicle.id, 'n9m-delete')))[0];
+  expect(unit?.protocol).toBe('n9m');
+});

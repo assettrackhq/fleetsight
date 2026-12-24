@@ -96,6 +96,16 @@ const ON_OFF: SensorDef['digital'] = {
   off: { word: 'Off', tone: 'neutral' },
 };
 
+const ACTIVE: SensorDef['digital'] = {
+  on: { word: 'Active', tone: 'red' },
+  off: { word: 'Off', tone: 'neutral' },
+};
+
+const FAULT: SensorDef['digital'] = {
+  on: { word: 'Fault', tone: 'red' },
+  off: { word: 'OK', tone: 'neutral' },
+};
+
 /** The server's default sensors per protocol (app.default_sensors), over the raw parameter keys. */
 const DEFAULTS: Record<
   'jt808' | 'teltonika' | 'n9m',
@@ -131,13 +141,45 @@ const PARAMETERS: Record<'jt808' | 'teltonika' | 'n9m', string[]> = {
   teltonika: ['teltonika.16', 'teltonika.21', 'teltonika.239', 'teltonika.66'],
   n9m: [
     'device.temperature',
+    'emergency.alarm',
     'engine.ignition.status',
     'external.powersource.voltage',
-    'gsm.signal.level',
+    'gnss.failure.alarm',
     'gnss.status',
+    'gsm.signal.level',
+    'low.voltage.alarm',
+    'shutdown.alarm',
+    'storage.media.free.size.1',
+    'storage.media.free.size.2',
+    'storage.media.malfunction',
+    'storage.media.total.size.1',
+    'storage.media.total.size.2',
+    'video.blind.alarm',
     'video.channel.bitmask',
+    'video.loss.alarm',
   ],
 };
+
+const N9M_ALARMS: [string, string, string][] = [
+  ['gnssFailure', 'GPS failure', 'gnss.failure.alarm'],
+  ['shutdown', 'Power off', 'shutdown.alarm ?? false'],
+  ['videoLoss', 'Video loss', 'video.loss.alarm'],
+  ['videoBlind', 'Camera covered', 'video.blind.alarm'],
+  ['lowVoltage', 'Low voltage', 'low.voltage.alarm'],
+  ['emergency', 'Emergency', 'emergency.alarm'],
+];
+const N9M_CARDS: [string, string, string][] = [
+  [
+    'card1Free',
+    'Card 1 free space',
+    'storage.media.free.size.1 / storage.media.total.size.1 * 100',
+  ],
+  [
+    'card2Free',
+    'Card 2 free space',
+    'storage.media.free.size.2 / storage.media.total.size.2 * 100',
+  ],
+];
 
 /** A protocol's seeded defaults and its parameters; a unit of unknown protocol has the system ones. */
 export function defaultsOf(protocol: Unit['protocol']): SensorDefs {
@@ -152,7 +194,20 @@ export function defaultsOf(protocol: Unit['protocol']): SensorDefs {
     def('heading', 'Heading', 'system', 'position.direction', '°', 'dot'),
     ...(f.odometer ? [def('odometer', 'Odometer', 'mileage', f.odometer, 'km', 'milestone')] : []),
     ...(protocol === 'n9m'
-      ? [def('power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug')]
+      ? [
+          def('power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug'),
+          ...N9M_ALARMS.map(([id, name, formula]) => ({
+            ...def(id, name, 'customDigital', formula, '', 'power'),
+            digital: ACTIVE,
+          })),
+          {
+            ...def('storage', 'Storage', 'storage', 'storage.media.malfunction', '', 'hardDrive'),
+            digital: FAULT,
+          },
+          ...N9M_CARDS.map(([id, name, formula]) =>
+            def(id, name, 'custom', formula, '%', 'hardDrive'),
+          ),
+        ]
       : []),
     ...(protocol === 'teltonika'
       ? [

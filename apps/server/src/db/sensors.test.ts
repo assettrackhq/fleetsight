@@ -45,6 +45,14 @@ const JT808 = [
   heading,
   odometer('jt808.0x01 / 10'),
 ];
+const ALARM = (id: string, name: string, formula: string) => [
+  id,
+  name,
+  'customDigital',
+  formula,
+  '',
+  'power',
+];
 const N9M = [
   speed,
   ignition('engine.ignition.status'),
@@ -53,6 +61,29 @@ const N9M = [
   altitude,
   heading,
   ['power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug'],
+  ALARM('gnssFailure', 'GPS failure', 'gnss.failure.alarm'),
+  ALARM('shutdown', 'Power off', 'shutdown.alarm ?? false'),
+  ALARM('videoLoss', 'Video loss', 'video.loss.alarm'),
+  ALARM('videoBlind', 'Camera covered', 'video.blind.alarm'),
+  ALARM('lowVoltage', 'Low voltage', 'low.voltage.alarm'),
+  ALARM('emergency', 'Emergency', 'emergency.alarm'),
+  ['storage', 'Storage', 'storage', 'storage.media.malfunction', '', 'hardDrive'],
+  [
+    'card1Free',
+    'Card 1 free space',
+    'custom',
+    'storage.media.free.size.1 / storage.media.total.size.1 * 100',
+    '%',
+    'hardDrive',
+  ],
+  [
+    'card2Free',
+    'Card 2 free space',
+    'custom',
+    'storage.media.free.size.2 / storage.media.total.size.2 * 100',
+    '%',
+    'hardDrive',
+  ],
 ];
 const of = async (id: string) =>
   (await db.select().from(sensor).where(eq(sensor.vehicleId, id)).orderBy(sensor.position)).map(
@@ -182,4 +213,46 @@ it('leaves the sensors of a unit that follows a template', async () => {
     sql`SELECT app.learn_sensors(org_id, id, 'teltonika') FROM vehicle WHERE id = 's-1'`,
   );
   expect(await of('s-1')).toEqual(GPS);
+});
+
+it('counts the old and new N9M seeded sets as untouched', async () => {
+  const learn = (protocol: string) =>
+    db.execute(
+      sql`SELECT app.learn_sensors(org_id, id, ${protocol}) AS changed FROM vehicle WHERE id = 's-1'`,
+    );
+  await db.insert(vehicle).values({ id: 's-1', ident: 's-1', name: 'S' });
+  await db.delete(sensor).where(eq(sensor.vehicleId, 's-1'));
+  await db.execute(sql`INSERT INTO sensor (org_id, vehicle_id, id, position, name, type, formula, unit, icon, digital)
+    SELECT v.org_id, v.id, d.id, d.position, d.name, d.type, d.formula, d.unit, d.icon, d.digital
+    FROM vehicle v, app.default_sensors('n9m') d
+    WHERE v.id = 's-1' AND d.id NOT IN (
+      'gnssFailure', 'shutdown', 'videoLoss', 'videoBlind', 'lowVoltage', 'emergency',
+      'storage', 'card1Free', 'card2Free')`);
+  const old = await of('s-1');
+  expect(old).toEqual(N9M.slice(0, 7));
+  const learnedOld = (await learn('n9m')) as unknown as { rows: { changed: boolean }[] };
+  expect(learnedOld.rows[0]?.changed).toBe(true);
+  expect(await of('s-1')).toEqual(N9M);
+  const learnedNew = (await learn('n9m')) as unknown as { rows: { changed: boolean }[] };
+  expect(learnedNew.rows[0]?.changed).toBe(false);
+  expect(await of('s-1')).toEqual(N9M);
+});
+
+it('reads N9M alarm words and card health from the console vocabulary', async () => {
+  await db.insert(vehicle).values({ id: 's-1', ident: 's-1', name: 'S', protocol: 'n9m' });
+  const rows = await db.select().from(sensor).where(eq(sensor.vehicleId, 's-1'));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  expect(byId.get('gnssFailure')?.digital).toEqual({
+    on: { word: 'Active', tone: 'red' },
+    off: { word: 'Off', tone: 'neutral' },
+  });
+  expect(byId.get('shutdown')?.digital).toEqual({
+    on: { word: 'Active', tone: 'red' },
+    off: { word: 'Off', tone: 'neutral' },
+  });
+  expect(byId.get('storage')?.digital).toEqual({
+    on: { word: 'Fault', tone: 'red' },
+    off: { word: 'OK', tone: 'neutral' },
+  });
+  expect(byId.get('card1Free')?.unit).toBe('%');
 });

@@ -147,12 +147,37 @@ it('gives a new organisation the EH26 template, and every formula of it compiles
   expect('error' in set ? set.error : null).toBeNull();
 });
 
+const N9M = [
+  ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
+  ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
+  ['Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug', null],
+  ['GPS failure', 'customDigital', 'gnss.failure.alarm', '', 'power', null],
+  ['Power off', 'customDigital', 'shutdown.alarm ?? false', '', 'power', null],
+  ['Video loss', 'customDigital', 'video.loss.alarm', '', 'power', null],
+  ['Camera covered', 'customDigital', 'video.blind.alarm', '', 'power', null],
+  ['Low voltage', 'customDigital', 'low.voltage.alarm', '', 'power', null],
+  ['Emergency', 'customDigital', 'emergency.alarm', '', 'power', null],
+  ['Storage', 'storage', 'storage.media.malfunction', '', 'hardDrive', null],
+  [
+    'Card 1 free space',
+    'custom',
+    'storage.media.free.size.1 / storage.media.total.size.1 * 100',
+    '%',
+    'hardDrive',
+    null,
+  ],
+  [
+    'Card 2 free space',
+    'custom',
+    'storage.media.free.size.2 / storage.media.total.size.2 * 100',
+    '%',
+    'hardDrive',
+    null,
+  ],
+];
+
 it('gives a new organisation the Streamax N9M template over names its recorder sends', async () => {
-  expect(await templateReadings('tpl-a', 'n9m', 'Streamax N9M')).toEqual([
-    ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
-    ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
-    ['Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug', null],
-  ]);
+  expect(await templateReadings('tpl-a', 'n9m', 'Streamax N9M')).toEqual(N9M);
   const set = compileSet(
     templateSensors(
       { id: 'n9m', name: 'Streamax N9M', entries: await entriesOf('tpl-a', 'n9m') },
@@ -231,11 +256,7 @@ it('backfills only N9M into an organisation that deleted seeded templates and en
     expect(await templateIds()).not.toContain('fmb920');
     expect(await templateIds()).toContain('n9m');
     expect((await entriesOf(org)).map((e) => e.id)).not.toContain('storage');
-    expect(await templateReadings(org, 'n9m', 'Streamax N9M')).toEqual([
-      ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
-      ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
-      ['Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug', null],
-    ]);
+    expect(await templateReadings(org, 'n9m', 'Streamax N9M')).toEqual(N9M.slice(0, 3));
   }
 });
 
