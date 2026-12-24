@@ -2,7 +2,7 @@
 // refusals. Part of the `limits` table, kept apart only for its length.
 
 import { num } from './env.js';
-import { HOUR_MS, MINUTE_MS } from './time.js';
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 
 export const apiLimits = {
   http: {
@@ -10,6 +10,17 @@ export const apiLimits = {
     /// route here parses its whole JSON body in memory; a dashboard or brand image is well under
     /// this, while ingest, MCP and tachograph uploads keep their own larger ceilings.
     bodyBytes: num('FS_BODY_MAX_MB', 1) * 1024 * 1024,
+    /// Protects the server: a client has this long to finish its request line and headers. Thirty
+    /// seconds leaves room for a busy mobile network without holding a socket open indefinitely.
+    headersTimeout: num('FS_HTTP_HEADERS_TIMEOUT_SECONDS', 30) * SECOND_MS,
+    /// Protects the server: the whole request, body included, has this long to arrive. Five minutes
+    /// admits the proxy's 64 MB body over a 256 KB/s link in just over four minutes, with time for
+    /// connection overhead. Node stops receiving at the deadline; it does not cut off a long response
+    /// already being sent.
+    requestTimeout: num('FS_HTTP_REQUEST_TIMEOUT_SECONDS', 5 * 60) * SECOND_MS,
+    /// Protects the server: an idle kept-alive connection is closed after this. Caddy closes its
+    /// side at 60 seconds, and the extra 15 makes sure it reuses connections before Node closes.
+    keepAliveTimeout: num('FS_HTTP_KEEP_ALIVE_TIMEOUT_SECONDS', 75) * SECOND_MS,
   },
   api: {
     /// Protects the server: a longer body is refused. The MCP transport's own ceiling, which it
