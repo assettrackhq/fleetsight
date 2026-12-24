@@ -228,7 +228,9 @@ password already in the database stops verifying).
 
 A carrier can put many cameras behind one address, so a large fleet on one mobile network may need
 `FS_MAX_CONNS_PER_IP` raised above its default of 100. It and `FS_MAX_CONNS` (10000 by default)
-cap the sockets from one address and in total on each camera-facing port; `0` removes either cap.
+cap the sockets from one address and in total on the JT/T 808, Teltonika, Howen, N9M and media
+listeners, plus FTP control sockets. The attachment port (8809) is outside these caps; `0`
+removes either cap.
 Passive FTP uses one port per upload in progress: `FS_FTP_PASSIVE_FROM` and `FS_FTP_PASSIVE_TO`
 default to 8830 and 8840. Raise the end of that range to allow one port for each upload expected
 at once. Compose passes all four values to the gateway and publishes the passive range.
