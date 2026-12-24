@@ -33,7 +33,7 @@ import type { MessageRow } from './along.js';
 import { keepColumns, type Read } from './keepColumns.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
-import { type Asked, alertReadings, askedOf, changeOf } from './sensorReadings.js';
+import { type Asked, alertReadings, askedOf, derivedOf } from './sensorReadings.js';
 
 type Values = Map<string, SensorValue>;
 
@@ -147,7 +147,10 @@ export async function baseUnits(
     const asked = opts.engine
       ? askedOf(all, refs)
       : askedOf(all, refs).map((one) => ({ ...one, changed: false }));
-    const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
+    const derived = derivedOf(
+      asked,
+      all.map((d) => d.name),
+    );
     const signal = opts.engine ? signalSensorOf(all)?.id : undefined;
     const fed = opts.engine
       ? [
@@ -155,14 +158,17 @@ export async function baseUnits(
             ...asked.map((a) => a.def.id),
             ...(signal ? [signal] : []),
           ]),
-          ...changes.values(),
+          ...derived,
           ...(own ? [own] : []),
         ]
-      : feeding(
-          all,
-          [],
-          asked.map((a) => a.def.id),
-        );
+      : [
+          ...feeding(
+            all,
+            [],
+            asked.map((a) => a.def.id),
+          ),
+          ...derived,
+        ];
     const set = compileSet(fed);
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (!first?.ident || fed.length === 0 || 'error' in set) continue;

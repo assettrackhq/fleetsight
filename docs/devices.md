@@ -194,22 +194,29 @@ Power and Battery (`teltonika.66`, `teltonika.67`, ×0.001 to V) and Signal (`te
 and FMC130 add Input 1 (`teltonika.1`) and Temperature (`teltonika.72`, signed, ×0.1 to °C). EH26
 gives Ignition (`bit(jt808.status, 1)`), Mileage (`jt808.0x01 / 10`), Storage (`jt808.0x17`) and
 Signal (`jt808.0x30`). Streamax N9M gives Ignition (`engine.ignition.status`), Signal
-(`gsm.signal.level`) and Power (`external.powersource.voltage / 100`, V); its decoder sends no
-mileage, so its template has no Mileage entry.
+(`gsm.signal.level`), Power (`external.powersource.voltage / 100`, V), the alarm states GPS failure
+(`gnss.failure.alarm`), Power off (`shutdown.alarm ?? false`), Video loss (`video.loss.alarm`),
+Camera covered (`video.blind.alarm`), Low voltage (`low.voltage.alarm`) and Emergency
+(`emergency.alarm`), the card fault Storage (`storage.media.malfunction`, Fault/OK) and the free
+space of cards 1 and 2 (`storage.media.free.size.N / storage.media.total.size.N * 100`, %); its
+decoder sends no mileage, so its template has no Mileage entry.
 
 ## What the server does with them
 
 - Every unit gets its protocol's default sensors, keeping the ids `ignition`, `odometer` and
   `signal`:
 
-  | Protocol  | Ignition               | Odometer, km                     | Signal                              |
-  | --------- | ---------------------- | -------------------------------- | ----------------------------------- |
-  | Teltonika | `teltonika.239 != 0`   | `teltonika.16 * 0.001`           | `teltonika.21`                      |
-  | JT/T 808  | `bit(jt808.status, 1)` | `jt808.0x01 / 10`                | `jt808.0xe8_0x2003_4 ?? jt808.0x30` |
-  | Howen     | `howen.basic.acc`      | `howen.statistics.total * 0.001` | `howen.network.signal`              |
+  | Protocol  | Ignition                 | Odometer, km                     | Signal                              |
+  | --------- | ------------------------ | -------------------------------- | ----------------------------------- |
+  | Teltonika | `teltonika.239 != 0`     | `teltonika.16 * 0.001`           | `teltonika.21`                      |
+  | JT/T 808  | `bit(jt808.status, 1)`   | `jt808.0x01 / 10`                | `jt808.0xe8_0x2003_4 ?? jt808.0x30` |
+  | Howen     | `howen.basic.acc`        | `howen.statistics.total * 0.001` | `howen.network.signal`              |
+  | N9M       | `engine.ignition.status` | —                                | `gsm.signal.level`                  |
 
-  A unit whose protocol is not known yet gets the GPS-only system sensors, and its protocol's
-  defaults when the server first learns it, as long as nobody changed them.
+  N9M units also get the alarm and card sensors listed under the N9M template. Power off (`shutdown.alarm ?? false`)
+  reads Off from the first regular message after a shutdown, even when the recorder never sent the
+  alarm's end. An alert on one of the other alarms, or on Storage, holds until the recorder reports the end. A unit whose protocol is not known yet gets the GPS-only system sensors, and its
+  protocol's defaults when the server first learns it, as long as nobody changed them.
 - Telemetry keeps `position.valid` as a column. Its `acc` and `odometer_km` columns hold what the
   unit's Ignition and Mileage sensors read, so trips and boards keep their queries.
 - Every other parameter is stored when it changes (`sensor_change`), the mileage and signal
