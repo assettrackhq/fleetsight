@@ -99,17 +99,21 @@ export const isPast = (hole: Hole, { next = '', after }: { next?: string; after?
   return after ? at >= end : at > end;
 };
 
-/// The hole after a recompute from `start` got past it: filled, or still there and reaching back to
-/// what was asked for and could not be recomputed.
+/// Reaches a hole back to a moment asked for before it, so whatever fills the hole starts there.
+export async function reachBack(vehicleId: string, thread: Thread, asked: Date): Promise<void> {
+  const hole = await holeOf(vehicleId, thread);
+  if (hole && asked.getTime() < Date.parse(hole.from))
+    await saveHole(vehicleId, thread, { ...hole, from: asked.toISOString() });
+}
+
+/// Removes the hole once a recompute from its beginning or earlier got past it. One from a later start
+/// leaves it for the next ask.
 export async function settleHole(
   vehicleId: string,
   thread: Thread,
   hole: Hole,
   start: Date,
-  asked: Date,
 ): Promise<void> {
   if (start.getTime() <= Date.parse(hole.from))
     await db.delete(calcState).where(rowOf(vehicleId, thread));
-  else
-    await saveHole(vehicleId, thread, { ...hole, from: earlier(hole.from, asked.toISOString()) });
 }

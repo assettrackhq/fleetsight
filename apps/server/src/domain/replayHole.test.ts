@@ -196,3 +196,58 @@ it('defers the failed candidates before the last one can recover the hole', asyn
   expect((await pendingReplays([id])).get(id)).toBeUndefined();
   expect(await whole(id, START + HOUR)).toEqual(await intervalsOf(id));
 });
+
+/// Twelve hourly trips, the third uploaded late, while a recompute goes around a hole after it.
+it('fills a hole with a trip that came late from before it', async () => {
+  const id = 'late-before-hole';
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
+  const fixes: Fix[] = [];
+  let lat = -20;
+  for (let i = 0; i < 12 * 60; i++) {
+    if (i % 60 >= 40) continue;
+    const driving = i % 60 < 30;
+    if (driving) lat += 0.005;
+    fixes.push({ at: START + i * MIN, lat, speed: driving ? 33 : 0 });
+  }
+  const missing = ({ at }: Fix) => Math.floor((at - START) / HOUR) === 2;
+  const late = (minute: number): Fix => {
+    const at = START + minute * MIN;
+    return { ...(fixes.findLast((fix) => fix.at < at) as Fix), at };
+  };
+  const clock = START + 12 * HOUR;
+  await send(
+    id,
+    fixes.filter((fix) => !missing(fix)),
+    clock,
+  );
+  await finish(id, clock);
+
+  Object.assign(units, { replayChunk: 20, replayMostFailures: 1 });
+  const bad = START + 305 * MIN;
+  const { chunk } = storedFixes;
+  const broken = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    const rows = await chunk(...args);
+    if (args[0] === id && rows.some((row) => Date.parse(row.timestamp) === bad))
+      throw new Error('unreadable');
+    return rows;
+  });
+  await send(id, [late(245.5)], clock + MIN);
+  await finish(id, clock + MIN);
+  await send(id, [late(425.5)], clock + 2 * MIN);
+  Object.assign(units, { replayChunksPerSweep: 1 });
+  for (let n = 0; n < 20 && !(await pendingReplays([id])).get(id)?.next; n++)
+    await runReplays(new Date(clock + 2 * MIN));
+  expect((await pendingReplays([id])).get(id)?.cuts).toBeDefined();
+  await send(id, fixes.filter(missing), clock + 3 * MIN);
+  Object.assign(units, { replayChunksPerSweep: 100 });
+  await finish(id, clock + 3 * MIN);
+
+  broken.mockRestore();
+  await send(id, [late(665.5)], clock + 4 * MIN);
+  await finish(id, clock + 4 * MIN);
+  const now = clock + HOUR;
+  await runSweeps(new Date(now));
+  const live = await intervalsOf(id);
+  expect(live.filter((one) => one.what === 'trip:')).toHaveLength(12);
+  expect(await whole(id, now)).toEqual(live);
+}, 30_000);
