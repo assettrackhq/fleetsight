@@ -6,12 +6,13 @@ import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug } from './alerts.js';
 import { engineContextIn } from './context.js';
 import { type Cuts, cutKey } from './cuts.js';
-import { lastFixBefore, type Partitioned } from './feed.js';
+import type { Partitioned } from './feed.js';
 import { feedHeard, quietAt, silenceOf } from './heard.js';
 import { storedMessages } from './heardReads.js';
 import { memoryFeeder } from './memory.js';
 import { heardRows } from './message.js';
 import { bareOf, episodes, type Page, pagesBefore, timeOf } from './replayPages.js';
+import { judgeStored } from './storedJumps.js';
 import { threadFeeder, unplaceJumps } from './thread.js';
 import { gapMs } from './tripSettings.js';
 import { pauses, type Unit } from './zoneMemory.js';
@@ -35,17 +36,15 @@ async function statesAfter(
   const { replayChunk } = limits.units;
   /// Read as an alert's test reads them, which leaves the live feed's memories alone.
   const { engineInputs } = await import('../../domain/ingest/index.js');
-  let prior = await lastFixBefore(unit.ident, first.timestamp);
+  const verdict = await judgeStored(unit.ident, page.fixes, gapMs(unit.settings));
   for (let i = 0; i < page.fixes.length; i += replayChunk) {
     await pause();
     const chunk = { ...entry, messages: page.fixes.slice(i, i + replayChunk) };
     const [read] = await engineInputs([chunk], undefined, rows, undefined, undefined, true);
-    const messages = unplaceJumps(read?.messages ?? [], prior, gapMs(unit.settings));
+    const messages = unplaceJumps(read?.messages ?? [], verdict?.kept ?? []);
     await feedHeard(chunk, messages, rows, unit.settings, (slugs) =>
       threadFeeder(memory, (_id, slug) => slugs.has(slug), true),
     );
-    const next = page.fixes[i + replayChunk];
-    if (next) prior = await lastFixBefore(unit.ident, next.timestamp);
   }
   const names = rows.map((row) => `interval:${alertSlug(row.id)}`);
   const kept = await memory.context.states.getBatch<Partitioned>(names, [unit.id]);

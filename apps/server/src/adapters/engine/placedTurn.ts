@@ -1,14 +1,15 @@
 // One recompute turn of the placed thread: where it starts, and its next chunk of stored fixes fed,
 // fired and saved.
-import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
+import { rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { alertSlug } from './alerts.js';
 import { madeFrom, writingFrom } from './cuts.js';
 import { feederIn, feedVehicle, lastFixBefore, type Pending } from './feed.js';
-import { dropJumps, fixOf } from './fixJumps.js';
+import { fixOf } from './fixJumps.js';
 import type { Turn } from './heardTurn.js';
+import { judgeJumps, saveHeldJumps } from './heldJumps.js';
 import { storedFixes } from './jobContext.js';
 import { judgedOf } from './judged.js';
 import { type Plan, planStart } from './replayStart.js';
@@ -55,7 +56,7 @@ export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending 
   const prior = priorAt ? await fixAt(priorAt) : undefined;
   const most = limits.units.replayChunk + (held ? 1 : 0);
   const rows = await storedFixes.chunk(ident, new Date(next), after, most);
-  /// A held fix nothing follows is dropped, as one pass drops it.
+  /// A held fix nothing follows is dropped, as one pass drops it; its carry stays for the live feed.
   if (rows.length <= (held ? 1 : 0)) return undefined;
   const entry = {
     vehicleId,
@@ -75,11 +76,12 @@ export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending 
     covering,
   );
   const messages = read?.messages ?? [];
-  const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
-  const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
-  const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
-  const carry = tail !== undefined && tail !== kept;
-  const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
+  const clean = judgeJumps(messages, prior, gapMs(settings));
+  const kept = clean.messages.at(-1);
+  const carry = clean.held !== undefined;
+  const cursor = clean.held
+    ? clean.held.message.timestamp.toISOString()
+    : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
   const slugs = slugsOf(turn);
   const thread = threadFeeder(feederIn(run), (_id, slug) => !slugs.has(slug));
@@ -88,7 +90,7 @@ export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending 
     next: cursor,
     after: !carry,
     held: carry,
-    prior: keptAt ?? priorAt,
+    prior: clean.held?.prior.at.toISOString() ?? kept?.timestamp.toISOString() ?? priorAt,
     reached: further ? cursor : pending.reached,
     failures: further ? undefined : pending.failures,
   };
@@ -107,6 +109,9 @@ export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending 
       undefined,
       run,
     );
+    /// The carry stands exactly while the row's `held` does, since the thread's begin drops it: a
+    /// recompute may end, or be given up, after any chunk.
+    if (carry || held) await saveHeldJumps([[vehicleId, clean.held]]);
     await saved(vehicleId, row);
   });
   return row;

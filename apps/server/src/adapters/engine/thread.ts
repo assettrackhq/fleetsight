@@ -8,17 +8,14 @@ import type {
   ResolvedProfile,
 } from 'fleet-telematics-engine';
 import type { Feeder } from './feed.js';
-import { dropJumps, type Fix, fixOf } from './fixJumps.js';
+import { fixOf, type Placed } from './fixJumps.js';
 import { heardMessage } from './message.js';
 
-/// The heard thread's messages: it hears every one, but a fix that jumps has no place to report.
-export function unplaceJumps(
-  messages: NormalizedMessage[],
-  prior: Fix | undefined,
-  gap: number,
-): NormalizedMessage[] {
-  const kept = new Set(dropJumps(messages, prior, gap));
-  return messages.map((m) => heardMessage(m, kept.has(m) || !fixOf(m)));
+/// The heard thread's messages: it hears every one, but a fix the placed thread does not keep has no
+/// place to report.
+export function unplaceJumps(messages: NormalizedMessage[], kept: Placed[]): NormalizedMessage[] {
+  const times = new Set(kept.map((one) => one.timestamp.getTime()));
+  return messages.map((m) => heardMessage(m, times.has(m.timestamp.getTime()) || !fixOf(m)));
 }
 
 export type Thread = 'placed' | 'heard';

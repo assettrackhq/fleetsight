@@ -20,6 +20,7 @@ import {
   statesOf,
   turnedAt,
 } from './feed.js';
+import { JUMP_STATE } from './heldJumps.js';
 import { heardPair } from './judged.js';
 import { leaveHole, timesFrom } from './replayHole.js';
 import { heldEpisodes } from './replayPages.js';
@@ -43,9 +44,10 @@ export const saved = (vehicleId: string, state: Pending | null, writer: Db | Tx 
     : run.delete(calcState).where(row);
 };
 
-/// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
-/// moment, so a recompute that kept them would read every fix as older than what they remember.
-const ENGINE_MEMORIES = ['gps-harsh-fallback', ZONE_MEMORY];
+/// What the placed thread keeps per unit outside its intervals: two of the engine's, by names it does
+/// not export, and the held jump. Each holds a moment, so a recompute that kept them would read every
+/// fix as older than what they remember.
+const PLACED_MEMORIES = ['gps-harsh-fallback', ZONE_MEMORY, JUMP_STATE];
 
 /// Drops one thread's intervals that began at `start` or later and not before their calculator's cut,
 /// and every state that belongs to it. Heard alerts own their own interval types and
@@ -81,7 +83,7 @@ export async function dropThread(
   );
   const memories = and(
     eq(calcState.deviceKey, vehicleId),
-    inArray(calcState.name, ENGINE_MEMORIES),
+    inArray(calcState.name, PLACED_MEMORIES),
   );
   await tx.delete(calcState).where(thread === 'heard' ? states : or(states, memories));
 }

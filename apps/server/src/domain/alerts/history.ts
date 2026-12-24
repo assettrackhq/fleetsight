@@ -20,6 +20,7 @@ import {
   heardRows,
   isHeard,
   jobContext,
+  judgeStored,
   lastFixBefore,
   memoryFeeder,
   placeIds,
@@ -80,8 +81,8 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
     const read =
       (await engineInputs([entry], undefined, [draft], undefined, undefined, true))[0]?.messages ??
       [];
-    const fixBefore = await lastFixBefore(unit.ident, after ? new Date(next.getTime() + 1) : next);
-    const messages = unplaceJumps(read, fixBefore, gapMs(settings));
+    const verdict = await judgeStored(unit.ident, entry.messages, gapMs(settings));
+    const messages = unplaceJumps(read, verdict?.kept ?? []);
     const made = await feedHeard(
       entry,
       messages,

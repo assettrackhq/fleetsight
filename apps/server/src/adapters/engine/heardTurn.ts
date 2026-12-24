@@ -5,14 +5,16 @@ import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
 import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug } from './alerts.js';
+import { requestReplay } from './ask.js';
 import { madeFrom, writingFrom } from './cuts.js';
-import { type Feeder, feederIn, lastFixBefore, type Pending } from './feed.js';
+import { type Feeder, feederIn, type Pending, pendingReplays } from './feed.js';
 import { feedHeard } from './heard.js';
 import { storedMessages } from './heardReads.js';
 import { type HeardPlan, planHeard } from './heardStart.js';
 import { heardPair, judgedOf } from './judged.js';
 import { heardRows } from './message.js';
 import { dropThread, saved } from './replayStore.js';
+import { judgeStored } from './storedJumps.js';
 import { threadFeeder, unplaceJumps } from './thread.js';
 import { gapMs } from './tripSettings.js';
 import type { Unit } from './zoneMemory.js';
@@ -48,6 +50,7 @@ export async function beginHeard(turn: Turn, row: Pending, plan: HeardPlan): Pro
       givenUp: false,
       cuts: plan.cuts,
       from: undefined,
+      held: undefined,
       heldUntil: undefined,
     },
   };
@@ -77,6 +80,13 @@ export async function feedHeardChunk(
     organizationId: vehicleId,
     messages: heardRows(rows).map((m) => ({ ...m, deviceId: vehicleId })),
   };
+  const verdict = await judgeStored(ident, entry.messages, gapMs(settings));
+  const heldAt = heard.held ? new Date(heard.held) : undefined;
+  /// Heard without its place before the fix that confirms it was stored, so it is heard again.
+  if (heldAt && verdict?.kept.some((one) => one.timestamp.getTime() === heldAt.getTime())) {
+    await requestReplay(vehicleId, heldAt, undefined, true);
+    return (await pendingReplays([vehicleId])).get(vehicleId);
+  }
   // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
   const { engineInputs } = await import('../../domain/ingest/index.js');
   const { fireTransitions } = await import('../../domain/alerts/index.js');
@@ -88,8 +98,7 @@ export async function feedHeardChunk(
     covering,
     true,
   );
-  const fixBefore = await lastFixBefore(ident, after ? new Date(from.getTime() + 1) : from);
-  const messages = unplaceJumps(read?.messages ?? [], fixBefore, gapMs(settings));
+  const messages = unplaceJumps(read?.messages ?? [], verdict?.kept ?? []);
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
   const { cuts } = heard;
@@ -107,6 +116,7 @@ export async function feedHeardChunk(
       ...heard,
       next: cursor,
       after: true,
+      held: verdict ? verdict.held : heard.held,
       reached: further ? cursor : heard.reached,
       failures: further ? undefined : heard.failures,
     },

@@ -637,8 +637,16 @@ it('keeps the heard thread out of zones and zone memory', async () => {
       },
     ]);
   }
-  const rows = await db.select().from(alertFiring).where(eq(alertFiring.alertId, alertId));
-  expect(rows).toEqual([]);
+  /// The second fix is a jump the third confirms, so the placed thread drives through the zone once.
+  const crossed = async () =>
+    (await db.select().from(alertFiring).where(eq(alertFiring.alertId, alertId)))
+      .map((one) => [one.vehicleId, one.edge, one.at.toISOString()])
+      .sort();
+  const once = ['zoneheard', 'zoneonly'].map((id) => [id, 'start', at(20).toISOString()]);
+  expect(await crossed()).toEqual(once);
+  for (let n = 0; n < 20 && (await pendingReplays(['zoneheard'])).has('zoneheard'); n += 1)
+    await runReplays(at(30));
+  expect(await crossed()).toEqual(once);
 });
 
 it('tests a disabled alert as if enabled, on placeless messages too', async () => {

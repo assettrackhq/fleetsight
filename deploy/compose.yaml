@@ -20,6 +20,8 @@ services:
       FS_INGEST_URL: http://server:5181/v1/ingest
       FS_INGEST_SECRET: ${FS_INGEST_SECRET:?set the shared ingest secret}
       FS_GATEWAY_TOKEN: ${FS_GATEWAY_TOKEN:?set the gateway token}
+      FS_MAX_CONNS: ${FS_MAX_CONNS:-10000}
+      FS_MAX_CONNS_PER_IP: ${FS_MAX_CONNS_PER_IP:-100}
       # What a camera is told to dial. Passive FTP announces this address, so it has to be
       # the one the camera can actually reach — a static public IPv4 or a name for it.
       FS_PUBLIC_HOST: ${FS_PUBLIC_HOST:?set the host cameras can reach}

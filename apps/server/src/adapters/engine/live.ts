@@ -14,7 +14,7 @@ import {
   runsOf,
   throughEngine,
 } from './feed.js';
-import { dropJumps, type Fix } from './fixJumps.js';
+import type { Fix } from './fixJumps.js';
 import {
   alertHears,
   feedHeard,
@@ -23,6 +23,7 @@ import {
   mergeHeldUntil,
   silenceOf,
 } from './heard.js';
+import { type HeldJump, judgeJumps, liveProgress, saveHeldJumps } from './heldJumps.js';
 import { type Fed, heardPair, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { lastSweepAt, sweptAlertEnds, sweptAsk } from './swept.js';
@@ -187,8 +188,8 @@ export async function feed(
       ),
     ),
   ];
-  const [waiting, trips, lastSweep, heardStates] = await Promise.all([
-    pendingReplays(ids),
+  const [{ waiting, jumps }, trips, lastSweep, heardStates] = await Promise.all([
+    liveProgress(ids),
     tripsOf(ids),
     anyHeard ? lastSweepAt() : Promise.resolve(undefined),
     stateNames.length > 0
@@ -202,6 +203,7 @@ export async function feed(
   const togetherHeard: { entries: VehicleMessages[]; keep: Map<string, Set<string>> }[] = [];
   const made: Transition[] = [];
   const judged: [string, Pending, Fed][] = [];
+  const heldToSave: [string, HeldJump | undefined][] = [];
 
   for (const vehicleId of ids) {
     const hasHeard = heardSlugs.has(vehicleId);
@@ -231,7 +233,7 @@ export async function feed(
       },
     );
     if (decision.kind === 'none') continue;
-    const sendHeard = decision.kind === 'feed' ? decision.heard : false;
+    let sendHeard = decision.kind === 'feed' ? decision.heard : false;
     if (decision.kind === 'replay') {
       const { from, notFed, threads, heardAsk } = decision;
       await requestReplay(vehicleId, from, notFed, threads === 'heard', heardAsk);
@@ -240,14 +242,31 @@ export async function feed(
     }
     const gap = gapMs(settings);
     const pair: Fed = {};
+    const held = jumps.get(vehicleId);
+    /// A recompute may have moved the stored tail past this row, which it then replaces itself.
+    const carried =
+      held?.message.timestamp.getTime() === fixBefore?.at.getTime() ? held : undefined;
+    const clean = judgeJumps(placedMessages, fixBefore, gap, carried);
+    const kept = clean.messages;
+    /// The heard thread took the carried fix without its place, and past it hears it no more.
+    if (hasHeard && carried && kept[0] === carried.message) {
+      const notFed: [Date, Date] | undefined =
+        sendHeard && first && newest ? [first.timestamp, newest] : undefined;
+      await requestReplay(vehicleId, carried.message.timestamp, notFed, true);
+      pending = (await pendingReplays([vehicleId])).get(vehicleId);
+      sendHeard = false;
+    }
     if (placed && placedMessages.length > 0) {
-      const kept = dropJumps(placedMessages, fixBefore, gap);
-      const runs = runsOf(kept, fixBefore, gap);
+      if (held || clean.held) heldToSave.push([vehicleId, clean.held]);
+      const previous = carried?.prior ?? fixBefore;
+      const runs = runsOf(kept, previous, gap);
       if (pending) pair.placed = [kept.at(-1)?.timestamp, placedMessages[0]?.timestamp];
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) togetherPlaced.push({ ...placed, messages: run });
       else if (runs.length > 1)
-        made.push(...(await feedVehicle(placed, fixBefore, settings, placedFeeder)));
+        made.push(
+          ...(await feedVehicle({ ...placed, messages: kept }, previous, settings, placedFeeder)),
+        );
     }
     if (pending && decision.kind === 'feed' && !decision.heard && hasHeard) {
       const skipped = heldHeard?.get(vehicleId);
@@ -255,8 +274,7 @@ export async function feed(
       else if (first && newest) pair.heardUnheard = [first.timestamp, newest];
     }
     if (sendHeard && hasHeard && heard && heardMessages.length > 0 && newest && first) {
-      /// Only its time is read: jumps are judged against the last fix.
-      const messages = unplaceJumps(heardMessages, prior.get(first.ident ?? ''), gap);
+      const messages = unplaceJumps(heardMessages, kept);
       if (pending) pair.heard = [newest, first.timestamp];
       const heardRows = heardRowsById.get(vehicleId) ?? [];
       made.push(
@@ -294,6 +312,6 @@ export async function feed(
     made.push(...(await throughEngine(batch.entries, feeder)));
   }
   /// After the engine took them; what a failed feed or a dropped jump left, the recompute judges.
-  await savePending(judged);
+  await Promise.all([savePending(judged), saveHeldJumps(heldToSave)]);
   return made;
 }

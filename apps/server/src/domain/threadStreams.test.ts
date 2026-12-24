@@ -1,6 +1,6 @@
-// Seeded random streams of fixes and messages without a place, delivered out of order while a
-// recompute runs a small chunk per sweep and either thread fails for a while or for good: once the
-// next ask is served, what is stored equals one recompute over the whole history.
+// Seeded random streams of fixes, some of which jump, and messages without a place, delivered out of
+// order while a recompute runs a small chunk per sweep and either thread fails for a while or for
+// good: once the next ask is served, what is stored equals one recompute over the whole history.
 import type { AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -26,23 +26,28 @@ const TASK = { kind: 'task', assignee: null, note: '' } as const;
 /// once, or wherever one message is among those read.
 const FAILS = ['drawn', 'passing', 'lasting', 'both', 'message'] as const;
 type Fails = (typeof FAILS)[number];
-const seedsFrom = (first: number, count: number, fails: Fails): [number, Fails][] =>
-  Array.from({ length: count }, (_, i) => [first + i, fails]);
-const { THREAD_SEED, THREAD_STREAMS = 1, THREAD_FAILS } = process.env;
+type Fixes = 'steady' | 'jumping';
+const seedsFrom = (first: number, count: number, fails: Fails, fixes: Fixes = 'steady') =>
+  Array.from({ length: count }, (_, i): [number, Fails, Fixes] => [first + i, fails, fixes]);
+const { THREAD_SEED, THREAD_STREAMS = 1, THREAD_FAILS, THREAD_JUMPS } = process.env;
 /// Seeds 1013 and 5101 have an episode open where its thread is given up.
-const STREAMS: [number, Fails][] = THREAD_SEED
+const STREAMS: [number, Fails, Fixes][] = THREAD_SEED
   ? seedsFrom(
       Number(THREAD_SEED),
       Number(THREAD_STREAMS),
       FAILS.find((one) => one === THREAD_FAILS) ?? 'drawn',
+      THREAD_JUMPS ? 'jumping' : 'steady',
     )
   : [
       ...seedsFrom(1, 5, 'drawn'),
-      [1013, 'drawn'],
-      [6, 'passing'],
-      [7, 'lasting'],
-      [8, 'both'],
-      [5101, 'message'],
+      [1013, 'drawn', 'steady'],
+      [6, 'passing', 'steady'],
+      [7, 'lasting', 'steady'],
+      [8, 'both', 'steady'],
+      [5101, 'message', 'steady'],
+      ...seedsFrom(9, 3, 'drawn', 'jumping'),
+      [12, 'both', 'jumping'],
+      [13, 'message', 'jumping'],
     ];
 
 /// A small deterministic generator, so a failing seed reproduces the same stream.
@@ -167,6 +172,20 @@ function streamOf(id: string, rng: () => number): { positions: IngestPosition[];
   return { positions, last: second };
 }
 
+/// Moves some of the stream's fixes a degree away: one alone is a jump the next fix denies, and two or
+/// three in a row are a jump the next confirms. Drawn apart, so a seed's stream is otherwise the same.
+function jumping(positions: IngestPosition[], seed: number): IngestPosition[] {
+  const rng = seeded(seed ^ 0x9e3779b9);
+  let left = 0;
+  return positions.map((one) => {
+    if (!one['position.latitude']) return one;
+    if (left === 0 && rng() < 0.25) left = pick(rng, [1, 1, 2, 3]);
+    if (left === 0) return one;
+    left -= 1;
+    return { ...one, 'position.latitude': one['position.latitude'] + 1 };
+  });
+}
+
 /// The stream's batches, most in order and some held back past the ones after them.
 function batchesOf(positions: IngestPosition[], rng: () => number): IngestPosition[][] {
   const batches: { order: number; batch: IngestPosition[] }[] = [];
@@ -215,10 +234,10 @@ function breakReads(
 }
 
 it.each(STREAMS)(
-  'matches a whole recompute after late batches, failures and new asks on both threads (seed %i, %s)',
-  async (seed, fails) => {
+  'matches a whole recompute after late batches, failures and new asks on both threads (seed %i, %s, %s)',
+  async (seed, fails, fixes) => {
     const rng = seeded(seed);
-    const id = `threads-${seed}-${fails}`;
+    const id = `threads-${seed}-${fails}-${fixes}`;
     const [speed, alarm, temperature] = await unitWith(id, rng);
     const names = new Map([
       ['trip', 'trip'],
@@ -226,7 +245,8 @@ it.each(STREAMS)(
       [`alert-${alarm}`, 'alarm'],
       [`alert-${temperature}`, 'temperature'],
     ]);
-    const { positions, last } = streamOf(id, rng);
+    const { positions: steady, last } = streamOf(id, rng);
+    const positions = fixes === 'jumping' ? jumping(steady, seed) : steady;
     const waits = async () => (await pendingReplays([id])).has(id);
     Object.assign(units, {
       replayChunk: pick(rng, [2, 3, 5]),

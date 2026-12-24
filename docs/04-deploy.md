@@ -212,19 +212,28 @@ how long a footage pull may wait, how many rows a page holds, how long a shared 
 in one table, [`apps/server/src/config/limits.ts`](../apps/server/src/config/limits.ts), and each
 line of it reads one `FS_` variable with a default beside it.
 
-So tuning is editing `.env` and restarting the services that read it — `server`, and `caddy` for
-its own settings such as `FS_MOST_BODY_MB`:
+So tuning is editing `.env` and restarting the services that read it — `server`, `gateway` for
+camera connections and FTP, and `caddy` for its own settings such as `FS_MOST_BODY_MB`:
 
 ```sh
-docker compose up -d server caddy
+docker compose up -d server gateway caddy
 ```
 
-`deploy/.env.example` lists every name, commented out, with the default it falls back to; the
-server is handed the whole file, so a name that is not there changes nothing. Three kinds of
+`deploy/.env.example` lists every server name, commented out, with the default it falls back to;
+the server is handed the whole file, so a name that is not there changes nothing. Three kinds of
 number are deliberately **not** in that table: arithmetic (`DAY_MS` is a day on every install),
 wire constants the protocol fixes (the TOTP step is thirty seconds because RFC 6238 says so), and
 parameters the stored data was written against (the length of a scrypt key — change it and every
 password already in the database stops verifying).
+
+A carrier can put many cameras behind one address, so a large fleet on one mobile network may need
+`FS_MAX_CONNS_PER_IP` raised above its default of 100. It and `FS_MAX_CONNS` (10000 by default)
+cap the sockets from one address and in total on the JT/T 808, Teltonika, Howen, N9M and media
+listeners, plus FTP control sockets. The attachment port (8809) is outside these caps; `0`
+removes either cap.
+Passive FTP uses one port per upload in progress: `FS_FTP_PASSIVE_FROM` and `FS_FTP_PASSIVE_TO`
+default to 8830 and 8840. Raise the end of that range to allow one port for each upload expected
+at once. Compose passes all four values to the gateway and publishes the passive range.
 
 One value is set in `compose.yaml` instead: `FS_TRUSTED_PROXIES: 1`, because Caddy is the one proxy
 in front of the server. The rate limit, the audit log and the IP restrictions of an API key take the

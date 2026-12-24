@@ -55,6 +55,10 @@ const iso = (second: number) => at(second).toISOString();
 
 const STREAMS = Math.max(1, Math.trunc(Number(process.env.COMPARE_STREAMS ?? 16)));
 const FIRST_SEED = Math.trunc(Number(process.env.COMPARE_SEED ?? 0x5eed));
+/// Every stream a random one, with fixes that jump.
+const JUMPS = process.env.COMPARE_JUMPS !== undefined;
+/// How many of those follow the others in a run.
+const JUMPING = JUMPS ? 0 : 6;
 const TASK = { kind: 'task', assignee: null, note: '' } as const;
 const TRIP = {
   movingKmh: 3,
@@ -729,6 +733,7 @@ function sweptUnrelatedScenario(seed: number, ident: string): Generated {
 /// pending-sweep, swept-reading, swept-then-live, swept-live, long-ignore, waiting-merge,
 /// given-up-placed, repaid-long-ignore, swept-unrelated or failed-before-cursor repair scenario.
 function generate(seed: number, ident: string, index: number): Generated {
+  if (index >= STREAMS || JUMPS) return randomStream(seed, ident, true);
   if (index % 16 === 0) return silenceScenario(seed, ident);
   if (index % 16 === 1) return waitingSensorScenario(seed, ident);
   if (index % 16 === 2) return pendingStartScenario(seed, ident);
@@ -744,7 +749,14 @@ function generate(seed: number, ident: string, index: number): Generated {
   if (index % 16 === 12) return repaidLongIgnoreScenario(seed, ident);
   if (index % 16 === 14) return sweptUnrelatedScenario(seed, ident);
   if (index % 16 === 15) return failedBeforeCursorScenario(seed, ident);
+  return randomStream(seed, ident, false);
+}
+
+function randomStream(seed: number, ident: string, jumps: boolean): Generated {
   const next = rng(seed);
+  /// Drawn apart, so a seed's stream is otherwise the same with jumps and without.
+  const jump = rng(seed ^ 0x9e3779b9);
+  let away = 0;
   const count = 8 + Math.floor(next() * 8);
   const logical: { at: number; arrival: number; position: IngestPosition }[] = [];
   let second = 0;
@@ -760,6 +772,9 @@ function generate(seed: number, ident: string, index: number): Generated {
     }
     const fixed = i === 0 || next() < 0.55;
     const speed = fixed ? pick(next, [0, 10, 40, 55, 95, 100, 105]) : 0;
+    if (jumps && fixed && away === 0 && jump() < 0.25) away = pick(jump, [1, 1, 2, 3]);
+    const north = fixed && away > 0 ? 1 : 0;
+    away -= north;
     const params: Record<string, number | string | boolean> = {
       'position.valid': true,
       'jt808.status': fixed ? 1 : 0,
@@ -770,7 +785,7 @@ function generate(seed: number, ident: string, index: number): Generated {
       ident,
       timestamp: iso(second),
       receivedAt: iso(second),
-      'position.latitude': fixed ? 59.33 + (i + second / 10_000) / 10_000 : 0,
+      'position.latitude': fixed ? 59.33 + north + (i + second / 10_000) / 10_000 : 0,
       'position.longitude': fixed ? 18.06 : 0,
       'position.speed': speed,
       'position.direction': fixed ? 45 : 0,
@@ -900,7 +915,10 @@ async function statesOfUnit(id: string, labels: Labels) {
     .map((row) => {
       let name = row.name;
       for (const [idValue, label] of names) name = name.replaceAll(idValue, label);
-      return { name, state: row.state };
+      if (row.name !== 'live-jump') return { name, state: row.state };
+      /// The held message is as the gateway sent it or as it is stored: the fix it holds is compared.
+      const { prior, message } = row.state as { prior: object; message: Record<string, unknown> };
+      return { name, state: { prior, held: [message.timestamp, message.lat, message.lon] } };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -927,7 +945,7 @@ afterEach(() => {
 it(
   'matches intervals and firings from seeded live streams with sweeps to a single recompute',
   async () => {
-    for (let index = 0; index < STREAMS; index += 1) {
+    for (let index = 0; index < STREAMS + JUMPING; index += 1) {
       const seed = FIRST_SEED + index * 7919;
       const liveId = `stream-live-${index}`;
       const refId = `stream-ref-${index}`;

@@ -13,6 +13,7 @@ import type { RunSettings } from '../../domain/settings/index.js';
 import { TENANT } from './context.js';
 import type { Cuts } from './cuts.js';
 import { dropJumps, type Fix } from './fixJumps.js';
+import { liveProgress } from './heldJumps.js';
 import { jobContext, jobContextIn } from './jobContext.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, stillMs, type TripSettings } from './tripSettings.js';
@@ -38,6 +39,8 @@ export type HeardState = {
   cuts?: Cuts;
   /// Where the heard thread starts over on its own, before it has a cursor there.
   from?: string;
+  /// The newest fix the thread heard, when no later fix had yet said whether it jumps.
+  held?: string;
   /// Until the recompute begins, a message each alert hears up to its moment may continue an episode
   /// a sweep closed: the live feed leaves it to the recompute, or the episode would notify twice.
   heldUntil?: Record<string, string>;
@@ -247,10 +250,5 @@ export async function lastFixBefore(ident: string, at: Date): Promise<Fix | unde
 
 /// Each unit's recompute still waiting for the sweep or under way, by unit.
 export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, Pending>> {
-  if (vehicleIds.length === 0) return new Map();
-  const rows = await db
-    .select({ deviceKey: calcState.deviceKey, state: calcState.state })
-    .from(calcState)
-    .where(and(inArray(calcState.deviceKey, vehicleIds), eq(calcState.name, REPLAY)));
-  return new Map(rows.map((row) => [row.deviceKey, row.state as Pending]));
+  return (await liveProgress(vehicleIds)).waiting;
 }
