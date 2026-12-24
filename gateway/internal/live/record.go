@@ -283,15 +283,20 @@ func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
 // for and returning the same recording. The wait is bounded: the recording is no longer fed or
 // its writer is stopping, and finish gives ffmpeg recorderWait.
 func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
-	// Ordered on the pump so every frame accepted before the stop request has reached the
-	// recording before it is detached and its pipe closed. A writer that stops first ends the
-	// recording itself. The recording is picked inside the control: a start order queued behind
-	// this one makes another, which is not this order's to wait for.
-	var rec *recorder
-	w.control(
-		func() { rec = w.detachRecording(match) },
-		func() { rec = w.latest.Load() },
-	)
+	// The frames accepted before the stop request can be given to the recording here without
+	// waiting for the segmenter to take them, so a slow or stalled segmenter does not hold up
+	// the order. When the order has to keep its turn on the pump, it is ordered there so every
+	// frame accepted before it has reached the recording before it is detached and its pipe
+	// closed. A writer that stops first ends the recording itself. The recording is picked
+	// inside the control: a start order queued behind this one makes another, which is not
+	// this order's to wait for.
+	rec := w.recordAhead(match)
+	if rec == nil {
+		w.control(
+			func() { rec = w.detachRecording(match) },
+			func() { rec = w.latest.Load() },
+		)
+	}
 	if rec == nil || (match != nil && !match(rec)) {
 		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
 	}
@@ -302,6 +307,44 @@ func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error)
 	}
 	<-rec.finished
 	return rec.result, rec.err
+}
+
+// recordAhead ends the running recording without waiting for the segmenter: every accepted
+// frame the pump has yet to deliver goes to the recording here and is marked recorded, leaving
+// those frames for the segmenter alone. It returns nil when the order has to take its turn on
+// the pump instead: the recording's ffmpeg is not running yet, or a control accepted before the
+// order is still queued.
+func (w *writer) recordAhead(match func(*recorder) bool) *recorder {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	rec := w.rec
+	if rec == nil || rec.cmd == nil || (match != nil && !match(rec)) {
+		return nil
+	}
+	w.qmu.Lock()
+	ahead := make([]*pendingFrame, 0, len(w.queue)+1)
+	if w.inHand != nil {
+		ahead = append(ahead, w.inHand)
+	}
+	for _, item := range w.queue {
+		if item.ctl != nil {
+			w.qmu.Unlock()
+			return nil
+		}
+		ahead = append(ahead, item.frame)
+	}
+	w.qmu.Unlock()
+	for _, f := range ahead {
+		if f.recorded {
+			continue
+		}
+		f.recorded = true
+		w.record(f.heldFrame)
+		// The pump may be waiting for mu meanwhile; that is not a stalled sink.
+		w.noteProgress()
+	}
+	w.endRecording()
+	return rec
 }
 
 // detachRecording ends the running recording if match takes it, and returns the latest one.
