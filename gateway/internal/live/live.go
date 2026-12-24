@@ -366,8 +366,8 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 	return w, nil
 }
 
-// write queues a frame on a writer returned by prepare. The frame is only queued, so a
-// stalled ffmpeg never holds up the caller.
+// write queues a frame on a writer returned by prepare. A stalled ffmpeg holds the caller
+// for at most queueWait once the queue fills, rather than for the pipe write's feedWait.
 func (s *Server) write(w *writer, ident string, channel int, data []byte, keyFrame bool, at uint64) {
 	key := chanKey(ident, channel)
 	// A writer that is already stopping is being torn down by whoever stopped it or by
@@ -493,15 +493,17 @@ type writer struct {
 	// before anybody pressed record.
 	recFrom int
 
-	// qmu guards the queue and stopped: the protocol reader takes only this lock,
-	// so a pipe write under mu cannot hold up the camera connection. The pump goroutine
+	// qmu guards queue state, delivery progress and the stopped flag: the protocol reader
+	// takes only this lock, so a pipe write under mu cannot hold up the camera connection. The pump goroutine
 	// drains the queue and does every write into ffmpeg, and every recording control
 	// runs on it after the frames already queued.
 	qmu       sync.Mutex
 	cond      *sync.Cond
 	queue     []queued
 	frames    int
+	progress  uint64
 	stopped   bool
+	needKey   bool
 	dropped   int64
 	dropLogAt time.Time
 	pumpDone  chan struct{}
@@ -533,10 +535,15 @@ type writerCtl struct {
 	done   chan struct{}
 }
 
-// queueBound is how many frames may wait for the segmenter or recorder. Past it frames
-// are dropped, protecting the gateway from a stalled sink: memory stays bounded and the
-// camera connection keeps being read.
+// queueBound is how many frames may wait for the segmenter or recorder. A full queue
+// gives a healthy pump time to deliver a frame; only a pump that makes no progress drops
+// frames, protecting the gateway from a stalled sink while memory stays bounded.
 const queueBound = 64
+
+// queueWait is how long a full queue lets the pump make progress before the reader drops
+// a frame. Starting ffmpeg or feeding its held backlog can take longer than ordinary
+// delivery on a loaded host; one second permits that without waiting out a stalled pipe.
+const queueWait = time.Second
 
 // dropLogEvery limits the drop warning to one line per interval with the count since the
 // last one: a stalled sink would otherwise write a line for every frame the camera sends.
@@ -616,6 +623,7 @@ func (w *writer) launch(fps int) error {
 	if err != nil {
 		return err
 	}
+	w.noteProgress()
 	w.cmd, w.in = cmd, in
 	w.segFile.Store(in.f)
 	w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
@@ -634,14 +642,27 @@ func (w *writer) launch(fps int) error {
 		if err := w.feed(f.data, f.key, f.at, i >= from); err != nil {
 			return err
 		}
+		// Held frames bypass the queue while launch handles the first rate sample. Each
+		// completed write tells a full queue that the new process is making progress.
+		w.noteProgress()
 	}
 	return nil
 }
 
+// noteProgress tells full queues that delivery has advanced. launch calls it outside
+// qmu while holding mu; stopping may therefore still interrupt the pipe underneath it.
+func (w *writer) noteProgress() {
+	w.qmu.Lock()
+	w.progress++
+	w.cond.Signal()
+	w.qmu.Unlock()
+}
+
 var startCode = []byte{0, 0, 0, 1}
 
-// write queues a frame for the pump goroutine. It never waits on ffmpeg, and a frame
-// past the bound is dropped with a rate-limited warning rather than stalling the camera.
+// write queues a frame for the pump goroutine. A full queue waits up to queueWait for
+// progress; a stalled pump drops frames until the next key frame rather than leaving the
+// sink decoding references to pictures it missed.
 func (w *writer) write(frame []byte, key bool, at uint64) error {
 	w.qmu.Lock()
 	if w.cond == nil {
@@ -651,6 +672,14 @@ func (w *writer) write(frame []byte, key bool, at uint64) error {
 		if w.stopped {
 			w.qmu.Unlock()
 			return errWriterStopped
+		}
+		if w.needKey && !key {
+			n, logIt := w.dropFrameLocked()
+			w.qmu.Unlock()
+			if logIt {
+				w.logDropped(n)
+			}
+			return nil
 		}
 		if w.frames < queueBound {
 			if !copied {
@@ -663,17 +692,46 @@ func (w *writer) write(frame []byte, key bool, at uint64) error {
 			}
 			w.queue = append(w.queue, queued{frame: heldFrame{data: frame, key: key, at: at}})
 			w.frames++
+			w.needKey = false
 			w.cond.Signal()
 			w.qmu.Unlock()
 			return nil
 		}
-		n, logIt := w.addDroppedLocked(1)
+		if !w.waitForRoomLocked() {
+			continue
+		}
+		n, logIt := w.dropFrameLocked()
 		w.qmu.Unlock()
 		if logIt {
 			w.logDropped(n)
 		}
 		return nil
 	}
+}
+
+// waitForRoomLocked waits for delivery progress and reports a stall. A queued frame's
+// handoff or a held frame accepted during launch resets the wait, even when another
+// reader fills its room first. The timer takes qmu before expiring, so its broadcast
+// cannot be lost between the checks and cond.Wait.
+func (w *writer) waitForRoomLocked() bool {
+	progress := w.progress
+	expired := false
+	timer := time.AfterFunc(queueWait, func() {
+		w.qmu.Lock()
+		expired = true
+		w.cond.Broadcast()
+		w.qmu.Unlock()
+	})
+	defer timer.Stop()
+	for !w.stopped && !expired && w.frames >= queueBound && w.progress == progress {
+		w.cond.Wait()
+	}
+	return !w.stopped && expired && w.frames >= queueBound && w.progress == progress
+}
+
+func (w *writer) dropFrameLocked() (int64, bool) {
+	w.needKey = true
+	return w.addDroppedLocked(1)
 }
 
 // control runs fn on the pump after the frames already accepted, so a recording starts
@@ -742,6 +800,8 @@ func (w *writer) next() (queued, bool) {
 	}
 	if item.ctl == nil {
 		w.frames--
+		w.progress++
+		w.cond.Signal()
 	}
 	return item, true
 }
