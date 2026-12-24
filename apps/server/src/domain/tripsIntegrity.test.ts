@@ -439,6 +439,26 @@ it('recomputes a unit in chunks exactly as in one pass, across a jump and a sile
   expect(await recompute('chunked', 1)).toEqual(whole);
 });
 
+it.each([
+  ['rejects', { 'position.latitude': 59.339 }],
+  ['accepts', { 'position.latitude': 60.331, 'position.longitude': 18.071 }],
+] as const)(
+  'resumes a batch that ended in a jump when the next batch %s it',
+  async (verdict, next) => {
+    const id = `live-${verdict}`;
+    await unit(id);
+    await send([...moving(id, 0, 7), pos(id, 8, { 'position.latitude': 60.33 })]);
+    await send([pos(id, 9, next)]);
+    await sweep(90);
+    const live = await trips(id);
+    expect(live).toHaveLength(1);
+
+    await recompute(id, 10_000);
+    await sweep(90);
+    expect(await trips(id)).toEqual(live);
+  },
+);
+
 it('ends a recompute whose newest fix is a held jump, which one pass drops too', async () => {
   await unit('jumped');
   await send([...moving('jumped', 0, 15), pos('jumped', 16, { 'position.latitude': 60.33 })]);
