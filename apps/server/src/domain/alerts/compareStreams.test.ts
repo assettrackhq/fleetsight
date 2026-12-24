@@ -816,23 +816,6 @@ function generate(seed: number, ident: string, index: number): Generated {
 
 type Labels = { speed: string; alarm: string; temp: string };
 
-/**
- * Main's placed recompute starts from a late fix, so trips and speed before it can differ from a
- * recompute from the start. Trip and speed are compared only on streams where fixes arrive in time
- * order; the two sensor alerts are compared on every stream.
- */
-function hasLateFix(stream: Generated): boolean {
-  let latest = Number.NEGATIVE_INFINITY;
-  for (const batch of stream.batches) {
-    const fixes = batch.positions
-      .filter((p) => p['position.latitude'] !== 0)
-      .map((p) => Date.parse(p.timestamp));
-    if (fixes.some((at) => at < latest)) return true;
-    for (const at of fixes) latest = Math.max(latest, at);
-  }
-  return false;
-}
-
 async function intervalsOf(id: string, labels: Labels) {
   const names = new Map([
     ['trip', 'trip'],
@@ -1064,20 +1047,12 @@ it(
       const expectedFirings = await firingsOf(ref);
       const expectedSensors = expected.filter((row) => row.type === 'alarm' || row.type === 'temp');
       const expectedPlaced = expected.filter((row) => row.type === 'trip' || row.type === 'speed');
-      const placed = !hasLateFix(stream);
       try {
         const actualStates = await statesOfUnit(liveId, live);
         const expectedStates = await statesOfUnit(refId, ref);
-        const sensorStates = (rows: typeof actualStates) =>
-          rows.filter(
-            (row) => row.name === 'interval:alert-alarm' || row.name === 'interval:alert-temp',
-          );
-        expect(
-          placed ? actualStates : sensorStates(actualStates),
-          'stored states differ from one pass',
-        ).toEqual(placed ? expectedStates : sensorStates(expectedStates));
+        expect(actualStates, 'stored states differ from one pass').toEqual(expectedStates);
         expect(actualSensors).toEqual(expectedSensors);
-        if (placed) expect(actualPlaced).toEqual(expectedPlaced);
+        expect(actualPlaced).toEqual(expectedPlaced);
         if (stream.expected)
           expect(
             actualSensors
@@ -1215,14 +1190,12 @@ it(
           ).toBeLessThanOrEqual(stormBudget);
       } catch (err) {
         throw new Error(
-          `stream ${index} seed ${seed} differs (${placed ? 'sensors, trips and speed' : 'sensors only'})\n${JSON.stringify(
-            {
-              batches: stream.batches.map((b) => ({ at: b.at, positions: b.positions })),
-              actual,
-              expected,
-              actualFirings,
-            },
-          )}`,
+          `stream ${index} seed ${seed} differs\n${JSON.stringify({
+            batches: stream.batches.map((b) => ({ at: b.at, positions: b.positions })),
+            actual,
+            expected,
+            actualFirings,
+          })}`,
           { cause: err },
         );
       }

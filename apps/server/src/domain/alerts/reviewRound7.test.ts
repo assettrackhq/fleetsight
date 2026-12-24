@@ -450,12 +450,25 @@ it('keeps a changed alert right after a decision read compared with one pass', a
   expect(await changedOf(liveChanged)).toEqual(await changedOf(refChanged));
 });
 
-it('bounds the decision read for 50 late messages over 5,000 stored ones', async () => {
-  for (const kind of ['changed', 'prev'] as const) {
-    const id = `decision-bound-${kind}`;
+/// Swept a hundred seconds after the last alarm its episode is still open; swept a thousand after, it
+/// is closed, and only then does the batch ask which alert hears each of its messages.
+it.each([
+  ['changed', 100],
+  ['prev', 100],
+  ['changed', 1_000],
+  ['prev', 1_000],
+] as const)(
+  'bounds the decision read for 50 late messages over 5,000 stored ones (%s, swept after %i s)',
+  async (kind, sweptAfter) => {
+    const id = `decision-bound-${kind}-${sweptAfter}`;
     await unit(id, { ...TRIP, gapMinutes: 15 });
     await sensors.createSensor(id, { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
-    await made(id, { kind: 'sensor', sensor: 'Alarm', test: 'on' }, { ignoreUnderS: 0 }, ['start']);
+    const alarm = await made(
+      id,
+      { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      { ignoreUnderS: 0 },
+      ['start'],
+    );
     if (kind === 'changed') {
       await sensors.createSensor(id, { name: 'Never', type: 'custom', formula: 'io.never' });
       await made(
@@ -488,20 +501,23 @@ it('bounds the decision read for 50 late messages over 5,000 stored ones', async
       })),
     });
     await send([placeless(id, 300_000, { 'io.alarm': true })], 300_005);
-    vi.setSystemTime(at(300_100));
-    await runSweeps(at(300_100));
+    vi.setSystemTime(at(300_000 + sweptAfter));
+    await runSweeps(at(300_000 + sweptAfter));
+    const alarms = (await intervalsOf(id, alarm)).filter(([, begin]) => begin === 300_000);
+    expect(alarms).toHaveLength(sweptAfter === 1_000 ? 1 : 0);
     const measured = await telemetryReads(() =>
       send(
         Array.from({ length: 50 }, (_, i) =>
           placeless(id, 300_001 + i, { 'io.alarm': true, 'io.temperature': 5 }),
         ),
-        300_200,
+        300_100 + sweptAfter,
       ),
     );
     if (kind === 'changed') expect(measured.rows).toBeLessThanOrEqual(200);
     else expect(measured.rows).toBeLessThanOrEqual(limits.sensors.lookBackPageMost + 200);
-  }
-}, 30_000);
+  },
+  30_000,
+);
 
 it('keeps a swept alert decision when another unit uses the whole lookback budget', async () => {
   const setup = async (id: string) => {
