@@ -185,7 +185,7 @@ test('the names the ruleset requires, and the mobile ones, are reported', () => 
   });
   const servers = [1, 2, 3, 4].map((shard) => `server (${shard})`);
   const required = ['check', 'web', ...servers, 'commits', 'gateway', 'e2e'];
-  for (const name of [...required, 'Mobile / Linux', 'Mobile / iOS navigation', 'Mobile']) {
+  for (const name of [...required, 'Mobile / Linux', 'Mobile / iOS', 'Mobile']) {
     assert.equal(names.filter((one) => one === name).length, 1, name);
   }
   assert.equal(jobs.server.name, undefined);

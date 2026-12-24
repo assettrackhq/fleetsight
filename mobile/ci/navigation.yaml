@@ -29,22 +29,25 @@ appId: app.routly.mobile
 - takeScreenshot: 01-fleet
 - tapOn:
     id: Events
+# A tab's label is shared by its button and header. Wait for this screen's own content instead.
 - extendedWaitUntil:
-    visible:
-      id: Events
+    visible: "Review state"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Asking the install for the queue…"
     timeout: 30000
 - takeScreenshot: 02-events
 - tapOn:
     id: Find
 - extendedWaitUntil:
-    visible:
-      id: Find
+    visible: "Find who passed"
     timeout: 30000
 - takeScreenshot: 03-find
 - tapOn:
     id: Videos
 - extendedWaitUntil:
     visible:
-      id: Videos
+      text: "Name of a story"
+      index: 0
     timeout: 30000
 - takeScreenshot: 04-videos

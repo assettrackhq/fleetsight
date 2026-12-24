@@ -292,13 +292,15 @@ jobs:
           jq -e '.success and .numPassedTests > 0' "$results"
 
   mobile-ios:
-    name: Mobile / iOS navigation
+    name: Mobile / iOS
     if: github.event.pull_request.draft != true
     runs-on: macos-26
     timeout-minutes: 45
     env:
       NODE_VERSION: 26.15.1
       NPM_VERSION: 11.21.3
+      # Runtime and device identifiers come from this pinned hosted Xcode, never a latest alias.
+      XCODE_VERSION: 26.1.1
       MAESTRO_CLI_NO_ANALYTICS: "true"
       MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
     steps:
@@ -308,9 +310,18 @@ jobs:
       - id: scope
         uses: ./.github/actions/scope
       - if: steps.scope.outputs.mobile == 'true'
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+      - if: steps.scope.outputs.mobile == 'true'
         uses: ./.github/actions/node
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - if: steps.scope.outputs.mobile == 'true'
+        run: |
+          echo "Node $(node -v), npm $(npm -v)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(node -v)" = "v$NODE_VERSION"
+          # The image may ship a patched npm; the runner variable records the version actually used.
+          test -n "$(npm -v)"
+          test "$(plutil -extract CFBundleShortVersionString raw "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Info.plist")" = "$XCODE_VERSION"
       - if: steps.scope.outputs.mobile == 'true'
         run: npm ci
         working-directory: mobile
@@ -326,7 +337,8 @@ jobs:
         id: simulator
         run: |
           set -euo pipefail
-          runtime=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS"))] | sort_by(.identifier) | last | .identifier')
+          ios_sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          runtime=$(xcrun simctl list runtimes available -j | jq -r --arg sdk "$ios_sdk" '[.runtimes[] | select(.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS")) | select(.version == $sdk) | .identifier] | first')
           type=$(xcrun simctl list devicetypes -j | jq -r '.devicetypes[] | select(.name == "iPhone 17 Pro") | .identifier')
           test -n "$runtime"
           test -n "$type"
@@ -382,8 +394,10 @@ jobs:
           curl --fail --silent http://localhost:8081/status
           driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
           "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml
-          sw_vers > "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          sw_vers >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           xcodebuild -version >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           xcrun simctl list devices "$SIMULATOR" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           for name in 00-sign-in 01-fleet 02-events 03-find 04-videos; do
             test -s "$RUNNER_TEMP/ios-evidence/takeScreenshot/$name.png"
@@ -394,7 +408,7 @@ jobs:
           name: mobile-ios-navigation
           path: ${{ runner.temp }}/ios-evidence/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
       - if: failure() && steps.scope.outputs.mobile == 'true'
         run: |
           cat "$RUNNER_TEMP/mobile-demo.log"
