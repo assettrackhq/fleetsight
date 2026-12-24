@@ -1,6 +1,6 @@
 // What a recompute derives again for fixes the live feed already judged while the recompute waited
 // to begin: written, so the firings list shows it, but not acted on a second time.
-import { type AnyColumn, and, asc, eq, gt, gte, lt, lte, sql } from 'drizzle-orm';
+import { type AnyColumn, and, asc, eq, gt, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import {
   alertHears,
   alertSlug,
@@ -26,7 +26,9 @@ import { beganAt, type Firing } from './fire.js';
  * - a live-fired start since `judged.from` is still open: its stored interval has not ended before
  *   this start, or the first message after its end that the alert reads (a placed fix, or a heard
  *   message the alert hears) arrived after this start's own message did; rows without receipt times
- *   stay unknown, and a heard span past `judgedSpanMessages` stays unknown.
+ *   stay unknown, and a heard span past `judgedSpanMessages` stays unknown. One whose episode the
+ *   recompute did not keep, a trip too short or an alert not held long enough, has no interval and
+ *   is over once every message between the two arrived by this start's own.
  *
  * An end is passed over when:
  * - its start was late and pulled nothing;
@@ -102,7 +104,12 @@ export async function judgedLive(
             lte(interval.end, f.t.timestamp),
           ),
         );
-      let open = true;
+      /// A told start at this very moment is this start under another key.
+      const gone =
+        ended.length === 0 &&
+        one.at < f.t.timestamp &&
+        (await allArrived(row, unitIdent, one.at, f.t.timestamp, ownReceived));
+      let open = !gone;
       for (const { end } of ended) {
         if (await endKnown(row, f, unitIdent, end, ownReceived)) {
           open = false;
@@ -121,6 +128,32 @@ export async function judgedLive(
     .where(and(mine(alertFiring), eq(alertFiring.edge, 'end'), gte(alertFiring.at, since)))
     .limit(1);
   return ended !== undefined;
+}
+
+/// Whether every message the alert's thread reads between two moments arrived no later than
+/// `ownReceived`; one without a receipt time leaves it unknown.
+async function allArrived(
+  row: AlertRow,
+  unitIdent: string,
+  after: Date,
+  before: Date,
+  ownReceived: Date | null,
+): Promise<boolean> {
+  if (!ownReceived) return false;
+  const [later] = await db
+    .select({ at: telemetry.at })
+    .from(telemetry)
+    .where(
+      and(
+        eq(telemetry.ident, unitIdent),
+        gt(telemetry.at, after),
+        lt(telemetry.at, before),
+        isHeard(row) ? stampedInTime : placedFix,
+        or(isNull(telemetry.receivedAt), gt(telemetry.receivedAt, ownReceived)),
+      ),
+    )
+    .limit(1);
+  return later === undefined;
 }
 
 /// Whether the live feed could know the episode ended at `end` when the new start's message
