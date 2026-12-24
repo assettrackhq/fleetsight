@@ -31,7 +31,8 @@ const { ingestBatch } = await import('../ingest/ingest.js');
 const { queueBatch } = await import('../ingest/index.js');
 const { jobs } = await import('../../ports/index.js');
 const { connectionJob } = await import('../../jobs/connection.js');
-const { updateSettings } = await import('../settings/index.js');
+const { sweep } = await import('../../jobs/retention.js');
+const { readSettings, updateSettings } = await import('../settings/index.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
 const { asc, eq, sql } = await import('drizzle-orm');
@@ -294,6 +295,38 @@ it('fires offline once when the sweep closes a quiet connection, and its end whe
     ['start', 0, 'fired'],
     ['end', quiet + 120, 'fired'],
   ]);
+});
+
+it('keeps an offline start past retention until its end is told', async () => {
+  const kept = (await readSettings()).retentionDays;
+  await updateSettings({ retentionDays: 1 });
+  try {
+    await unit('winter');
+    await db
+      .update(vehicle)
+      .set({ lastActiveAt: at(0) })
+      .where(eq(vehicle.id, 'winter'));
+    const id = await made({
+      trigger: { kind: 'camera', reasons: ['offline'] },
+      units: only('winter'),
+      edges: ['start', 'end'],
+    });
+    const quiet = (limits.connection.sessionIdle + limits.connection.reportGrace) / S;
+    vi.setSystemTime(at(quiet + 60));
+    await connectionJob.run(new AbortController().signal);
+    expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+    const later = 2 * 86_400;
+    vi.setSystemTime(at(later));
+    await sweep(at(later));
+    expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+    await send({ positions: [fix('winter', later + 10)] }, later + 10);
+    expect(await seen(id)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', later + 10, 'fired'],
+    ]);
+  } finally {
+    await updateSettings({ retentionDays: kept });
+  }
 });
 
 it('fires offline on the next sweep when firing it failed', async () => {

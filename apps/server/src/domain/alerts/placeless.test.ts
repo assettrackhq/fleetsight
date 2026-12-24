@@ -29,6 +29,7 @@ const {
 const { ingestBatch, apply } = await import('../ingest/ingest.js');
 const { engineInputs } = await import('../ingest/engineInputs.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
+const { sweep } = await import('../../jobs/retention.js');
 const { limits } = await import('../../config/limits.js');
 const { readSettings, updateSettings } = await import('../../domain/settings/index.js');
 const { saveAlert, testAlert } = await import('./index.js');
@@ -339,6 +340,37 @@ it('keeps a finished placed trip when the heard thread is given up', async () =>
     await db.select().from(interval).where(eq(interval.vehicleId, 'gave-up-heard'))
   ).filter((row) => row.type === 'trip');
   expect(trips.length).toBeGreaterThan(0);
+});
+
+it('keeps a sensor start past retention until its end is told', async () => {
+  const kept = (await readSettings()).retentionDays;
+  await updateSettings({ retentionDays: 1 });
+  try {
+    await unit('stuck');
+    await alarmSensor('stuck');
+    const id = await made({
+      trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+      units: { unitIds: ['stuck'], groupIds: [] },
+    });
+    await send([placeless('stuck', 0, { 'io.alarm': true })]);
+    expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+    const reporting = Array.from({ length: DAY / 600 }, (_, i) =>
+      placeless('stuck', (i + 1) * 600, { 'io.alarm': true }),
+    );
+    await send(reporting);
+    /// The open episode's start is already older than retention, and it stays.
+    await sweep(at(DAY + 100));
+    expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+    await send([placeless('stuck', DAY + 120, { 'io.alarm': 0 })]);
+    expect(await seen(id)).toEqual([
+      ['start', 0, 'fired'],
+      ['end', DAY, 'fired'],
+    ]);
+    await sweep(at(2 * DAY + 220));
+    expect(await seen(id)).toEqual([]);
+  } finally {
+    await updateSettings({ retentionDays: kept });
+  }
 });
 
 it('keeps messages older than retention out of the heard thread and owed replays', async () => {
