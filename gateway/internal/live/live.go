@@ -522,6 +522,8 @@ type writer struct {
 	// the queue to drain.
 	segFile atomic.Pointer[os.File]
 	recFile atomic.Pointer[os.File]
+	// taken counts what either ffmpeg took of the frames, for stop to tell slow from stalled.
+	taken atomic.Uint64
 }
 
 type heldFrame struct {
@@ -559,7 +561,7 @@ const queueWait = time.Second
 // last one: a stalled sink would otherwise write a line for every frame the camera sends.
 const dropLogEvery = 5 * time.Second
 
-// stopDrain is how often stop checks that queued frames still reach ffmpeg. A check that finds
+// stopDrain is how often stop checks that ffmpeg still takes the queued frames, piece by piece. A check that finds
 // no progress since the last one closes the pipes, so a stalled sink holds stop for less than
 // two of these. It is as long as queueWait, since ffmpeg may still be starting.
 const stopDrain = queueWait
@@ -630,7 +632,7 @@ func (w *writer) launch(fps int) error {
 		return err
 	}
 	cmd := exec.Command(w.ffmpeg, append(inputArgs(w.demuxer, fps), w.out...)...)
-	in, err := startFed(cmd, w.problems)
+	in, err := startFed(cmd, w.problems, &w.taken)
 	if err != nil {
 		return err
 	}
@@ -640,7 +642,7 @@ func (w *writer) launch(fps int) error {
 	w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
 		slog.String("codec", w.demuxer), slog.Int("fps", fps), slog.String("dir", w.dir))
 	if w.rec != nil {
-		if err := w.rec.launch(w.ffmpeg, w.demuxer, fps); err != nil {
+		if err := w.rec.launch(w.ffmpeg, w.demuxer, fps, &w.taken); err != nil {
 			w.log.Warn("recording did not start", slog.String("file", w.rec.path), slog.Any("err", err))
 			w.endRecording()
 		} else {
@@ -945,7 +947,7 @@ func (w *writer) shutdown() {
 	if w.cond != nil {
 		w.cond.Broadcast()
 	}
-	done, progress := w.pumpDone, w.progress
+	done, progress := w.pumpDone, w.progress+w.taken.Load()
 	w.qmu.Unlock()
 
 	// Let the pump finish the frames already queued for as long as ffmpeg takes them. If a
@@ -959,9 +961,10 @@ func (w *writer) shutdown() {
 				waiting = false
 			case <-timer.C:
 				w.qmu.Lock()
-				stalled := w.progress == progress
-				progress = w.progress
+				now := w.progress + w.taken.Load()
 				w.qmu.Unlock()
+				stalled := now == progress
+				progress = now
 				if stalled {
 					w.interrupt()
 				}
