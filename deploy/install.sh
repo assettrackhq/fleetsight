@@ -181,6 +181,9 @@ else
 	say "Wrote $DIR/.env with fresh secrets."
 fi
 
+# An existing file keeps its mode when an upgrade reopens it; all of the secrets live here.
+chmod 600 .env
+
 say "Pulling images."
 docker compose pull
 
