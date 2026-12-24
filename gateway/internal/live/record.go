@@ -226,8 +226,9 @@ type recorder struct {
 	result   *Recording
 	err      error
 	finished chan struct{}
-	// answered is set once a stop order has been told the outcome: the next press of stop on
-	// a channel nobody records again has nothing under it.
+	// answered is claimed by a stop order before it waits for the outcome, so only one order
+	// is told what became of a recording: the next press of stop on a channel nobody records
+	// again has nothing under it.
 	answered atomic.Bool
 }
 
@@ -277,8 +278,10 @@ func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
 }
 
 // finishRecording answers a stop order with what became of the recording it is about, whether
-// the order ended it or it ended on its own. The wait is bounded: the recording is no longer
-// fed or its writer is stopping, and finish gives ffmpeg recorderWait.
+// the order ended it or it ended on its own. Only one order can claim that outcome; it claims
+// it before waiting, so a simultaneous order says there is nothing to record instead of waiting
+// for and returning the same recording. The wait is bounded: the recording is no longer fed or
+// its writer is stopping, and finish gives ffmpeg recorderWait.
 func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
 	// Ordered on the pump so every frame accepted before the stop request has reached the
 	// recording before it is detached and its pipe closed. A writer that stops first ends the
@@ -289,11 +292,15 @@ func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error)
 		func() { rec = w.detachRecording(match) },
 		func() { rec = w.latest.Load() },
 	)
-	if rec == nil || rec.answered.Load() || (match != nil && !match(rec)) {
+	if rec == nil || (match != nil && !match(rec)) {
+		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
+	}
+	// Claim the outcome before waiting so a simultaneous stop order cannot also wait for and
+	// return the same recording.
+	if !rec.answered.CompareAndSwap(false, true) {
 		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
 	}
 	<-rec.finished
-	rec.answered.Store(true)
 	return rec.result, rec.err
 }
 

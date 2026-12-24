@@ -180,6 +180,63 @@ func TestAStopOrderWithNothingRecordedSaysSo(t *testing.T) {
 	})
 }
 
+// Simultaneous stop orders on an unfinished recording: one claims the outcome and waits
+// for the completed file, while the other is answered at once that there is nothing left.
+func TestSimultaneousStopOrdersClaimOneOutcome(t *testing.T) {
+	t.Parallel()
+	gate := filepath.Join(t.TempDir(), "gate")
+	release := func() { _ = os.WriteFile(gate, []byte("go"), 0o644) }
+	recording := `cat > "$last"; while [ ! -f "` + gate + `" ]; do sleep 0.01; done`
+	b := newOrderBench(t, recording, keeps)
+	// Cleanup releases the unfinished ffmpeg before newOrderBench's Close waits for it.
+	t.Cleanup(release)
+	b.ArmRecord("cam", 1)
+	b.feed(30, true)
+
+	type answer struct {
+		rec *Recording
+		err error
+	}
+	start := make(chan struct{})
+	answers := make(chan answer, 2)
+	for range 2 {
+		go func() {
+			<-start
+			rec, err := b.Record("cam", 1, false)
+			answers <- answer{rec, err}
+		}()
+	}
+	close(start)
+
+	// The losing order does not await the recording: it answers while the file is still open.
+	select {
+	case got := <-answers:
+		if got.rec != nil || !errors.Is(got.err, ErrNothingToRecord) {
+			t.Fatalf("an order that lost the claim answered %+v, %v, want nothing to record", got.rec, got.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no stop order was answered while the recording was unfinished")
+	}
+
+	release()
+	select {
+	case got := <-answers:
+		if got.err != nil || got.rec == nil {
+			t.Fatalf("the winning order answered %+v, %v, want the completed recording", got.rec, got.err)
+		}
+		select {
+		case delivered := <-b.kept:
+			if delivered != *got.rec {
+				t.Fatalf("answered %+v, delivered %+v", *got.rec, delivered)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the winning order's recording was not delivered")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the winning stop order was not answered after the recording finished")
+	}
+}
+
 // A recording nobody stopped does not answer for the one after it.
 func TestAStopOrderAnswersForTheNewestRecording(t *testing.T) {
 	t.Parallel()
