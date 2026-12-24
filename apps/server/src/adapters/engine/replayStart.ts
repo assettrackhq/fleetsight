@@ -199,7 +199,7 @@ async function openAfter(
     await pause();
     next = Math.min(i + replayChunk, kept.length);
     /// Not cut after a fix that only the one following it made kept: it would be held back again.
-    while (next < kept.length && !agree(kept[next - 2], kept[next - 1], gap)) next++;
+    while (next < kept.length && !agree(kept[next - 2] ?? before, kept[next - 1], gap)) next++;
     await feedVehicle({ ...entry, messages: kept.slice(i, next) }, last, unit.settings, feeder);
     const end = kept[next - 1];
     last = end && fixOf(end);
