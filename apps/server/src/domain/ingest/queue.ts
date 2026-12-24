@@ -17,6 +17,20 @@ export { DeletedOrganization } from './owners.js';
 
 export const INTAKE = 'intake';
 
+/// Resolved when a batch is queued, then replaced, so a drain that took it before reading the queue
+/// also learns of a batch that arrived while it read.
+let announceArrival = () => {};
+let arrival = nextArrival();
+
+function nextArrival(): Promise<void> {
+  return new Promise((resolve) => {
+    announceArrival = () => {
+      arrival = nextArrival();
+      resolve();
+    };
+  });
+}
+
 /**
  * Queues the batch, one row per organisation it speaks of, and asks for a run of the intake job.
  * Once this returns the batch is kept. The answer is the last row's place in the queue, or 0 when
@@ -40,6 +54,7 @@ export async function queueBatch(batch: IngestBatch): Promise<{ seq: number }> {
   );
   const row = rows.at(-1);
   if (!row) throw new Error('the queue took no row');
+  announceArrival();
   jobs()
     .run(INTAKE)
     .catch((err: unknown) => failed('intake not run', err));
@@ -130,7 +145,8 @@ async function runHead(head: Head): Promise<boolean> {
 /**
  * Applies up to `FS_INTAKE_AT_ONCE` batches that share no unit, and says how many went in. A batch
  * that fails waits, with the batches of its units behind it, until it has failed often enough to
- * be set aside. Stops starting batches once `signal` is aborted and waits for the ones under way.
+ * be set aside. A batch queued meanwhile starts as soon as a place is free and no earlier batch
+ * holds its units. Stops starting batches once `signal` is aborted and waits for the ones under way.
  */
 // note: one process drains the queue; a second worker would need the rows claimed with
 // FOR UPDATE SKIP LOCKED. The scan reads the first FS_INTAKE_SCAN rows, so past that many held
@@ -140,6 +156,7 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
   const active = new Map<number, { head: Head; done: Promise<void> }>();
   try {
     while (!signal?.aborted || active.size) {
+      const arrived = arrival;
       if (!signal?.aborted) {
         const heads = await acrossOrgs(() =>
           db
@@ -171,8 +188,11 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
           active.set(head.seq, { head, done });
         }
       }
-      if (active.size) await Promise.race([...active.values()].map((run) => run.done));
-      else break;
+      if (!active.size) break;
+      const wakes = [...active.values()].map((run) => run.done);
+      /// With no place free, or none to be given, an arrival changes nothing.
+      if (!signal?.aborted && active.size < limits.intake.atOnce) wakes.push(arrived);
+      await Promise.race(wakes);
     }
     return applied;
   } catch (error) {

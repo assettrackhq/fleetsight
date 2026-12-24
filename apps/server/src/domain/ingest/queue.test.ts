@@ -171,6 +171,62 @@ it('applies another unit while a batch is still running', async () => {
   }
 });
 
+it('starts a batch queued while a slow one runs, and keeps the slow unit in order', async () => {
+  const started = deferred();
+  const slow = deferred();
+  const begun: string[] = [];
+  control.ingest = async (sent) => {
+    const position = sent.positions?.[0];
+    begun.push(`${position?.ident} ${position?.timestamp.slice(14, 16)}`);
+    started.resolve();
+    if (position?.ident === IDENT) await slow.promise;
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  try {
+    await queueBatch(batch(40));
+    await started.promise;
+    await queueBatch(batch(41));
+    await queueBatch(batch(42, OTHER));
+    await vi.waitFor(() => expect(begun).toContain(`${OTHER} 42`));
+    expect(begun).toEqual([`${IDENT} 40`, `${OTHER} 42`]);
+  } finally {
+    slow.resolve();
+    await jobs().run(INTAKE);
+    control.ingest = null;
+  }
+  expect(begun).toEqual([`${IDENT} 40`, `${OTHER} 42`, `${IDENT} 41`]);
+  expect(await queued()).toEqual([]);
+});
+
+it('runs no more batches at once than the limit when they arrive one by one', async () => {
+  const slow = deferred();
+  const { atOnce } = limits.intake;
+  let running = 0;
+  let most = 0;
+  let begun = 0;
+  control.ingest = async () => {
+    begun += 1;
+    running += 1;
+    most = Math.max(most, running);
+    await slow.promise;
+    running -= 1;
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  const idents = Array.from({ length: atOnce + 2 }, (_, i) => `cam-queue-many-${i}`);
+  try {
+    for (const ident of idents) await queueBatch(batch(43, ident));
+    await vi.waitFor(() => expect(begun).toBe(atOnce));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(begun).toBe(atOnce);
+  } finally {
+    slow.resolve();
+    await jobs().run(INTAKE);
+    control.ingest = null;
+  }
+  expect(begun).toBe(idents.length);
+  expect(most).toBe(atOnce);
+});
+
 it('preserves the transitive hold behind a waiting batch', async () => {
   const TRANSITIVE = 'cam-queue-transitive';
   await db.insert(batchQueue).values([
