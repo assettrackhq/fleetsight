@@ -59,7 +59,9 @@ export type SweptAsk = { from: Date; heldUntil?: Record<string, string> };
 
 /// The earliest end of an alert's episode a sweep closed that the batch may continue: the first
 /// message after it that the alert hears is within its threshold. Each swept alert's held-until
-/// covers the messages it heard in that run plus its own silence.
+/// covers the messages it heard in that run plus its own silence. `closedAfter` is how long past an
+/// episode's end `lastSweep` must stand to have closed it: the whole silence for a heard alert, and
+/// only its `ignoreUnderS` for a placed one, whose sweep clock is already one gap behind.
 export function sweptAsk(
   rows: HeardRow[] | undefined,
   ends: Map<string, Date> | undefined,
@@ -67,6 +69,7 @@ export function sweptAsk(
   lastSweep: Date | undefined,
   now: Date,
   gap: number,
+  closedAfter: (row: HeardRow) => number = (row) => silenceOf(row, gap),
 ): SweptAsk | undefined {
   if (!rows || !ends || !lastSweep || lastSweep.getTime() > now.getTime()) return undefined;
   let earliest: Date | undefined;
@@ -76,7 +79,7 @@ export function sweptAsk(
     const end = ends.get(slug);
     if (!end) continue;
     const threshold = silenceOf(row, gap);
-    if (lastSweep.getTime() - end.getTime() <= threshold) continue;
+    if (lastSweep.getTime() - end.getTime() <= closedAfter(row)) continue;
     const heard = messages
       .filter((one) => one.timestamp > end && alertHears(row, one))
       .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
