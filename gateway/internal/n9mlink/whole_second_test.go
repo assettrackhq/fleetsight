@@ -113,6 +113,21 @@ func TestN9MWholeSecondInterleavedSecondKeepsItsOwnMillisecond(t *testing.T) {
 	}
 }
 
+func TestN9MWholeSecondAfterASharedOneStartsAtZero(t *testing.T) {
+	ln := &link{}
+	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
+	a := contract.Position{OccurredAt: base, HeadingDeg: 1}
+	b := contract.Position{OccurredAt: base, HeadingDeg: 2}
+	next := contract.Position{OccurredAt: base.Add(time.Second), HeadingDeg: 3}
+	for _, pos := range []*contract.Position{&a, &b, &next} {
+		ln.spaceWholeSecond(pos)
+	}
+	if !b.OccurredAt.Equal(base.Add(time.Millisecond)) || !next.OccurredAt.Equal(base.Add(time.Second)) {
+		t.Fatalf("second position at %v, next second at %v; want 1 ms after %v and %v",
+			b.OccurredAt, next.OccurredAt, base, base.Add(time.Second))
+	}
+}
+
 func TestN9MWholeSecondExactRepeatReusesItsMillisecond(t *testing.T) {
 	ln := &link{}
 	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
