@@ -1,6 +1,7 @@
 // The live feed: a unit's new messages through the placed thread and, when it has heard alerts, the
 // heard thread too, or one recompute for a batch that is late or swept.
 
+import { SECOND_MS } from '../../config/time.js';
 import type { AlertRow } from '../../db/schema.js';
 import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug, isHeard } from './alerts.js';
@@ -109,6 +110,7 @@ export function decideFeed(
     lastSweep && new Date(lastSweep.getTime() - gap),
     now,
     gap,
+    (row) => row.timing.ignoreUnderS * SECOND_MS,
   )?.from;
   const placedFrom = earlier(placedAsk, sweptPlaced);
 

@@ -259,6 +259,29 @@ it('rejoins a swept speed alert inside its own silence but not outside it', asyn
   ]);
 });
 
+/// The gap is 900 s and the still time 120 s: a sweep closes the episode once 910 s have passed, and
+/// a batch is late by itself only after 1030 s.
+it.each([
+  { now: 905, swept: false },
+  { now: 960, swept: true },
+])('tells a speed episode once when its next fixes come at $now s', async ({ now, swept }) => {
+  const id = `swept-speed-at-${now}`;
+  await unit(id, { ...TRIP, stillSeconds: 120 });
+  const alertId = await made(id, { kind: 'speed', test: 'above', above: 90 }, undefined, ['start']);
+  await send([fixed(id, 0, {}, 120), fixed(id, 10, {}, 120)], 15);
+  vi.setSystemTime(at(now - 5));
+  await runSweeps(at(now - 5));
+  expect(await intervalsOf(id, alertId)).toEqual(swept ? [[`alert-${alertId}`, 0, 10]] : []);
+
+  await send([fixed(id, 20, {}, 120), fixed(id, 30, {}, 120), fixed(id, 40)], now);
+  expect((await pendingReplays([id])).has(id)).toBe(swept);
+  await finish(id, now + 5);
+
+  expect(await intervalsOf(id, alertId)).toEqual([[`alert-${alertId}`, 0, 30]]);
+  const told = await db.select().from(alertFiring).where(eq(alertFiring.alertId, alertId));
+  expect(told.filter((row) => row.status === 'fired').map((row) => row.at)).toEqual([at(0)]);
+});
+
 it('does not ask a swept alert for an unrelated reading it does not hear', async () => {
   const id = 'swept-unheard-reading';
   await unit(id, { ...TRIP, gapMinutes: 15 });
