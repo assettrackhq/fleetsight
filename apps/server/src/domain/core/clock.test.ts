@@ -118,13 +118,28 @@ it('learns a local clock from three agreeing live reports without a fix', async 
   expect(await offsetOf('veh-blind')).toBe(3 * 3_600_000);
 
   /// The first live fix replaces the no-fix evidence immediately, before the next report.
-  const fixed = report('2026-12-06T08:04:00.000Z', '2026-12-06T09:04:00.000Z');
+  const previous = {
+    ...report('2026-12-06T12:03:00.000Z', '2026-12-06T09:03:00.000Z', 'stored'),
+    ident: 'cam-blind',
+  };
+  const fixed = {
+    ...report('2026-12-06T08:04:00.000Z', '2026-12-06T09:04:00.000Z'),
+    ident: 'cam-blind',
+  };
+  const following = {
+    ...report('2026-12-06T08:05:00.000Z', '2026-12-06T09:05:00.000Z'),
+    ident: 'cam-blind',
+  };
   const out = await toUtc({
     gateway: 'gw',
-    sentAt: fixed.receivedAt,
-    positions: [{ ...fixed, ident: 'cam-blind' }],
+    sentAt: following.receivedAt,
+    positions: [previous, fixed, following],
   });
-  expect(out.positions?.[0]?.timestamp).toBe('2026-12-06T09:04:00.000Z');
+  expect(out.positions?.map((p) => p.timestamp)).toEqual([
+    '2026-12-06T09:03:00.000Z',
+    '2026-12-06T09:04:00.000Z',
+    '2026-12-06T09:05:00.000Z',
+  ]);
   expect(await offsetOf('veh-blind')).toBe(-3_600_000);
 });
 

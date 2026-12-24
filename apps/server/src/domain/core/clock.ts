@@ -90,7 +90,10 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   /// one offset are the threshold. Count the newest device timestamp once, however often its report
   /// is redelivered, and keep a boundary for a new offset even when this batch taught the previous
   /// one. Their evidence stays in this batch's one write and counts only local-clock protocols.
-  const learned = new Map<string, { at: number; before: number; after: number }>();
+  const learned = new Map<
+    string,
+    { at: number; receivedAt: number; before: number; after: number }
+  >();
   const learnedInBatch = new Set<string>();
   const changed = new Map<string, Clock>();
   const live = (batch.positions ?? [])
@@ -115,7 +118,12 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
       if (next < NO_FIX_SAMPLES) changed.set(id, { ...current, withoutFix });
       else if (current.offsetMs !== offsetMs || current.withoutFix?.count !== NO_FIX_SAMPLES) {
         if (storedClocks.has(id) || learnedInBatch.has(id))
-          learned.set(id, { at: at - offsetMs, before: current.offsetMs, after: offsetMs });
+          learned.set(id, {
+            at: at - offsetMs,
+            receivedAt: Date.parse(p.receivedAt),
+            before: current.offsetMs,
+            after: offsetMs,
+          });
         changed.set(id, { offsetMs, withoutFix });
         learnedInBatch.add(id);
       }
@@ -127,6 +135,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     } else if (storedClocks.has(id) || learnedInBatch.has(id)) {
       learned.set(id, {
         at: Date.parse(p.timestamp) - offsetMs,
+        receivedAt: Date.parse(p.receivedAt),
         before: current.offsetMs,
         after: offsetMs,
       });
@@ -150,17 +159,19 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
         set: { state: sql`excluded.state`, updatedAt: new Date() },
       });
 
-  /// A boundary's `at` is its UTC instant; `at + after` is its first local timestamp, whose
-  /// report already uses the new offset. An earlier report under the predecessor needs its own
-  /// offset before its instant can be compared with the boundary.
-  const utc = (ident: string, at: string) => {
+  /// A live report received at or after the learning report is on the new side, even when a
+  /// backward offset change makes its local timestamp look older. Other history predates the
+  /// change when its local timestamp precedes the boundary in the predecessor's clock.
+  const utc = (ident: string, at: string, receivedAt?: string) => {
     const unit = ids.get(ident);
     const taught = learned.get(unit?.id ?? '');
     const rawAt = Date.parse(at);
     const beforeBoundary = taught && rawAt < taught.at + taught.before;
     const atBoundary = taught && rawAt === taught.at + taught.after;
+    const afterReceipt =
+      taught && receivedAt !== undefined && Date.parse(receivedAt) >= taught.receivedAt;
     const offsetMs =
-      (taught && beforeBoundary && !atBoundary
+      (taught && beforeBoundary && !atBoundary && !afterReceipt
         ? taught.before
         : unit
           ? (changed.get(unit.id) ?? storedClocks.get(unit.id))?.offsetMs
@@ -183,7 +194,12 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   return {
     ...batch,
     positions: batch.positions?.map((p) =>
-      p.utc ? p : { ...p, timestamp: utc(p.ident, p.timestamp) },
+      p.utc
+        ? p
+        : {
+            ...p,
+            timestamp: utc(p.ident, p.timestamp, p.kind === 'live' ? p.receivedAt : undefined),
+          },
     ),
     events: batch.events?.map((e) =>
       e.utc ? e : { ...e, occurredAt: utc(e.ident, e.occurredAt) },
