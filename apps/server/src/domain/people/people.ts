@@ -213,16 +213,40 @@ export async function setProfile(id: string, firstName: string, lastName: string
  * without those keys: they stay revoked. Sessions, password resets and push subscriptions go with
  * the person and do not come back; a restored person signs in again.
  */
-export const removePerson = (
+const erasePerson = (
   id: string,
-  by: { id: string | null; name: string } = { id: null, name: '' },
-): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner'> =>
+  by: { id: string | null; name: string },
+  expected?: Pick<User, 'passwordHash' | 'totpSecret'>,
+): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
   db.transaction(async () => {
     const owners = await lockOwners();
     const found = await personById(id);
     if (!found) return 'missing' as const;
+    if (
+      expected &&
+      (found.passwordHash !== expected.passwordHash || found.totpSecret !== expected.totpSecret)
+    )
+      return 'stale' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
     const revoked = await revokeKeysOf(id);
     await putInTrash('person', id, by);
     return { revoked };
   });
+
+export const removePerson = async (
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner'> => {
+  const removed = await erasePerson(id, by);
+  // Only the self-deletion entry point below can return a credential mismatch.
+  if (removed === 'stale') throw new Error('administrative removal requires no credential proof');
+  return removed;
+};
+
+/** Check the session's credentials under the same owner-row lock, without another lock order. */
+export const removeOwnPerson = (
+  id: string,
+  by: { id: string | null; name: string },
+  expected: Pick<User, 'passwordHash' | 'totpSecret'>,
+): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
+  erasePerson(id, by, expected);

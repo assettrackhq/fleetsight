@@ -310,6 +310,62 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete your own account after fresh password and second-factor proof. Refuses to remove the last owner.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletion"
+              }
+            }
+          }
+        }
       }
     },
     "/v1/auth/password": {
@@ -15593,6 +15649,24 @@
   },
   "components": {
     "schemas": {
+      "AccountDeletion": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200,
+            "description": "The current password."
+          },
+          "code": {
+            "description": "The authenticator code when two-factor authentication is enabled.",
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": ["password"],
+        "additionalProperties": false
+      },
       "ActingFor": {
         "type": "object",
         "properties": {
