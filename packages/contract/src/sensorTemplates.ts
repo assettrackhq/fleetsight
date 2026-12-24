@@ -58,6 +58,15 @@ export const sensorTemplateGroupApplied = answer({
 }).meta({ id: 'SensorTemplateGroupApplied' });
 export type SensorTemplateGroupApplied = z.infer<typeof sensorTemplateGroupApplied>;
 
+export const sensorTemplateGroupLoss = answer({
+  removed: z
+    .array(answer({ name: z.string(), units: z.number().int().min(1) }))
+    .describe(
+      "The units' own sensors the template's take the place of, each with how many units lose it.",
+    ),
+}).meta({ id: 'SensorTemplateGroupLoss' });
+export type SensorTemplateGroupLoss = z.infer<typeof sensorTemplateGroupLoss>;
+
 const refusals = { 400: apiError, 401: apiError, 403: apiError, 404: apiError };
 const CHECKED =
   'Every unit on the template is checked with it; the first that would break is named.';
@@ -124,6 +133,14 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: `Remove an entry. ${CHECKED}`,
     action: 'sensors.write',
     answers: { 200: okAnswer, ...refusals, 413: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/sensor-templates/{id}/apply/{groupId}',
+    summary:
+      'The own sensors that putting this unit group on the template would remove. Changes nothing.',
+    action: 'sensors.write',
+    answers: { 200: sensorTemplateGroupLoss, 401: apiError, 403: apiError, 404: apiError },
   },
   {
     method: 'post',

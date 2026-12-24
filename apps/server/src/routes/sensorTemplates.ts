@@ -13,6 +13,7 @@ import {
   NO_TEMPLATE,
   renameTemplate,
   reorderEntries,
+  templateGroupLoss,
 } from '../domain/sensors/index.js';
 import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
 import { auditTemplateFollow } from './sensorAudit.js';
@@ -56,6 +57,11 @@ sensorTemplates.delete('/:id', may('sensors.write'), async (c) => {
   if ('error' in gone) return c.json({ error: gone.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'template.delete', name: gone.name });
   return c.json({ ok: true as const });
+});
+
+sensorTemplates.get('/:id/apply/:groupId', may('sensors.write'), async (c) => {
+  const loss = await templateGroupLoss(c.req.param('id'), c.req.param('groupId'));
+  return 'error' in loss ? c.json(loss, 404) : c.json(loss);
 });
 
 sensorTemplates.post('/:id/apply', may('sensors.write'), async (c) => {

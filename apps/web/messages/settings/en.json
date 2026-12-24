@@ -365,6 +365,22 @@
   "settings_tip_series": "Series {n}",
   "settings_tip_contrast": "Hard to read on this colour ({ratio}:1)",
   "settings_receipt_audit_exporting": "Gathering the audit log…",
+  "settings_text_sensor_on_units": [
+    {
+      "declarations": [
+        "input count",
+        "input name",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{name} on {count} unit",
+        "countPlural=*": "{name} on {count} units"
+      }
+    }
+  ],
   "settings_receipt_template_group_applied": [
     {
       "declarations": [

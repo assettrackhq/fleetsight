@@ -8,10 +8,10 @@ import {
   sensorTemplateGroupBody,
   unitTemplateBody,
 } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db, type Tx } from '../../db/client.js';
-import { vehicle } from '../../db/schema.js';
+import { sensor, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { getUnitGroup } from '../fleet/index.js';
 import { afterSensors, type SetChange } from './channels.js';
@@ -39,6 +39,12 @@ const copied = (sensors: SensorDef[]) => {
 const folded = (s: SensorDef) => s.name.toLowerCase();
 const single = (s: SensorDef) => SINGLE_TYPES.includes(s.type as SensorType);
 
+/// The incoming sensor that takes the place of a unit's own: by name, or by a single type.
+const partnerIn = (incoming: SensorDef[]) => (o: SensorDef) =>
+  o.type === 'system'
+    ? undefined
+    : incoming.find((t) => folded(t) === folded(o) || (single(o) && t.type === o.type));
+
 export interface Followed {
   /// The template the unit followed before, if any.
   left: string | null;
@@ -64,10 +70,7 @@ async function followOne(
   const { copies, to } = copied(locked.fromTemplate);
   let own = repointed([...copies, ...locked.rows.map(defOf)], to);
   const incoming = target ? templateSensors(target, { detached: [] }) : [];
-  const partner = (o: SensorDef) =>
-    o.type === 'system'
-      ? undefined
-      : incoming.find((t) => folded(t) === folded(o) || (single(o) && t.type === o.type));
+  const partner = partnerIn(incoming);
   const removed = own.filter((o) => partner(o));
   const instead = new Map(removed.map((o) => [o.id, partner(o)?.id as string]));
   own = repointed(
@@ -151,6 +154,32 @@ export async function followTemplate(
   const followed = await followUnits([vehicleId], parsed.data.templateId);
   if (followed === null || 'error' in followed) return followed;
   return followed[0] ?? null;
+}
+
+/**
+ * The own sensors `followTemplateGroup` would remove now, by name with the number of units that lose
+ * one. A sensor detached from the template is the unit's own, so it counts.
+ */
+export async function templateGroupLoss(
+  templateId: string,
+  groupId: string,
+): Promise<{ removed: { name: string; units: number }[] } | Refusal> {
+  const group = await getUnitGroup(groupId);
+  if (!group) return NO_GROUP;
+  const target = await db.transaction((tx) => loadTemplate(tx, templateId, 'share'));
+  if (!target) return NO_TEMPLATE;
+  const partner = partnerIn(templateSensors(target, { detached: [] }));
+  const own = await db
+    .select()
+    .from(sensor)
+    .where(and(inArray(sensor.vehicleId, group.unitIds), ne(sensor.type, 'system')))
+    .orderBy(asc(sensor.position), asc(sensor.name));
+  const units = new Map<string, Set<string>>();
+  for (const row of own) {
+    if (!partner(defOf(row))) continue;
+    units.set(row.name, (units.get(row.name) ?? new Set()).add(row.vehicleId));
+  }
+  return { removed: [...units].map(([name, on]) => ({ name, units: on.size })) };
 }
 
 /** Every current member of a group follows the template, or none does when one member refuses. */
