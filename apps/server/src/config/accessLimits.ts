@@ -21,6 +21,11 @@ export const accessLimits = {
     attempts: num('FS_SIGN_IN_ATTEMPTS', 5),
     attemptWindow: num('FS_SIGN_IN_WINDOW_MINUTES', 15) * MINUTE_MS,
     attemptWaitMost: num('FS_SIGN_IN_WAIT_SECONDS', 60) * SECOND_MS,
+    /// Password attempts one address may start in a window, including ones across accounts: the
+    /// account count alone lets a guesser evade its wait before another expensive scrypt check.
+    /// An office shares one address, so this is a ceiling on a flood rather than a few colleagues.
+    signInStarts: num('FS_SIGN_IN_STARTS', 60),
+    signInStartWindow: num('FS_SIGN_IN_START_WINDOW_MINUTES', 10) * MINUTE_MS,
     /// How long one sign-in may hold its account's turn: longer than a password check ever takes.
     attemptHold: num('FS_SIGN_IN_HOLD_SECONDS', 10) * SECOND_MS,
     /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every

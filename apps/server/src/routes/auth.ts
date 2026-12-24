@@ -18,6 +18,7 @@ import {
   readSession,
   startSession,
 } from '../auth/session.js';
+import { limits } from '../config/limits.js';
 import { withOrg } from '../db/org.js';
 import {
   personByEmail,
@@ -31,7 +32,7 @@ import {
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { inBackground } from '../infra/background.js';
 import { failed } from '../infra/log.js';
-import { clearFailures, noteFailure } from '../infra/throttle.js';
+import { clearFailures, noteFailure, roomWait } from '../infra/throttle.js';
 import {
   asPerson,
   audited,
@@ -60,8 +61,22 @@ auth.post('/sign-in', async (c) => {
   const body = { password: textOf(raw.password), code: textOf(raw.code) };
   const email = textOf(raw.email).trim().toLowerCase();
 
-  // Counted on the account and not on the caller's address: the address in a header is whatever a
-  // caller writes there, and a guesser that rotates it would otherwise cost nothing.
+  // Every made-up email still costs a full scrypt comparison. Bound that work by caller as well as
+  // by account; without this, rotating through email addresses never reaches any account's wait.
+  const from = callerIp(c) || 'anonymous';
+  const wait = await roomWait(
+    `sign-in-ip:${from}`,
+    limits.access.signInStarts,
+    limits.access.signInStartWindow,
+  );
+  if (wait > 0) {
+    return c.json({ error: 'too many tries — wait a moment and try again' }, 429, {
+      'retry-after': String(wait),
+    });
+  }
+
+  // Counted on the account too: the address in a header is whatever a caller writes there unless a
+  // trusted proxy has replaced it, and a guesser that rotates it would otherwise cost nothing.
   const tries = `sign-in:${email}`;
   // One try per account at a time, so the count is still true when this one adds to it.
   return oneTry(c, tries, () => signIn(c, email, body, tries));
