@@ -66,6 +66,26 @@ const addActions = async (
   );
 };
 
+/// Promotes a late repeated start an end proved distinct, with the actions its new status keeps.
+const promoteIn = async (
+  tx: Tx,
+  row: AlertRow,
+  promoted: NonNullable<Awaited<ReturnType<typeof promotedStart>>>,
+) => {
+  await tx
+    .update(alertFiring)
+    .set({ status: promoted.outcome.status })
+    .where(eq(alertFiring.id, promoted.id));
+  await addActions(
+    tx,
+    promoted.id,
+    row,
+    promoted.outcome.status,
+    promoted.outcome.pull,
+    promoted.at,
+  );
+};
+
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
 export type Firing = {
@@ -256,8 +276,12 @@ export async function writeFirings(
     const row = byId.get(f.alertId);
     const unitName = unitsById.get(f.t.vehicleId)?.name;
     const at = f.t.timestamp;
-    if (!row?.enabled || unitName === undefined || !row.edges.includes(f.edge)) continue;
+    if (!row?.enabled || unitName === undefined) continue;
     if (row.activeTo && at >= row.activeTo) continue;
+    /// An end the alert does not tell still bounds its episode and may promote a held-back start;
+    /// no firing is written for it.
+    const told = row.edges.includes(f.edge);
+    if (!told && !(f.edge === 'end' && alertTransition(f.t.type))) continue;
     const heard = heardOf(f);
     const outcome = await statusOf(
       row,
@@ -283,6 +307,10 @@ export async function writeFirings(
       unitsById,
       checkReceivedAt,
     );
+    if (!told) {
+      if (promoted) await db.transaction((tx) => promoteIn(tx, row, promoted));
+      continue;
+    }
     /// A camera end takes the key and the onset of the start it pairs with.
     const paired = f.pairs && start;
     const key = paired ? `${start.key}:end` : `alert:${row.id}:${f.t.id}`;
@@ -313,20 +341,7 @@ export async function writeFirings(
         .returning({ id: alertFiring.id });
       if (!firing) return false;
       await addActions(tx, firing.id, row, status, pull, at);
-      if (promoted) {
-        await tx
-          .update(alertFiring)
-          .set({ status: promoted.outcome.status })
-          .where(eq(alertFiring.id, promoted.id));
-        await addActions(
-          tx,
-          promoted.id,
-          row,
-          promoted.outcome.status,
-          promoted.outcome.pull,
-          promoted.at,
-        );
-      }
+      if (promoted) await promoteIn(tx, row, promoted);
       return true;
     });
     if (made) written += 1;
