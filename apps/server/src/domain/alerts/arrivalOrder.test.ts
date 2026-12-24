@@ -185,3 +185,63 @@ it.each([{ kind: 'speed' }, { kind: 'sensor' }] as const)(
     expect(await actionsOf(start?.id ?? '')).toHaveLength(1);
   },
 );
+
+/// A told speed start whose "for at least" late slow fixes took away, so no interval holds it. The
+/// last batch brings one of them after the new start when `later`.
+it.each([{ later: false }, { later: true }])(
+  'a start after a told episode that left no interval, a fix between them arriving after it: $later',
+  async ({ later }) => {
+    const id = `arrival-vanished-${later}`;
+    const ident = await unit(id, 'speed');
+    const alertId = await made(id, 'speed', ['start']);
+    await db
+      .update(alert)
+      .set({ timing: { forAtLeastS: 15, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null } })
+      .where(eq(alert.id, alertId));
+    await requestReplay(id, new Date(0));
+    await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+    await ingest([fix(ident, 20, true, 20), fix(ident, 30, true, 30)], 31);
+    await ingest([fix(ident, 40, false, 40)], 41);
+    expect((await firings(alertId)).map((row) => row.status)).toEqual(['fired']);
+    await ingest(
+      [15, 25, 100, 120, 130].map((second) => fix(ident, second, second >= 100, 131)),
+      131,
+    );
+    if (later) await ingest([fix(ident, 50, false, 135)], 135);
+    await finish(id, 160);
+    const start = (await firings(alertId)).find((row) => row.at.getTime() === at(120).getTime());
+    expect(start?.status).toBe(later ? 'late' : 'fired');
+    expect(await actionsOf(start?.id ?? '')).toHaveLength(later ? 0 : 1);
+  },
+);
+
+it('a trip start is told after a told trip that was dropped as too short', async () => {
+  const id = 'arrival-dropped-trip';
+  const ident = `ident-${id}`;
+  await db.insert(vehicle).values({
+    id,
+    ident,
+    name: id,
+    protocol: 'jt808',
+    trip: { detection: 'speed', stillSeconds: 20, minMovingSeconds: 5, shortestSeconds: 120 },
+  });
+  const alertId = await made(id, 'speed', ['start']);
+  await db
+    .update(alert)
+    .set({ trigger: { kind: 'trip' } })
+    .where(eq(alert.id, alertId));
+  const drive = (from: number, to: number, active: boolean, received: number) =>
+    Array.from({ length: (to - from) / 10 + 1 }, (_, n) =>
+      fix(ident, from + n * 10, active, received),
+    );
+  await requestReplay(id, new Date(0));
+  await ingest(drive(0, 30, false, 31), 31);
+  await ingest(drive(40, 80, true, 81), 81);
+  await ingest(drive(90, 200, false, 201), 201);
+  expect((await firings(alertId)).map((row) => row.status)).toEqual(['fired']);
+  await ingest([fix(ident, 195, false, 501), ...drive(210, 500, true, 501)], 501);
+  await finish(id, 510);
+  const starts = await firings(alertId);
+  expect(starts.map((row) => row.status)).toEqual(['fired', 'fired']);
+  expect(await actionsOf(starts[1]?.id ?? '')).toHaveLength(1);
+});
