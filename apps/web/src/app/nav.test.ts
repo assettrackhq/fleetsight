@@ -97,7 +97,6 @@ describe('SETTINGS_SECTIONS', () => {
       'General',
       'Users',
       'Access',
-      'Email',
       'Trash',
     ]);
     expect(rows.filter((r) => r.group === 'Templates').map((r) => r.label)).toEqual([
@@ -108,20 +107,18 @@ describe('SETTINGS_SECTIONS', () => {
     expect(SETTINGS_SECTIONS.filter((s) => s.disabled).map((s) => s.label)).toEqual(['Commands']);
   });
 
-  it('gates Access, Email and Alerts as their pages were gated', () => {
+  it('gates Access and Alerts as their pages were gated', () => {
     const access = SETTINGS_SECTIONS.find((s) => s.to === '/settings/access');
-    const email = SETTINGS_SECTIONS.find((s) => s.to === '/settings/email');
     const alerts = SETTINGS_SECTIONS.find((s) => s.to === '/settings/templates/alerts');
     expect(access?.may).toBe('keys.write');
-    expect(email?.may).toBe('settings.write');
     expect(alerts?.may).toBe('alerts.read');
   });
 
   it('hides the rows a role may not open and filters the rest by label', () => {
     expect(settingsSectionsFor(viewer).map((s) => s.label)).not.toContain('Access');
-    expect(settingsSectionsFor(viewer).map((s) => s.label)).not.toContain('Email');
     expect(settingsSectionsFor(viewer).map((s) => s.label)).toContain('Alerts');
-    expect(settingsSectionsFor(owner, '  MAIL ').map((s) => s.label)).toEqual(['Email']);
+    expect(settingsSectionsFor(owner, '  ACCESS ').map((s) => s.label)).toEqual(['Access']);
+    expect(settingsSectionsFor(owner, 'mail')).toEqual([]);
     expect(settingsSectionsFor(owner, 'nowhere')).toEqual([]);
   });
 
@@ -134,7 +131,6 @@ describe('SETTINGS_SECTIONS', () => {
       false,
       false,
       true,
-      false,
       false,
       false,
       false,
@@ -152,9 +148,10 @@ describe('SETTINGS_SECTIONS', () => {
     ]);
     expect(middle.map((r) => r.divider)).toEqual([false, false, true, false]);
 
-    const one = settingsListFor(owner, 'mail');
-    expect(one.map((r) => r.section.label)).toEqual(['Email']);
+    const one = settingsListFor(owner, 'access');
+    expect(one.map((r) => r.section.label)).toEqual(['Access']);
     expect(one.map((r) => r.divider)).toEqual([false]);
+    expect(settingsListFor(owner, 'mail')).toEqual([]);
     expect(settingsListFor(owner, 'nowhere')).toEqual([]);
   });
 
@@ -176,7 +173,7 @@ describe('SETTINGS_SECTIONS', () => {
     const organization = nav.SETTINGS_SECTIONS.filter((s) => s.group === billing?.group).map(
       (s) => s.label,
     );
-    expect(organization).toEqual(['General', 'Users', 'Access', 'Email', 'Trash', 'Billing']);
+    expect(organization).toEqual(['General', 'Users', 'Access', 'Trash', 'Billing']);
     vi.doUnmock('@/app/extensions');
   });
 });
@@ -185,13 +182,13 @@ describe('settingsSectionOf', () => {
   it('opens /settings on Account, and an unknown or moved address too', () => {
     expect(settingsSectionOf('/settings').to).toBe('/settings/account');
     expect(settingsSectionOf('/settings/account').to).toBe('/settings/account');
-    expect(settingsSectionOf('/settings/email').to).toBe('/settings/email');
+    expect(settingsSectionOf('/settings/email').to).toBe('/settings/account');
     expect(settingsSectionOf('/settings/nowhere').to).toBe('/settings/account');
   });
 
   it('matches an address whatever its letter case, as the router does', () => {
     expect(settingsSectionOf('/settings/Access').to).toBe('/settings/access');
-    expect(settingsSectionOf('/settings/EMAIL').to).toBe('/settings/email');
+    expect(settingsSectionOf('/settings/EMAIL').to).toBe('/settings/account');
   });
 
   it('keeps the item addresses of the template editors under their section', () => {
@@ -255,7 +252,7 @@ describe('screenName', () => {
     expect(screenName('/settings')).toBe('Account');
     expect(screenName('/settings/account')).toBe('Account');
     expect(screenName('/settings/appearance')).toBe('Appearance');
-    expect(screenName('/settings/email')).toBe('Email');
+    expect(screenName('/settings/email')).toBe('Account');
     expect(screenName('/settings/templates/alerts')).toBe('Alerts');
     expect(screenName('/settings/templates/alerts/new')).toBe('Alerts');
     expect(screenName('/settings/templates/sensors/t1')).toBe('Sensors');

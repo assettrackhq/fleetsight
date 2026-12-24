@@ -19973,46 +19973,6 @@
         "required": ["layouts"],
         "additionalProperties": false
       },
-      "LetterSender": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "replyTo": {
-            "type": "string"
-          },
-          "signature": {
-            "type": "string"
-          }
-        },
-        "required": ["name", "replyTo", "signature"],
-        "additionalProperties": false
-      },
-      "Letters": {
-        "type": "object",
-        "properties": {
-          "singleButton": {
-            "type": "string",
-            "description": "The label of the button in an alert's letter."
-          },
-          "sender": {
-            "$ref": "#/components/schemas/LetterSender"
-          },
-          "names": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "An event type to its name in letters."
-          }
-        },
-        "required": ["singleButton", "sender", "names"],
-        "additionalProperties": false
-      },
       "LiveBody": {
         "type": "object",
         "properties": {
@@ -20062,15 +20022,9 @@
         "properties": {
           "configured": {
             "type": "boolean"
-          },
-          "from": {
-            "type": "string"
-          },
-          "link": {
-            "type": "string"
           }
         },
-        "required": ["configured", "from", "link"],
+        "required": ["configured"],
         "additionalProperties": false
       },
       "McpInfo": {
@@ -24207,9 +24161,6 @@
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
-          "letters": {
-            "$ref": "#/components/schemas/Letters"
-          },
           "camera": {
             "$ref": "#/components/schemas/CameraPorts"
           },
@@ -24240,7 +24191,6 @@
           "timezoneSet",
           "retentionDays",
           "sharing",
-          "letters",
           "camera",
           "mail",
           "eventTypes",
@@ -24269,9 +24219,6 @@
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
-          },
-          "letters": {
-            "$ref": "#/components/schemas/Letters"
           }
         },
         "additionalProperties": false
@@ -24941,9 +24888,6 @@
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
-          },
-          "letters": {
-            "$ref": "#/components/schemas/Letters"
           }
         },
         "required": [
@@ -24952,8 +24896,7 @@
           "timezone",
           "timezoneSet",
           "retentionDays",
-          "sharing",
-          "letters"
+          "sharing"
         ],
         "additionalProperties": false
       },

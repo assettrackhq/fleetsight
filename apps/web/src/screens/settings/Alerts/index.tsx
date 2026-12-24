@@ -280,6 +280,7 @@ export function AlertsSettings() {
         units={units}
         groups={groups ?? []}
         eventTypes={settings?.eventTypes ?? []}
+        mailConfigured={settings?.mail.configured}
         mayWrite={mayWrite}
         busy={busy}
         dirty={stamp(draft) !== stamp(opened)}

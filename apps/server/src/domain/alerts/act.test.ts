@@ -53,7 +53,8 @@ const { db } = await import('../../db/client.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
 const schema = await import('../../db/schema.js');
 const { alert, alertAction, alertFiring, audit, event, eventComment, pushSubscription } = schema;
-const { organization, unitGroup, unitGroupMember, user, vehicle } = schema;
+const { organization, setting, unitGroup, unitGroupMember, user, vehicle } = schema;
+const { env } = await import('../../config/env.js');
 const { limits } = await import('../../config/limits.js');
 const { signWebhook } = await import('../../infra/signature.js');
 const { updateSettings } = await import('../settings/index.js');
@@ -370,6 +371,51 @@ it('mails people, roles, group people and addresses in its templates, quiet hour
   await runFirings(NOW);
   expect(sent.letters.flatMap((one) => one.to)).toContain('carla@fleet.test');
   expect(sent.letters.flatMap((one) => one.to)).not.toContain('quinn@fleet.test');
+});
+
+it('dresses an alert letter with the fixed button and the catalog name, ignoring stored letter texts', async () => {
+  const was = env.consoleUrl;
+  (env as { consoleUrl: string }).consoleUrl = 'https://fleet.test';
+  await db
+    .insert(setting)
+    .values({
+      key: 'letters',
+      value: {
+        singleButton: 'Look at it',
+        sender: { name: 'Old Sender', replyTo: 'old@example.test', signature: 'Old signature' },
+        names: { phone_use: 'Custom phone' },
+      },
+    })
+    .onConflictDoUpdate({
+      target: [setting.orgId, setting.key],
+      set: {
+        value: {
+          singleButton: 'Look at it',
+          sender: { name: 'Old Sender', replyTo: 'old@example.test', signature: 'Old signature' },
+          names: { phone_use: 'Custom phone' },
+        },
+      },
+    });
+  try {
+    const mail: AlertAction = {
+      kind: 'email',
+      to: { userIds: ['olga'], roles: [], groupPeople: false },
+      addresses: [],
+      subject: '{event} on {unit}',
+      body: 'Body names {event}.',
+    };
+    const id = await made([mail]);
+    await fired(id, { type: 'phone_use' });
+    await runFirings(NOW);
+    expect(sent.letters[0]?.subject).toBe('Phone use on Van 7');
+    expect(sent.letters[0]?.text).toContain('Body names Phone use.');
+    expect(sent.letters[0]?.text).toContain('Open the event: https://fleet.test/log/alerts');
+    expect(sent.letters[0]?.text).not.toContain('Look at it');
+    expect(sent.letters[0]?.text).not.toContain('Custom phone');
+  } finally {
+    (env as { consoleUrl: string }).consoleUrl = was;
+    await db.delete(setting).where(eq(setting.key, 'letters'));
+  }
 });
 
 it('writes each letter recipient their own speed unit, and outside addresses km/h', async () => {

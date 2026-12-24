@@ -1,5 +1,4 @@
 import { PLAIN_BRAND } from '@routly/contract';
-import { DEFAULT_LETTERS } from '@routly/contract/plain';
 import type { DeletedUnitView, Settings, UnitView, UnitViewsIn } from '@/api';
 import { ahead, back, DAY, TYPES } from '../fixtures';
 import type { Body } from './index.js';
@@ -20,9 +19,8 @@ export let settings: Settings = {
     ftp: 21,
     ftpPassive: '30000-30100',
   },
-  mail: { configured: false, from: '', link: '' },
+  mail: { configured: false },
   sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
-  letters: DEFAULT_LETTERS,
   unitsLocked: false,
   unitsLeft: 0,
   eventTypes: [...TYPES],

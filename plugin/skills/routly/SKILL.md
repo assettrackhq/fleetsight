@@ -59,7 +59,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | save_alert          | makes an alert or replaces one whole (`alertId`, `name`, `level`, `units`, `trigger` (kind `zone` takes `zoneIds` from `list_zones`, `groupIds` from `list_zone_groups` and `inside`), `filters` (a zone filter goes beside any trigger but a connection or a zone), `timing`, `edges`, `actions` of kind `task`, `email`, `push`, `popup`, `video`, `image` or `webhook`)                                                                                                 |
 | test_alert          | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId` or `alert`, `unitId`, `days`) |
 | delete_alert        | drops an alert; its firings stay and what they still owe is cancelled (`alertId`)                                                                                                                                              |
-| update_settings     | changes name, zone, sharing or letters; retention is a console write                                                                                                                                                           |
+| update_settings     | changes name, zone or sharing; retention is a console write                                                                                                                                                                     |
 
 Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`. Dates are `YYYY-MM-DD` in the install's time zone. A refusal arrives as `{error, code, hint}` — read the hint.
 

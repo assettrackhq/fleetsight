@@ -24,7 +24,7 @@ import { mailConfigured, sendMail } from '../../infra/mail.js';
 import { push } from '../../infra/push.js';
 import { publish } from '../../infra/stream.js';
 import { groupsOf } from '../fleet/index.js';
-import { brandOf, envelope, readSettings } from '../settings/index.js';
+import { brandOf, readSettings } from '../settings/index.js';
 import { task } from './card.js';
 import { image, video } from './media.js';
 import { each, type Keep, type Result, Skipped } from './tries.js';
@@ -121,7 +121,6 @@ async function email(
     ),
   ];
   const settings = await readSettings();
-  const { letters } = settings;
   /// Each reader gets the speed in their own unit; an address that is nobody's gets the plain km/h.
   const valuesBy = new Map<string, Awaited<ReturnType<typeof valuesOf>>>();
   const valuesFor = async (measurement: Measurement) => {
@@ -152,12 +151,8 @@ async function email(
         subject,
         heading: subject,
         blocks: [{ text: body }, ...(owesCredit ? [{ text: addressCredit }] : [])],
-        button:
-          values.link && letters.singleButton.trim()
-            ? { label: letters.singleButton, url: values.link }
-            : null,
+        button: values.link ? { label: 'Open the event', url: values.link } : null,
       },
-      letters.sender,
       brandOf(settings),
     );
     built.set(address, { subject, text, html });
@@ -168,7 +163,7 @@ async function email(
     (address) => {
       const letter = built.get(address);
       if (!letter) throw new Error(`no letter built for ${address}`);
-      return sendMail({ to: address, ...letter, ...envelope(letters) });
+      return sendMail({ to: address, ...letter });
     },
     why,
   );

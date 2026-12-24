@@ -19,10 +19,10 @@ export function enterCommits(event: {
 }
 
 /**
- * One piece of letter text, and the values it can name as chips that write `{name}` where the cursor
- * is. The preview follows every keystroke through `onDraft`; the text is kept on blur. A blank
- * template is put back as it was, since the server refuses one; a field that may be blank (the
- * signature) says so with `blank`.
+ * One piece of an alert's email text, and the values it can name as chips that write `{name}` where
+ * the cursor is. The editor follows every keystroke through `onDraft`; the text is kept on blur. A
+ * blank template is put back as it was, since the server refuses one; a field that may be blank
+ * says so with `blank`.
  */
 export function TemplateField({
   label,

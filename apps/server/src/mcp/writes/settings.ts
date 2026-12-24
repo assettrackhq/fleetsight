@@ -25,12 +25,6 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
         .describe(
           '`defaultExpiryDays` and `whoMayShare`, which can only narrow what the roles allow.',
         ),
-      letters: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe(
-          'What letters share: `singleButton`, the button of an alert letter; `sender` (`name`, `replyTo`, `signature`); and `names`, a type renamed in letters. The subject and body of an alert letter are in its email action. `get_settings` answers the current set.',
-        ),
     },
     run: async (input, caller) => {
       const fields = Object.keys(input).filter(

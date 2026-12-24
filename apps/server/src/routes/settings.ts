@@ -24,7 +24,7 @@ settings.get('/', signedIn, async (c) =>
     ...omitBrand(await readSettings()),
     /// What an installer types into the camera. Read off the screen, not out of a compose file.
     camera: { host: env.publicHost, ...env.cameraPorts },
-    mail: { configured: mailConfigured(), from: env.mailFrom, link: env.consoleUrl },
+    mail: { configured: mailConfigured() },
     eventTypes: await eventTypes(),
     unitsLeft: await unitsLeft(),
   }),

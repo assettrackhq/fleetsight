@@ -53,7 +53,7 @@ export async function valuesOf(
     time: wall.toISOString().replace('T', ' ').slice(0, 16),
     event:
       typeof t.type === 'string'
-        ? typeName(t.type, settings.letters.names)
+        ? typeName(t.type)
         : typeof t.reason === 'string'
           ? typeName(t.reason)
           : firing.alertName,

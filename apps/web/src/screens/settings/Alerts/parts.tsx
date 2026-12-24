@@ -7,7 +7,7 @@ import {
   type AlertFilter,
   type Unit,
 } from '@routly/contract';
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import type { People } from '@/api';
 import {
   ArrowDown,
@@ -25,17 +25,19 @@ import {
   UserRound,
   Video,
 } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
 import { PickRow, SectionRows, TextRow } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import { ROLE_META } from '@/domain/meta';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { TemplateField } from '../letters/template';
 import { MeasuredRows, ScheduleRows } from './condition';
 import { ACTION_NAME, type Draft } from './model';
 import { PullRows } from './pulls';
 import { RecipientRows } from './rows';
+import { TemplateField } from './template';
 import { ZoneRows } from './zone';
 
 /** What a template may name; a field the firing lacks is left empty. */
@@ -61,6 +63,7 @@ export function ActionRows({
   pick,
   onChange,
   disabled,
+  mailConfigured,
 }: {
   action: AlertAction;
   people: People['users'];
@@ -68,7 +71,10 @@ export function ActionRows({
   pick: Draft['units'];
   onChange: (next: AlertAction) => void;
   disabled: boolean;
+  /** Whether the install has a relay and sender; absent while the answer is still loading. */
+  mailConfigured?: boolean;
 }) {
+  const flat = useContext(FlatHost);
   if (action.kind === 'task')
     return (
       <>
@@ -139,6 +145,11 @@ export function ActionRows({
           disabled={disabled}
         />
       </SectionRows>
+      {mailConfigured === false ? (
+        <p className={cn('pb-2 text-label text-muted-foreground', flat ? 'px-0' : 'px-4')}>
+          {m.settings_text_email_no_mail()}
+        </p>
+      ) : null}
       <TemplateField
         label={m.settings_field_letter_subject()}
         value={action.subject}
@@ -244,6 +255,7 @@ export function PartPanel({
   missing,
   onChange,
   onClose,
+  mailConfigured,
   flat = false,
 }: {
   open: Open;
@@ -259,6 +271,7 @@ export function PartPanel({
   missing?: ReactNode;
   onChange: (patch: Partial<Draft>) => void;
   onClose: () => void;
+  mailConfigured?: boolean;
   /** Flat inside the Settings window's pane rather than a side panel. */
   flat?: boolean;
 }) {
@@ -321,6 +334,7 @@ export function PartPanel({
           units={units}
           pick={edit.units}
           disabled={off}
+          mailConfigured={mailConfigured}
           onChange={(next) => put(list.map((x, i) => (i === open.index ? next : x)))}
         />
       ) : (

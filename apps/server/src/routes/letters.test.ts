@@ -1,6 +1,6 @@
-// The letters block over the whole app, where every answer is held to the contract: an install that
-// stored templates the contract does not have still answers, and a request with one is refused.
-import { DEFAULT_LETTERS } from '@routly/contract';
+// The settings as a whole app answers them once the letter texts are gone: a stored row of them is
+// ignored rather than an error, a body that still carries them is ignored like any unknown key, and
+// the settings answer keeps only the mail field the console reads.
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
@@ -18,16 +18,12 @@ await db.insert(user).values({
   role: 'owner',
   passwordHash: await hashPassword(PASSWORD),
 });
-await db.insert(setting).values({
-  key: 'letters',
-  value: {
-    singleSubject: 'Alarm on {unit}',
-    digestBody: 'Tonight: {events}',
-    more: 'and {count} more',
-    digest: { enabled: false, button: true },
-    singleButton: 'Look',
-  },
-});
+const LETTERS = {
+  singleButton: 'Look',
+  sender: { name: 'Old Sender', replyTo: 'old@example.test', signature: 'Old signature' },
+  names: { phone_use: 'Custom phone' },
+};
+await db.insert(setting).values({ key: 'letters', value: LETTERS });
 
 const app = buildApp(deps());
 const send = (method: string, path: string, body?: unknown, cookie = '') =>
@@ -44,32 +40,29 @@ const cookie = (await send('POST', '/v1/auth/sign-in', signIn)).headers
 const stored = async () =>
   (await db.select().from(setting).where(eq(setting.key, 'letters')))[0]?.value;
 
-it('answers the settings of an install that stored retired templates', async () => {
+it('loads the settings with a stored letters row, ignoring it and keeping only the mail field used', async () => {
   const res = await send('GET', '/v1/settings', undefined, cookie);
   expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({
-    letters: { ...DEFAULT_LETTERS, singleButton: 'Look' },
-  });
+  const body = (await res.json()) as Record<string, unknown>;
+  expect(body).not.toHaveProperty('letters');
+  expect(body).toHaveProperty('mail.configured');
+  expect(Object.keys(body.mail as object)).toEqual(['configured']);
 });
 
-it('refuses a retired template by name and changes nothing', async () => {
+it('ignores letters in a settings write the way it ignores any other unknown key', async () => {
   const before = await stored();
-  for (const [key, value] of [
-    ['singleSubject', 'Alarm'],
-    ['digestBody', 'Tonight'],
-    ['line', '{time}'],
-    ['single', { button: false }],
-    ['digest', { enabled: true }],
-  ] as const) {
-    const res = await send('PUT', '/v1/settings', { letters: { [key]: value } }, cookie);
-    expect(res.status, key).toBe(400);
-    expect(await res.json()).toEqual({ error: `letters has no ${key}` });
-  }
+  const letters = await send(
+    'PUT',
+    '/v1/settings',
+    { letters: { singleButton: 'See it' } },
+    cookie,
+  );
+  expect(letters.status).toBe(200);
+  expect(await letters.json()).not.toHaveProperty('letters');
   expect(await stored()).toEqual(before);
-});
 
-it('drops the retired templates with the next save', async () => {
-  const res = await send('PUT', '/v1/settings', { letters: { singleButton: 'See it' } }, cookie);
-  expect(res.status).toBe(200);
-  expect(await stored()).toEqual({ singleButton: 'See it' });
+  const unknown = await send('PUT', '/v1/settings', { distance: 'mi' }, cookie);
+  expect(unknown.status).toBe(200);
+  expect(await unknown.json()).not.toHaveProperty('distance');
+  expect(await stored()).toEqual(before);
 });

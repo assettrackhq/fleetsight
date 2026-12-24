@@ -52,6 +52,13 @@ describe('SettingsRoutes redirects', () => {
     expect(out.replaceAll('&quot;', '"')).toContain('"backgroundLocation":{"pathname":"/events"');
   });
 
+  it('sends the removed Email address to Account like an unknown settings path', () => {
+    const background = { pathname: '/events', search: '', hash: '', state: null };
+    const out = at('/settings/email', { backgroundLocation: background });
+    expect(out).toContain('>/settings/account</output>');
+    expect(out).not.toContain('/settings/email');
+  });
+
   it('opens the bare Settings address on absolute Account and keeps its state', () => {
     const background = { pathname: '/log/audit', search: '', hash: '', state: null };
     const out = at('/settings', { backgroundLocation: background });

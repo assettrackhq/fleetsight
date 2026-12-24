@@ -66,7 +66,7 @@ so a number you report is the number the owner sees on screen.
 | Tell me when a unit speeds, idles, raises an event or a sensor turns | save_alert |
 | What would an alert have fired on a unit over its last days? | test_alert |
 | Drop an alert; its firings stay in the log | delete_alert |
-| Change the install itself — name, zone, sharing and letters; retention is a console write | update_settings |
+| Change the install itself — name, zone and sharing; retention is a console write | update_settings |
 
 ## Rules
 

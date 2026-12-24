@@ -13,8 +13,7 @@ test('each type is listed once, in snake case', () => {
   for (const type of EVENT_TYPES) expect(type).toMatch(/^[a-z][a-z0-9_]*$/);
 });
 
-test('a letter names a type by the install, the catalog, or the key in words', () => {
-  expect(typeName('harsh_brake', { harsh_brake: 'Hard stop' })).toBe('Hard stop');
+test('a letter names a type by the catalog or the key in words', () => {
   expect(typeName('harsh_brake')).toBe('Harsh braking');
   expect(typeName('wheel_off')).toBe('Wheel off');
 });
