@@ -122,10 +122,10 @@ export type TwoFactorConfirmed = z.infer<typeof twoFactorConfirmed>;
 
 export const codeBody = z.object({ code: z.string() }).meta({ id: 'CodeBody' });
 
-/// The same maximum length as a password accepted at sign-up, without changing it for all forms.
+/// A stored password remains valid proof here regardless of its length.
 export const accountDeletionBody = z
   .strictObject({
-    password: z.string().min(1).max(1200).meta({ description: 'The current password.' }),
+    password: z.string().min(1).meta({ description: 'The current password.' }),
     code: z
       .string()
       .regex(/^\d{6}$/)
@@ -198,7 +198,7 @@ export const AUTH_ROUTES: Route[] = [
       'Delete your own account after fresh password and second-factor proof. Refuses to remove the last owner.',
     action: null,
     body: accountDeletionBody,
-    answers: { 200: okAnswer, 401: apiError, 409: apiError, 429: apiError },
+    answers: { 200: okAnswer, 401: apiError, 409: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',

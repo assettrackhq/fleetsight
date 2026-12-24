@@ -345,6 +345,16 @@
               }
             }
           },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "A refusal.",
             "content": {
@@ -15655,7 +15665,6 @@
           "password": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 1200,
             "description": "The current password."
           },
           "code": {

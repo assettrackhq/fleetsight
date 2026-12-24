@@ -28,7 +28,9 @@ const post = (path: string, body: unknown, cookie = '') =>
 async function signIn(email: string) {
   const res = await post('/v1/auth/sign-in', { email, password: PASSWORD });
   if (res.status !== 200) throw new Error(`sign-in: ${res.status}`);
-  return res.headers.get('set-cookie')!;
+  const cookie = res.headers.get('set-cookie');
+  if (!cookie) throw new Error('sign-in did not create a session');
+  return cookie;
 }
 
 async function person(totp = false) {
@@ -37,12 +39,12 @@ async function person(totp = false) {
   const email = `${id}@example.com`;
   await db.insert(user).values({ id, email, name: id, role: 'viewer', passwordHash });
   const cookie = await signIn(email);
+  const other = await signIn(email);
   let secret: string | null = null;
   if (totp) {
     secret = newTotpSecret();
     await db.update(user).set({ totpSecret: secret }).where(eq(user.id, id));
   }
-  const other = await signIn(email);
   const key = await createApiKey({ name: id, owner: { id, name: id, role: 'viewer' } });
   return { id, email, cookie, other, key, secret };
 }
@@ -111,6 +113,22 @@ it('deletes the account with two-factor proof and ends every session and persona
   expect(rows.find((row) => row.action === 'users.remove')?.detail).toEqual({ self: true });
   const revocations = await db.select().from(audit).where(eq(audit.target, who.key.row.id));
   expect(revocations.map((row) => row.action)).toContain('keys.revoke');
+});
+
+it('accepts the full length of a password the account already uses', async () => {
+  const id = 'delete-long-password';
+  const email = `${id}@example.com`;
+  const password = 'p'.repeat(1201);
+  await db
+    .insert(user)
+    .values({ id, email, name: id, role: 'viewer', passwordHash: await hashPassword(password) });
+  const signedIn = await post('/v1/auth/sign-in', { email, password });
+  expect(signedIn.status).toBe(200);
+  const cookie = signedIn.headers.get('set-cookie');
+  expect(cookie).toBeTruthy();
+  const res = await deleteAccount(cookie!, { password });
+  expect(res.status).toBe(200);
+  expect(await db.select().from(user).where(eq(user.id, id))).toEqual([]);
 });
 
 it('explains why the last owner cannot leave', async () => {
