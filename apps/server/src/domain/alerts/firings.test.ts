@@ -2680,3 +2680,92 @@ it('keeps a moved beginning late when replay runs in single-fix chunks', async (
     expect(actions).toHaveLength(row.status === 'fired' ? 1 : 0);
   }
 });
+
+it('fires the earlier start of a start-only alert once its end arrives in a later chunk', async () => {
+  await unit('earlier-start-only');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['earlier-start-only'], groupIds: [] },
+    edges: ['start'],
+  });
+  await send(fixes('earlier-start-only', 100, 160, (s) => (s < 160 ? 100 : 40)));
+  expect(await seen(id)).toEqual([['start', 100, 'fired']]);
+
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  let heldBack = false;
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    vi.setSystemTime(at(170));
+    await apply({
+      gateway: 't',
+      sentAt: at(170).toISOString(),
+      positions: fixes('earlier-start-only', 0, 60, (s) => (s < 60 ? 100 : 40)).map((p) => ({
+        ...p,
+        receivedAt: at(170).toISOString(),
+      })),
+    });
+    await requestReplay('earlier-start-only', new Date(0));
+    for (
+      let n = 0;
+      n < 100 && (await pendingReplays(['earlier-start-only'])).has('earlier-start-only');
+      n += 1
+    ) {
+      await runReplays(at(170));
+      const early = (await firings(id)).filter((f) => f.edge === 'start' && atStart(f) === 0);
+      if (early.length > 0 && !heldBack) {
+        heldBack = true;
+        expect(early.map((f) => f.status)).toEqual(['late']);
+        expect(await actionsOf(early[0]?.id ?? '')).toEqual([]);
+        expect((await firings(id)).filter((f) => f.edge === 'end')).toEqual([]);
+      }
+    }
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+
+  expect(heldBack).toBe(true);
+  expect((await pendingReplays(['earlier-start-only'])).has('earlier-start-only')).toBe(false);
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, atStart(f), f.status])).toEqual([
+    ['start', 0, 'fired'],
+    ['start', 100, 'fired'],
+  ]);
+  for (const row of rows) expect(await actionsOf(row.id)).toHaveLength(1);
+});
+
+it('keeps a moved beginning of a start-only alert late in single-fix chunks', async () => {
+  await unit('moved-start-only');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['moved-start-only'], groupIds: [] },
+    edges: ['start'],
+  });
+  await send(fixes('moved-start-only', 10, 60, (s) => (s < 60 ? 100 : 40)));
+  expect(await seen(id)).toEqual([['start', 10, 'fired']]);
+
+  const units = limits.units as { replayChunk: number };
+  const chunk = units.replayChunk;
+  try {
+    units.replayChunk = 1;
+    await uploadAndRecompute(
+      'moved-start-only',
+      fixes('moved-start-only', 0, 0, () => 100),
+      at(70),
+    );
+  } finally {
+    units.replayChunk = chunk;
+  }
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, atStart(f), f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['start', 10, 'fired'],
+  ]);
+  for (const row of rows) {
+    const actions = await actionsOf(row.id);
+    expect(actions).toHaveLength(row.status === 'fired' ? 1 : 0);
+  }
+});
