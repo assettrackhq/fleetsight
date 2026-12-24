@@ -79,7 +79,11 @@ function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
   const verdicts: Owed['verdicts'] = [];
   for (const u of batch.uploads ?? []) {
     const verdict = u as { requestId?: unknown; result?: unknown };
-    if (typeof verdict.requestId === 'string' && typeof verdict.result === 'number')
+    if (
+      typeof verdict.requestId === 'string' &&
+      typeof verdict.result === 'number' &&
+      Number.isInteger(verdict.result)
+    )
       verdicts.push({ requestId: verdict.requestId, result: verdict.result });
   }
   return verdicts;

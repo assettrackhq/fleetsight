@@ -8,6 +8,7 @@ import {
   ingestLogEntry,
   ingestMedia,
   ingestPosition,
+  ingestUpload,
   ingestUsage,
 } from '@routly/contract';
 import type { z } from 'zod';
@@ -80,6 +81,9 @@ export function sanitize(batch: IngestBatch): IngestBatch {
     ),
     health: keep('health', batch.health, ingestHealth, ['at', 'lastActiveAt'], () => true),
     usage: keep('usage', batch.usage, ingestUsage, [], () => true),
+    uploads: keep('uploads', batch.uploads, ingestUpload, ['at'], (u) =>
+      Number.isInteger(u.result),
+    ),
     log: keep('log', batch.log, ingestLogEntry, ['at'], (l) => fitsInt4(l.rttMs)),
   };
 }

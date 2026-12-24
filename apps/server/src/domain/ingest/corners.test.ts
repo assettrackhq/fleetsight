@@ -1,9 +1,9 @@
 import type { IngestBatch, IngestPosition } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { calcState, media, telemetry, vehicle } = await import('../../db/schema.js');
+const { calcState, media, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
 const { ingestBatch, apply } = await import('./index.js');
@@ -152,6 +152,39 @@ it('drops a malformed health row instead of rejecting the whole mixed batch', as
   );
   expect((await unit('cam-health-bad')).connected).toBe(true);
   expect((await unit('cam-health-good')).connected).toBe(true);
+});
+
+it('drops malformed upload verdicts without losing the rest of a mixed batch', async () => {
+  const ids = ['pull-upload-good', 'pull-upload-time', 'pull-upload-fraction', 'pull-upload-int'];
+  await db.insert(sdRequest).values(
+    ids.map((id) => ({
+      id,
+      vehicleId: 'veh-c1',
+      channels: [1],
+      from: new Date(at(0)),
+      to: new Date(at(10)),
+      mediaIds: [],
+      status: 'running' as const,
+      sentAt: new Date(at(0)),
+    })),
+  );
+  await ingestBatch(
+    batch({
+      uploads: [
+        { requestId: ids[0] ?? '', at: at(10), result: 0 },
+        { requestId: ids[1] ?? '', at: 'not-a-time', result: 1 },
+        { requestId: ids[2] ?? '', at: at(10), result: 1.5 },
+        { requestId: ids[3] ?? '', at: at(10), result: 999 },
+      ],
+    }),
+  );
+  const pulls = await db.select().from(sdRequest).where(inArray(sdRequest.id, ids));
+  expect(Object.fromEntries(pulls.map((pull) => [pull.id, pull.status]))).toEqual({
+    'pull-upload-good': 'running',
+    'pull-upload-time': 'running',
+    'pull-upload-fraction': 'running',
+    'pull-upload-int': 'failed',
+  });
 });
 
 it('keeps the newest traffic time a notice or a position carries, never one ahead of ours', async () => {
