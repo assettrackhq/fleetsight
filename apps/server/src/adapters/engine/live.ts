@@ -24,6 +24,7 @@ import {
   silenceOf,
 } from './heard.js';
 import { type HeldJump, judgeJumps, liveProgress, saveHeldJumps } from './heldJumps.js';
+import { holesToAsk } from './holeTries.js';
 import { type Fed, heardPair, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { lastSweepAt, sweptAlertEnds, sweptAsk } from './swept.js';
@@ -218,6 +219,7 @@ export async function feed(
       : Promise.resolve(new Map<string, Map<string, unknown>>()),
   ]);
   const ends = sweptEnds ?? (await sweptAlertEnds(ids, heardById, heardRowsById, trips, lastSweep));
+  const askable = await holesToAsk(heardHoles, covering, trips, TRIP_DEFAULTS);
   /// Units whose messages run without a silence go through the engine together: it reads and writes
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const togetherPlaced: VehicleMessages[] = [];
@@ -252,7 +254,7 @@ export async function feed(
         rows: heardRowsById.get(vehicleId),
         ends: ends?.get(vehicleId),
       },
-      heardHoles.get(vehicleId),
+      askable.get(vehicleId),
       (covering.get(vehicleId) ?? []).filter((row) => !isHeard(row)),
     );
     if (decision.kind === 'none') continue;

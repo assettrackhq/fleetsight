@@ -250,6 +250,53 @@ it('resumes a given-up heard thread at a later placeless point', async () => {
   ]);
 });
 
+it('tells an alarm on arrival while a hole cannot be filled, until a sensor changes', async () => {
+  const id = 'lasting-hole';
+  await unit(id);
+  const sensor = await alarmSensor(id);
+  if (!sensor || 'error' in sensor) throw new Error(JSON.stringify(sensor));
+  const alertId = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: [id], groupIds: [] },
+    edges: ['start'],
+  });
+  await send([0, 60, 120, 180].map((s) => placeless(id, s, { 'io.alarm': s === 60 ? 1 : 0 })));
+  const { chunk } = storedMessages;
+  const broken = vi.spyOn(storedMessages, 'chunk').mockImplementation(async (...args) => {
+    const rows = await chunk(...args);
+    if (args[0] === id && rows.some((row) => Date.parse(row.timestamp) === at(120).getTime()))
+      throw new Error('unreadable');
+    return rows;
+  });
+  const waits = async () => (await pendingReplays([id])).has(id);
+  const starts = async () => (await seen(alertId)).map(([, second]) => second);
+  await requestReplay(id, new Date(0));
+  await sweepsUntilDone(id, at(200));
+  expect(await waits()).toBe(false);
+
+  /// The first message after the hole appeared asks for it, and that try fails.
+  await send([placeless(id, 300, { 'io.alarm': 0 })]);
+  expect(await waits()).toBe(true);
+  await sweepsUntilDone(id, at(310));
+  for (const second of [600, 1200]) {
+    await send([placeless(id, second, { 'io.alarm': 1 })]);
+    expect(await waits()).toBe(false);
+    expect(await starts()).toContain(second);
+    await send([placeless(id, second + 30, { 'io.alarm': 0 })]);
+    await sweepsUntilDone(id, at(second + 40));
+  }
+
+  broken.mockRestore();
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await sensors.changeSensor(id, sensor.id, { formula: 'io.alarm * 1' });
+  await send([placeless(id, 1800, { 'io.alarm': 0 })]);
+  expect(await waits()).toBe(true);
+  await sweepsUntilDone(id, at(1810));
+  expect(await starts()).toContain(60);
+  await send([placeless(id, 2400, { 'io.alarm': 1 })]);
+  expect(await waits()).toBe(false);
+});
+
 it('keeps a finished placed trip when the heard thread is given up', async () => {
   await unit('gave-up-heard');
   await alarmSensor('gave-up-heard');
