@@ -32,7 +32,8 @@ describe('AppearanceRows', () => {
 
   it('offers four rows, each a dropdown, in one Interface group', () => {
     expect(html).toContain('Interface');
-    const rows = [...html.matchAll(/<fieldset[^>]*aria-label="([^"]+)"/g)].map((row) => row[1]);
+    // Every kind of row draws its label in this span, a switch or an input as well as a dropdown.
+    const rows = [...html.matchAll(/<span class="shrink-0">([^<]+)<\/span>/g)].map((row) => row[1]);
     expect(rows).toEqual(['Theme', 'Accent', 'Motion', 'Thousands separator']);
     expect(html.match(/data-row-trigger/g)).toHaveLength(rows.length);
     expect(html).not.toContain('aria-pressed');
