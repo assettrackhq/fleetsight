@@ -148,7 +148,7 @@ else
 	chmod 0755 "$stage"
 	: > "$stage/COMPLETE"
 	mkdir "$partial"
-	cp -a "$stage/." "$partial/"
+	cp -a --no-preserve=ownership,context,xattr "$stage/." "$partial/"
 	cmp "$stage/routly.dump" "$partial/routly.dump" >/dev/null
 	cmp "$stage/media.tar" "$partial/media.tar" >/dev/null
 	cmp "$stage/routly.env" "$partial/routly.env" >/dev/null
