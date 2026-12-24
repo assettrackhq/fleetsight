@@ -166,8 +166,9 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /// the ident. The ident is unique across organisations, so the check the caller ran under row-level
 /// security cannot see a unit of another organisation and only the insert can refuse it.
 export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle | null> {
-  /// Deletion holds this same lock before it counts units, so a claim cannot land behind its check.
-  if (!(await lockLiveOrganization(tx))) return null;
+  /// Deletion takes a lock this one excludes before it counts units, so a claim cannot land behind
+  /// its check.
+  if (!(await lockLiveOrganization(tx, 'key share'))) return null;
   const row = (
     await tx
       .insert(vehicle)

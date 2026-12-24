@@ -24,15 +24,23 @@ export async function unitsLeft(): Promise<number> {
   return row?.units ?? 0;
 }
 
-/** Shared with every unit claim, so a unit cannot accompany a deleted organization. */
-export async function lockLiveOrganization(tx: Tx): Promise<boolean> {
+/**
+ * Whether the organization is live, held so until the transaction ends. Claims take `key share`, the
+ * lock every insert with an org_id takes on this row through its foreign key, so they stand beside
+ * inserts and each other; deletion takes `update`, which excludes them all. A unit therefore cannot
+ * accompany a deleted organization.
+ */
+export async function lockLiveOrganization(
+  tx: Tx,
+  strength: 'key share' | 'update',
+): Promise<boolean> {
   const id = currentOrg();
   const [live] = await acrossOrgs(() =>
     tx
       .select({ id: organization.id })
       .from(organization)
       .where(and(eq(organization.id, id), isNull(organization.deletedAt)))
-      .for('update'),
+      .for(strength),
   );
   return live !== undefined;
 }
@@ -42,7 +50,8 @@ export async function softDeleteOrganization(
   askedName: unknown,
 ): Promise<{ ok: true } | { error: string; units?: number }> {
   return await db.transaction(async (tx) => {
-    if (!(await lockLiveOrganization(tx))) return { error: 'organization is already deleted' };
+    if (!(await lockLiveOrganization(tx, 'update')))
+      return { error: 'organization is already deleted' };
     const units = (await tx.select({ units: sql<number>`count(*)::int` }).from(vehicle))[0]?.units;
     if (units)
       return {
