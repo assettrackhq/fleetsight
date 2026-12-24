@@ -13,6 +13,29 @@ describe('openapi.json', () => {
     expect(committed).toEqual(buildDocument());
   });
 
+  it('resolves every local reference, including those inside an inline schema', () => {
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      if (!node || typeof node !== 'object') return;
+      const ref = (node as { $ref?: unknown }).$ref;
+      if (typeof ref === 'string' && ref.startsWith('#/')) {
+        let target: unknown = committed;
+        for (const part of ref.slice(2).split('/')) {
+          const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
+          expect(target, ref).toBeTypeOf('object');
+          expect(target, ref).not.toBeNull();
+          expect(target, ref).toHaveProperty(key);
+          target = (target as Record<string, unknown>)[key];
+        }
+      }
+      for (const value of Object.values(node)) walk(value);
+    };
+    walk(committed);
+  });
+
   it('references only schemas it carries', () => {
     const schemas = (committed.components as { schemas: Record<string, unknown> }).schemas;
     const refs = JSON.stringify(committed).matchAll(/"#\/components\/schemas\/(\w+)"/g);
