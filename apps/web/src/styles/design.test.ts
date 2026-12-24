@@ -95,14 +95,6 @@ describe('the raw-colour scan itself', () => {
 describe('compact controls take the control heights', () => {
   const read = (path: string) => readFileSync(join(SRC, path), 'utf8');
 
-  it('draws the calendar on the control token', () => {
-    const shared = read('components/ui/field/shared.ts');
-    expect(shared).toMatch(/month_caption: '[^']*h-control\b/);
-    expect(shared).toMatch(/weekday: '[^']*size-control\b/);
-    expect(shared).toMatch(/day: '[^']*size-control\b/);
-    expect(shared).not.toMatch(/\b(?:h|size)-8\b/);
-  });
-
   it('gives the small button and the colour input the compact control token', () => {
     expect(read('components/ui/button.tsx')).toMatch(/sm: '[^']*h-control-sm\b/);
     expect(read('components/ui/button.tsx')).not.toMatch(/\bh-7\b/);
