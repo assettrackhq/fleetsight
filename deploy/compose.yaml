@@ -29,6 +29,12 @@ services:
       # Streamax N9M recorders dial it for control and media.
       FS_N9M_ADDR: 0.0.0.0:8810
       FS_N9M_PUBLIC_PORT: ${FS_N9M_PORT:-8810}
+      # The other ports a camera is told to dial, as published below. The video listener is named
+      # apart, because it would otherwise follow the announced port and leave the mapped one.
+      FS_ATTACH_PORT: ${FS_ATTACH_PORT:-8809}
+      FS_MEDIA_TCP_PORT: ${FS_MEDIA_TCP_PORT:-1078}
+      FS_LIVE_ADDR: 0.0.0.0:1078
+      FS_FTP_PUBLIC_PORT: ${FS_FTP_PORT:-8821}
       FS_FTP_PUBLIC_HOST: ${FS_PUBLIC_HOST}
       FS_FTP_USER: ${FS_FTP_USER:-routly}
       FS_FTP_PASS: ${FS_FTP_PASS:?set the ftp password the camera is given}

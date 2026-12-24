@@ -19,6 +19,8 @@ reaches. A camera is given that address once, at fitting, by hand.
 
 For Streamax N9M, use the same public host and port for registration and media.
 Set `FS_N9M_PORT` to change both the published port and the port advertised for live video.
+`FS_ATTACH_PORT`, `FS_MEDIA_TCP_PORT` and `FS_FTP_PORT` likewise change the published port and the
+one a JT/T 808 camera is told to dial.
 
 So: **a plain VM with a static public IPv4**. Not negotiable, and it rules out every
 platform that maps ports on your behalf.
