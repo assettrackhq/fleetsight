@@ -162,9 +162,11 @@ func TestAStopOrderWithNothingRecordedSaysSo(t *testing.T) {
 		t.Parallel()
 		newOrderBench(t, keeps, keeps).answers(nothing)
 	})
+	// The segmenter is kept, not stalled: nothing is recording, so the answer a stop order
+	// gets cannot come from it, and a stalled one only makes Close wait out its drain.
 	t.Run("nobody pressed record", func(t *testing.T) {
 		t.Parallel()
-		b := newOrderBench(t, keeps, stalls)
+		b := newOrderBench(t, keeps, keeps)
 		b.feed(40, true)
 		b.answers(nothing)
 	})

@@ -17,6 +17,7 @@ import (
 // A card can deliver a whole recording without network pacing. Nothing between Feed and
 // the two ffmpeg inputs sleeps, so this measures which pictures survive the writer queue.
 func TestAnUnpacedRecordingKeepsEveryFrame(t *testing.T) {
+	t.Parallel()
 	frames := fixtureAccessUnits(t)
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {

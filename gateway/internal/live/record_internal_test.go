@@ -11,6 +11,7 @@ import (
 
 // A pull's timer ending the old pull must not stop a recording started after its check.
 func TestEndPullDoesNotStopALaterRecording(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Addr: "127.0.0.1:0"})
 	newRec := &recorder{arm: Arm{RequestID: "new"}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
 	w := &writer{
@@ -66,6 +67,7 @@ func TestEndPullDoesNotStopALaterRecording(t *testing.T) {
 
 // Stopping an armed channel as its stream opens stops the recording rather than racing past it.
 func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Dir: t.TempDir(), FFmpeg: "true", Linger: time.Millisecond})
 	key := chanKey("cam", 1)
 	stop := make(chan struct{})
@@ -117,6 +119,7 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 }
 
 func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Dir: t.TempDir(), FFmpeg: orderFFmpeg(t), Linger: time.Millisecond})
 	w := s.start(feedWriter, "cam", 1, 1)
 	if !w.utc {

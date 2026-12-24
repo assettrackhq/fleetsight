@@ -38,6 +38,7 @@ func slowRecorder(t *testing.T) (ffmpeg, marker string) {
 
 // A recording stopped by a button as the server closes is still handed over before Close returns.
 func TestCloseWaitsForARecordingStoppedAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	ffmpeg, marker := slowRecorder(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

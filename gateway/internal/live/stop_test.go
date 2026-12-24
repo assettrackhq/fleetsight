@@ -61,6 +61,7 @@ func TestAStreamsEndKeepsEveryFrameOfABusyFFmpeg(t *testing.T) {
 
 // The server registers a writer before its first frame is queued, so Close can stop it in between.
 func TestAWriterStopsBeforeItsFirstFrame(t *testing.T) {
+	t.Parallel()
 	_, w, _ := orderWriter(t)
 	w.stop()
 }

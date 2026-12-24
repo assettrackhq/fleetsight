@@ -42,6 +42,7 @@ func push(t *testing.T, conn net.Conn, kind uint8, seq uint16, payload string) {
 }
 
 func TestRecordingStartsAtAKeyFrameAndIsOneFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -99,6 +100,7 @@ func TestRecordingStartsAtAKeyFrameAndIsOneFile(t *testing.T) {
 // The camera hanging up is the ordinary way a session ends. What was recorded up to that
 // point is what the person asked for, and it has to be kept rather than left on disk.
 func TestAHangUpStillHandsOverTheRecording(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -124,6 +126,7 @@ func TestAHangUpStillHandsOverTheRecording(t *testing.T) {
 }
 
 func TestRecordingAChannelNobodyIsWatchingIsRefused(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := recording(t, t.TempDir(), fakeFFmpeg(t))
 	if _, err := srv.Record(camera, 3, true); err == nil {
 		t.Fatal("want a refusal rather than an empty file")
@@ -137,6 +140,7 @@ func TestRecordingAChannelNobodyIsWatchingIsRefused(t *testing.T) {
 // waits, and the first key frame is what starts the recording — one call instead
 // of start-then-record and its race.
 func TestArmedRecordStartsWhenTheStreamOpens(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -180,6 +184,7 @@ func TestArmedRecordStartsWhenTheStreamOpens(t *testing.T) {
 // Stopping before the camera dialled drops the intent instead of failing: the
 // person changed their mind, and nothing was ever written.
 func TestStoppingAnArmedChannelDisarmsIt(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -209,6 +214,7 @@ func TestStoppingAnArmedChannelDisarmsIt(t *testing.T) {
 // Close ends the sessions still being recorded, and what the process stops next may be
 // what the collector publishes to: the hand-over has to be over by the time Close returns.
 func TestCloseWaitsForTheRecordingToBeHandedOver(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -244,6 +250,7 @@ func TestCloseWaitsForTheRecordingToBeHandedOver(t *testing.T) {
 // A pull's own timer ends that pull and no other: the next pull on the channel has its own
 // window, and the old timer firing must not cut it short.
 func TestEndPullEndsOnlyItsOwnPull(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
