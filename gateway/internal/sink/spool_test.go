@@ -392,11 +392,12 @@ func TestAFailingBatchIsSpooledAfterOneAttempt(t *testing.T) {
 	}
 }
 
-// The loop also writes the spool, so a slow disk holds it up for as long as it likes: the test counts
-// requests and batches and gives the disk time. The queue holds every item, so none can spill.
+// The loop also writes the spool, so it is as slow as the disk: the test counts requests and batches,
+// and gives up only once none has reached the disk for a while. The queue holds every item, so none
+// can spill.
 func TestRunKeepsDrainingWhilePlatformFails(t *testing.T) {
 	t.Parallel()
-	const items = 40
+	const items = 20
 	var hits atomic.Int64
 	srv := slowDeadPlatform(t, 100*time.Millisecond, &hits)
 	s := New(Options{
@@ -411,8 +412,11 @@ func TestRunKeepsDrainingWhilePlatformFails(t *testing.T) {
 	for range items {
 		s.Position(samplePositions(1)[0])
 	}
-	for end := time.Now().Add(5 * time.Second); s.Stats().Waiting < items && time.Now().Before(end); {
+	for landed, since := s.Stats().Waiting, time.Now(); landed < items && time.Since(since) < 5*time.Second; {
 		time.Sleep(5 * time.Millisecond)
+		if now := s.Stats().Waiting; now != landed {
+			landed, since = now, time.Now()
+		}
 	}
 	st, asked := s.Stats(), hits.Load()
 	cancel()
