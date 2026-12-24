@@ -14,7 +14,7 @@ import { beginHeard, feedHeardChunk, planHeardTurn, type Turn } from './heardTur
 import { heardPair } from './judged.js';
 import { serially, unitLane } from './lanes.js';
 import { beginPlaced, feedPlaced, planPlaced } from './placedTurn.js';
-import { type Hole, holeOf, isPast, settleHole, startsAround } from './replayHole.js';
+import { type Hole, holeOf, isPast, reachBack, settleHole, startsAround } from './replayHole.js';
 import { aroundHole, forgetHoleProbe, memoryStart } from './replayProbe.js';
 import { failedTurn, retentionFloor, saved } from './replayStore.js';
 import { forgetReplaySpans } from './spans.js';
@@ -192,7 +192,13 @@ async function beginThreads(turn: Turn, asked: Pending, on: At): Promise<Pending
   /// Keep the other thread's unrealized start while this one's memory probe spans several turns.
   await saved(turn.unit.id, row);
   const preparing = await beginAround(around, holes.get(around) as Hole, turn, row);
-  if (preparing) await saved(turn.unit.id, preparing);
+  if (preparing)
+    await db.transaction(async () => {
+      /// `proved` moves the row on to the start that worked, so the hole takes over what was asked for.
+      if (WAYS[around].holeStart(preparing))
+        await reachBack(turn.unit.id, around, askedOn(around, turn, row));
+      await saved(turn.unit.id, preparing);
+    });
   return undefined;
 }
 
@@ -260,7 +266,7 @@ async function step(
     const holeStart = WAYS[thread].holeStart(row);
     const hole = holeStart && (await holeOf(vehicleId, thread));
     if (holeStart && hole && (!fed || isPast(hole, WAYS[thread].cursor(fed))))
-      await settleHole(vehicleId, thread, hole, new Date(holeStart), askedOn(thread, turn, row));
+      await settleHole(vehicleId, thread, hole, new Date(holeStart));
     if (fed) return true;
     /// A held fix is read again once another confirms it, so its cursor stays.
     if (thread === 'placed') placedDone = !row.held;
