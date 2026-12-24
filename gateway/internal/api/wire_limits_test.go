@@ -227,6 +227,7 @@ func setupFrameWait(t *testing.T, wait time.Duration) *rig {
 }
 
 func TestAFrameThatNeverArrivesStillStopsThePlayback(t *testing.T) {
+	t.Parallel()
 	r := setupFrameWait(t, 50*time.Millisecond)
 
 	code, out := r.post(t, "/frame", `{"channel":1,"at":"2026-12-09T10:00:00Z"}`)

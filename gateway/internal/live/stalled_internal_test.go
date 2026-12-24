@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 )
 
 // A sink that never drains must not hold stop for feedWait: stop closes the pipe after
 // stopDrain, without waiting for mu behind the pump's blocked write.
 func TestStopInterruptsAStalledSinkWithoutWaitingForFeedWait(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "marker")
 	drained := filepath.Join(dir, "drained")
@@ -22,9 +24,7 @@ func TestStopInterruptsAStalledSinkWithoutWaitingForFeedWait(t *testing.T) {
 		"while [ ! -f \"" + marker + "\" ]; do sleep 0.01; done\n" +
 		"cat > /dev/null\n" +
 		"touch \"" + drained + "\"\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, ffmpeg, script)
 	s := New(Options{
 		Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),

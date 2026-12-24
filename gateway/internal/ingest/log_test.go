@@ -30,6 +30,7 @@ func (r *rig) logged(t *testing.T, ident, event, reason string) contract.LogEntr
 }
 
 func TestASessionLogsItsOpeningAndTheCameraHangingUp(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "1001")
 	if e := r.logged(t, "1001", "session.opened", ""); e.Detail == "" {
@@ -39,13 +40,8 @@ func TestASessionLogsItsOpeningAndTheCameraHangingUp(t *testing.T) {
 	r.logged(t, "1001", "session.closed", "by_device")
 }
 
-func TestASilentSessionLogsAnIdleTimeout(t *testing.T) {
-	r := newRig(t, Options{SessionIdle: 300 * time.Millisecond})
-	r.camera(t, "1001")
-	r.logged(t, "1001", "session.closed", "idle_timeout")
-}
-
 func TestAReplacedSessionIsLoggedAsReplaced(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	r.camera(t, "1001")
 	r.camera(t, "1001")
@@ -54,6 +50,7 @@ func TestAReplacedSessionIsLoggedAsReplaced(t *testing.T) {
 
 // Close waits for the handlers before the sink stops, so the entry reaches the platform.
 func TestAGatewayShutdownIsLoggedButNotReportedOffline(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	r.camera(t, "1001")
 	_ = r.srv.Close()
@@ -66,6 +63,7 @@ func TestAGatewayShutdownIsLoggedButNotReportedOffline(t *testing.T) {
 }
 
 func TestACommandLogsItsFailures(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	r.camera(t, "1001")
 

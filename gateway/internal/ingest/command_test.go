@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnUnsupportedCommandIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	_ = r.camera(t, "1001")
 	_, err := r.srv.Do(context.Background(), "1001", device.Command{Name: "custom"})
@@ -30,6 +31,7 @@ func TestACommandForAnAbsentCameraIsNotConnected(t *testing.T) {
 }
 
 func TestARebootTheCameraDeclinesIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "3003")
 	go ackControl(dev, jt808.ResultFailure)
@@ -42,6 +44,7 @@ func TestARebootTheCameraDeclinesIsRefused(t *testing.T) {
 }
 
 func TestARebootTheCameraTakesIsAnswered(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "4004")
 	go ackControl(dev, jt808.ResultOK)

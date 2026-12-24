@@ -53,22 +53,27 @@ func TestSpillAfterRunIsDroppedAndCounted(t *testing.T) {
 }
 
 func TestARedirectIsNotDelivery(t *testing.T) {
-	var followed atomic.Bool
+	t.Parallel()
+	var asked, followed atomic.Bool
 	platform := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/moved" {
 			followed.Store(true)
 			return
 		}
+		asked.Store(true)
 		http.Redirect(w, r, "/moved", http.StatusFound)
 	}))
 	defer platform.Close()
 
-	s := New(Options{URL: platform.URL, DrainTimeout: 10 * time.Millisecond})
+	s := New(Options{URL: platform.URL, DrainTimeout: time.Second})
 	s.Position(samplePositions(1)[0])
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	s.Run(ctx)
 
+	if !asked.Load() {
+		t.Fatal("the batch never reached the platform")
+	}
 	if followed.Load() {
 		t.Fatal("the redirect was followed")
 	}

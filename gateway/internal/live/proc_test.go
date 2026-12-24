@@ -11,6 +11,7 @@ import (
 
 // A process that stops reading must not hold the frame path for longer than feedWait.
 func TestAWriteToAProcessThatStoppedReadingGivesUp(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command("sleep", "60")
 	in, err := startFed(cmd, &tail{})
 	if err != nil {

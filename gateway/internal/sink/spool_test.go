@@ -116,6 +116,7 @@ func TestTheBacklogGoesOutOldestFirst(t *testing.T) {
 }
 
 func TestAStillDeadPlatformKeepsTheRest(t *testing.T) {
+	t.Parallel()
 	platform := newDeadPlatform(t)
 	s := New(Options{URL: platform.URL, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20})
 	for range 3 {
@@ -178,6 +179,7 @@ func TestWhileABacklogWaitsANewBatchGoesStraightToDisk(t *testing.T) {
 }
 
 func TestReplayWorksOffALongBacklogInSlices(t *testing.T) {
+	t.Parallel()
 	platform := newDeadPlatform(t)
 	s := New(Options{URL: platform.URL, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20, ReplayBatches: 2})
 	for _, ident := range []string{"a", "b", "c", "d", "e"} {
@@ -206,6 +208,7 @@ func TestReplayWorksOffALongBacklogInSlices(t *testing.T) {
 }
 
 func TestShutdownDeliversWhatIsStillQueued(t *testing.T) {
+	t.Parallel()
 	for range 20 {
 		platform := newDeadPlatform(t)
 		platform.up.Store(true)
@@ -321,6 +324,7 @@ func TestTheNewestBatchSurvivesTheCap(t *testing.T) {
 }
 
 func TestSetAsideBatchesCountTowardTheCapAndGoFirst(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	sp, err := openSpool(dir, 200, time.Now)
 	if err != nil {
@@ -416,6 +420,7 @@ func TestRunKeepsDrainingWhilePlatformFails(t *testing.T) {
 }
 
 func TestOverflowSpillsToTheSpoolInsteadOfBeingLost(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// Nothing runs the loop, so the queue stays full after its two slots.
 	s := New(Options{Queue: 2, BatchMax: 4, SpoolDir: dir, SpoolMaxBytes: 1 << 20})
@@ -445,6 +450,7 @@ func TestOverflowSpillsToTheSpoolInsteadOfBeingLost(t *testing.T) {
 
 // The protocol goroutines push items; a slow or stuck disk must cost them nothing.
 func TestPushDoesNotWaitForTheDisk(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Queue: 1, BatchMax: 2, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20})
 	s.disk.mu.Lock() // the writer is stuck in keep
 	released := false
@@ -481,6 +487,7 @@ func TestPushDoesNotWaitForTheDisk(t *testing.T) {
 }
 
 func TestSpoolCountersFollowTheFiles(t *testing.T) {
+	t.Parallel()
 	sp, err := openSpool(t.TempDir(), 1<<20, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -568,6 +575,7 @@ func TestTheRetryWaitDoublesUpToTheCapAndResets(t *testing.T) {
 // After an outage that stretched the wait and a backlog that emptied by itself, the clock
 // is back on the short wait: the next failure is retried soon, not after the stretched one.
 func TestTheRetryClockIsResetOnceTheBacklogClears(t *testing.T) {
+	t.Parallel()
 	platform := newDeadPlatform(t)
 	s := New(Options{
 		URL: platform.URL, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20, BatchMax: 1,
@@ -610,6 +618,7 @@ func TestOverflowWithoutASpoolIsStillCounted(t *testing.T) {
 }
 
 func TestAFailedBatchIsRetriedSoonNotOnTheSlowTimer(t *testing.T) {
+	t.Parallel()
 	platform := newDeadPlatform(t)
 	s := New(Options{
 		URL: platform.URL, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20,
@@ -640,6 +649,7 @@ func TestAFailedBatchIsRetriedSoonNotOnTheSlowTimer(t *testing.T) {
 
 // Run's end stops the spill writer, and what was waiting for it is on disk by then.
 func TestRunEndsTheSpillWriterAndKeepsWhatWasHandedOver(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Queue: 1, BatchMax: 2, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20, Interval: time.Hour})
 	for range 6 {
 		s.Position(samplePositions(1)[0])
@@ -657,6 +667,7 @@ func TestRunEndsTheSpillWriterAndKeepsWhatWasHandedOver(t *testing.T) {
 }
 
 func TestSpoolOrderFollowsEventOrderWhenTheQueueOverflowsDuringAnOutage(t *testing.T) {
+	t.Parallel()
 	platform := newDeadPlatform(t)
 	dir := t.TempDir()
 	s := New(Options{
@@ -699,6 +710,7 @@ func TestSpoolOrderFollowsEventOrderWhenTheQueueOverflowsDuringAnOutage(t *testi
 }
 
 func TestWithoutASpoolAStashedBatchAndAnEncodeFailureAreCountedAsDropped(t *testing.T) {
+	t.Parallel()
 	platform := newDeadPlatform(t)
 	s := New(Options{URL: platform.URL})
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -719,6 +731,7 @@ func TestWithoutASpoolAStashedBatchAndAnEncodeFailureAreCountedAsDropped(t *test
 
 // A log entry is queued, spilled and replayed like the other kinds, or a device's history has holes.
 func TestALogEntryTravelsLikeEveryOtherKind(t *testing.T) {
+	t.Parallel()
 	p := newDeadPlatform(t)
 	p.up.Store(true)
 	s := New(Options{URL: p.URL, Queue: 1, BatchMax: 1, Interval: 10 * time.Millisecond,

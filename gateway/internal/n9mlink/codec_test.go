@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -284,13 +283,10 @@ func TestFeedFrameFallsBackToH264WithoutParameterSet(t *testing.T) {
 	}
 }
 
-// The synthetic H.265 capture still settles as H.265 and reaches the live writer, which
-// hands the stream to ffmpeg; without ffmpeg there is no writer to reach.
+// The synthetic H.265 capture still settles as H.265 and reaches the live writer. The card rig
+// brings the stub the writer hands the stream to.
 func TestFeedFrameKeepsH265SyntheticStream(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg is not installed")
-	}
-	r := newLiveRig(t, time.Hour, nil)
+	r := newCardRig(t, time.UTC)
 	_, _, name := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name)
 	if _, err := media.Write(syntheticHevcCapture(t)); err != nil {

@@ -345,6 +345,7 @@ func TestN9MFrameRouteTakesAKeyPicture(t *testing.T) {
 var _ = time.Second
 
 func TestN9MFrameRefusesWhileLiveOrPlaybackRuns(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 	rec.setOffset(t, 0)
@@ -592,6 +593,7 @@ func TestN9MPullEndsWithPlaybackSession(t *testing.T) {
 }
 
 func TestN9MSecondUploadRefusesWhilePullOnChannel(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 	rec.setOffset(t, 0)

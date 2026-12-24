@@ -11,6 +11,7 @@ import (
 )
 
 func TestUnreadableMediaBodiesReachTheRawLog(t *testing.T) {
+	t.Parallel()
 	raw, err := rawlog.Open("", time.Now)
 	if err != nil {
 		t.Fatal(err)

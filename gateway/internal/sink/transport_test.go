@@ -73,6 +73,7 @@ func TestEveryBatchArrivesWholeAndSigned(t *testing.T) {
 }
 
 func TestAGivenUpBatchIsCounted(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no", http.StatusInternalServerError)
 	}))

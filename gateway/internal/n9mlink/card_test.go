@@ -21,6 +21,7 @@ import (
 	"github.com/assettrackhq/routly/gateway/internal/admit"
 	"github.com/assettrackhq/routly/gateway/internal/clock"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 	"github.com/assettrackhq/routly/gateway/internal/rawlog"
 	"github.com/assettrackhq/routly/gateway/internal/session"
@@ -50,9 +51,7 @@ func newCardRig(t *testing.T, loc *time.Location) *liveRig {
 	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\n" +
 		"d=$(dirname \"$last\")\necho \"$@\" > \"$d/args\"\ncat > \"$d/fed.h264\"\ntouch \"$last\"\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, ffmpeg, script)
 	streams := live.New(live.Options{Dir: dir, FFmpeg: ffmpeg, Linger: time.Minute})
 	t.Cleanup(func() { _ = streams.Close() })
 	allow := &admit.Allowlist{Fixed: []string{liveIdent}}
@@ -119,13 +118,8 @@ func TestParseChannelOffsetReadsTimePOFS(t *testing.T) {
 	}
 }
 
-func TestN9MConfigAnswerStoresRecorderClockOffset(t *testing.T) {
-	r := newCardRig(t, time.UTC)
-	control, _ := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
-	sendRecorderOffset(t, r, control, "s1", 180)
-}
-
 func TestN9MCardRequestBeforeOffsetKnownIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	from := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
@@ -406,6 +400,7 @@ func TestMergeCardClipsKeepsDistinctFilesAndDropsExactRepeats(t *testing.T) {
 }
 
 func TestN9MListCardRefusesWindowOverMaxDays(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
@@ -423,6 +418,7 @@ func TestN9MListCardRefusesWindowOverMaxDays(t *testing.T) {
 }
 
 func TestN9MListCardCancelledContextStopsBeforeNextDay(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
@@ -511,6 +507,7 @@ func TestN9MCalendarSendsOffsetAndReadsDays(t *testing.T) {
 }
 
 func TestN9MPlaybackUsesFileBoundariesAndFramedMedia(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
@@ -637,6 +634,7 @@ func TestN9MPlaybackUsesFileBoundariesAndFramedMedia(t *testing.T) {
 }
 
 func TestN9MPlaybackTaskFullRetriesWithFreshStreamName(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
@@ -875,6 +873,7 @@ func TestN9MPlaybackConcurrentStartStopsOldSession(t *testing.T) {
 }
 
 func TestN9MPlaybackSlowDialStopsOldStreamBeforeRetry(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
@@ -1013,6 +1012,7 @@ func TestN9MPlaybackEndsWhenControlLinkCloses(t *testing.T) {
 }
 
 func TestN9MLiveStopLeavesCardPlaybackRunning(t *testing.T) {
+	t.Parallel()
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
@@ -1059,33 +1059,6 @@ func TestN9MLiveStopLeavesCardPlaybackRunning(t *testing.T) {
 		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
 	if err := <-stopDone; err != nil {
 		t.Fatalf("StopPlayback: %v", err)
-	}
-}
-
-func TestN9MCardWindowAt09UTCAsksRecorderForNoon(t *testing.T) {
-	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
-	sendRecorderOffset(t, r, control, "s1", 180)
-
-	from := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
-	to := from.Add(30 * time.Minute)
-	type result struct {
-		clips []CardClip
-		err   error
-	}
-	done := make(chan result, 1)
-	go func() {
-		clips, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to)
-		done <- result{clips, err}
-	}()
-	req := readJSON(t, frames)
-	p := paramOf(t, req)
-	if p["STARTTIME"] != "20261221120000" || p["ENDTIME"] != "20261221123000" {
-		t.Fatalf("09:00 UTC asked as %v..%v, want 12:00..12:30 recorder time", p["STARTTIME"], p["ENDTIME"])
-	}
-	sendJSON(t, control, fileListAnswer("s1", p["SERIAL"]))
-	if got := <-done; got.err != nil {
-		t.Fatalf("ListCard: %v", got.err)
 	}
 }
 

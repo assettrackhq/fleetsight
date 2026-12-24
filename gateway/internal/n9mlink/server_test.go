@@ -187,6 +187,7 @@ func binaryFrames(t *testing.T) [][]byte {
 }
 
 func TestRecorderSession(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, frames := dial(t, addr)
 
@@ -258,6 +259,7 @@ func TestRecorderSession(t *testing.T) {
 }
 
 func TestUnlistedRecorderIsDropped(t *testing.T) {
+	t.Parallel()
 	addr, plat, raw := newRig(t)
 	c, frames := dial(t, addr)
 	sendJSON(t, c, `{"MODULE":"CERTIFICATE","OPERATION":"CONNECT","PARAMETER":{"DSNO":"9999999999"},"SESSION":"s1"}`)

@@ -77,6 +77,7 @@ func connectTestRecorder(t *testing.T, addr string) (net.Conn, *n9m.FrameReader)
 }
 
 func TestN9MInputsWaitForNextPosition(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -114,6 +115,7 @@ func TestN9MInputsWaitForNextPosition(t *testing.T) {
 }
 
 func TestN9MInputsWithPositionStayOnIt(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -133,6 +135,7 @@ func TestN9MInputsWithPositionStayOnIt(t *testing.T) {
 }
 
 func TestN9MModemStateRidesOnNextPosition(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -207,6 +210,7 @@ func TestN9MOfflineModemLogsOnceAndStoresNothing(t *testing.T) {
 }
 
 func TestN9MDevInfoChangeWithoutWLMIsUnchanged(t *testing.T) {
+	t.Parallel()
 	addr, plat, raw := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 

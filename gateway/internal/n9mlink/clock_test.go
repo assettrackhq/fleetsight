@@ -39,6 +39,7 @@ func waitPositions(t *testing.T, plat *platform, n int) []contract.Position {
 // CURRENTTIME is UTC and copies the last fix, a message without a fix, then another fix.
 // The alarm must not teach a zero offset and every row must stay at its true UTC time.
 func TestN9MSequenceWithoutDeclaredZoneKeepsUTC(t *testing.T) {
+	t.Parallel()
 	clk := &fixedClock{at: time.Date(2026, 12, 23, 9, 8, 42, 0, time.UTC)}
 	books, err := clock.Open("")
 	if err != nil {
@@ -87,6 +88,7 @@ func TestN9MSequenceWithoutDeclaredZoneKeepsUTC(t *testing.T) {
 }
 
 func TestN9MDeclaredZoneCoversUTCAndHalfAndWesternZones(t *testing.T) {
+	t.Parallel()
 	want := time.Date(2026, 12, 23, 9, 9, 13, 0, time.UTC)
 	for _, tc := range []struct {
 		name    string
@@ -143,6 +145,7 @@ func itoa(n int) string {
 }
 
 func TestN9MDeclaredZoneSurvivesAGatewayRestart(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "clocks.json")
 	clk := &fixedClock{at: time.Date(2026, 12, 23, 9, 9, 13, 0, time.UTC)}
 	books, err := clock.Open(path)
@@ -175,6 +178,7 @@ func TestN9MDeclaredZoneSurvivesAGatewayRestart(t *testing.T) {
 }
 
 func TestN9MLateUploadKeepsItsOwnTime(t *testing.T) {
+	t.Parallel()
 	clk := &fixedClock{at: time.Date(2026, 12, 23, 12, 9, 0, 0, time.UTC)}
 	books, err := clock.Open("")
 	if err != nil {
@@ -197,6 +201,7 @@ func TestN9MLateUploadKeepsItsOwnTime(t *testing.T) {
 }
 
 func TestN9MDeclaredZoneFollowsADaylightSavingChange(t *testing.T) {
+	t.Parallel()
 	clk := &fixedClock{at: time.Date(2026, 3, 29, 9, 0, 0, 0, time.UTC)}
 	books, err := clock.Open("")
 	if err != nil {
@@ -230,6 +235,7 @@ func TestN9MDeclaredZoneFollowsADaylightSavingChange(t *testing.T) {
 }
 
 func TestN9MWrongClocksDoNotLast(t *testing.T) {
+	t.Parallel()
 	clk := &fixedClock{at: time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)}
 	books, err := clock.Open("")
 	if err != nil {
@@ -377,6 +383,7 @@ func TestN9MDeclaredZoneFollowsClockAheadAndBack(t *testing.T) {
 }
 
 func TestN9MBufferBurstDoesNotTeach(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name     string
@@ -422,6 +429,7 @@ func TestN9MBufferBurstDoesNotTeach(t *testing.T) {
 }
 
 func TestN9MAlarmCurrentTimeBothFirmwareKinds(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name    string
@@ -484,6 +492,7 @@ func TestN9MCardClockStaysOnDeclaredZoneWhenLeadIsKnown(t *testing.T) {
 }
 
 func TestN9MLateMessagesKeepOwnTimeWithKnownOffset(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	delays := []time.Duration{180 * time.Minute, 60 * time.Minute, 45 * time.Minute, 30 * time.Minute, 15 * time.Minute, 7 * time.Minute}
 	for _, mode := range []string{"declared", "lead", "learned"} {
@@ -548,6 +557,7 @@ func TestN9MLateMessagesKeepOwnTimeWithKnownOffset(t *testing.T) {
 }
 
 func TestN9MBacklogBurstKeepsEveryTime(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name      string
@@ -638,6 +648,7 @@ func TestN9MLateAlarmWithLocalCurrentTimeKeepsOwnTime(t *testing.T) {
 }
 
 func TestN9MRepeatedOldPTDoesNotTeach(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	for _, spacing := range []time.Duration{10 * time.Second, time.Second} {
 		t.Run(spacing.String(), func(t *testing.T) {

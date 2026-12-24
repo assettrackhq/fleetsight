@@ -220,6 +220,7 @@ func TestHeldReportsAreReleasedWhenTheCameraCloses(t *testing.T) {
 
 // A zone answer declares the zone before releasing the reports held for it.
 func TestAZoneAnswerDeclaresBeforeReleasingHeldReports(t *testing.T) {
+	t.Parallel()
 	c := &clock{t: time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)}
 	clocks, err := clockbook.Open("")
 	if err != nil {
@@ -401,6 +402,7 @@ func TestAnUnacceptedZoneStillReleasesHeldReports(t *testing.T) {
 // A camera whose RTC is UTC while its GMT is +8 states the watermark's zone, not its
 // clock's; the zone is not declared and the held report keeps the default zone.
 func TestAZoneThatDisagreesWithTheCameraClockIsNotDeclared(t *testing.T) {
+	t.Parallel()
 	c := &clock{t: time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)}
 	clocks, err := clockbook.Open("")
 	if err != nil {

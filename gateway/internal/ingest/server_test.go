@@ -175,6 +175,7 @@ func closed(dev *terminal.Client, within time.Duration) bool {
 // A session is admitted under the number it opened with. The library renames it whenever a
 // later header carries another number, and that number never met the allowlist.
 func TestASessionThatTakesAnotherNumberIsClosed(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{Allow: &admit.Allowlist{Fixed: []string{"1001"}}})
 	conn, err := net.Dial("tcp", r.addr)
 	if err != nil {
@@ -209,6 +210,7 @@ func TestASessionThatTakesAnotherNumberIsClosed(t *testing.T) {
 // A backlog is read against the alarm word of the report before it, item by item, so a
 // button held across the buffered reports is one SOS at the point it went down.
 func TestAnSOSInABacklogIsRaisedOnItsRisingEdge(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "1001")
 
@@ -233,6 +235,7 @@ func TestAnSOSInABacklogIsRaisedOnItsRisingEdge(t *testing.T) {
 // The backlog is older than the live state, so reading it must not move the live alarm
 // word: an SOS still held in the next live report is not a second press.
 func TestABacklogDoesNotMoveTheLiveAlarmWord(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "1001")
 
@@ -257,6 +260,7 @@ func TestABacklogDoesNotMoveTheLiveAlarmWord(t *testing.T) {
 }
 
 func TestACardPullIsForgottenWhenItSucceeds(t *testing.T) {
+	t.Parallel()
 	pulls := pull.New(nil)
 	pulls.Add(pull.Pull{ID: "req-1", Ident: "1001", Serial: 77, Acked: true})
 	pulls.Add(pull.Pull{ID: "req-2", Ident: "1001", Serial: 78, Acked: true})
@@ -283,6 +287,7 @@ func TestACardPullIsForgottenWhenItSucceeds(t *testing.T) {
 // A camera that dials in again before the old socket is noticed has already said it is
 // online. The old session's close must not tell the platform it went away.
 func TestAnOldSessionClosingAfterAReconnectIsNotOffline(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	first := r.camera(t, "1001")
 	second := r.camera(t, "1001")
@@ -334,6 +339,7 @@ func TestARefusedCameraIsDisconnected(t *testing.T) {
 
 // The camera's file counter restarts on a reboot, so the id alone is not a name.
 func TestAPushedFileIsNamedByItsTimeAsWellAsItsID(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "1001")
 
@@ -354,6 +360,7 @@ func TestAPushedFileIsNamedByItsTimeAsWellAsItsID(t *testing.T) {
 
 // In open mode any number is welcome, so a number that has gone must not stay in memory.
 func TestADisconnectedCameraLeavesTheDeviceTable(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	a := r.camera(t, "1001")
 	b := r.camera(t, "1002")
@@ -382,6 +389,7 @@ func TestADisconnectedCameraLeavesTheDeviceTable(t *testing.T) {
 // The meter learns which camera a socket is from the session, so what it moved from the
 // first registration byte on is that camera's, and a refused number's is nobody's.
 func TestACameraSocketIsMeteredUnderItsIdent(t *testing.T) {
+	t.Parallel()
 	traffic := meter.Open("", nil)
 	r := newRig(t, Options{Allow: &admit.Allowlist{Fixed: []string{"1001"}}, Meter: traffic})
 	r.camera(t, "1001")
@@ -400,6 +408,7 @@ func TestACameraSocketIsMeteredUnderItsIdent(t *testing.T) {
 
 // A camera that asks the time gets UTC in 0x8004, not a general reply that tells it nothing.
 func TestATimeQueryIsAnsweredWithUTC(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	dev := r.camera(t, "2081107352")
 	if _, err := dev.Send(msgQueryTime, nil); err != nil {

@@ -21,6 +21,7 @@ func syntheticAlarmFrame(typ, cmd, cmdno int, uuid string, current int64, p, ext
 }
 
 func TestN9MAlarmPositionsCarryParamsAndDoNotStick(t *testing.T) {
+	t.Parallel()
 	addr, plat, raw := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -111,6 +112,7 @@ func TestN9MAlarmPositionsCarryParamsAndDoNotStick(t *testing.T) {
 }
 
 func TestN9MAlarmWithoutPositionSitsAtLastFrame(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -144,6 +146,7 @@ func TestN9MAlarmWithoutPositionSitsAtLastFrame(t *testing.T) {
 }
 
 func TestN9MAlarmUnknownKeepsRawNoteAndEmitsPosition(t *testing.T) {
+	t.Parallel()
 	addr, plat, raw := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -170,6 +173,7 @@ func TestN9MAlarmUnknownKeepsRawNoteAndEmitsPosition(t *testing.T) {
 }
 
 func TestN9MAlarm105KeepsItsEventAndAddsPosition(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -218,6 +222,7 @@ func TestN9MAlarm105KeepsItsEventAndAddsPosition(t *testing.T) {
 }
 
 func TestN9MAlarmTimesDoNotCollide(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -277,6 +282,7 @@ func TestN9MAlarmTimesDoNotCollide(t *testing.T) {
 }
 
 func TestN9MAlarmKeepsLastFixAcrossPositionWithoutFix(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -319,6 +325,7 @@ func TestN9MAlarmKeepsLastFixAcrossPositionWithoutFix(t *testing.T) {
 }
 
 func TestN9MAlarmOlderThanLastFixHasNoPlace(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -352,6 +359,7 @@ func TestN9MAlarmOlderThanLastFixHasNoPlace(t *testing.T) {
 }
 
 func TestN9MAlarmStartSortsBeforeEndAtWrap(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 

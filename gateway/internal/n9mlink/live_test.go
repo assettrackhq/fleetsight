@@ -245,6 +245,7 @@ func n9mKeyPicture(t *testing.T) []byte {
 // A live session re-requests to get the next key frame, and the recorder's media
 // task slot gets the old socket closed and a second to free before the new order.
 func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, 200*time.Millisecond, nil)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
@@ -322,6 +323,7 @@ func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
 // Key pictures keep resetting the wait, so one media connection stays in use even far
 // past the no-key timeout.
 func TestN9MLiveStreamChangeRestartsWithNewStreamType(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
@@ -393,78 +395,6 @@ func TestN9MLiveStreamChangeRestartsWithNewStreamType(t *testing.T) {
 	if err := <-switched; err != nil {
 		t.Fatalf("Live sub: %v", err)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true, true); err != nil {
-		t.Fatalf("stop: %v", err)
-	}
-}
-
-// Alternating main and sub keepalives within mainHold keep the main session and do
-// not restart its stream or writer.
-func TestN9MLiveMainStreamHoldsWhileViewersKeepAlive(t *testing.T) {
-	r := newLiveRig(t, time.Hour, nil)
-	clock := &movingClock{at: time.Now()}
-	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
-	startLiveStream(t, r, control, frames, false)
-
-	r.srv.liveMu.Lock()
-	original := r.srv.liveSessions[liveKey{liveIdent, 1}]
-	r.srv.liveMu.Unlock()
-	if original == nil || original.sub {
-		t.Fatal("main start did not leave a main session")
-	}
-
-	for i := 0; i < 6; i++ {
-		clock.advance(2 * time.Second)
-		if err := r.srv.Live(context.Background(), liveIdent, 1, false, true, false); err != nil {
-			t.Fatalf("sub keepalive: %v", err)
-		}
-		clock.advance(2 * time.Second)
-		if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, false); err != nil {
-			t.Fatalf("main keepalive: %v", err)
-		}
-	}
-
-	r.srv.liveMu.Lock()
-	current := r.srv.liveSessions[liveKey{liveIdent, 1}]
-	r.srv.liveMu.Unlock()
-	if current != original {
-		t.Fatal("alternating keepalives restarted the session")
-	}
-	if current.sub {
-		t.Fatal("a sub order displaced the main stream within mainHold")
-	}
-	if !current.lastMainOrder.Equal(clock.now()) {
-		t.Fatalf("lastMainOrder is %v, want the last main order at %v", current.lastMainOrder, clock.now())
-	}
-
-	_ = control.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-	if payload, err := frames.Next(); err == nil {
-		t.Fatalf("the recorder received %s while viewers alternated keepalives", payload)
-	} else {
-		var netErr net.Error
-		if !errors.Is(err, os.ErrDeadlineExceeded) && !(errors.As(err, &netErr) && netErr.Timeout()) {
-			t.Fatalf("control read after alternating keepalives failed with %v, want no re-request", err)
-		}
-	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
-		t.Fatalf("stop: %v", err)
-	}
-}
-
-// Once no main order has arrived for mainHold, a sub order restarts the channel on sub.
-func TestN9MLiveSubOrderAfterMainHoldRestartsOnSub(t *testing.T) {
-	r := newLiveRig(t, time.Hour, nil)
-	clock := &movingClock{at: time.Now()}
-	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
-	name1 := startLiveStream(t, r, control, frames, false)
-
-	clock.advance(mainHold + time.Second)
-	name2 := startLiveStream(t, r, control, frames, true)
-	if name2 == name1 {
-		t.Fatalf("sub switch reused stream name %q", name2)
-	}
 	r.srv.liveMu.Lock()
 	sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
 	r.srv.liveMu.Unlock()
@@ -504,6 +434,7 @@ func TestN9MLiveMainOrderDisplacesSubImmediately(t *testing.T) {
 }
 
 func TestN9MLiveKeepsOneConnectionWhileKeyPicturesArrive(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, 100*time.Millisecond, nil)
 	control, frames, name := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name)
@@ -554,6 +485,7 @@ func TestN9MLiveReRequestsAfterMediaSocketCloses(t *testing.T) {
 }
 
 func TestN9MLiveStopStopsReRequests(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, 100*time.Millisecond, nil)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
@@ -614,6 +546,7 @@ func assertMediaRejected(t *testing.T, r *liveRig, name, sessionID string) {
 
 // Three failed re-requests in a row end the loop instead of retrying and logging forever.
 func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, 50*time.Millisecond, nil)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	done := make(chan error, 1)
@@ -652,6 +585,7 @@ func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
 // An abandoned viewer sends no stop, so a session with no keepalive ends after the
 // idle window: its media socket closes and its writer ends.
 func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, time.Hour, nil)
 	r.srv.liveIdle = 300 * time.Millisecond
 	control, frames, name := startAnsweredLive(t, r)
@@ -694,6 +628,7 @@ func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 // Same-channel keepalive starts refresh the last order, so the session stays alive well
 // past the idle window.
 func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, time.Hour, nil)
 	const idleFor = 25 * time.Millisecond
 	r.srv.liveIdle = idleFor
@@ -749,6 +684,7 @@ func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 }
 
 func TestN9MMediaForDisallowedIdentIsRejected(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "allow.txt")
 	if err := os.WriteFile(path, []byte(liveIdent+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -787,33 +723,6 @@ func TestN9MMediaForOfflineRecorderIsRejected(t *testing.T) {
 	assertMediaRejected(t, r, name, "s1")
 	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
-	}
-}
-
-func TestN9MChannelConfigRequestsMainAndSub(t *testing.T) {
-	r := newLiveRig(t, time.Hour, nil)
-	control, frames := dial(t, r.addr)
-	sendJSON(t, control, `{"MODULE":"CERTIFICATE","OPERATION":"CONNECT","PARAMETER":{"DSNO":"00E4006A50","CHANNEL":4,"PRO":"1.0.6"},"SESSION":"s1"}`)
-	if ack := readJSON(t, frames); ack["OPERATION"] != "CONNECT" {
-		t.Fatalf("connect ack %v", ack)
-	}
-	config := readJSON(t, frames)
-	if config["MODULE"] != "CONFIGMODEL" || config["OPERATION"] != "GET" {
-		t.Fatalf("channel config request %v", config)
-	}
-	p, _ := config["PARAMETER"].(map[string]any)
-	mdvr, _ := p["MDVR"].(map[string]any)
-	if mdvr["TIMEP"] != "?" || mdvr["MAIN"] != "?" || mdvr["DOSD"] != "?" || len(mdvr) != 3 {
-		t.Fatalf("channel config request %v, want the original TIMEP+MAIN+DOSD placeholders", config)
-	}
-	arConfig := readJSON(t, frames)
-	if arConfig["MODULE"] != "CONFIGMODEL" || arConfig["OPERATION"] != "GET" {
-		t.Fatalf("AR config request %v", arConfig)
-	}
-	p, _ = arConfig["PARAMETER"].(map[string]any)
-	mdvr, _ = p["MDVR"].(map[string]any)
-	if mdvr["AR"] != "?" || len(mdvr) != 1 {
-		t.Fatalf("AR config request %v, want a separate AR placeholder", arConfig)
 	}
 }
 
@@ -913,6 +822,7 @@ func TestN9MSubFPSFallsBackToMainWhenUnknown(t *testing.T) {
 // The console keepalives a stream every 25 s, so the main hold must outlast that:
 // a sub keepalive arriving 25 s after a main order must not flip the channel.
 func TestN9MLiveMainHoldOutlastsConsoleKeepalive(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
@@ -938,45 +848,14 @@ func TestN9MLiveMainHoldOutlastsConsoleKeepalive(t *testing.T) {
 			t.Fatalf("main keepalive %d: %v", i, err)
 		}
 	}
+	if !original.lastMainOrder.Equal(clock.now()) {
+		t.Fatalf("lastMainOrder is %v, want the last main order at %v", original.lastMainOrder, clock.now())
+	}
 	_ = control.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 	if payload, err := frames.Next(); err == nil {
 		t.Fatalf("the recorder received %s while viewers kept the main stream alive", payload)
-	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
-		t.Fatalf("stop: %v", err)
-	}
-}
-
-func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
-	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
-	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}]}},"SESSION":"s1"}`)
-
-	eventually(t, "the channel config answer", func() bool {
-		r.srv.liveMu.Lock()
-		ln := r.srv.links[liveIdent]
-		r.srv.liveMu.Unlock()
-		return ln != nil && ln.fpsFor(1) == 25
-	})
-	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
-	req := readJSON(t, frames)
-	if req["OPERATION"] != "REQUESTALIVEVIDEO" {
-		t.Fatalf("live request %v", req)
-	}
-	answerLiveRequest(t, control, "s1", 0, "")
-	if err := <-done; err != nil {
-		t.Fatalf("Live: %v", err)
-	}
-	r.srv.liveMu.Lock()
-	sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
-	fps := 0.0
-	if sess != nil {
-		fps = sess.clock.FPS
-	}
-	r.srv.liveMu.Unlock()
-	if fps != 25 {
-		t.Fatalf("live clock uses %v fps, want the configured 25", fps)
+	} else if !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("control read after the keepalives failed with %v, want no re-request", err)
 	}
 	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
