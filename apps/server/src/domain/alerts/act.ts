@@ -19,7 +19,6 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
-import { deleteInBites } from '../../db/bites.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
 import { inTurn } from '../../infra/inTurn.js';
@@ -332,14 +331,4 @@ export async function latestAlertAlarm(
   /// Who else was woken is not this person's to read.
   const { to: _, ...alarm } = row.alarm;
   return alarm;
-}
-
-/** Drops firings that happened before `cut`, their actions with them; answers how many. */
-export function dropFiringsBefore(cut: Date): Promise<number> {
-  return deleteInBites(
-    (bite) => sql`
-      delete from ${alertFiring} where ${alertFiring.id} in (
-        select id from ${alertFiring} where ${lt(alertFiring.at, cut)} limit ${bite}
-      )`,
-  );
 }

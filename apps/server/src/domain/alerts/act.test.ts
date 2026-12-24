@@ -682,6 +682,45 @@ it('drops firings and their actions past the install retention', async () => {
   expect(await db.select().from(alertAction).where(eq(alertAction.firingId, old))).toEqual([]);
 });
 
+it('keeps an open two-edge start while dropping aged closed pairs', async () => {
+  await updateSettings({ retentionDays: 30 });
+  const task: AlertAction[] = [{ kind: 'task', assignee: null, note: '' }];
+  const open = await made(task, { edges: ['start', 'end'] });
+  const kept = await fired(open);
+  await db
+    .update(alertFiring)
+    .set({ at: later(-31 * 24 * 3600_000) })
+    .where(eq(alertFiring.id, kept));
+  const closed = await made(task, { edges: ['start', 'end'] });
+  const start = await fired(closed, { reason: 'storage', channel: null });
+  const end = await fired(closed, { reason: 'storage', channel: null });
+  await db
+    .update(alertFiring)
+    .set({ at: later(-32 * 24 * 3600_000) })
+    .where(eq(alertFiring.id, start));
+  await db
+    .update(alertFiring)
+    .set({ edge: 'end', at: later(-31 * 24 * 3600_000) })
+    .where(eq(alertFiring.id, end));
+  const retained = await made(task, { edges: ['start', 'end'] });
+  const oldStart = await fired(retained, { reason: 'offline', channel: null });
+  const recentEnd = await fired(retained, { reason: 'offline', channel: null });
+  await db
+    .update(alertFiring)
+    .set({ at: later(-32 * 24 * 3600_000) })
+    .where(eq(alertFiring.id, oldStart));
+  await db.update(alertFiring).set({ edge: 'end' }).where(eq(alertFiring.id, recentEnd));
+  const done = await sweep(NOW);
+  expect(done.firings).toBe(3);
+  expect(
+    (await db.select().from(alertFiring).where(eq(alertFiring.alertId, open))).map((f) => f.id),
+  ).toEqual([kept]);
+  expect(await db.select().from(alertFiring).where(eq(alertFiring.alertId, closed))).toEqual([]);
+  expect(
+    (await db.select().from(alertFiring).where(eq(alertFiring.alertId, retained))).map((f) => f.id),
+  ).toEqual([recentEnd]);
+});
+
 it('keeps the alarm on the row before the first push, and latest goes by when it was kept', async () => {
   await db
     .insert(pushSubscription)
