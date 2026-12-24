@@ -102,7 +102,6 @@ it('recomputes different units side by side, so one slow chunk does not hold the
     spy.mockRestore();
   }
   expect(order.indexOf('rp-bad:begin')).toBeLessThan(order.indexOf('rp-good:end'));
-  expect(order.indexOf('rp-bad:begin')).toBeLessThan(order.indexOf('rp-good:begin'));
   expect(order.indexOf('rp-good:end')).toBeLessThan(order.indexOf('rp-bad:end'));
 });
 

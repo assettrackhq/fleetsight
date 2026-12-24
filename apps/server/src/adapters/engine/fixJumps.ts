@@ -11,11 +11,21 @@ export const fixOf = (m: NormalizedMessage): Fix | undefined =>
 
 /// A silence as long as the unit's gap excuses any distance: it may have been carried, or driven
 /// with no fix.
-function plausible(a: Fix, b: Fix, gap: number): boolean {
+export function plausible(a: Fix, b: Fix, gap: number): boolean {
   const ms = b.at.getTime() - a.at.getTime();
   if (ms >= gap) return true;
   const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / METRES_PER_KM;
   return km <= (limits.units.jumpKmh * Math.max(ms, SECOND_MS)) / HOUR_MS;
+}
+
+/// Whether the second of two messages is kept after the first; one with no fix says nothing.
+export function agree(
+  a: NormalizedMessage | undefined,
+  b: NormalizedMessage | undefined,
+  gap: number,
+): boolean {
+  const [from, to] = [a && fixOf(a), b && fixOf(b)];
+  return !from || !to || plausible(from, to, gap);
 }
 
 /**

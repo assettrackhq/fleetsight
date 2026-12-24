@@ -67,19 +67,19 @@ export const limits = {
     /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
     /// stored as a bad fix: taken as the unit's latest, it would make every true fix after it late.
     fixAhead: num('FS_FIX_AHEAD_MINUTES', 5) * MINUTE_MS,
-    /// Stored messages a recompute holds in memory at once. A recompute walks every message the
-    /// install keeps for the unit, a chunk at a time, so this bounds the heap, never the reach.
+    /// Stored messages a recompute feeds at a time: this bounds the heap, never the reach.
     replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),
+    /// Protects the heap: the most messages before a late one held to find where its recompute starts,
+    /// over two days at one in ten seconds. Not found in them, it starts at the oldest one kept.
+    replayLookBack: Math.max(1, num('FS_REPLAY_LOOK_BACK_MESSAGES', 20_000)),
     /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits at
     /// its cursor. Live fixes wait for the unit's recompute: 90 days at one a second is ~80 minutes.
     replayChunksPerSweep: Math.max(1, num('FS_REPLAY_CHUNKS_PER_SWEEP', 100)),
     /// Units recomputed at once: each takes memory and a connection the live feed also needs.
     replaysAtOnce: Math.max(1, Math.trunc(num('FS_REPLAYS_AT_ONCE', 2))),
-    /// A recompute that fails this many sweeps in a row is failing on the data, not on a passing
-    /// fault: five sweeps is twenty-five minutes, longer than a database restart takes.
+    /// A recompute failing this many sweeps in a row, 25 minutes, fails on the data, not a restart.
     replayMostFailures: Math.max(1, num('FS_REPLAY_MOST_FAILURES', 5)),
-    /// How often the sweeper closes what went quiet and replays late batches. The Monitoring
-    /// screen reloads on about this order.
+    /// How often the sweeper closes what went quiet and replays late batches.
     sweepEvery: num('FS_INTERVAL_SWEEP_MINUTES', 5) * MINUTE_MS,
     /// The most rows one import of units may carry.
     importRows: num('FS_UNIT_IMPORT_ROWS', 500),

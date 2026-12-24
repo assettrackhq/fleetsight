@@ -601,7 +601,9 @@ async function engineSideOf(id: string) {
       .map((row) => [row.id, row.type, row.begin.getTime(), row.end.getTime()])
       .sort(),
     states: (await db.select().from(calcState).where(eq(calcState.deviceKey, id)))
-      .filter((row) => row.name !== 'replay' && row.name !== 'interval:connectivity-monitor')
+      .filter(
+        (row) => !row.name.startsWith('replay') && row.name !== 'interval:connectivity-monitor',
+      )
       .map((row) => [row.name, row.state]),
   };
 }
@@ -717,6 +719,7 @@ it('leaves a failure out of the count of an ask made after the turn began', asyn
     ask: expect.any(String),
     askedAt: expect.any(String),
     began: expect.any(String),
+    cuts: { from: at(5).toISOString(), open: expect.any(Object) },
   });
   vi.restoreAllMocks();
   await finish();
