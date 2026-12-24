@@ -62,6 +62,7 @@
   "common_menu_export_csv": "Export CSV",
   "common_menu_pdf": "PDF",
   "common_receipt_copied": "Copied",
+  "common_receipt_not_saved": "{name} was not saved: {reason}",
   "common_receipt_saved": "Saved.",
   "common_receipt_undone": "Undone.",
   "common_select_all": "All",

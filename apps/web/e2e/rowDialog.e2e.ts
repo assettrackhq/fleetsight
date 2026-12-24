@@ -148,3 +148,56 @@ test('a row dialog opens over the Settings window and Escape closes only it', as
   await expect(entry).toBeVisible();
   await expect(row).toBeFocused();
 });
+
+test('a late answer leaves a reopened dialog alone and a late refusal is said', async ({
+  page,
+}) => {
+  const made = await page.request.post('/v1/vehicles', {
+    data: { name: `Late save ${STAMP}`, ident: `${STAMP}2`, protocol: 'n9m', cameraChannels: 1 },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const unit = (await made.json()) as Unit;
+  const path = `/v1/vehicles/${unit.id}`;
+  try {
+    let answer = () => {};
+    let refuse = false;
+    await page.route(`**${path}`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return refuse
+        ? route.fulfill({ status: 400, json: { error: 'Refused late.' } })
+        : route.continue();
+    });
+    await page.goto(`/units/${unit.id}?tab=settings`);
+    const row = page.getByRole('button', { name: /^Name / });
+    const dialog = page.getByRole('dialog', { name: 'Name', exact: true });
+    const field = dialog.getByRole('textbox', { name: 'Name', exact: true });
+    const saveAndLeave = async (text: string) => {
+      const sent = page.waitForRequest((r) => r.url().endsWith(path) && r.method() === 'PATCH');
+      await field.fill(text);
+      await field.press('Enter');
+      await sent;
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    };
+
+    await row.click();
+    await saveAndLeave('First name');
+    await row.click();
+    await field.fill('Second name');
+    answer();
+    await expect(row).toContainText('First name');
+    await expect(field).toHaveValue('Second name');
+
+    refuse = true;
+    await saveAndLeave('Second name');
+    answer();
+    await expect(page.getByText('Name was not saved: Refused late.')).toBeVisible();
+    await expect(row).toContainText('First name');
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.delete(path);
+  }
+});
