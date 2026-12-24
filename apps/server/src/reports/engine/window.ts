@@ -1,11 +1,39 @@
 // How much a report's window holds before anything runs.
 
-import type { dayOf } from '@routly/contract';
-import { DAY_MS } from '@routly/contract';
+import { DAY_MS, dayOf, isZone } from '@routly/contract';
+import { bad, type SpecBad } from '../refusal.js';
 import type { Grouping, Source } from '../spec.js';
 import type { Shapes } from './catalog.js';
+import { asObject } from './pure.js';
 
 type Day = NonNullable<ReturnType<typeof dayOf>>;
+
+/// A spec's window: two real days and an optional zone they are read in, or the first thing wrong
+/// with it.
+export function windowIn(value: unknown): { from: Day; to: Day; tz?: string } | SpecBad {
+  const window = asObject(value);
+  const from = dayOf(window.from);
+  const to = dayOf(window.to);
+  if (!from || !to) {
+    return bad(
+      'window.from and window.to must be YYYY-MM-DD',
+      ['window', !from ? 'from' : 'to'],
+      'a day as YYYY-MM-DD',
+    );
+  }
+  if (to.at + DAY_MS <= from.at)
+    return bad('window.to is before window.from', ['window', 'to'], 'a day on or after from');
+  const tz = window.tz;
+  if (tz === undefined) return { from, to };
+  if (typeof tz !== 'string' || !isZone(tz)) {
+    return bad(
+      `window.tz: no such time zone: ${String(tz)}`,
+      ['window', 'tz'],
+      'a time zone name such as UTC',
+    );
+  }
+  return { from, to, tz };
+}
 
 /// How many buckets a day of window makes at each grain, for counting them before anything runs.
 /// `weekday` folds every day into seven, so a window's length does not grow it.
@@ -26,7 +54,7 @@ export function tooManyBuckets(
   to: Day,
   groupBy: Grouping[],
   source: Source,
-): { error: string } | undefined {
+): SpecBad | undefined {
   const days = Math.ceil((to.at + DAY_MS - from.at) / DAY_MS);
   for (const one of groupBy) {
     const level = typeof one === 'string' ? { field: dimField(one) } : one;
@@ -36,10 +64,15 @@ export function tooManyBuckets(
     const grain = ('granularity' in level && level.granularity) || 'day';
     const buckets = Math.ceil(days * (BUCKETS_A_DAY[grain] ?? 1));
     if (buckets > mostBuckets) {
-      return { error: `window: ${buckets} ${grain} buckets, at most ${mostBuckets}` };
+      return bad(
+        `window: ${buckets} ${grain} buckets, at most ${mostBuckets}`,
+        ['window'],
+        `at most ${mostBuckets} ${grain} buckets`,
+      );
     }
   }
   /// Whatever the grain, a loader may walk every day of the window.
-  if (days > mostDays) return { error: `window: ${days} days, at most ${mostDays}` };
+  if (days > mostDays)
+    return bad(`window: ${days} days, at most ${mostDays}`, ['window'], `at most ${mostDays} days`);
   return undefined;
 }

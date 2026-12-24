@@ -1,7 +1,6 @@
 // What the Add menu offers: every type a person may make, then the presets that start one.
 
 import {
-  SENSOR_PRESETS,
   SENSOR_TYPES,
   type SensorBody,
   type SensorIcon,
@@ -10,6 +9,7 @@ import {
   SINGLE_TYPES,
   TYPE_ICON,
 } from '@routly/contract';
+import { SENSOR_PRESETS } from '@routly/contract/plain';
 import { PRESET_NAME, type PresetKey, TYPE_WORD } from './words';
 
 export type AddChoice = {

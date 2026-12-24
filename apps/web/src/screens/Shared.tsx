@@ -1,7 +1,7 @@
 // The page a shared screen opens, for somebody with no account: password, then the widgets.
 // It carries no session and no navigation, because the recipient is not a user of this install.
 
-import { GRID_COLUMNS } from '@routly/contract';
+import { GRID_COLUMNS } from '@routly/contract/plain';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { SharedScreen } from '@/api';

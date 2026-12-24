@@ -16,6 +16,7 @@ const {
   deleteZone,
   getZone,
   listZones,
+  openVisits,
   replaceZone,
   selfIntersects,
   zoneNamesAt,
@@ -27,7 +28,9 @@ const { geofenceOf, pendingReplays, runReplays, zonesFor } = await import(
 const { isPointInGeofence } = await import('fleet-telematics-engine');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
-const { deleteUnitGroup, importUnits, updateUnitGroup } = await import('./fleet/index.js');
+const { deleteUnitGroup, importUnits, listUnits, updateUnitGroup } = await import(
+  './fleet/index.js'
+);
 const { and, eq } = await import('drizzle-orm');
 const { parseSpec, runSpec } = await import('./dashboards/report.js');
 
@@ -156,6 +159,9 @@ it('gives a unit that drives into a zone a visit, open while it is inside and cl
   const name = closed.visits[0]?.unitName ?? '';
   expect((await zoneVisits(depot, { q: name.toUpperCase(), offset: 0, limit: 10 })).total).toBe(1);
   expect((await zoneVisits(depot, { q: `${name}?`, offset: 0, limit: 10 })).total).toBe(0);
+  const past = await zoneVisits(depot, { offset: 5, limit: 10 });
+  expect(past.total).toBe(1);
+  expect(past.visits).toEqual([]);
   expect((await listZones())[0]?.unitsInside).toBe(0);
 });
 
@@ -452,4 +458,28 @@ it('refuses a name another zone holds, whatever its case and spaces, and keeps a
   expect(made(await replaceZone(twin, body('twin gate'))).name).toBe('twin gate');
   await deleteZone(twin);
   await deleteZone(other);
+});
+
+it('checks an open visit against the moment it is asked at, not the database clock', async () => {
+  const gate = made(
+    await createZone({ name: 'Expiring Gate', colour: '#336699', shape: circle }, null),
+  );
+  await db.insert(vehicle).values({ id: 'exp1', ident: 'exp1', name: 'Expiring' });
+  const expiresAt = at(30);
+  await db.insert(calcState).values({
+    deviceKey: 'exp1',
+    name: 'interval:geofence-visit',
+    state: { [gate.id]: { openedAt: at(10).toISOString() } },
+    expiresAt,
+  });
+  const early = at(20);
+  const late = at(40);
+  expect((await openVisits(early)).map((one) => one.unitId)).toContain('exp1');
+  expect((await openVisits(late)).map((one) => one.unitId)).not.toContain('exp1');
+  expect((await zoneVisits(gate.id, { offset: 0, limit: 10 }, early)).total).toBe(1);
+  expect((await zoneVisits(gate.id, { offset: 0, limit: 10 }, late)).total).toBe(0);
+  expect((await listUnits('UTC', ['exp1'], early.getTime()))[0]?.zones).toEqual([
+    { id: gate.id, name: 'Expiring Gate', colour: '#336699' },
+  ]);
+  expect((await listUnits('UTC', ['exp1'], late.getTime()))[0]?.zones).toEqual([]);
 });

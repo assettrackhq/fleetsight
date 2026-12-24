@@ -17,14 +17,13 @@ vi.mock('../../adapters/engine/feed.js', async (original) => {
     }),
   };
 });
-vi.mock('../../adapters/engine/replayStore.js', async (original) => {
-  const real = await original<typeof import('../../adapters/engine/replayStore.js')>();
+vi.mock('../../adapters/engine/heardStart.js', async (original) => {
+  const real = await original<typeof import('../../adapters/engine/heardStart.js')>();
   return {
     ...real,
-    recomputeStart: vi.fn(async (...args: Parameters<typeof real.recomputeStart>) => {
-      if (injected.heard.has(args[0]) && args[4] === 'heard')
-        throw new Error('injected heard failure');
-      return real.recomputeStart(...args);
+    planHeard: vi.fn(async (...args: Parameters<typeof real.planHeard>) => {
+      if (injected.heard.has(args[0].id)) throw new Error('injected heard failure');
+      return real.planHeard(...args);
     }),
   };
 });

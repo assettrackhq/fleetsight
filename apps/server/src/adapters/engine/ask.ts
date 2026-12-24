@@ -10,13 +10,21 @@ import { savePendingState, withHeardUnheard, withUnheard } from './judged.js';
 const aheadOf = (next: string, after: boolean | undefined, at: Date) =>
   after ? at.getTime() > Date.parse(next) : at.getTime() >= Date.parse(next);
 
-const placedAhead = (row: Pending, at: Date) => aheadOf(row.next ?? row.from, row.after, at);
+/// Whether a thread reads a moment it does not write for every calculator: before `cuts.from` only
+/// those with an episode open are rewritten, so what a message there changes for the others would be
+/// let go.
+const unwritten = ({ next, cuts }: Pick<Pending, 'next' | 'cuts'>, at: Date) =>
+  next !== undefined && cuts !== undefined && at.getTime() < Date.parse(cuts.from);
+
+const placedAhead = (row: Pending, at: Date) =>
+  !unwritten(row, at) && aheadOf(row.next ?? row.from, row.after, at);
 
 /// Where the heard thread stands: its cursor, the start it waits to begin from, or, on a row written
 /// before it had either, the row's own.
 const heardEdge = ({ heard, next, from }: Pending) => heard?.next ?? heard?.from ?? next ?? from;
 
 const heardAhead = (row: Pending, at: Date) =>
+  !unwritten(row.heard ?? row, at) &&
   aheadOf(heardEdge(row), row.heard?.next !== undefined ? row.heard.after : row.after, at);
 
 /// The earliest of ISO moments, as `toISOString` writes them.
@@ -37,8 +45,9 @@ export type HeardAsk = { from?: Date; heldUntil?: Record<string, string> };
 
 /**
  * Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment. A
- * recompute under way reads every message from its next chunk on, so one there joins it by itself.
- * One behind was never fed, and the states have moved past it, so the thread starts again from it:
+ * recompute under way reads every message from its next chunk on, so one there joins it by itself
+ * once every calculator is rewritten. One behind was never fed, or would be fed and not written, so
+ * the thread starts again from it:
  * from what was open then, which keeps what the chunks before it wrote. A message only the heard
  * thread reads restarts that thread alone, and the placed one keeps its cursor and what it wrote. A
  * thread that was given up goes on from the new message, past the chunk that failed, as a unit with
@@ -62,7 +71,7 @@ export async function requestReplay(
     ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
     ...(heldUntil !== undefined ? { heldUntil } : {}),
   };
-  const { reached, failures, began, live, liveFrom } = waiting ?? {};
+  const { reached, failures, began, cuts, live, liveFrom } = waiting ?? {};
   const heardBase: HeardState = waiting?.heard ?? (waiting ? { live, liveFrom } : {});
   const hasNote = waiting?.heard !== undefined || Object.keys(noted).length > 0;
   /// The heard thread as it stands before it begins again.
@@ -115,7 +124,8 @@ export async function requestReplay(
     return;
   }
 
-  const asked = { from: start, ask: newId(), began, live, liveFrom, unheard };
+  const askedAt = waiting?.askedAt ?? new Date().toISOString();
+  const asked = { from: start, ask: newId(), askedAt, began, live, liveFrom, unheard };
   if (onlyHeard) {
     await writeReplay(vehicleId, { ...asked, heardOnly: true, heard: heardAnew });
     return;
@@ -124,7 +134,7 @@ export async function requestReplay(
   const unread = waiting && !waiting.heard?.givenUp ? heardEdge(waiting) : undefined;
   const heardFrom = earliest(heardStart, unread);
   const own = heardFrom !== undefined && heardFrom < start ? { from: heardFrom } : {};
-  const placed = waiting?.heardOnly ? {} : { reached, failures };
+  const placed = waiting?.heardOnly ? {} : { reached, failures, cuts };
   await writeReplay(vehicleId, {
     ...asked,
     ...placed,

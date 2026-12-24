@@ -13,12 +13,15 @@ import {
   type TrackedDevice,
 } from 'fleet-telematics-engine';
 import {
+  ALL,
   alertSlug,
   alertsFor,
   gapMs,
   isHeard,
-  jobContext,
+  jobContextIn,
+  type Pending,
   pendingReplays,
+  REPLAY,
   runReplays,
   serially,
   TRIP_DEFAULTS,
@@ -30,6 +33,7 @@ import { db } from '../db/client.js';
 import { currentOrg } from '../db/org.js';
 import { calcState } from '../db/schema.js';
 import { fireTransitions } from '../domain/alerts/index.js';
+import { type RunSettings, readRunSettings } from '../domain/settings/index.js';
 import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
@@ -78,8 +82,9 @@ function sweepContext(
 /// recompute's cursor, and closing what is open there would end a trip the next chunk continues.
 /// A heard-only row's placed thread is live, so only its heard alerts are hidden. Each unit is
 /// swept its own gap behind the clock, so the units are swept a gap at a time.
-async function sweepByGap(now: Date): Promise<SweepResult> {
-  const all = await jobContext.devices.tracked();
+async function sweepByGap(now: Date, run?: RunSettings): Promise<SweepResult> {
+  const ctx = jobContextIn(run);
+  const all = await ctx.devices.tracked();
   const ids = all.map((one) => one.deviceId);
   const [pending, trips, covering] = await Promise.all([
     pendingReplays(ids),
@@ -104,10 +109,7 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
   const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0, transitions: [] };
   for (const [gap, devices] of byGap) {
     const sweepAt = new Date(now.getTime() - gap);
-    const base: JobContext = {
-      ...jobContext,
-      devices: { ...jobContext.devices, tracked: async () => devices },
-    };
+    const base: JobContext = { ...ctx, devices: { ...ctx.devices, tracked: async () => devices } };
     const hidden = devices.some((one) => hiding.has(one.deviceId));
     const context = sweepContext(
       hidden
@@ -144,28 +146,44 @@ async function lastSweep(now: Date): Promise<Date> {
   return at ? new Date(at) : new Date(now.getTime() - limits.units.sweepEvery);
 }
 
-/// The monitor is stateless between runs, so it is built once here rather than per tick.
-const monitor = new ConnectivityMonitor(jobContext);
-
 export async function runSweeps(
   now = new Date(),
 ): Promise<{ replayed: number; sweep: SweepResult; connectivity: ConnectivityResult }> {
-  /// One at a time, and behind any batch the engine is still on: all three write the same units'
-  /// states and intervals. The sweep stands a silence behind the clock, so a batch that is merely
+  const run = await readRunSettings();
+  /// A sweep may find an old end only because a recompute held the unit back from earlier sweeps;
+  /// the ask time tells which recomputes existed before the end would have closed. Read it before
+  /// runReplays finishes the rows.
+  const pending = await db
+    .select({ deviceKey: calcState.deviceKey, state: calcState.state })
+    .from(calcState)
+    .where(eq(calcState.name, REPLAY));
+  const askedAt = new Map<string, Date>();
+  for (const { deviceKey, state } of pending) {
+    const asked = (state as Pending).askedAt;
+    const at = asked ? new Date(asked) : undefined;
+    if (at && !Number.isNaN(at.getTime())) askedAt.set(deviceKey, at);
+  }
+  /// Alone and behind any batch the engine is still on: all three write the same units' states and
+  /// intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
   /// A recompute takes its own turns of the queue, a chunk each, so batches go between them. One that
   /// cannot even start must not stop the sweeps behind it: they close the trips of every other unit.
-  const replayed = await runReplays(now).catch((err: unknown) => {
+  const replayed = await runReplays(now, run).catch((err: unknown) => {
     failed('recomputes not run', err);
     return 0;
   });
-  return serially(async () => {
-    const sweep = await sweepByGap(now);
-    const connectivity = await monitor.run(now);
+  return serially(ALL, async () => {
+    const sweep = await sweepByGap(now, run);
+    /// The monitor is stateless between runs, so one for this sweep reads the zone the sweep read.
+    const connectivity = await new ConnectivityMonitor(jobContextIn(run)).run(now);
     await fireTransitions(
       [...sweep.transitions, ...connectivity.transitions],
       now,
       await lastSweep(now),
+      undefined,
+      undefined,
+      askedAt,
+      run,
     );
     await db
       .insert(calcState)

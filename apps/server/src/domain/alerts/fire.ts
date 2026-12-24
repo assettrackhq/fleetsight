@@ -2,12 +2,12 @@
 // often its fixes are fed again, so the firing key made from it is written once: a recompute or a
 // re-paid batch finds it there and fires nothing twice.
 import type { AlertEdge } from '@routly/contract';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import {
   alertSlug,
   alertsFor,
   alertTransition,
-  engineContext,
+  engineContextIn,
   gapMs,
   isHeard,
   type Judged,
@@ -19,13 +19,52 @@ import { SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { installZone } from '../settings/index.js';
+import { installZone, type RunSettings } from '../settings/index.js';
 import { freshLate, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
+import { promotedStart } from './promote.js';
 import { beganAt, num, statusOf } from './status.js';
 
 export { beganAt };
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Status = 'fired' | 'late' | 'cooled' | 'capped';
+
+/// The actions a firing keeps: all of them when it fired, its clip and still when it pulls late.
+const keptActions = (row: AlertRow, status: Status, pull: boolean) =>
+  status === 'fired'
+    ? row.actions.map((action, index) => ({ action, index }))
+    : pull
+      ? row.actions.flatMap((action, index) =>
+          action.kind === 'video' || action.kind === 'image' ? [{ action, index }] : [],
+        )
+      : [];
+
+/// Writes one waiting action per action the firing keeps, at the moment of the firing.
+const addActions = async (
+  tx: Tx,
+  firingId: string,
+  row: AlertRow,
+  status: Status,
+  pull: boolean,
+  at: Date,
+) => {
+  const kept = keptActions(row, status, pull);
+  if (kept.length === 0) return;
+  await tx.insert(alertAction).values(
+    kept.map(({ action, index }) => ({
+      id: newId(),
+      firingId,
+      index,
+      kind: action.kind,
+      action,
+      status: 'waiting' as const,
+      /// A clip or a still is not on the camera's card yet; waiting here spends no try.
+      retryAt: readyAt(action, at),
+    })),
+  );
+};
 
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
@@ -71,10 +110,10 @@ export function triggerOf({ t, edge, trigger, place }: Firing): Record<string, u
 }
 
 /// How long each alert calculator on each unit bridges a break, as the unit resolves it.
-async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
+async function bridging(mine: Firing[], run?: RunSettings): Promise<(f: Firing) => number> {
   const ends = mine.filter((f) => f.edge === 'end' && alertTransition(f.t.type));
   if (ends.length === 0) return () => 0;
-  const profiles = await engineContext.profiles('calculators', [
+  const profiles = await engineContextIn(run).profiles('calculators', [
     ...new Set(ends.map((f) => f.t.vehicleId)),
   ]);
   return (f) => {
@@ -93,11 +132,12 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  *
  * A start is heard at its moment and an end at its last moment plus its bridge; a sweep closure
  * adds the unit's gap, except a heard sensor alert, which closes at max(gap, ignore-under). Only
- * `closedSince` marks a sweep, and it floors a swept start and a swept
- * end whose episode has a fired start with no end firing at or after it, so a recompute-held end
- * is sent while an old upload, an end-only alert with no start row, or an end a returning message
- * closed stays late. `judged` writes recompute firings over live-judged fixes; `checkReceivedAt`
- * decides footage freshness from source arrival.
+ * `closedSince` marks a sweep, and it floors a swept start and a swept end whose episode has a
+ * fired start with no end firing at or after it and whose unit's recompute was asked no later than
+ * the end's closed moment, so a recompute-held end is sent while an old upload, an end-only alert
+ * with no start row, or an end a returning message closed stays late. `judged` writes recompute
+ * firings over live-judged fixes; `checkReceivedAt` decides footage freshness from source arrival;
+ * `askedAt` is each unit's pending recompute ask time.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -105,6 +145,8 @@ export async function fireTransitions(
   closedSince?: Date,
   judged?: Judged,
   checkReceivedAt = true,
+  askedAt?: Map<string, Date>,
+  run?: RunSettings,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -118,7 +160,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt);
+  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt, askedAt, run);
 }
 
 /**
@@ -131,6 +173,8 @@ export async function writeFirings(
   closedSince?: Date,
   judged?: Judged,
   checkReceivedAt = true,
+  askedAt?: Map<string, Date>,
+  run?: RunSettings,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;
@@ -155,8 +199,8 @@ export async function writeFirings(
   const gaps = new Map(units.map((unit) => [unit.id, gapMs(tripSettingsOf(unit))]));
   const defaultGap = gapMs(tripSettingsOf({ trip: {} }));
   const heard = new Set(alerts.filter(isHeard).map((row) => row.id));
-  const zone = await installZone();
-  const bridge = await bridging(mine);
+  const zone = run?.timezone ?? (await installZone());
+  const bridge = await bridging(mine, run);
   const floor = closedSince?.getTime() ?? 0;
   /// Only runSweeps gives closedSince: a sweep may have waited behind a recompute. An end
   /// closeBefore made when a returning message followed a silence is heard at its own moment.
@@ -179,7 +223,7 @@ export async function writeFirings(
   const delayed = mine.filter(
     (f) => swept(f) && baseAt(f) < floor && now.getTime() - baseAt(f) > limits.firings.latest,
   );
-  const waited = await waitedSweeps(delayed, now);
+  const waited = await waitedSweeps(delayed, now, askedAt ?? new Map(), baseAt);
   const heardOf = (f: Firing) => {
     if (f.heard) return f.heard;
     const base = baseAt(f);
@@ -189,6 +233,14 @@ export async function writeFirings(
   /// Each start's end in this batch, so a later late start already pulling the same episode is
   /// not pulled again; an open episode has none.
   const spot = (f: Firing) => `${f.alertId}\u0000${f.t.vehicleId}\u0000${f.place?.zoneId ?? ''}`;
+  /// Each spot's ends in this batch, oldest first, so a start in it before a later told one sees
+  /// an end between them that is not written yet.
+  const batchEnds = new Map<string, Date[]>();
+  for (const g of mine) {
+    if (g.edge !== 'end') continue;
+    const key = spot(g);
+    batchEnds.set(key, [...(batchEnds.get(key) ?? []), g.t.timestamp]);
+  }
   const nextEnd = new Map<string, Date>();
   const episodeEnds = new Map<Firing, Date>();
   for (const g of [...mine].reverse()) {
@@ -216,9 +268,21 @@ export async function writeFirings(
       fresh.has(f),
       judged,
       episodeEnds.get(f),
+      batchEnds.get(spot(f)),
     );
     if (!outcome) continue;
     const { status, start, pull } = outcome;
+    const promoted = await promotedStart(
+      row,
+      f,
+      outcome,
+      now,
+      zone,
+      judged,
+      heardOf,
+      unitsById,
+      checkReceivedAt,
+    );
     /// A camera end takes the key and the onset of the start it pairs with.
     const paired = f.pairs && start;
     const key = paired ? `${start.key}:end` : `alert:${row.id}:${f.t.id}`;
@@ -248,27 +312,21 @@ export async function writeFirings(
         .onConflictDoNothing()
         .returning({ id: alertFiring.id });
       if (!firing) return false;
-      const kept =
-        status === 'fired'
-          ? row.actions.map((action, index) => ({ action, index }))
-          : pull
-            ? row.actions.flatMap((action, index) =>
-                action.kind === 'video' || action.kind === 'image' ? [{ action, index }] : [],
-              )
-            : [];
-      if (kept.length > 0)
-        await tx.insert(alertAction).values(
-          kept.map(({ action, index }) => ({
-            id: newId(),
-            firingId: firing.id,
-            index,
-            kind: action.kind,
-            action,
-            status: 'waiting' as const,
-            /// A clip or a still is not on the camera's card yet; waiting here spends no try.
-            retryAt: readyAt(action, at),
-          })),
+      await addActions(tx, firing.id, row, status, pull, at);
+      if (promoted) {
+        await tx
+          .update(alertFiring)
+          .set({ status: promoted.outcome.status })
+          .where(eq(alertFiring.id, promoted.id));
+        await addActions(
+          tx,
+          promoted.id,
+          row,
+          promoted.outcome.status,
+          promoted.outcome.pull,
+          promoted.at,
         );
+      }
       return true;
     });
     if (made) written += 1;

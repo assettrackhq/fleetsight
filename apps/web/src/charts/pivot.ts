@@ -1,7 +1,7 @@
 // An answer grouped twice read as a matrix: the first grouping down one side, the second across.
 // A spec may group on two levels already, so no form here asks the server for anything new.
 
-import { roundConverted } from '@routly/contract';
+import { roundConverted } from '@routly/contract/plain';
 import type { ReportResult } from '@/api';
 import { eventName } from '@/domain/meta';
 import { bucket } from '@/format';

@@ -23,6 +23,7 @@ import {
   type EvalState,
   evaluateFrom,
   feeding,
+  type SensorDefs,
   type SensorValue,
   sensorsOf,
   usesPrev,
@@ -118,13 +119,14 @@ export async function baseUnits(
   entries: VehicleMessages[],
   opts: {
     draft?: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>[];
+    known?: SensorDefs;
     covering?: Map<string, AlertRow[]>;
     engine: boolean;
   },
 ): Promise<BaseUnit[]> {
   const ids = entries.map((e) => e.vehicleId);
   const [defs, alerts] = await Promise.all([
-    sensorsOf(ids),
+    opts.known ?? sensorsOf(ids),
     opts.draft
       ? Promise.resolve(new Map<string, AlertRow[]>())
       : opts.covering
@@ -183,6 +185,8 @@ export async function baseUnits(
  * `ask` names the recompute the entries are a chunk of; without one they are the live feed's.
  * `draft` names the alerts whose sensors are read in place of those covering the unit, for a test
  * over history, which reads no span memory and leaves none.
+ * `known` is the units' sensors and `covering` their alerts when the caller already read them, and
+ * `heardThread` says the chunk is the heard thread's, which keeps a span memory of its own.
  * One statement for the sensors and one for the messages whatever the batch holds, and the
  * parameters beyond the columns only when a formula reads one.
  */
@@ -190,11 +194,12 @@ export async function engineInputs(
   entries: VehicleMessages[],
   ask?: string,
   draft?: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>[],
+  known?: SensorDefs,
   covering?: Map<string, AlertRow[]>,
   heardThread = false,
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
-  const units: Unit[] = (await baseUnits(entries, { draft, covering, engine: true })).map(
+  const units: Unit[] = (await baseUnits(entries, { draft, known, covering, engine: true })).map(
     (unit) => {
       const key = spanKey(unit.entry.vehicleId, ask ? (heardThread ? 'heard' : 'replay') : 'live');
       const shape = JSON.stringify(unit.fed);

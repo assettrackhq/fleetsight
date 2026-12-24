@@ -2,12 +2,14 @@
 // front of every call. A factory and not an endpoint, so HTTP and stdio get the same server.
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { ALL, serially } from '../adapters/engine/index.js';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
 import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { VERSION } from '../infra/version.js';
+import { deps } from '../ports/index.js';
 import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
@@ -70,6 +72,16 @@ async function rehearse(shape: ToolShape, asked: Record<string, unknown>, caller
  * the agent gets a refusal it can act on: no message and no stack, which name hosts, tables and
  * paths. A write runs in one transaction with its own audit row, so the refusal's "nothing was
  * changed" holds whichever of the two threw. A dry run leaves the row a read leaves.
+ *
+ * On a single-connection database (PGlite) every write takes the process-wide lane before its
+ * transaction opens: a transaction holds the one connection to its end, so a lane waited for from
+ * inside it could never be freed by the turn holding the lane, which needs that connection to
+ * finish; waiting first, with no connection open, cannot cross. A pooled PostgreSQL database has
+ * no such constraint for the narrower unit lanes, so there other writes open straight away and
+ * wait only on the unit lanes they touch; taking `ALL` there would freeze every ingest for an
+ * unrelated save. A write declared `processLane` reaches `ALL` itself, and on a pooled database a
+ * transaction holding a row lock while queueing for `ALL` can deadlock against a write holding
+ * that row's unit lane, so those wait for `ALL` before opening their transaction everywhere.
  */
 async function attempt(
   spec: (typeof SERVED)[number],
@@ -86,11 +98,18 @@ async function attempt(
     else {
       const measurement = await measurementFor(caller);
       const converted = inputFor(spec.name, asked, measurement);
-      const raw = await (dry
-        ? rehearse(shape, converted, caller)
-        : spec.writes
-          ? atomically(async () => await shape.run(converted, caller))
-          : shape.run(converted, caller));
+      /// Both a real write and a dry run open a transaction and reach the domain's lane takers,
+      /// so on one connection both wait for the process lane first, outside the transaction.
+      const write = async () =>
+        dry
+          ? rehearse(shape, converted, caller)
+          : atomically(async () => await shape.run(converted, caller));
+      const everywhere = deps().database.singleConnection || shape.processLane === true;
+      const raw = await (spec.writes
+        ? everywhere
+          ? serially(ALL, write)
+          : write()
+        : shape.run(converted, caller));
       answer = answerFor(spec.name, raw, measurement, asked);
     }
   } catch (err) {
@@ -115,6 +134,24 @@ async function attempt(
  * `initialize` and `tools/list` answer without a key on purpose — a client with no key must see a
  * server that tells it what is missing, not a dead one.
  */
+/// The same tools on every server, with their Zod objects built once instead of once per request.
+const REGISTERED = SERVED.flatMap((spec) => {
+  const shape = HANDLERS[spec.name];
+  if (!shape) return [];
+  return [
+    {
+      spec,
+      shape,
+      config: {
+        title: shape.title,
+        description: spec.does,
+        inputSchema: z.object(spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input),
+        annotations: { title: shape.title, ...shape.annotations },
+      },
+    },
+  ];
+});
+
 export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): McpServer {
   const server = new McpServer(
     { name: 'routly', version: VERSION },
@@ -129,17 +166,10 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
     return client ? { ...caller, client } : caller;
   };
 
-  for (const spec of SERVED) {
-    const shape = HANDLERS[spec.name];
-    if (!shape) continue;
+  for (const { spec, shape, config } of REGISTERED) {
     server.registerTool(
       spec.name,
-      {
-        title: shape.title,
-        description: spec.does,
-        inputSchema: spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input,
-        annotations: { title: shape.title, ...shape.annotations },
-      },
+      config,
       /// The scope check is here and not in a middleware: `initialize` and `tools/list` must stay
       /// open, and this is the only place a call is about to touch the fleet.
       async (input): Promise<Answer> => {

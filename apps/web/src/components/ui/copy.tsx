@@ -3,7 +3,7 @@
 // says Copied for a screen reader; a refused copy is a red line instead. What it shows may differ
 // from what it copies, such as an address over its coordinates.
 
-import { SECOND_MS } from '@routly/contract';
+import { SECOND_MS } from '@routly/contract/plain';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Check, Copy } from '@/components/icons';
 import { Problem } from '@/components/ui/notice';

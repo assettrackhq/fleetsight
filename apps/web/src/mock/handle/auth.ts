@@ -1,4 +1,4 @@
-import { keyCeiling, measurementOf } from '@routly/contract';
+import { keyCeiling, measurementOf } from '@routly/contract/plain';
 import { keys, me, users } from '../fixtures';
 import type { Body } from './index.js';
 

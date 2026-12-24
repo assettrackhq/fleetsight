@@ -1,12 +1,12 @@
 // The engine's job-side port onto this install's database: which units exist, their stored telemetry,
 // and the interval rows a recompute may remove.
-import { and, asc, eq, gt, gte, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
 import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine';
-import { limits } from '../../config/limits.js';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
 import { interval, telemetry, vehicle } from '../../db/schema.js';
-import { engineContext, TENANT } from './context.js';
+import type { RunSettings } from '../../domain/settings/index.js';
+import { engineContext, engineContextIn, TENANT } from './context.js';
 
 type TelemetrySelect = Pick<
   Row<typeof telemetry>,
@@ -42,7 +42,7 @@ interface LatestRow {
  * Our row in the engine's vocabulary. The engine names a few channels this box has no device for,
  * so those stay null rather than inventing a zero the calculators would trust.
  */
-function toRow(row: TelemetrySelect): TelemetryRow {
+export function toRow(row: TelemetrySelect): TelemetryRow {
   return {
     ident: row.ident,
     timestamp: row.at.toISOString(),
@@ -212,6 +212,13 @@ export const jobContext: JobContext = {
   },
 };
 
+/// The job context for one sweep, with the zone it already read rather than a setting read of its
+/// own for every schedule filter.
+export function jobContextIn(run?: RunSettings): JobContext {
+  if (!run) return jobContext;
+  return { ...jobContext, profiles: engineContextIn(run).profiles };
+}
+
 /// A recompute's read of a unit's stored fixes, a chunk at a time and oldest first: from `from` on,
 /// or after it once a chunk has ended there, at most `most` of them. A unit has one fix per moment.
 export const storedFixes = {
@@ -231,99 +238,17 @@ export const storedFixes = {
         .limit(most)
     ).map(toRow);
   },
-};
 
-/// A message stamped further ahead of its own receipt than a clock may run. Judged against the time
-/// it arrived, so it stays wrong once this server's clock passes its stamp. Older messages have no such time.
-export const stampedInTime = sql`(${telemetry.receivedAt} is null or ${telemetry.at} <= ${telemetry.receivedAt} + make_interval(secs => ${limits.units.fixAhead / 1000}))`;
-
-/// The heard thread's read: every stored message, with a fix or without, up to `until` when given.
-export const storedMessages = {
-  async chunk(
-    ident: string,
-    from: Date,
-    after: boolean,
-    most: number,
-    until?: Date,
-  ): Promise<TelemetryRow[]> {
+  /// The newest stored fixes before `at`, newest first, at most `most`: one page of the walk back
+  /// over the chain of kept fixes that a recompute's start must cover.
+  async before(ident: string, at: Date, most: number): Promise<TelemetryRow[]> {
     return (
       await db
         .select(columns(telemetry))
         .from(telemetry)
-        .where(
-          and(
-            eq(telemetry.ident, ident),
-            after ? gt(telemetry.at, from) : gte(telemetry.at, from),
-            until ? lte(telemetry.at, until) : undefined,
-            stampedInTime,
-          ),
-        )
-        .orderBy(asc(telemetry.at))
+        .where(and(eq(telemetry.ident, ident), eq(telemetry.valid, true), lt(telemetry.at, at)))
+        .orderBy(desc(telemetry.at))
         .limit(most)
     ).map(toRow);
   },
 };
-
-export type AlertEndScope = { vehicleId: string; types: string[]; since: Date };
-
-/// The newest closed interval end per unit and alert type, in one query for the units' heard
-/// alerts, keeping only ends at or after each unit's lower bound.
-export async function closedAlertEnds(
-  scopes: AlertEndScope[],
-): Promise<Map<string, Map<string, Date>>> {
-  const wanted = scopes.flatMap((scope) =>
-    [...new Set(scope.types)].map((type) => ({
-      vehicleId: scope.vehicleId,
-      type,
-      since: scope.since,
-    })),
-  );
-  if (wanted.length === 0) return new Map();
-  const values = sql.join(
-    wanted.map(
-      (one) =>
-        sql`(${one.vehicleId}::text, ${one.type}::text, ${one.since.toISOString()}::timestamptz)`,
-    ),
-    sql`, `,
-  );
-  const rows = await rowsOf<{ vehicle_id: string; type: string; latest_end: Date | string }>(sql`
-    select i.vehicle_id, i.type, max(i.end) as latest_end
-    from (values ${values}) as wanted(vehicle_id, type, since)
-    join ${interval} i
-      on i.vehicle_id = wanted.vehicle_id
-      and i.type = wanted.type
-      and i.end >= wanted.since
-    group by i.vehicle_id, i.type`);
-  const out = new Map<string, Map<string, Date>>();
-  for (const row of rows) {
-    let byType = out.get(row.vehicle_id);
-    if (!byType) {
-      byType = new Map();
-      out.set(row.vehicle_id, byType);
-    }
-    byType.set(row.type, new Date(row.latest_end));
-  }
-  return out;
-}
-
-/// The last message of any kind before a moment, or at it when `inclusive`.
-export async function lastMessageBefore(
-  ident: string,
-  at: Date,
-  inclusive = false,
-): Promise<Date | undefined> {
-  const rows = await rowsOf<{ at: Date | string }>(sql`
-    select recent.at from (
-      select ${telemetry.at} as at, ${stampedInTime} as in_time
-      from ${telemetry}
-      where ${telemetry.ident} = ${ident}
-        ${inclusive ? sql`and ${telemetry.at} <= ${at}` : sql`and ${telemetry.at} < ${at}`}
-      order by ${telemetry.at} desc
-      limit ${limits.units.inTimeLookback}
-    ) recent
-    where recent.in_time
-    order by recent.at desc
-    limit 1`);
-  const row = rows[0];
-  return row?.at === undefined ? undefined : new Date(row.at);
-}

@@ -6,11 +6,11 @@
 // points at the developer's own server database, and a test suite that inherited it would migrate
 // and wipe that database. To run the suite against a real Postgres, set FS_TEST_DATABASE_URL to a
 // disposable database; the run says so on stderr so nobody does it by accident.
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase } from './src/db/client.js';
 import { ORG } from './src/db/schema.js';
+import { openDumpDatabase } from './src/db/testDump.js';
 import { diskMedia } from './src/ports/disk.js';
 import { install } from './src/ports/index.js';
 import { memoryState } from './src/ports/memory.js';
@@ -36,12 +36,7 @@ const testUrl = process.env.FS_TEST_DATABASE_URL ?? '';
 if (testUrl) console.error(`server tests run against FS_TEST_DATABASE_URL (${testUrl})`);
 
 install({
-  database: await openDatabase({
-    url: testUrl,
-    dir: 'memory://',
-    from: new Blob([readFileSync(process.env.FS_TEST_DUMP ?? '')]),
-    onError: () => {},
-  }),
+  database: await openDumpDatabase({ url: testUrl, dumpPath: process.env.FS_TEST_DUMP ?? '' }),
   state: memoryState(),
   jobs,
   media: diskMedia(mkdtempSync(join(tmpdir(), 'routly-media-'))),

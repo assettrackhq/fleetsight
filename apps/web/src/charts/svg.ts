@@ -1,6 +1,6 @@
 // What the charts that draw their own svg share: the point under the pointer, a value scale and a
 // path through the values. Recharts draws the report views; these are for the timelines beside them.
-import { instantOf, instantsOf, wallAt } from '@routly/contract';
+import { instantOf, instantsOf, wallAt } from '@routly/contract/plain';
 import { DAY_MS, SECOND_MS } from '@/domain/time';
 import { timeZone } from '@/format';
 

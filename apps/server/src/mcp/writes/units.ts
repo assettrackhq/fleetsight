@@ -223,6 +223,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
 
   remove_unit: {
     title: 'Remove a unit',
+    processLane: true,
     /// The unit goes, and with it its trips, the notes and comments on them, and the card pulls
     /// asked of it; its events and clips stay, unclaimed. Destructive, and the one write here an
     /// owner may want to think about before an agent makes it.

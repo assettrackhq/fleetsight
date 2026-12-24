@@ -9,7 +9,7 @@ import { actorOf, audited } from '../caller.js';
 import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
-import { idempotencyKey, once } from './shared.js';
+import { idempotencyKey, linkOn, once } from './shared.js';
 
 export const VIDEO_WRITES: Record<string, ToolShape> = {
   request_footage: {
@@ -140,16 +140,12 @@ export const VIDEO_WRITES: Record<string, ToolShape> = {
            * origin worth trusting, and a link on the wrong host is a link nobody can open. With no
            * host configured the path is answered on its own, which is honest about what is missing.
            */
-          const path = `/share/${made.token}`;
           return ok(
             `A link for clip ${made.mediaId}, good for ${made.days} day${made.days === 1 ? '' : 's'}. The password is shown here once.`,
             {
               id: made.id,
               mediaId: made.mediaId,
-              url: env.publicHost ? `${env.publicHost.replace(/\/+$/, '')}${path}` : path,
-              ...(env.publicHost
-                ? {}
-                : { hint: 'FS_PUBLIC_HOST is not set, so this is a path and not a link.' }),
+              ...linkOn(env.publicHost, `/share/${made.token}`, 'FS_PUBLIC_HOST'),
               password: made.password,
               expiresAt: made.expiresAt.toISOString(),
               days: made.days,

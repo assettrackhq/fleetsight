@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { api, type Dashboard, type DashboardDefinition, type useSend } from '@/api';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, api, type Dashboard, type DashboardDefinition, type useSend } from '@/api';
 import type { UnitsPick } from '@/components/domain/UnitsField';
 import type { useGo } from '@/components/nav';
 import { m } from '@/paraglide/messages.js';
@@ -30,10 +30,12 @@ export function useBoardActions({
   name,
   visibility,
   definition,
+  version,
   send,
   navigate,
   leave,
   onListed,
+  onSaved,
   onDropped,
 }: {
   id: string;
@@ -42,15 +44,20 @@ export function useBoardActions({
   name: string;
   visibility: Visibility;
   definition: DashboardDefinition;
+  /** The version this edit was read at; a new screen has none yet. */
+  version: number;
   send: Send;
   navigate: ReturnType<typeof useGo>;
   /** Leaves edit mode after a save. */
   leave: () => void;
   onListed: () => void;
+  /** The save landed, at the version the server answered with. */
+  onSaved: (saved: Dashboard) => void;
   /** The delete dialog is done, whatever came of it. */
   onDropped: () => void;
 }) {
   const alive = useRef(true);
+  const [conflict, setConflict] = useState(false);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -59,15 +66,24 @@ export function useBoardActions({
   }, []);
 
   async function keep() {
+    if (alive.current) setConflict(false);
     const body = { name: name.trim() || m.dashboards_text_default_name(), visibility, definition };
-    const saved = await send(
-      () =>
-        fresh
-          ? api.post<Dashboard>('/dashboards', body)
-          : api.patch<Dashboard>(`/dashboards/${id}`, body),
-      m.dashboards_receipt_saved(),
-    );
+    const saved = await send(async () => {
+      try {
+        return fresh
+          ? await api.post<Dashboard>('/dashboards', body)
+          : await api.patch<Dashboard>(`/dashboards/${id}`, { ...body, version });
+      } catch (failed) {
+        if (!fresh && failed instanceof ApiError && failed.status === 409) {
+          if (alive.current) setConflict(true);
+          throw new Error(m.dashboards_error_conflict());
+        }
+        throw failed;
+      }
+    }, m.dashboards_receipt_saved());
     if (!saved) return;
+    if (alive.current) setConflict(false);
+    onSaved(saved);
     leave();
     onListed();
     if (fresh && alive.current) navigate(`/dashboards/${saved.id}${search}`, { replace: true });
@@ -101,5 +117,5 @@ export function useBoardActions({
     }
   }
 
-  return { keep, duplicate, drop };
+  return { keep, duplicate, drop, conflict, clearConflict: () => setConflict(false) };
 }

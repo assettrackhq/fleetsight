@@ -4,7 +4,7 @@ import type { NormalizedMessage } from 'fleet-telematics-engine';
 import type { VehicleMessages } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import type { AlertRow } from '../../db/schema.js';
-import { type SensorValue, usesPrev } from '../sensors/index.js';
+import { type SensorDefs, type SensorValue, usesPrev } from '../sensors/index.js';
 import { type BaseUnit, baseUnits, windowRows } from './engineInputs.js';
 import { inputsFor } from './lookBack.js';
 import { runSpan } from './seed.js';
@@ -13,9 +13,10 @@ import { alertReadings } from './sensorReadings.js';
 export async function decisionInputs(
   entries: VehicleMessages[],
   covering: Map<string, AlertRow[]>,
+  known?: SensorDefs,
 ): Promise<VehicleMessages[]> {
   if (entries.length === 0) return entries;
-  const units = await baseUnits(entries, { covering, engine: false });
+  const units = await baseUnits(entries, { known, covering, engine: false });
   if (units.length === 0) return entries;
   const items = units.flatMap((unit) => {
     const fixed = !usesPrev(unit.set) && unit.entry.messages.every((m) => m.positionValid);

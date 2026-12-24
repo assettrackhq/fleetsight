@@ -651,7 +651,6 @@
   "settings_table_deleted_by": "Deleted by",
   "settings_table_deleted": "Deleted",
   "settings_table_kept_until": "Kept until",
-  "settings_button_restore": "Restore",
   "settings_button_delete_forever": "Delete forever",
   "settings_dialog_trash_drop": "Delete {label} for good?",
   "settings_dialog_trash_drop_body": "It cannot be restored after this.",

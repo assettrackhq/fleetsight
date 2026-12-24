@@ -77,7 +77,7 @@ export function trashColumns({
       cell: (item) => (
         <span className="flex justify-end gap-1">
           <Button variant="ghost" size="sm" onClick={() => onRestore(item)}>
-            {m.settings_button_restore()}
+            {m.common_button_restore()}
           </Button>
           {mayDrop ? (
             <Button variant="ghost" size="sm" className="text-danger" onClick={() => onDrop(item)}>

@@ -1,4 +1,5 @@
-import { TRIP_RANGES, type TripNumber, type TripSettings, type UnitTrip } from '@routly/contract';
+import type { TripNumber, TripSettings, UnitTrip } from '@routly/contract';
+import { TRIP_RANGES } from '@routly/contract/plain';
 import { useEffect, useState } from 'react';
 import type { UnitPatch } from '@/api';
 import {

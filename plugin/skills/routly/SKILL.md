@@ -34,9 +34,9 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | list_audit          | the audit log (optional `action`, `q`, `from`, `to`)                                                                                                                                                                           |
 | run_report          | runs a report (`reportId` or `spec`, with `from`, `to`, optional `unitIds`, `groupIds`)                                                                                                                                        |
 | save_report         | keeps a report template under a name (`name`, `spec`)                                                                                                                                                                          |
-| list_dashboards     | the saved screens this install has                                                                                                                                                                                             |
+| list_dashboards     | the saved screens this install has; with `dashboardId`, one screen whole with its definition ready for `update_dashboard`                                                                                                      |
 | run_dashboard       | every report card and note of a screen (`dashboardId`, optional `from`, `to`, `unitIds`, `groupIds`)                                                                                                                           |
-| save_dashboard      | keeps a screen under a name (`name`, `definition` with `cards`, or `widgets` as shorthand)                                                                                                                                     |
+| save_dashboard      | keeps a screen under a name (`name`, `definition` with `cards`, or `widgets` as shorthand), visible to the whole install; look for an existing one first                                                                         |
 | review_event        | writes a verdict on a card (`eventId`, `status`, `outcome`)                                                                                                                                                                    |
 | request_footage     | pulls footage (`vehicleId`, `channels`, `from`, `to`, `mode`)                                                                                                                                                                  |
 | share_clip          | makes a link with an end date and a one-time password (`mediaId`, `days`)                                                                                                                                                      |
@@ -44,7 +44,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | comment_on_trip     | adds a note to a trip (`unitId`, `begin` from `list_trips`, `text`)                                                                                                                                                            |
 | delete_saved_report | drops a saved question (`reportId`)                                                                                                                                                                                            |
 | update_saved_report | renames a saved report or replaces its spec (`reportId`, `name`, `spec`); cards showing it follow                                                                                                                              |
-| update_dashboard    | renames a screen or replaces its cards (`dashboardId`, `name`, `definition`)                                                                                                                                                   |
+| update_dashboard    | renames a screen or replaces its cards (`dashboardId`, `version`, `name`, `definition`); read it with `list_dashboards` first                                                                                                   |
 | delete_dashboard    | drops a saved screen (`dashboardId`)                                                                                                                                                                                           |
 | add_unit            | registers a unit against its ident (`name`, `ident`, optional `plate`, `model`, `cameraChannels`)                                                                                                                              |
 | import_units        | adds and updates units from a list by ident; `dryRun` first, an empty cell changes nothing (`rows` of `ident`, optional `name`, `plate`, `model`, `cameraChannels`, `group`)                                                   |
@@ -96,6 +96,35 @@ totals?:  true for a line under the table that adds up every column that adds up
   },
   "from": "2026-11-25",
   "to": "2026-12-01"
+}
+```
+
+## Screens
+
+A saved screen is visible to the whole install, so look for one that already says what you need before saving another: `list_dashboards` lists them, and with a `dashboardId` it answers that screen whole, its `definition` ready to pass unchanged to `update_dashboard`. Keep live numbers in report cards, never in a note (`text` view), which goes stale as soon as the fleet moves. `save_dashboard` and `update_dashboard` answer the screen's URL so a person can open it.
+
+A short useful screen: distance by unit over a week, as the whole `save_dashboard` call:
+
+```json
+{
+  "name": "Weekly distance",
+  "definition": {
+    "parameters": { "from": "2026-11-25", "to": "2026-12-01" },
+    "widgets": [
+      {
+        "id": "distance",
+        "title": "Distance by unit",
+        "layout": { "x": 0, "y": 0, "w": 12, "h": 4 },
+        "query": {
+          "source": "trips",
+          "groupBy": [{ "field": "unitId" }],
+          "metrics": [{ "field": "distanceKm", "agg": "sum", "as": "distance", "label": "Distance" }],
+          "totals": true
+        },
+        "view": { "kind": "bar", "field": "distance" }
+      }
+    ]
+  }
 }
 ```
 

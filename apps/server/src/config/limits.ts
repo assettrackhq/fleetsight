@@ -68,24 +68,22 @@ export const limits = {
     /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
     /// stored as a bad fix: taken as the unit's latest, it would make every true fix after it late.
     fixAhead: num('FS_FIX_AHEAD_MINUTES', 5) * MINUTE_MS,
-    /// How many newest messages per unit the reads for the last message stamped in time look
-    /// through, protecting the ingest transaction and a recompute from walking a whole history
-    /// whose clock runs ahead: each unit costs at most this many rows of the (ident, at) index per
-    /// batch, and an in-time message older than them is not looked past, so the read answers none.
+    /// Protects ingest: the newest messages per unit read to find the last one stamped in time. An
+    /// in-time message older than them is not looked for, and the read answers none.
     inTimeLookback: Math.max(1, Math.trunc(num('FS_IN_TIME_LOOKBACK', 50))),
-    /// Stored messages a recompute holds in memory at once. A recompute walks every message the
-    /// install keeps for the unit, a chunk at a time, so this bounds the heap, never the reach.
+    /// Stored messages a recompute feeds at a time: this bounds the heap, never the reach.
     replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),
-    /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits
-    /// for the next sweep at its cursor. Bounds how long a backlog holds those up, never the reach.
-    /// A unit's live fixes wait behind its own recompute, so its status and open trip stand still
-    /// until it ends: a fix a second over 90 days kept is about sixteen sweeps, some 80 minutes.
+    /// Protects the heap: the most messages before a late one held to find where its recompute starts,
+    /// over two days at one in ten seconds. Not found in them, it starts at the oldest one kept.
+    replayLookBack: Math.max(1, num('FS_REPLAY_LOOK_BACK_MESSAGES', 20_000)),
+    /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits at
+    /// its cursor. Live fixes wait for the unit's recompute: 90 days at one a second is ~80 minutes.
     replayChunksPerSweep: Math.max(1, num('FS_REPLAY_CHUNKS_PER_SWEEP', 100)),
-    /// A recompute that fails this many sweeps in a row is failing on the data, not on a passing
-    /// fault: five sweeps is twenty-five minutes, longer than a database restart takes.
+    /// Units recomputed at once: each takes memory and a connection the live feed also needs.
+    replaysAtOnce: Math.max(1, Math.trunc(num('FS_REPLAYS_AT_ONCE', 2))),
+    /// A recompute failing this many sweeps in a row, 25 minutes, fails on the data, not a restart.
     replayMostFailures: Math.max(1, num('FS_REPLAY_MOST_FAILURES', 5)),
-    /// How often the sweeper closes what went quiet and replays late batches. The Monitoring
-    /// screen reloads on about this order.
+    /// How often the sweeper closes what went quiet and replays late batches.
     sweepEvery: num('FS_INTERVAL_SWEEP_MINUTES', 5) * MINUTE_MS,
     /// The most rows one import of units may carry.
     importRows: num('FS_UNIT_IMPORT_ROWS', 500),
@@ -310,9 +308,10 @@ export const limits = {
     widgets: num('FS_DASHBOARD_WIDGETS', 24),
     /// What a widget's own query may carry back before it is a download and not a screen.
     widgetRows: num('FS_WIDGET_ROWS', 500),
-    /// Views of a unit's General, over all units and groups. Protects the server: they are one
-    /// row, read whole by every unit's page. Room for a few per group and for the odd unit's own.
+    /// Views of a unit's General: protects the server, one row read whole. Room per group and unit.
     unitViews: num('FS_UNIT_VIEWS', 100),
+    /// Deleted views kept for the restore window, beside active ones. Protects the server: one row.
+    deletedUnitViews: num('FS_DELETED_UNIT_VIEWS', 100),
   },
 
   /// What is kept of text that came from outside.

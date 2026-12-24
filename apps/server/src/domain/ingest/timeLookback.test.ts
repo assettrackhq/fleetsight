@@ -7,7 +7,7 @@ const { db } = await import('../../db/client.js');
 const { telemetry, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { apply } = await import('./ingest.js');
-const { lastMessageBefore } = await import('../../adapters/engine/jobContext.js');
+const { lastMessageBefore } = await import('../../adapters/engine/heardReads.js');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;

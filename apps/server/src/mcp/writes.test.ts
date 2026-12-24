@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 /// The link a tool answers is built from this and never from a request: an MCP call has no origin.
 process.env.FS_PUBLIC_HOST = 'https://fleet.example.com';
+process.env.FS_CONSOLE_URL = 'https://fleet.example.com';
 
 const { db } = await import('../db/client.js');
 const {
@@ -18,6 +19,7 @@ const {
   toolCall,
   vehicle,
 } = await import('../db/schema.js');
+const { env } = await import('../config/env.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
 
@@ -346,7 +348,11 @@ const SCREEN = {
 it('saves a dashboard, lists it and answers every widget on it', async () => {
   const made = await run('save_dashboard', { name: 'Week', definition: SCREEN });
   expect(made.answer.isError).toBeUndefined();
-  expect(made.data).toMatchObject({ name: 'Week', cards: 2 });
+  expect(made.data).toMatchObject({
+    name: 'Week',
+    cards: 2,
+    url: `https://fleet.example.com/dashboards/${String(made.data.id)}`,
+  });
   const id = String(made.data.id);
 
   const listed = await run('list_dashboards', {});
@@ -355,6 +361,22 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
     id,
     cards: 2,
   });
+  for (const row of listed.data.rows as Record<string, unknown>[]) {
+    expect(row).not.toHaveProperty('definition');
+  }
+
+  const whole = await run('list_dashboards', { dashboardId: id });
+  expect(whole.answer.isError).toBeUndefined();
+  expect(whole.data).toMatchObject({ id, name: 'Week', cards: 2, version: 1 });
+  expect(typeof whole.data.updatedAt).toBe('string');
+  expect(whole.data.definition).toMatchObject({
+    parameters: SCREEN.parameters,
+    cards: expect.arrayContaining([
+      expect.objectContaining({ key: 'w1' }),
+      expect.objectContaining({ key: 'w2' }),
+    ]),
+  });
+  expect((await run('list_dashboards', { dashboardId: 'nope' })).err.code).toBe('not_found');
 
   const ran = await run('run_dashboard', { dashboardId: id });
   const widgets = ran.data.widgets as {
@@ -387,14 +409,92 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
   expect((await run('run_dashboard', { dashboardId: 'nope' })).err.code).toBe('not_found');
 });
 
+it('round-trips a screen definition straight into update_dashboard', async () => {
+  const made = await run('save_dashboard', { name: 'Original', definition: SCREEN });
+  const id = String(made.data.id);
+  const read = await run('list_dashboards', { dashboardId: id });
+  const definition = read.data.definition as Record<string, unknown>;
+
+  const changed = await run('update_dashboard', {
+    dashboardId: id,
+    version: read.data.version as number,
+    definition,
+  });
+  expect(changed.answer.isError).toBeUndefined();
+  expect(changed.data).toMatchObject({
+    id,
+    cards: 2,
+    version: 2,
+    url: `https://fleet.example.com/dashboards/${id}`,
+  });
+  await run('delete_dashboard', { dashboardId: id });
+});
+
+it('answers a screen path and hint when FS_CONSOLE_URL is unset', async () => {
+  const set = env as { consoleUrl: string };
+  const before = set.consoleUrl;
+  set.consoleUrl = '';
+  try {
+    const made = await run('save_dashboard', { name: 'No origin', definition: SCREEN });
+    const id = String(made.data.id);
+    expect(made.data).toMatchObject({
+      url: `/dashboards/${id}`,
+      hint: expect.stringContaining('FS_CONSOLE_URL'),
+    });
+    const changed = await run('update_dashboard', {
+      dashboardId: id,
+      version: 1,
+      name: 'Still no origin',
+    });
+    expect(changed.data).toMatchObject({
+      url: `/dashboards/${id}`,
+      hint: expect.stringContaining('FS_CONSOLE_URL'),
+    });
+    await run('delete_dashboard', { dashboardId: id });
+  } finally {
+    set.consoleUrl = before;
+  }
+});
+
 it('refuses a screen whose widget asks something the compiler cannot answer', async () => {
   const bad = await run('save_dashboard', {
     name: 'Bad',
     definition: { widgets: [{ ...SCREEN.widgets[0], query: { source: 'nope' } }] },
   });
-  expect(bad.err.code).toBe('bad_request');
-  expect(bad.err.error).toContain('cards.0.config.widget.query:');
-  expect(bad.err.hint).toContain('describe_schema');
+  expect(bad.err.code).toBe('invalid');
+  expect(bad.err.error).toBe(
+    'widgets[0].query.source: expected one of trips, events, media, units, health, zoneVisits, stops',
+  );
+  expect(bad.err.hint).toContain("describe_schema({ of: 'report' })");
+  expect(bad.err.hint).toContain("describe_schema({ of: 'dashboard' })");
+});
+
+it('names the wrong layout or key in a refused definition, on save and update', async () => {
+  const wide = await run('save_dashboard', {
+    name: 'Wide',
+    definition: {
+      widgets: [{ ...SCREEN.widgets[0], layout: { x: 0, y: 0, w: 13, h: 4 } }],
+    },
+  });
+  expect(wide.err.code).toBe('invalid');
+  expect(wide.err.error).toBe('widgets[0].layout.w: expected a number at most 12');
+  expect(wide.err.hint).toContain("describe_schema({ of: 'dashboard' })");
+
+  const made = await run('save_dashboard', { name: 'Good', definition: SCREEN });
+  const id = String(made.data.id);
+  const bad = await run('update_dashboard', {
+    dashboardId: id,
+    version: made.data.version as number,
+    definition: {
+      widgets: [{ ...SCREEN.widgets[0], spec: SCREEN.widgets[0]?.query }],
+    },
+  });
+  expect(bad.err.code).toBe('invalid');
+  expect(bad.err.error).toBe(
+    'widgets[0].spec: not accepted here; expected one of id, title, layout, query, view',
+  );
+  expect(bad.err.hint).toContain("describe_schema({ of: 'dashboard' })");
+  await run('delete_dashboard', { dashboardId: id });
 });
 
 it('replays a saved dashboard under the same idempotency key', async () => {
@@ -492,24 +592,42 @@ it('drops a saved question, once, and refuses an id that is already gone', async
 
 it('renames a screen, replaces its cards, and drops it', async () => {
   const made = await run('save_dashboard', { name: 'Changing', definition: SCREEN });
+  expect(made.data.version).toBe(1);
   const id = String(made.data.id);
 
-  const renamed = await run('update_dashboard', { dashboardId: id, name: 'Renamed' });
-  expect(renamed.data).toMatchObject({ id, name: 'Renamed' });
+  const renamed = await run('update_dashboard', { dashboardId: id, version: 1, name: 'Renamed' });
+  expect(renamed.data).toMatchObject({
+    id,
+    name: 'Renamed',
+    version: 2,
+    url: `https://fleet.example.com/dashboards/${id}`,
+  });
+
+  /// Two saves from the same version: the second is refused and says which version to read again.
+  const stale = await run('update_dashboard', { dashboardId: id, version: 1, name: 'Lost' });
+  expect(stale.err.code).toBe('conflict');
+  expect(stale.err.hint).toContain('list_dashboards');
+  const listed = await run('list_dashboards', {});
+  expect(
+    (listed.data.rows as { id: string; name: string; version: number }[]).find(
+      (one) => one.id === id,
+    ),
+  ).toMatchObject({ name: 'Renamed', version: 2 });
 
   /// A definition replaces the widgets rather than merging into them: a screen somebody rebuilt
   /// with one widget has one widget, not three.
   const trimmed = await run('update_dashboard', {
     dashboardId: id,
+    version: 2,
     definition: { ...SCREEN, widgets: [SCREEN.widgets[1]] },
   });
-  expect(trimmed.data.cards).toBe(1);
+  expect(trimmed.data).toMatchObject({ cards: 1, version: 3 });
 
-  const nothing = await run('update_dashboard', { dashboardId: id });
+  const nothing = await run('update_dashboard', { dashboardId: id, version: 3 });
   expect(nothing.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
-  expect((await run('update_dashboard', { dashboardId: 'nope', name: 'x' })).err.code).toBe(
-    'not_found',
-  );
+  expect(
+    (await run('update_dashboard', { dashboardId: 'nope', version: 1, name: 'x' })).err.code,
+  ).toBe('not_found');
 
   const dropped = await run('delete_dashboard', { dashboardId: id });
   expect(dropped.answer.isError).toBeUndefined();

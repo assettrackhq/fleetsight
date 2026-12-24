@@ -1,7 +1,7 @@
 // Time as the screens ask for it. A unit's screens look at one day, picked off a strip of days;
 // a fleet-wide list looks at a named span ("Last 7 days") or a stretch of days on a calendar.
 
-import { dayIn, daySpan, shiftDay } from '@routly/contract';
+import { dayIn, daySpan, shiftDay } from '@routly/contract/plain';
 import { createContext, useContext } from 'react';
 import { limits } from '@/app/limits';
 import { timeZone, day as ymdOf } from '@/format';

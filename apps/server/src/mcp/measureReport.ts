@@ -71,6 +71,17 @@ export function specOut(value: unknown, measurement: Measurement, seen: Seen): u
   return out;
 }
 
+/// Walk a dashboard definition for every report spec inside it and convert its filters out to the
+/// owner's units, mirroring `definitionIn` in measureInput: field ids unchanged, values in their units.
+export function definitionOut(value: unknown, measurement: Measurement, seen: Seen): unknown {
+  if (Array.isArray(value)) return value.map((one) => definitionOut(one, measurement, seen));
+  if (!isObject(value)) return value;
+  if (typeof value.source === 'string') return specOut(value, measurement, seen);
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inner]) => [key, definitionOut(inner, measurement, seen)]),
+  );
+}
+
 /// A report answer converted to the owner's units. Metric-suffixed column keys drop the suffix
 /// unless that would collide with another column, headers name the unit, and the answer carries
 /// `units` for the quantities its columns hold.

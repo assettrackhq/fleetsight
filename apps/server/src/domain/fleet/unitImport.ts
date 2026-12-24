@@ -10,13 +10,15 @@ import {
   type UnitImportRow,
 } from '@routly/contract';
 import { eq, sql } from 'drizzle-orm';
+import { identLane, serially } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { regroupZones } from '../zones/index.js';
 import { CHANNELS_MAX } from './channels.js';
-import { claimIdent, knockingIdents, type NewUnit } from './vehicles.js';
+import { knockingIdents } from './unclaimed.js';
+import { claimIdent, type NewUnit } from './vehicles.js';
 
 type Fields = Pick<Vehicle, 'name' | 'plate' | 'model' | 'cameraChannels' | 'expectedProtocol'>;
 
@@ -132,66 +134,72 @@ export async function importUnits(
   /// The units each group gained, so zones scoped to it recompute them once the import commits.
   const moved = new Map<string, string[]>();
   if (!dryRun) {
-    await db.transaction(async (tx) => {
-      const groupIds = new Map([...groups].map(([key, g]) => [key, g.id]));
-      for (const [key, name] of newGroups) {
-        const made = (
-          await tx
-            .insert(unitGroup)
-            .values({ id: newId(), name })
-            .onConflictDoNothing()
-            .returning({ id: unitGroup.id })
-        )[0];
-        // A group of that name appeared after the plan was read.
-        const id =
-          made?.id ??
-          (
+    /// A claim holds the ident's lane, which an ingest of that unknown ident also holds.
+    const claims = plans
+      .filter((plan) => plan.line.outcome === 'add')
+      .map((plan) => identLane(plan.line.ident));
+    await serially(claims, () =>
+      db.transaction(async (tx) => {
+        const groupIds = new Map([...groups].map(([key, g]) => [key, g.id]));
+        for (const [key, name] of newGroups) {
+          const made = (
             await tx
-              .select({ id: unitGroup.id })
-              .from(unitGroup)
-              .where(sql`lower(${unitGroup.name}) = ${name.toLowerCase()}`)
-          )[0]!.id;
-        groupIds.set(key, id);
-      }
-      for (const plan of plans) {
-        const { line } = plan;
-        if (line.outcome === 'error' || line.outcome === 'same') continue;
-        if (line.outcome === 'add') {
-          const claimed = await claimIdent(tx, {
-            ...(plan.fields as Fields),
-            ident: line.ident,
-          } as NewUnit);
-          if (!claimed) {
-            line.outcome = 'error';
-            line.error = 'another unit already has this ident';
-            continue;
+              .insert(unitGroup)
+              .values({ id: newId(), name })
+              .onConflictDoNothing()
+              .returning({ id: unitGroup.id })
+          )[0];
+          // A group of that name appeared after the plan was read.
+          const id =
+            made?.id ??
+            (
+              await tx
+                .select({ id: unitGroup.id })
+                .from(unitGroup)
+                .where(sql`lower(${unitGroup.name}) = ${name.toLowerCase()}`)
+            )[0]!.id;
+          groupIds.set(key, id);
+        }
+        for (const plan of plans) {
+          const { line } = plan;
+          if (line.outcome === 'error' || line.outcome === 'same') continue;
+          if (line.outcome === 'add') {
+            const claimed = await claimIdent(tx, {
+              ...(plan.fields as Fields),
+              ident: line.ident,
+            } as NewUnit);
+            if (!claimed) {
+              line.outcome = 'error';
+              line.error = 'another unit already has this ident';
+              continue;
+            }
+            line.unitId = claimed.id;
+          } else if (Object.keys(plan.fields).length) {
+            await tx
+              .update(vehicle)
+              .set(plan.fields)
+              .where(eq(vehicle.id, line.unitId as string));
           }
-          line.unitId = claimed.id;
-        } else if (Object.keys(plan.fields).length) {
-          await tx
-            .update(vehicle)
-            .set(plan.fields)
-            .where(eq(vehicle.id, line.unitId as string));
+          const unitId = line.unitId as string;
+          const groupId = plan.group ? groupIds.get(plan.group.toLowerCase()) : undefined;
+          if (groupId) {
+            const joined = await tx
+              .insert(unitGroupMember)
+              .values({ groupId, unitId })
+              .onConflictDoNothing()
+              .returning({ unitId: unitGroupMember.unitId });
+            if (joined.length > 0) moved.set(groupId, [...(moved.get(groupId) ?? []), unitId]);
+          }
+          writes.push({
+            unitId,
+            detail:
+              line.outcome === 'add'
+                ? { unit: 'added', name: plan.fields.name, ident: line.ident, via: 'import' }
+                : { unit: 'changed', ident: line.ident, changes: line.changes, via: 'import' },
+          });
         }
-        const unitId = line.unitId as string;
-        const groupId = plan.group ? groupIds.get(plan.group.toLowerCase()) : undefined;
-        if (groupId) {
-          const joined = await tx
-            .insert(unitGroupMember)
-            .values({ groupId, unitId })
-            .onConflictDoNothing()
-            .returning({ unitId: unitGroupMember.unitId });
-          if (joined.length > 0) moved.set(groupId, [...(moved.get(groupId) ?? []), unitId]);
-        }
-        writes.push({
-          unitId,
-          detail:
-            line.outcome === 'add'
-              ? { unit: 'added', name: plan.fields.name, ident: line.ident, via: 'import' }
-              : { unit: 'changed', ident: line.ident, changes: line.changes, via: 'import' },
-        });
-      }
-    });
+      }),
+    );
     for (const [groupId, unitIds] of moved) await regroupZones(groupId, unitIds);
   }
 

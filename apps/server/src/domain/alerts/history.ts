@@ -78,7 +78,8 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
       messages: heardRows(inWindow).map((m) => ({ ...m, deviceId: unit.id })),
     };
     const read =
-      (await engineInputs([entry], undefined, [draft], undefined, true))[0]?.messages ?? [];
+      (await engineInputs([entry], undefined, [draft], undefined, undefined, true))[0]?.messages ??
+      [];
     const fixBefore = await lastFixBefore(unit.ident, after ? new Date(next.getTime() + 1) : next);
     const messages = unplaceJumps(read, fixBefore, gapMs(settings));
     const made = await feedHeard(

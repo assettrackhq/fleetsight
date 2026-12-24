@@ -97,40 +97,35 @@ function moved(
   };
 }
 
-/// Each row written as given, its placed and heard cursors each moved to the newest message the
-/// live feed took for that thread, and each `liveFrom` set at the first it took.
+/// The row with its placed and heard pairs each moved on to the newest message the live feed took
+/// for that thread; undefined when every pair given is behind what the row already holds.
+function fedOn(pending: Pending, pair: Fed): Pending | undefined {
+  let state = pending;
+  const placed = pair.placed && moved(state.live, state.liveFrom, pair.placed);
+  /// Seeded before the placed pair moves on.
+  if (pair.heard || pair.heardUnheard) state = { ...state, heard: heardPair(pending) };
+  if (placed) state = { ...state, ...placed };
+  const heard = pair.heard && moved(state.heard?.live, state.heard?.liveFrom, pair.heard);
+  if (heard) state = { ...state, heard: { ...state.heard, ...heard } };
+  const unheard = pair.heardUnheard && withHeardUnheard(state, ...pair.heardUnheard);
+  const missed = unheard !== undefined && unheard !== state.heard?.unheard;
+  if (missed) state = { ...state, heard: { ...state.heard, unheard } };
+  return placed || heard || missed ? state : undefined;
+}
+
+/// Each row moved on to what the live feed took for its unit.
 export async function savePending(fed: [string, Pending, Fed][]): Promise<void> {
-  for (const [vehicleId, pending, pair] of fed) {
-    /// Seeded before the placed pair moves on.
-    let state: Pending = { ...pending, heard: heardPair(pending) };
-    let changed = false;
-    if (pair.placed) {
-      const placed = moved(state.live, state.liveFrom, pair.placed);
-      if (placed) {
-        state = { ...state, ...placed };
-        changed = true;
-      }
-    }
-    if (pair.heard) {
-      const heard = moved(state.heard?.live, state.heard?.liveFrom, pair.heard);
-      if (heard) {
-        state = { ...state, heard: { ...(state.heard ?? {}), ...heard } };
-        changed = true;
-      }
-    }
-    if (pair.heardUnheard) {
-      const unheard = withHeardUnheard(state, ...pair.heardUnheard);
-      if (unheard !== state.heard?.unheard) {
-        state = { ...state, heard: { ...(state.heard ?? {}), unheard } };
-        changed = true;
-      }
-    }
-    if (!changed) continue;
-    await db
-      .update(calcState)
-      .set({ state })
-      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
-  }
+  const rows = fed.flatMap(([id, pending, pair]) => {
+    const state = fedOn(pending, pair);
+    return state ? [{ id, state }] : [];
+  });
+  if (rows.length === 0) return;
+  /// One statement for the batch: a fleet connecting at once has every unit waiting, and a commit
+  /// each would hold the whole intake for the disk.
+  await db.execute(sql`
+    update ${calcState} set state = n.state
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as n(id text, state jsonb)
+    where ${calcState.deviceKey} = n.id and ${calcState.name} = ${REPLAY}`);
 }
 
 /// Writes a row's state whole, as when a late batch records more of what the live feed missed.

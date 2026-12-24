@@ -8,11 +8,13 @@ import { eq, inArray, ne, sql } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import {
+  ALL,
   covers,
   geofenceOf,
   groupIdsOf,
   requestReplay,
   serially,
+  unitLane,
   zoneRows,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
@@ -155,9 +157,7 @@ async function recomputeChange(old: ZoneRow, row: Stored & { unitGroups: string[
 }
 
 async function replay(unitIds: string[]): Promise<void> {
-  await serially(async () => {
-    for (const id of unitIds) await requestReplay(id, new Date(0));
-  });
+  for (const id of unitIds) await serially(unitLane(id), () => requestReplay(id, new Date(0)));
 }
 
 const naming = (groupId: string) => sql`jsonb_exists(${zone.unitGroups}, ${groupId})`;
@@ -266,7 +266,7 @@ export async function deleteZone(
   // Loaded here: the alerts module reaches this one through fleet, and a static import is a cycle.
   const { forgetZone } = await import('../alerts/index.js');
   /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
-  const forgotten = await serially(() =>
+  const forgotten = await serially(ALL, () =>
     db.transaction(async () => {
       await putInTrash('zone', id, by);
       return await forgetZone({ zoneId: id });
@@ -285,12 +285,15 @@ export async function recomputeRestoredZone(id: string): Promise<void> {
 }
 
 /** The zones each unit is inside now, by name, from its open visits; see `openVisits`. */
-export async function zonesNow(units: { id: string }[]): Promise<Map<string, Unit['zones']>> {
+export async function zonesNow(
+  units: { id: string }[],
+  now = new Date(),
+): Promise<Map<string, Unit['zones']>> {
   const out = new Map<string, Unit['zones']>();
   const rows = units.length > 0 ? await zoneRows() : [];
   if (rows.length === 0) return out;
   const wanted = new Set(units.map((unit) => unit.id));
-  const open = await openVisits();
+  const open = await openVisits(now);
   const byId = new Map(rows.map((row) => [row.id, row]));
   for (const { unitId, zoneId } of open) {
     const row = byId.get(zoneId);

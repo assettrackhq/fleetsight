@@ -5,7 +5,6 @@
 import {
   CARD_MOST_ROWS,
   type CardConfig,
-  cardsOf,
   GRID_COLUMNS,
   type ReportTemplate,
   SCREEN_RANGES,
@@ -19,9 +18,13 @@ import {
   widgetOfCard,
 } from '@routly/contract';
 import { z } from 'zod';
+import { listAt, readDefinition, sourceAt } from './definition.js';
 import type { Memo, Reports } from './engine/index.js';
+import { issueRefusal, type Refusal, refusalAt, specRefusal } from './refusal.js';
 import type { Answer } from './spec.js';
 import { typedOf } from './typed.js';
+
+export { readDefinition };
 
 /// How a report widget draws its answer; the contract owns the list, this only re-exports it under
 /// the name the engine's callers use.
@@ -82,21 +85,6 @@ export type DashboardsOptions = {
   /// Told why a card could not be answered, with the card's id; the card itself says only that it failed.
   onError?: (error: unknown, card: string) => void;
 };
-
-/// The first thing wrong with it, said the way the compiler says one: a path and a sentence, not a
-/// zod tree the console would have to read.
-const firstIssue = (error: z.ZodError): string => {
-  const issue = error.issues[0];
-  if (!issue) return 'a dashboard';
-  const path = issue.path.join('.');
-  return path === '' ? issue.message : `${path}: ${issue.message}`;
-};
-
-/** A stored definition as cards, the widgets of a screen kept before cards read as report cards. */
-export function readDefinition(stored: StoredDefinition, newKey: () => string): Definition {
-  const cards = cardsOf(stored, newKey);
-  return stored.parameters ? { parameters: stored.parameters, cards } : { cards };
-}
 
 const BACK: Record<ScreenRange, [number, number]> = {
   today: [0, 0],
@@ -213,7 +201,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
       }),
     })
     .refine((one) => one.view.kind === 'text' || one.query !== undefined, {
-      message: 'a query, which only a `text` view goes without',
+      message: 'a query unless the view is text',
       path: ['query'],
     });
 
@@ -236,7 +224,8 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
       widgets: z.array(widget).optional(),
     })
     .refine((one) => one.cards !== undefined || one.widgets !== undefined, {
-      message: 'cards: a screen is a list of cards, empty or not',
+      message: 'a list of cards or widgets, empty or not',
+      path: ['cards'],
     });
 
   /**
@@ -244,26 +233,33 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
    * its question put through the compiler, so a dashboard that cannot be answered is refused when it
    * is saved rather than on the morning somebody opens it.
    */
-  async function parseDefinition(value: unknown): Promise<Definition | { error: string }> {
+  async function parseDefinition(value: unknown): Promise<Definition | Refusal> {
     const parsed = definition.safeParse(value);
-    if (!parsed.success) return { error: firstIssue(parsed.error) };
+    if (!parsed.success) return issueRefusal(parsed.error, definition);
     const read = readDefinition(parsed.data as StoredDefinition, options.newId);
     if (read.cards.length > options.widgets)
-      return { error: `cards: ${options.widgets} on one screen at the most` };
-    if (new Set(read.cards.map((one) => one.key)).size !== read.cards.length)
-      return { error: 'cards: two cards share a key' };
+      return refusalAt(listAt(value), `at most ${options.widgets} cards`);
+    const seen = new Set<string>();
+    for (const [index, one] of read.cards.entries()) {
+      if (seen.has(one.key))
+        return refusalAt(sourceAt(value, index).key, 'a key no other card has');
+      seen.add(one.key);
+    }
 
     /// Checked, not run: a named span is as long whichever day it is counted back from.
     const today = options.today('UTC');
+    const screen = read.parameters ?? {};
+    const span = spanOf(screen, {}, today);
+    /// The span comes from the parameter bar, not from the card, so a reversed one is named there.
+    if (span.from && span.to && span.from > span.to)
+      return refusalAt('parameters.to', 'a day on or after parameters.from');
     for (const [index, one] of read.cards.entries()) {
       if ((one.config.title?.length ?? 0) > options.longestName)
-        return { error: `cards.${index}.config.title: ${options.longestName} characters at most` };
+        return refusalAt(sourceAt(value, index).title, `at most ${options.longestName} characters`);
       const query = widgetOfCard(one)?.query;
       if (query === undefined) continue;
-      const screen = read.parameters ?? {};
-      const span = spanOf(screen, {}, today);
       const spec = reports.parseSpec(datedOf(askedOf(query, { ...screen, ...span }, {})));
-      if ('error' in spec) return { error: `cards.${index}.config.widget.query: ${spec.error}` };
+      if ('error' in spec) return specRefusal(spec, sourceAt(value, index).query);
     }
     return read;
   }

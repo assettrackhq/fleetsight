@@ -2,19 +2,19 @@
 // heard thread too, or one recompute for a batch that is late or swept.
 
 import type { AlertRow } from '../../db/schema.js';
+import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug, isHeard } from './alerts.js';
 import { type HeardAsk, requestReplay } from './ask.js';
 import { tripsOf } from './context.js';
 import {
-  DB_FEEDER,
-  dropJumps,
-  type Fix,
+  feederIn,
   feedVehicle,
   type Pending,
   pendingReplays,
   runsOf,
   throughEngine,
 } from './feed.js';
+import { dropJumps, type Fix } from './fixJumps.js';
 import {
   alertHears,
   feedHeard,
@@ -23,7 +23,7 @@ import {
   mergeHeldUntil,
   silenceOf,
 } from './heard.js';
-import { type Fed, savePending } from './judged.js';
+import { type Fed, heardPair, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { lastSweepAt, sweptAlertEnds, sweptAsk } from './swept.js';
 import { threadFeeder, unplaceJumps } from './thread.js';
@@ -150,7 +150,7 @@ export function decideFeed(
  * `heardInput` through the heard one. A unit either thread cannot continue is recomputed instead,
  * both threads, on the next sweep.
  *
- * The caller runs it inside `serially`, in the same turn as the write that produced `prior`.
+ * The caller runs it inside the unit's lane, in the same turn as the write that produced `prior`.
  */
 export async function feed(
   placedInput: VehicleMessages[],
@@ -161,7 +161,9 @@ export async function feed(
   now = new Date(),
   heldHeard?: Map<string, [Date, Date]>,
   sweptEnds?: Map<string, Map<string, Date>>,
+  run?: RunSettings,
 ): Promise<Transition[]> {
+  const base = feederIn(run);
   const heardRowsById = new Map<string, HeardRow[]>();
   for (const [vehicleId, rows] of covering) {
     const heardRows = rows.filter(isHeard);
@@ -172,8 +174,8 @@ export async function feed(
     heardSlugs.set(vehicleId, new Set(rows.map((row) => alertSlug(row.id))));
   const anyHeard = heardSlugs.size > 0;
   const placedFeeder = anyHeard
-    ? threadFeeder(DB_FEEDER, (id, slug) => !heardSlugs.get(id)?.has(slug))
-    : DB_FEEDER;
+    ? threadFeeder(base, (id, slug) => !heardSlugs.get(id)?.has(slug))
+    : base;
   const placedById = new Map(placedInput.map((entry) => [entry.vehicleId, entry]));
   const heardById = new Map(heardInput.map((entry) => [entry.vehicleId, entry]));
   const ids = [...new Set([...placedById.keys(), ...heardById.keys()])];
@@ -190,7 +192,7 @@ export async function feed(
     tripsOf(ids),
     anyHeard ? lastSweepAt() : Promise.resolve(undefined),
     stateNames.length > 0
-      ? DB_FEEDER.context.states.getBatch<unknown>(stateNames, stateIds)
+      ? base.context.states.getBatch<unknown>(stateNames, stateIds)
       : Promise.resolve(new Map<string, Map<string, unknown>>()),
   ]);
   const ends = sweptEnds ?? (await sweptAlertEnds(ids, heardById, heardRowsById, trips, lastSweep));
@@ -263,7 +265,7 @@ export async function feed(
           messages,
           heardRows,
           settings,
-          (slugs) => threadFeeder(DB_FEEDER, (_id, slug) => slugs.has(slug), true),
+          (slugs) => threadFeeder(base, (_id, slug) => slugs.has(slug), true),
           (feed: HeardHeld) => {
             let batch = togetherHeard[feed.index];
             if (!batch) {
@@ -278,16 +280,17 @@ export async function feed(
       );
     }
     if (pending && (pair.placed || pair.heard || pair.heardUnheard))
-      judged.push([vehicleId, pending, pair]);
+      judged.push([
+        vehicleId,
+        /// The row's own pair stood for the heard thread too until it moves on alone.
+        hasHeard ? { ...pending, heard: heardPair(pending) } : pending,
+        pair,
+      ]);
   }
   if (togetherPlaced.length > 0) made.push(...(await throughEngine(togetherPlaced, placedFeeder)));
   for (const batch of togetherHeard) {
     if (!batch || batch.entries.length === 0) continue;
-    const feeder = threadFeeder(
-      DB_FEEDER,
-      (id, slug) => batch.keep.get(id)?.has(slug) ?? false,
-      true,
-    );
+    const feeder = threadFeeder(base, (id, slug) => batch.keep.get(id)?.has(slug) ?? false, true);
     made.push(...(await throughEngine(batch.entries, feeder)));
   }
   /// After the engine took them; what a failed feed or a dropped jump left, the recompute judges.

@@ -59,6 +59,7 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
 
   delete_zone: {
     title: 'Drop a zone',
+    processLane: true,
     annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     input: { zoneId: z.string().describe('The zone, from `list_zones`.') },
     run: async (input, caller) => {

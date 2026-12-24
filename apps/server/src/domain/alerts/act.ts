@@ -19,8 +19,11 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
+import { deleteInBites } from '../../db/bites.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
+import { inTurn } from '../../infra/inTurn.js';
+import { mapLimit } from '../../infra/mapLimit.js';
 import { perform, sceneOf } from './deeds.js';
 import { Hopeless, Skipped, Unfinished } from './tries.js';
 
@@ -87,11 +90,11 @@ async function cardOf(firingId: string): Promise<string | null> {
 }
 
 /**
- * One try of one action, or false when another run holds it. The claim moves `retryAt` to when
- * the next try would be due before anything is sent, so two runs never send the same try and a
- * process that dies mid-send tries again after the wait.
+ * What lets a try be claimed now: the action is due, and nothing ahead of it in line is still
+ * owed. Shared by the claim itself and by the check that follows a pass which claimed nothing, so
+ * the two cannot say different things about the same action.
  */
-async function runOne(id: string, now: Date): Promise<boolean> {
+function claimable(now: Date) {
   /// A task earlier in the list still owed: what comes after it links its card, so it waits.
   const earlier = alias(alertAction, 'earlier');
   const taskBefore = db
@@ -122,6 +125,34 @@ async function runOne(id: string, now: Date): Promise<boolean> {
         sql`(${priorFiring.at}, ${priorFiring.id}) < (${own.at}, ${own.id})`,
       ),
     );
+  return and(
+    due(now),
+    notExists(taskBefore),
+    or(ne(alertAction.kind, 'webhook'), notExists(webhookBefore)),
+  );
+}
+
+/**
+ * How many of these actions can be claimed now. A refusal on an action this pass attempted means
+ * it was held by another run's try or by an earlier action not finished yet; one held by an
+ * earlier retry that is not due stays refused, so asking keeps the loop from spinning on it.
+ */
+async function claimableNow(ids: string[], now: Date): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = await db
+    .select({ id: alertAction.id })
+    .from(alertAction)
+    .where(and(inArray(alertAction.id, ids), claimable(now)));
+  return rows.length;
+}
+
+/**
+ * One try of one action, or false when the claim refused it: another run holds it, or an earlier
+ * action of its firing or of an older firing of the same alert is still owed. The claim moves
+ * `retryAt` to when the next try would be due before anything is sent, so two runs never send the
+ * same try and a process that dies mid-send tries again after the wait.
+ */
+async function runOne(id: string, now: Date): Promise<boolean> {
   const [claimed] = await db
     .update(alertAction)
     .set({
@@ -129,14 +160,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
       retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / SECOND_MS}, ${limits.firings.every / SECOND_MS} * power(2, ${alertAction.tries})))`,
       updatedAt: now,
     })
-    .where(
-      and(
-        eq(alertAction.id, id),
-        due(now),
-        notExists(taskBefore),
-        or(ne(alertAction.kind, 'webhook'), notExists(webhookBefore)),
-      ),
-    )
+    .where(and(eq(alertAction.id, id), claimable(now)))
     .returning(columns(alertAction));
   if (!claimed) return false;
   const [firing] = await db
@@ -195,18 +219,16 @@ async function runOne(id: string, now: Date): Promise<boolean> {
   return true;
 }
 
-/**
- * Runs every action that is due, live firings before late ones, oldest firing first and each
- * firing's actions in their order; answers how many tries were made. Once a run has lasted
- * `FS_FIRINGS_EVERY_SECONDS` it stops starting late actions, so the next tick takes new live ones
- * first. A failed try waits twice as long as the one before, up to
- * `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` (`FS_WEBHOOK_TRIES` for a webhook)
- * the action is recorded failed.
- */
-export async function runFirings(now = new Date()): Promise<number> {
-  await settleUnwanted(now);
-  const ids = await db
-    .select({ id: alertAction.id, status: alertFiring.status })
+type Group = { status: string; actions: { id: string; kind: string }[] };
+
+const groupsByFiring = async (now: Date): Promise<Group[]> => {
+  const rows = await db
+    .select({
+      id: alertAction.id,
+      firingId: alertAction.firingId,
+      kind: alertAction.kind,
+      status: alertFiring.status,
+    })
     .from(alertAction)
     .innerJoin(alertFiring, eq(alertFiring.id, alertAction.firingId))
     .where(due(now))
@@ -216,13 +238,69 @@ export async function runFirings(now = new Date()): Promise<number> {
       asc(alertFiring.id),
       asc(alertAction.index),
     );
+  const groups: Group[] = [];
+  const byFiring = new Map<string, Group>();
+  for (const { id, firingId, kind, status } of rows) {
+    let group = byFiring.get(firingId);
+    if (!group) {
+      group = { status, actions: [] };
+      byFiring.set(firingId, group);
+      groups.push(group);
+    }
+    group.actions.push({ id, kind });
+  }
+  return groups;
+};
+
+/** The hour's letter cap is counted from rows this run has written, so letters go in turn. */
+const lettersTurn = inTurn();
+
+/**
+ * Runs every action that is due, live firings before late ones, oldest firing first and each
+ * firing's actions in their order; answers how many tries were made. Distinct firings run
+ * concurrently, up to `FS_FIRINGS_AT_ONCE`, so a slow action holds only its own firing's place in
+ * the queue. Once a run has lasted `FS_FIRINGS_EVERY_SECONDS` it stops starting late actions, so
+ * the next tick takes new live ones first. A failed try waits twice as long as the one before, up
+ * to `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` (`FS_WEBHOOK_TRIES` for a
+ * webhook) the action is recorded failed.
+ */
+export async function runFirings(now = new Date()): Promise<number> {
+  await settleUnwanted(now);
   const started = Date.now();
   let ran = 0;
-  for (const { id, status } of ids) {
-    if (status === 'late' && Date.now() - started >= limits.firings.every) break;
-    if (await runOne(id, now)) ran += 1;
+  /// An action the claim refused waits for what held it: another run's try, or an earlier webhook
+  /// of the same alert this pass has not finished. The next pass takes it once that is done. A
+  /// pass that claims nothing repeats only while one of the actions it tried has since come free,
+  /// so an action waiting on an earlier retry that is not due ends the loop instead of spinning.
+  for (;;) {
+    const groups = await groupsByFiring(now);
+    if (groups.length === 0) return ran;
+    let claimed = 0;
+    const tried: string[] = [];
+    const take = async ({ id, kind }: { id: string; kind: string }) => {
+      const one = () => runOne(id, now);
+      tried.push(id);
+      if (await (kind === 'email' ? lettersTurn(one) : one())) claimed += 1;
+    };
+    const pass = async (group: Group, late: boolean) => {
+      for (const action of group.actions) {
+        if (late && Date.now() - started >= limits.firings.every) return;
+        await take(action);
+      }
+    };
+    await mapLimit(
+      groups.filter((group) => group.status !== 'late'),
+      limits.firings.atOnce,
+      (group) => pass(group, false),
+    );
+    await mapLimit(
+      groups.filter((group) => group.status === 'late'),
+      limits.firings.atOnce,
+      (group) => pass(group, true),
+    );
+    ran += claimed;
+    if (claimed === 0 && (await claimableNow(tried, now)) === 0) return ran;
   }
-  return ran;
 }
 
 /**
@@ -257,8 +335,11 @@ export async function latestAlertAlarm(
 }
 
 /** Drops firings that happened before `cut`, their actions with them; answers how many. */
-export async function dropFiringsBefore(cut: Date): Promise<number> {
-  return (
-    await db.delete(alertFiring).where(lt(alertFiring.at, cut)).returning({ id: alertFiring.id })
-  ).length;
+export function dropFiringsBefore(cut: Date): Promise<number> {
+  return deleteInBites(
+    (bite) => sql`
+      delete from ${alertFiring} where ${alertFiring.id} in (
+        select id from ${alertFiring} where ${lt(alertFiring.at, cut)} limit ${bite}
+      )`,
+  );
 }

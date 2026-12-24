@@ -10,7 +10,7 @@ import {
   usageByDay,
 } from '../../domain/fleet/index.js';
 import { tripsOfDay, tripThread } from '../../domain/ingest/index.js';
-import { installZone, readSettings } from '../../domain/settings/index.js';
+import { installZone, readRunSettings } from '../../domain/settings/index.js';
 import { noUnit } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -20,9 +20,9 @@ import { schemas } from './schemas.js';
 /// day the install keeps, so a window nobody gave leaves no stored day out. A retention that reads
 /// as nothing keeps everything, and the window then reaches as far as a report may.
 async function spanOf(from?: string, to?: string): Promise<{ from: string; to: string }> {
-  const settings = await readSettings();
-  const end = to ?? dayIn(Date.now(), settings.timezone);
-  const kept = settings.retentionDays >= 1 ? settings.retentionDays : limits.reports.mostDays;
+  const run = await readRunSettings();
+  const end = to ?? dayIn(Date.now(), run.timezone);
+  const kept = run.retentionDays >= 1 ? run.retentionDays : limits.reports.mostDays;
   return { from: from ?? shiftDay(end, -(kept - 1)), to: end };
 }
 

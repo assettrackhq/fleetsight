@@ -54,6 +54,7 @@ export const UNIT_GROUP_WRITES: Record<string, ToolShape> = {
 
   delete_unit_group: {
     title: 'Drop a unit group',
+    processLane: true,
     /// The units stay; a screen scoped to the group stops narrowing by it.
     annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     input: {

@@ -18,12 +18,14 @@ export function ReplayUnits({
   unitIds: string[];
   onChange: (unitIds: string[]) => void;
 }) {
-  const { groups } = useUnitGroups();
+  const { groups, error: groupsError, reload: reloadGroups } = useUnitGroups();
   return (
     <UnitsField
       units={units}
       groups={groups ?? []}
       pickGroups={false}
+      groupsError={groupsError}
+      onRetryGroups={reloadGroups}
       value={{ unitIds, groupIds: [] }}
       onChange={(next) => onChange(next.unitIds)}
     />

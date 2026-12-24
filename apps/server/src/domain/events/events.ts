@@ -5,7 +5,13 @@ import { and, count, desc, eq, gte, inArray, isNull, like, lt, lte, or, sql } fr
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type Event, event, place, vehicle } from '../../db/schema.js';
-import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
+import {
+  addressAt,
+  addressesAt,
+  CARD_STATUS,
+  type CardStatus,
+  type EventSearch,
+} from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 import { withWeather } from './weather.js';
 
@@ -26,9 +32,10 @@ function moment(value: string | undefined, endOfDay: boolean, zone: string): Dat
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
-/// No `from` is no lower bound: the list pages through every card stored up to `to`.
-export function cardWindow(q: Param, zone: string) {
-  const to = moment(q('to'), true, zone) ?? new Date();
+/// No `from` is no lower bound: the list pages through every card stored up to `to`, or up to
+/// `now` when no `to` was asked for.
+export function cardWindow(q: Param, zone: string, now = new Date()) {
+  const to = moment(q('to'), true, zone) ?? now;
   const from = moment(q('from'), false, zone);
   const gap = from && dayOf(q('from')) && previousDayReturn(from.getTime(), zone);
   const tail = dayOf(q('to')) && previousDayReturn(to.getTime() + 1, zone);
@@ -44,7 +51,7 @@ export function cardWindow(q: Param, zone: string) {
 
 /// The screen's filters, shared by the list and the counts: everything but `review` and
 /// `assignee`, which the two answer differently.
-export async function cardFilters(q: Param, zone: string) {
+export async function cardFilters(q: Param, zone: string, now = new Date()) {
   const type = q('type');
   const unit = q('unit');
   const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));
@@ -54,7 +61,7 @@ export async function cardFilters(q: Param, zone: string) {
 
   return and(
     eq(event.onBoard, true),
-    cardWindow(q, zone),
+    cardWindow(q, zone, now),
     type ? eq(event.type, type) : undefined,
     Number.isFinite(severity) ? gte(event.severity, severity) : undefined,
     unit ? eq(event.vehicleId, unit) : undefined,
@@ -118,12 +125,11 @@ export function storedEvent(row: Event) {
 }
 
 /// The console's card: the event plus what it shows that the event row does not carry.
-export async function card(row: CardRow) {
-  const { lat, lon } = row.event;
+function cardAt(row: CardRow, address: string | null) {
   return {
     event: {
       ...storedEvent(row.event),
-      address: lat === null || lon === null ? null : await addressAt(lat, lon),
+      address,
       comments: row.comments,
     },
     vehicleName: row.vehicleName,
@@ -131,6 +137,25 @@ export async function card(row: CardRow) {
     clipId: row.clipId,
     clipIds: JSON.parse(row.clipIds || '[]') as string[],
   };
+}
+
+/// One card, with its address looked up on its own.
+export async function card(row: CardRow) {
+  const { lat, lon } = row.event;
+  const address = lat === null || lon === null ? null : await addressAt(lat, lon);
+  return cardAt(row, address);
+}
+
+/// A page of cards, with every address looked up in one read of the cache.
+async function cards(rows: CardRow[]) {
+  if (rows.length === 0) return [];
+  const addresses = await addressesAt(
+    rows.map(({ event: one }) => ({
+      lat: one.lat ?? Number.NaN,
+      lon: one.lon ?? Number.NaN,
+    })),
+  );
+  return rows.map((row, i) => cardAt(row, addresses[i] ?? null));
 }
 
 /// Cards only: an event no alert put on the board is not work and has no place on the board.
@@ -176,10 +201,12 @@ function countOf(value: string | undefined, fallback: number, most = Number.POSI
   return Number.isFinite(n) ? Math.min(most, Math.max(1, Math.floor(n))) : fallback;
 }
 
-/// A filtered page of cards and the count the pager needs.
+/// A filtered page of cards and the count the pager needs. `now` is the moment an event list
+/// without a `to` is cut at, which a caller replaying a past time can name.
 export async function searchEvents(
   input: EventSearch,
   zone: string,
+  now = new Date(),
 ): Promise<{
   events: EventCard[];
   total: number;
@@ -192,7 +219,7 @@ export async function searchEvents(
   const pageSize = countOf(input.pageSize, limits.pages.events.size, limits.pages.events.most);
 
   const where = and(
-    await cardFilters((key) => input[key], zone),
+    await cardFilters((key) => input[key], zone, now),
     isCardStatus(review) ? eq(event.reviewStatus, review) : undefined,
     assignee === 'none'
       ? isNull(event.assigneeId)
@@ -218,7 +245,7 @@ export async function searchEvents(
       .where(where)
   )[0]?.n;
 
-  return { events: await Promise.all(rows.map(card)), total: total ?? 0, page, pageSize };
+  return { events: await cards(rows), total: total ?? 0, page, pageSize };
 }
 
 /// The column counts, filtered like the list; `mine` is the badge on "My work": the cards assigned

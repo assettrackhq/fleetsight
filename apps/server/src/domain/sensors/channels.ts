@@ -99,8 +99,8 @@ export async function afterSensors(changes: SetChange[]): Promise<void> {
       ...(lens ? { sensorCovered: has('lensCovered') ? {} : null } : {}),
     };
     // Loaded here: the adapter reads sensors through the ingest module, which reads this one.
-    const { requestReplay, serially } = await import('../../adapters/engine/index.js');
-    await serially(async () => {
+    const { requestReplay, serially, unitLane } = await import('../../adapters/engine/index.js');
+    await serially(unitLane(vehicleId), async () => {
       // A configuration change: a camera alert's episode open under the readings dropped here gets
       // no end, and one the camera's notices now stand for gets no start.
       if (Object.keys(dropped).length > 0)

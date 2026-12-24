@@ -1,3 +1,10 @@
+import {
+  CARD_MOST_ROWS,
+  GRID_COLUMNS,
+  SCREEN_RANGES,
+  SHOW_OF_CARD,
+  VIEW_KINDS,
+} from '@routly/contract';
 import type { z } from 'zod';
 import { FIELDS, SOURCES } from '../domain/dashboards/index.js';
 import type { Caller } from './caller.js';
@@ -112,6 +119,32 @@ export const SHAPES = {
       ]),
     ),
   },
+  dashboard: {
+    about:
+      "The definition the dashboard routes and the `save_dashboard` and `update_dashboard` tools take: `parameters` and either `cards` or the `widgets` shorthand. A report card's `config.widget.query` is a report spec, whose sources and fields `describe_schema({ of: 'report' })` lists.",
+    fields: {
+      parameters: `The bar over the screen: from, to, range (${SCREEN_RANGES.join(', ')}), unitIds, groupIds, groupBy, compare, compareFrom, compareTo.`,
+      cards: `The cards on the screen; one of cards or widgets is required. Each sits on a ${GRID_COLUMNS}-column, ${CARD_MOST_ROWS}-row grid.`,
+      'cards[].key': 'A unique id for the card on its screen.',
+      'cards[].x': `0 to ${GRID_COLUMNS - 1}; optional. A run reads an absent x as 0; the console puts a card without both integer x and y in its first free spot.`,
+      'cards[].y': '0 or more; optional. Placed the same way as x.',
+      'cards[].w': `1 to ${GRID_COLUMNS}.`,
+      'cards[].h': `1 to ${CARD_MOST_ROWS}.`,
+      'cards[].config.data': 'info, events, tasks, sensors, video, report or note.',
+      'cards[].config.show': `How the card draws: one of ${SHOW_OF_CARD.join(', ')}.`,
+      'cards[].config.fields': 'Required. Picked fields in the order shown; empty shows them all.',
+      'cards[].config.only': 'Required. Per narrowing, the values kept; empty keeps all.',
+      'cards[].config.widget.query':
+        "A report spec for a report or chart card's question; a card without one is kept but not answered. A legacy widgets entry needs one unless its view is text.",
+      'cards[].config.reportId':
+        'A saved report template shown as a table; only a report card, and it wins over `widget`.',
+      widgets:
+        'Shorthand: report widgets read as cards, each { layout {x,y,w,h}, view {kind, field?, text?}, query? }. A text view may go without query.',
+      'widgets[].layout': `x 0 to ${GRID_COLUMNS - 1}, y 0 or more, w 1 to ${GRID_COLUMNS}, h 1 to ${CARD_MOST_ROWS}.`,
+      'widgets[].view.kind': `One of ${VIEW_KINDS.join(', ')}.`,
+      'widgets[].query': 'A report spec; required unless the view is text.',
+    },
+  },
 } as const;
 
 /**
@@ -132,6 +165,10 @@ export interface ToolShape {
     idempotentHint: boolean;
     openWorldHint: boolean;
   };
+  /// True when the write reaches a process-wide (`ALL`) turn of its own: on every database it takes
+  /// that lane before its transaction opens, so a pooled write cannot hold a row lock while queued
+  /// for the lane another write needs.
+  processLane?: boolean;
   run: Handler;
 }
 

@@ -26,7 +26,7 @@ import {
   sensorTemplateEntry,
   vehicle,
 } from '../../db/schema.js';
-import { installZone } from '../../domain/settings/index.js';
+import { installZone, type RunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { alertsFor, alertsLayer } from './alerts.js';
 import { geofencesFor, hasPlace } from './alertZones.js';
@@ -98,46 +98,63 @@ function counted(metrics: IntervalRecord['metrics']): IntervalRecord['metrics'] 
 /// so a later `geofences` for the same units may read alerts one edit old, once; accepted.
 const lastRead = new Map<string, { units: string; alerts: Map<string, AlertRow[]> }>();
 
+/// The context for one batch or sweep, with the zone it already read rather than a setting read of
+/// its own for every schedule filter.
+export function engineContextIn(run?: RunSettings): EngineContext {
+  if (!run) return engineContext;
+  const zoneOf = async () => run.timezone;
+  return {
+    ...engineContext,
+    profiles: <K extends AnalysisProfileKind>(kind: K, deviceIds: string[]) =>
+      profilesIn(zoneOf, kind, deviceIds),
+  };
+}
+
 const log: EngineLogger = {
   warn: (context, message) => console.warn(message, context),
 };
 
+async function profilesIn<K extends AnalysisProfileKind>(
+  zoneOf: () => Promise<string>,
+  kind: K,
+  deviceIds: string[],
+): Promise<Map<string, ResolvedProfile<K>>> {
+  if (kind !== 'calculators') {
+    const profile = resolveProfile(kind, []);
+    return new Map(deviceIds.map((deviceId) => [deviceId, profile] as const));
+  }
+  const [trips, ignition, alerts] = await Promise.all([
+    tripsOf(deviceIds),
+    withIgnition(deviceIds),
+    alertsFor(deviceIds),
+  ]);
+  lastRead.set(currentOrg(), { units: deviceIds.join(','), alerts });
+  const all = [...alerts.values()].flat();
+  const scheduled = all.some((row) => row.filters.some((one) => one.kind === 'schedule'));
+  const [zone, members] = await Promise.all([
+    scheduled ? zoneOf() : 'UTC',
+    all.some(hasPlace) ? zoneMembers() : new Map<string, string[]>(),
+  ]);
+  return new Map(
+    deviceIds.map((deviceId) => {
+      const unit = calculatorsFor(trips.get(deviceId) ?? TRIP_DEFAULTS, ignition.has(deviceId));
+      const layers = [CALCULATORS_LAYER, unit];
+      const covering = alerts.get(deviceId);
+      /// An alert that follows the unit's trip, idling or stop copies it as the unit resolves it.
+      if (covering)
+        layers.push(
+          alertsLayer(covering, resolveProfile('calculators', layers).config, zone, members),
+        );
+      return [deviceId, resolveProfile(kind, layers)] as const;
+    }),
+  );
+}
+
 export const engineContext: EngineContext = {
   log,
 
-  async profiles<K extends AnalysisProfileKind>(
-    kind: K,
-    deviceIds: string[],
-  ): Promise<Map<string, ResolvedProfile<K>>> {
-    if (kind !== 'calculators') {
-      const profile = resolveProfile(kind, []);
-      return new Map(deviceIds.map((deviceId) => [deviceId, profile] as const));
-    }
-    const [trips, ignition, alerts] = await Promise.all([
-      tripsOf(deviceIds),
-      withIgnition(deviceIds),
-      alertsFor(deviceIds),
-    ]);
-    lastRead.set(currentOrg(), { units: deviceIds.join(','), alerts });
-    const all = [...alerts.values()].flat();
-    const scheduled = all.some((row) => row.filters.some((one) => one.kind === 'schedule'));
-    const [zone, members] = await Promise.all([
-      scheduled ? installZone() : 'UTC',
-      all.some(hasPlace) ? zoneMembers() : new Map<string, string[]>(),
-    ]);
-    return new Map(
-      deviceIds.map((deviceId) => {
-        const unit = calculatorsFor(trips.get(deviceId) ?? TRIP_DEFAULTS, ignition.has(deviceId));
-        const layers = [CALCULATORS_LAYER, unit];
-        const covering = alerts.get(deviceId);
-        /// An alert that follows the unit's trip, idling or stop copies it as the unit resolves it.
-        if (covering)
-          layers.push(
-            alertsLayer(covering, resolveProfile('calculators', layers).config, zone, members),
-          );
-        return [deviceId, resolveProfile(kind, layers)] as const;
-      }),
-    );
+  profiles<K extends AnalysisProfileKind>(kind: K, deviceIds: string[]) {
+    return profilesIn(installZone, kind, deviceIds);
   },
 
   /// Asked by tenant, and every batch names each unit as its own: the zones that cover each unit,

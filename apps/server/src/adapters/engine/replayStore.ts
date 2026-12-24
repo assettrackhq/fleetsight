@@ -1,221 +1,90 @@
-// A recompute's rows: where its reach starts, dropping what it recomputes, writing its cursors, and
-// giving up on one that keeps failing.
+// A recompute's rows: dropping what it recomputes, writing its cursors, and giving up on a thread
+// that keeps failing.
 
-import { and, eq, gte, inArray, lt, min, ne, notInArray, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { columns, type Db, db } from '../../db/client.js';
+import { type Db, db } from '../../db/client.js';
 import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
-import { readSettings } from '../../domain/settings/index.js';
+import type { RunSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { alertSlug, alertsFor, isHeard } from './alerts.js';
+import type { Cuts } from './cuts.js';
 import {
   type HeardState,
   MONITOR_TYPE,
-  type Partitioned,
   type Pending,
   pendingReplays,
   REPLAY,
   statesOf,
   turnedAt,
 } from './feed.js';
-import { quietAt } from './heard.js';
-import { storedFixes, storedMessages } from './jobContext.js';
+import { storedMessages } from './heardReads.js';
+import { storedFixes } from './jobContext.js';
 import { heardPair } from './judged.js';
+import { leaveHole } from './replayHole.js';
 import { forgetReplaySpans, forgetSpans } from './spans.js';
+import type { Thread } from './thread.js';
+import { ZONE_MEMORY } from './zoneMemory.js';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
-/// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
-/// while the batches inside it were still on their way rejoins them. Only one thread's intervals and
-/// states are read: the heard alerts' in `silences`, each with its silence, or all but those. A heard
-/// alert's start still pending, but quiet for longer than its silence, holds nothing: the feed drops
-/// it at the next message, and reaching for it would read the unit's history since.
-export async function reachBack(
-  vehicleId: string,
-  at: Date,
-  still: number,
-  thread: 'placed' | 'heard',
-  silences: ReadonlyMap<string, number>,
-): Promise<Date> {
-  const heardIds = [...silences.keys()];
-  if (thread === 'heard' && heardIds.length === 0) return at;
-  const among = thread === 'heard' ? inArray : notInArray;
-  let from = at;
-  for (;;) {
-    const closed =
-      thread === 'heard'
-        ? or(
-            ...heardIds.map((id) =>
-              and(
-                eq(interval.type, id),
-                gte(interval.end, new Date(from.getTime() - (silences.get(id) ?? still))),
-              ),
-            ),
-          )
-        : heardIds.length > 0
-          ? and(
-              notInArray(interval.type, heardIds),
-              gte(interval.end, new Date(from.getTime() - still)),
-            )
-          : gte(interval.end, new Date(from.getTime() - still));
-    const spans = (
-      await db
-        .select({ begin: min(interval.begin) })
-        .from(interval)
-        .where(
-          and(
-            eq(interval.vehicleId, vehicleId),
-            ne(interval.type, MONITOR_TYPE),
-            closed,
-            lt(interval.begin, from),
-          ),
-        )
-    )[0]?.begin;
-    let earliest = spans ? spans.getTime() : from.getTime();
-    for (const row of await db
-      .select(columns(calcState))
-      .from(calcState)
-      .where(
-        and(
-          statesOf(vehicleId),
-          heardIds.length > 0
-            ? among(
-                calcState.name,
-                heardIds.map((id) => `interval:${id}`),
-              )
-            : undefined,
-        ),
-      )) {
-      const silence = silences.get(row.name.slice('interval:'.length));
-      for (const part of Object.values(row.state as Partitioned)) {
-        if (silence !== undefined && !part.openedAt && quietAt(part, from, silence)) continue;
-        const began = part.openedAt ?? part.pendingSince;
-        if (began) earliest = Math.min(earliest, Date.parse(began));
-      }
-    }
-    if (earliest >= from.getTime()) return from;
-    from = new Date(earliest);
-  }
-}
-
-/// The moment a recompute starts from `asked`, no earlier than `floor`: reaching back to what the
-/// thread still has open at the ask, or closed within `still` before it.
-export async function recomputeStart(
-  vehicleId: string,
-  asked: string,
-  floor: Date,
-  still: number,
-  thread: 'placed' | 'heard',
-  silences: ReadonlyMap<string, number>,
-): Promise<Date> {
-  const parsed = Date.parse(asked);
-  const from = new Date(Math.max(Number.isNaN(parsed) ? 0 : parsed, floor.getTime()));
-  return new Date(
-    Math.max(
-      (await reachBack(vehicleId, from, still, thread, silences)).getTime(),
-      floor.getTime(),
-    ),
-  );
-}
-
-export async function retentionFloor(now: Date): Promise<Date> {
-  const kept = (await readSettings()).retentionDays;
-  /// A retention that reads as nothing would put the floor at `now` and drop every request unserved;
-  /// the retention sweep keeps everything then, and so does the recompute.
-  return new Date(kept >= 1 ? now.getTime() - kept * DAY_MS : 0);
-}
+/// The oldest moment a recompute touches. A retention that reads as nothing would put it at `now` and
+/// drop every request unserved; the retention sweep keeps everything then, and so does the recompute.
+export const retentionFloor = (now: Date, { retentionDays }: RunSettings): Date =>
+  new Date(retentionDays >= 1 ? now.getTime() - retentionDays * DAY_MS : 0);
 
 /// Writes the row's state, or deletes the row when it is finished.
 export const saved = (vehicleId: string, state: Pending | null, writer: Db | Tx = db) => {
   const run = writer as Db;
+  const row = and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY));
   return state
-    ? run
-        .update(calcState)
-        .set({ state, updatedAt: turnedAt() })
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)))
-    : run
-        .delete(calcState)
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    ? run.update(calcState).set({ state, updatedAt: turnedAt() }).where(row)
+    : run.delete(calcState).where(row);
 };
 
 /// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
 /// moment, so a recompute that kept them would read every fix as older than what they remember.
-const ENGINE_MEMORIES = ['gps-harsh-fallback', 'geofence-memory'];
+const ENGINE_MEMORIES = ['gps-harsh-fallback', ZONE_MEMORY];
 
-/// The intervals that began at `start` or later and every state and memory the engine holds for the
-/// unit.
-export async function dropSince(tx: Tx, vehicleId: string, start: Date | null): Promise<void> {
+/// Drops one thread's intervals that began at `start` or later and not before their calculator's cut,
+/// and every state that belongs to it. Heard alerts own their own interval types and
+/// `interval:<slug>` states; everything else, memories included, is the placed thread's. A null
+/// `start` drops no interval, only the thread's states.
+export async function dropThread(
+  tx: Db | Tx,
+  vehicleId: string,
+  start: Date | null,
+  heardIds: string[],
+  thread: Thread,
+  cuts?: Cuts,
+): Promise<void> {
+  if (thread === 'heard' && heardIds.length === 0) return;
+  const heardStates = heardIds.map((id) => `interval:${id}`);
+  const among = thread === 'heard' ? inArray : notInArray;
   if (start)
-    await tx
-      .delete(interval)
-      .where(
-        and(
-          eq(interval.vehicleId, vehicleId),
-          ne(interval.type, MONITOR_TYPE),
-          gte(interval.begin, start),
-        ),
-      );
-  await tx
-    .delete(calcState)
-    .where(
-      or(
-        statesOf(vehicleId),
-        and(eq(calcState.deviceKey, vehicleId), inArray(calcState.name, ENGINE_MEMORIES)),
+    await tx.delete(interval).where(
+      and(
+        eq(interval.vehicleId, vehicleId),
+        ne(interval.type, MONITOR_TYPE),
+        heardIds.length > 0 ? among(interval.type, heardIds) : undefined,
+        gte(interval.begin, start),
+        cuts &&
+          sql`${interval.begin} >= coalesce(
+              ${JSON.stringify(cuts.open)}::jsonb ->> (${interval.type} || ':' || ${interval.partitionKey}),
+              ${cuts.from})::timestamptz`,
       ),
     );
-}
-
-/// Drops one thread's intervals from `cut` on and every state that belongs to it. Heard alerts own
-/// their own interval types and `interval:<slug>` states; everything else, memories included, is
-/// the placed thread's. A null cut drops no interval, only the thread's states.
-export async function dropThread(
-  tx: Tx,
-  vehicleId: string,
-  cut: Date | null,
-  heardIds: string[],
-  thread: 'placed' | 'heard',
-): Promise<void> {
-  const heardStates = heardIds.map((id) => `interval:${id}`);
-  if (thread === 'heard') {
-    if (heardIds.length === 0) return;
-    if (cut)
-      await tx
-        .delete(interval)
-        .where(
-          and(
-            eq(interval.vehicleId, vehicleId),
-            inArray(interval.type, heardIds),
-            gte(interval.begin, cut),
-          ),
-        );
-    await tx
-      .delete(calcState)
-      .where(and(statesOf(vehicleId), inArray(calcState.name, heardStates)));
-    return;
-  }
-  if (cut)
-    await tx
-      .delete(interval)
-      .where(
-        and(
-          eq(interval.vehicleId, vehicleId),
-          ne(interval.type, MONITOR_TYPE),
-          heardIds.length > 0 ? notInArray(interval.type, heardIds) : undefined,
-          gte(interval.begin, cut),
-        ),
-      );
-  const placed =
-    heardStates.length > 0
-      ? and(statesOf(vehicleId), notInArray(calcState.name, heardStates))
-      : statesOf(vehicleId);
-  await tx
-    .delete(calcState)
-    .where(
-      or(placed, and(eq(calcState.deviceKey, vehicleId), inArray(calcState.name, ENGINE_MEMORIES))),
-    );
+  const states = and(
+    statesOf(vehicleId),
+    heardIds.length > 0 ? among(calcState.name, heardStates) : undefined,
+  );
+  const memories = and(
+    eq(calcState.deviceKey, vehicleId),
+    inArray(calcState.name, ENGINE_MEMORIES),
+  );
+  await tx.delete(calcState).where(thread === 'heard' ? states : or(states, memories));
 }
 
 async function identOf(vehicleId: string): Promise<string | undefined> {
@@ -244,23 +113,29 @@ async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<b
 }
 
 /**
- * A unit's turn that failed, counted on the ask it ran for; one made since is left alone. At
- * `replayMostFailures` the failing thread is given up without cutting the other's states or
- * intervals; the row stays while the other has chunks, else goes for the sweeper and live feed.
- * A recompute that never began keeps every interval. The fixes stay stored for a later ask.
+ * A unit's turn that failed, counted on the ask it ran for; one made since the turn began is left
+ * alone. `replayMostFailures` failures with no chunk getting further is the data, not a passing
+ * fault: the thread that failed is given up, said in the unit's log and the server's, without cutting
+ * the other's states or intervals. The row stays while the other has chunks, else goes, so the
+ * sweeper and the live feed take the unit again.
+ *
+ * The chunk that failed starts at the thread's `next`: its intervals that began there or later go,
+ * every state it holds goes, and what the chunks before wrote stays. A recompute that has dropped
+ * nothing yet drops nothing here either: the live feed kept the states. All of it goes in one
+ * transaction, which leaves the thread's hole behind. The messages stay stored, so the next ask can
+ * fill it.
  */
 export async function failedTurn(
   vehicleId: string,
   ask: string | undefined,
   err: unknown,
   now: Date,
-  thread?: 'placed' | 'heard',
+  thread?: Thread,
 ): Promise<void> {
   failed('recompute of a unit', err, { vehicleId });
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   if (!pending || pending.ask !== ask) return;
-  const which =
-    thread === 'heard' || (thread === undefined && pending.heardOnly) ? 'heard' : 'placed';
+  const which = thread ?? (pending.heardOnly ? 'heard' : 'placed');
   /// A begun row without a heard cursor has the heard thread at the row's own, whichever thread
   /// failed: dropping it here would end the row with messages unheard.
   const heardOwn = pending.heard?.next !== undefined || pending.heard?.from !== undefined;
@@ -270,11 +145,12 @@ export async function failedTurn(
       : { ...heardPair(pending), next: pending.next, after: pending.after ?? false };
   const failures = (which === 'heard' ? (heardNow?.failures ?? 0) : (pending.failures ?? 0)) + 1;
   if (failures < limits.units.replayMostFailures) {
-    const next: Pending =
+    await saved(
+      vehicleId,
       which === 'heard'
-        ? { ...pending, heard: { ...(heardNow ?? {}), failures } }
-        : { ...pending, failures };
-    await saved(vehicleId, next);
+        ? { ...pending, heard: { ...heardNow, failures } }
+        : { ...pending, failures },
+    );
     return;
   }
   const detail = (err instanceof Error ? err.message : String(err)).slice(
@@ -285,65 +161,38 @@ export async function failedTurn(
   const heardIds = (covering.get(vehicleId) ?? []).filter(isHeard).map((row) => alertSlug(row.id));
   const ident = await identOf(vehicleId);
   /// A placed thread failing before its first cursor leaves the heard thread at the row's own
-  /// start; a row-level failure before either thread is named goes as before.
-  const placedFailed = which === 'placed' && thread === 'placed';
-  const heardResume: HeardState | undefined =
-    heardNow !== undefined
-      ? placedFailed &&
-        heardNow.next === undefined &&
-        heardNow.from === undefined &&
-        !heardNow.givenUp
-        ? { ...heardNow, from: pending.from }
-        : heardNow
-      : placedFailed && !pending.givenUp
-        ? { ...heardPair(pending), from: pending.from }
-        : undefined;
+  /// start.
+  const starts =
+    thread === 'placed' && !heardNow?.givenUp && !heardNow?.next && !heardNow?.from
+      ? { ...heardPair(pending), from: pending.from }
+      : heardNow;
   const otherActive =
-    ident === undefined
-      ? false
-      : which === 'heard'
-        ? await morePlaced(pending, ident)
-        : heardResume && heardIds.length > 0
-          ? await moreHeard(heardResume, ident, now)
-          : false;
-  /// Without a cursor nothing was dropped for this ask, so no interval is: `began` is an earlier
-  /// ask's, and the intervals since are not written again.
-  const from = which === 'heard' ? heardNow?.next : pending.next;
-  const cut = from ? new Date(from) : null;
+    ident !== undefined &&
+    (which === 'heard'
+      ? await morePlaced(pending, ident)
+      : starts !== undefined && heardIds.length > 0 && (await moreHeard(starts, ident, now)));
+  const gone = { cuts: undefined, failures: undefined, givenUp: true };
+  const left: Pending =
+    which === 'heard'
+      ? { ...pending, heard: { ...heardNow, from: undefined, ...gone } }
+      : { ...pending, heard: starts, ...gone };
+  /// A failure no thread is named for stops both, and neither has read what is left.
+  const both = !thread && !pending.heardOnly && heardIds.length > 0 && !heardNow?.givenUp;
+  const ends: Thread[] = both ? ['placed', 'heard'] : [which];
+  const heardAt = { ...heardNow, from: heardNow?.from ?? pending.from };
   await db.transaction(async (tx) => {
-    /// Giving up one thread keeps the other thread's states and intervals in its cleanup.
-    await dropThread(tx, vehicleId, cut, heardIds, which);
-    if (otherActive) {
-      const next: Pending =
-        which === 'heard'
-          ? {
-              ...pending,
-              heard: {
-                ...(heardNow ?? {}),
-                from: undefined,
-                failures: undefined,
-                givenUp: true,
-              },
-            }
-          : { ...pending, heard: heardResume, failures: undefined, givenUp: true };
-      await tx
-        .update(calcState)
-        .set({ state: next, updatedAt: turnedAt() })
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
-    } else {
-      await tx
-        .delete(calcState)
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    for (const one of ends) {
+      const { next: cut, from, cuts } = one === 'heard' ? heardAt : pending;
+      if (pending.began)
+        await dropThread(tx, vehicleId, cut ? new Date(cut) : null, heardIds, one, cuts);
+      await leaveHole(vehicleId, one, cut ?? from);
     }
+    await saved(vehicleId, otherActive ? left : null, tx);
     await tx
       .insert(deviceLog)
       .values({ id: newId(), vehicleId, at: now, event: 'recompute.failed', detail });
   });
-  if (otherActive) {
-    if (which === 'heard') forgetSpans(vehicleId, 'heard');
-    else forgetSpans(vehicleId, 'replay');
-  } else {
-    forgetReplaySpans(vehicleId);
-  }
+  if (otherActive) forgetSpans(vehicleId, which === 'heard' ? 'heard' : 'replay');
+  else forgetReplaySpans(vehicleId);
   failed('recompute of a unit given up', err, { vehicleId, failures });
 }

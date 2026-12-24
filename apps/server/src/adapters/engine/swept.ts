@@ -8,7 +8,7 @@ import { currentOrg } from '../../db/org.js';
 import { calcState } from '../../db/schema.js';
 import { alertSlug } from './alerts.js';
 import { alertHears, type HeardRow, silenceOf } from './heard.js';
-import { closedAlertEnds } from './jobContext.js';
+import { closedAlertEnds } from './heardReads.js';
 import type { VehicleMessages } from './message.js';
 import { gapMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 

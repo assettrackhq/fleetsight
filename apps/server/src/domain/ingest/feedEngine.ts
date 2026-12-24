@@ -19,6 +19,8 @@ import {
 import { limits } from '../../config/limits.js';
 import { failed } from '../../infra/log.js';
 import { fireTransitions, type Moment } from '../alerts/index.js';
+import type { SensorDefs } from '../sensors/index.js';
+import type { RunSettings } from '../settings/index.js';
 import { decisionInputs } from './decisionInputs.js';
 import { engineInputs } from './engineInputs.js';
 import type { Ingested } from './ingest.js';
@@ -41,7 +43,9 @@ export async function replayOwed(owed: Pick<Ingested['owed'], 'replays'>): Promi
  */
 export async function feedEngine(
   { vehicleIdByIdent, written, owed, covering, floor }: Ingested,
-  seq?: number,
+  seq: number | undefined,
+  run: RunSettings,
+  sensors: SensorDefs,
 ): Promise<Moment[]> {
   const now = new Date();
   const allHeard = toVehicleMessages(written.added, vehicleIdByIdent);
@@ -56,7 +60,8 @@ export async function feedEngine(
   let sensed: Moment[] = [];
   try {
     /// Every message, a fix or not, may carry a reading the unit shows.
-    if (allHeard.length > 0) sensed = await keepReadings(allHeard, written.storedBefore, seq);
+    if (allHeard.length > 0)
+      sensed = await keepReadings(allHeard, written.storedBefore, seq, sensors);
     if (heard.length === 0 && perVehicle.length === 0) return sensed;
     const freshById = new Map(perVehicle.map((entry) => [entry.vehicleId, entry]));
     const ids = [...new Set([...freshById.keys(), ...heard.map((entry) => entry.vehicleId)])];
@@ -103,7 +108,8 @@ export async function feedEngine(
       const entry = rawHeardById.get(id);
       return entry && (named || closed) ? [entry] : [];
     });
-    const heardRead = heardInputs.length > 0 ? await decisionInputs(heardInputs, covering) : [];
+    const heardRead =
+      heardInputs.length > 0 ? await decisionInputs(heardInputs, covering, sensors) : [];
     const enriched = new Map(heardRead.map((entry) => [entry.vehicleId, entry]));
     const heardById = new Map(
       [...rawHeardById].map(([id, entry]) => [id, enriched.get(id) ?? entry]),
@@ -169,7 +175,7 @@ export async function feedEngine(
       inputs.push({ vehicleId: id, organizationId: id, messages });
     }
     const read =
-      inputs.length > 0 ? await engineInputs(inputs, undefined, undefined, covering) : [];
+      inputs.length > 0 ? await engineInputs(inputs, undefined, undefined, sensors, covering) : [];
     const placedFeed: VehicleMessages[] = [];
     const heardFeed: VehicleMessages[] = [];
     for (const entry of read) {
@@ -203,11 +209,14 @@ export async function feedEngine(
           now,
           heldHeard,
           sweptEnds,
+          run,
         ),
         undefined,
         undefined,
         undefined,
         false,
+        undefined,
+        run,
       );
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run

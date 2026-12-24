@@ -7,6 +7,7 @@ import { usePoll } from '@/api/hooks';
 import type { DriverRow } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { go } from '@/flows/go';
+import { useDebounced } from '@/lib/debounced';
 import { usePaged, usePaging } from '@/lib/pages';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import { Busy, Empty, Icon, ListRow, Refusal, RowDivider, Tap } from '@/ui';
@@ -35,7 +36,7 @@ function DriverItem({ row }: { row: DriverRow }) {
 export default function Drivers() {
   const { c } = useTheme();
   const [needle, setNeedle] = useState('');
-  const q = needle.trim() || undefined;
+  const q = useDebounced(needle, LIMITS.searchPauseMs).trim() || undefined;
   const paging = usePaging(q ?? '');
   const load = usePoll('/v1/drivers', {
     query: { q, page: String(paging.page), pageSize: String(LIMITS.pageSize) },

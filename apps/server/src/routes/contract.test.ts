@@ -287,6 +287,7 @@ it('names every error the same way', () => {
 it('serves its own description without a session', async () => {
   const res = await app.request('/v1/openapi.json');
   expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('application/json');
   const doc = (await res.json()) as { openapi: string; paths: Record<string, unknown> };
   expect(doc.openapi).toBe('3.1.0');
   expect(Object.keys(doc.paths).length).toBe(new Set(ROUTES.map((r) => r.path)).size);

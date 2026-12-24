@@ -27,6 +27,13 @@ const STATES: Record<string, { path: string; open: (page: Page) => Promise<void>
       await page.getByRole('button', { name: 'New view', exact: true }).click();
     },
   },
+  'view-deleted': {
+    path: '/units/v1',
+    open: async (page) => {
+      await page.getByTitle('Settings', { exact: true }).click();
+      await page.getByRole('button', { name: 'Deleted views', exact: true }).click();
+    },
+  },
 };
 
 const PICTURES = [

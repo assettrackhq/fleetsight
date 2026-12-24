@@ -1,4 +1,4 @@
-import { PASSWORD_MIN } from '@routly/contract';
+import { PASSWORD_MIN } from '@routly/contract/plain';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Me } from '@/api';

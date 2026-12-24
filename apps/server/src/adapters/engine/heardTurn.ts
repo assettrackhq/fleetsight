@@ -1,139 +1,128 @@
-// One recompute turn of the heard thread: read its next stored chunk, feed it through `feedHeard`,
-// fire its transitions and save the row's next heard cursor.
+// One recompute turn of the heard thread: where it starts, and its next chunk of stored messages fed
+// through `feedHeard`, fired and saved.
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
-import { DB_FEEDER, type HeardState, lastFixBefore, type Pending } from './feed.js';
-import { feedHeard, type HeardRow } from './heard.js';
-import { storedMessages } from './jobContext.js';
-import { judgedOf } from './judged.js';
-import type { Transition } from './message.js';
+import type { RunSettings } from '../../domain/settings/index.js';
+import { alertSlug } from './alerts.js';
+import { madeFrom, writingFrom } from './cuts.js';
+import { type Feeder, feederIn, lastFixBefore, type Pending } from './feed.js';
+import { feedHeard } from './heard.js';
+import { storedMessages } from './heardReads.js';
+import { type HeardPlan, planHeard } from './heardStart.js';
+import { heardPair, judgedOf } from './judged.js';
 import { heardRows } from './message.js';
-import { saved } from './replayStore.js';
+import { dropThread, saved } from './replayStore.js';
 import { threadFeeder, unplaceJumps } from './thread.js';
-import { gapMs, type TripSettings } from './tripSettings.js';
+import { gapMs } from './tripSettings.js';
+import type { Unit } from './zoneMemory.js';
 
-/// The REPLAY row a heard-only recompute saves.
-export function heardOnlyState(
-  pending: Pick<Pending, 'from' | 'ask'>,
-  state: Pick<Pending, 'began' | 'live' | 'liveFrom' | 'unheard'> & { heard: HeardState },
-): Pending {
-  return {
-    from: pending.from,
-    ask: pending.ask,
-    heardOnly: true,
-    began: state.began,
-    live: state.live,
-    liveFrom: state.liveFrom,
-    unheard: state.unheard,
-    heard: state.heard,
-  };
-}
-
-export type HeardTurn = {
-  vehicleId: string;
-  ident: string;
-  settings: TripSettings;
-  covering: Map<string, AlertRow[]>;
-  heardRowsOf: HeardRow[];
-  heardOnly: boolean;
+/// What a unit's turn of a recompute runs with: the alerts covering the unit, and those of them the
+/// heard thread feeds.
+export type Turn = {
+  unit: Unit;
+  floor: Date;
   now: Date;
-  pending: Pending;
-  heard: HeardState;
-  next: string | undefined;
-  after: boolean;
-  held: boolean;
-  priorAt: string | null;
-  placedDone: boolean;
-  placedGone: boolean;
-  began: string | undefined;
-  live: string | undefined;
-  liveFrom: string | undefined;
-  unheard: Pending['unheard'];
+  run: RunSettings;
+  covering: Map<string, AlertRow[]>;
+  heard: AlertRow[];
 };
 
-/// Feeds the heard thread's next chunk and saves its cursor; false when there is no chunk to read.
-export async function stepHeard(turn: HeardTurn): Promise<boolean> {
-  const {
-    vehicleId,
-    ident,
-    settings,
-    covering,
-    heardRowsOf,
-    heardOnly,
-    now,
-    pending,
-    heard,
-    next,
-    after,
-    held,
-    priorAt,
-    placedDone,
-    placedGone,
-    began,
-    live,
-    liveFrom,
-    unheard,
-  } = turn;
-  if (heard.next === undefined) return false;
-  const hfrom = new Date(heard.next);
-  const hafter = heard.after ?? false;
+export const planHeardTurn = (turn: Turn, row: Pending, at: Date): Promise<HeardPlan> =>
+  planHeard(turn.unit, turn.heard, at, turn.floor, row.heard?.cuts, turn.run);
+
+/// Drops what the thread rewrites and answers the row with its first chunk's place in it. Run in a
+/// transaction, as `beginPlaced` is.
+export async function beginHeard(turn: Turn, row: Pending, plan: HeardPlan): Promise<Pending> {
+  const { unit, heard } = turn;
+  const slugs = heard.map((one) => alertSlug(one.id));
+  await dropThread(db, unit.id, plan.start, slugs, 'heard', plan.cuts);
+  const next = plan.start.toISOString();
+  const begun: Pending = {
+    ...row,
+    began: row.heardOnly ? next : (row.began ?? next),
+    heard: {
+      ...heardPair(row),
+      next,
+      after: false,
+      givenUp: false,
+      cuts: plan.cuts,
+      from: undefined,
+      heldUntil: undefined,
+    },
+  };
+  await saved(unit.id, begun);
+  return begun;
+}
+
+/// Feeds the heard thread's next chunk and answers the row for the next; nothing when no message is
+/// left. `placedDone` says the placed thread has no fix left.
+export async function feedHeardChunk(
+  turn: Turn,
+  pending: Pending,
+  placedDone = false,
+): Promise<Pending | undefined> {
+  const { unit, now, run, covering } = turn;
+  const { id: vehicleId, ident, settings } = unit;
+  const { heard } = pending;
+  if (heard?.next === undefined) return undefined;
+  const from = new Date(heard.next);
+  const after = heard.after ?? false;
   const clock = new Date(Math.max(now.getTime(), Date.now()));
   const until = new Date(clock.getTime() + limits.units.fixAhead);
-  const rows = await storedMessages.chunk(ident, hfrom, hafter, limits.units.replayChunk, until);
-  if (rows.length === 0) return false;
+  const rows = await storedMessages.chunk(ident, from, after, limits.units.replayChunk, until);
+  if (rows.length === 0) return undefined;
   const entry = {
     vehicleId,
     organizationId: vehicleId,
     messages: heardRows(rows).map((m) => ({ ...m, deviceId: vehicleId })),
   };
+  // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
   const { engineInputs } = await import('../../domain/ingest/index.js');
   const { fireTransitions } = await import('../../domain/alerts/index.js');
-  const read =
-    (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering, true))[0]
-      ?.messages ?? [];
-  const fixBefore = await lastFixBefore(ident, hafter ? new Date(hfrom.getTime() + 1) : hfrom);
-  const messages = unplaceJumps(read, fixBefore, gapMs(settings));
+  const [read] = await engineInputs(
+    [entry],
+    pending.ask ?? pending.from,
+    undefined,
+    undefined,
+    covering,
+    true,
+  );
+  const fixBefore = await lastFixBefore(ident, after ? new Date(from.getTime() + 1) : from);
+  const messages = unplaceJumps(read?.messages ?? [], fixBefore, gapMs(settings));
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
-  const nextHeard: HeardState = {
-    ...heard,
-    next: cursor,
-    after: true,
-    reached: further ? cursor : heard.reached,
-    failures: further ? undefined : heard.failures,
+  const { cuts } = heard;
+  const base = feederIn(run);
+  const feederOf = (slugs: Set<string>): Feeder => {
+    const own = threadFeeder(base, (_id, slug) => slugs.has(slug), true);
+    return cuts ? writingFrom(own, cuts) : own;
+  };
+  const row: Pending = {
+    ...pending,
+    /// With no fix left the placed cursor goes along: one left behind would send every late message
+    /// of a unit without places back to where the recompute began.
+    ...(placedDone && !pending.heardOnly ? { next: cursor, after: true } : {}),
+    heard: {
+      ...heard,
+      next: cursor,
+      after: true,
+      reached: further ? cursor : heard.reached,
+      failures: further ? undefined : heard.failures,
+    },
   };
   await db.transaction(async () => {
-    const heardFeeds: Transition[] = await feedHeard(
-      entry,
-      messages,
-      heardRowsOf,
-      settings,
-      (slugs) => threadFeeder(DB_FEEDER, (_id, slug) => slugs.has(slug), true),
+    const made = await feedHeard(entry, messages, turn.heard, settings, feederOf);
+    await fireTransitions(
+      cuts ? madeFrom(made, cuts) : made,
+      now,
+      undefined,
+      judgedOf(pending, heard),
+      undefined,
+      undefined,
+      run,
     );
-    await fireTransitions(heardFeeds, now, undefined, judgedOf(pending, heard));
-    await saved(
-      vehicleId,
-      heardOnly
-        ? heardOnlyState(pending, { began, live, liveFrom, unheard, heard: nextHeard })
-        : {
-            from: pending.from,
-            ask: pending.ask,
-            /// With no fix left the placed cursor goes along: one left behind would send
-            /// every late message of a unit without places back to where the recompute began.
-            ...(placedDone ? { next: cursor, after: true } : { next, after }),
-            held,
-            prior: priorAt,
-            reached: pending.reached,
-            failures: pending.failures,
-            began,
-            live,
-            liveFrom,
-            unheard,
-            ...(placedGone ? { givenUp: true } : {}),
-            heard: nextHeard,
-          },
-    );
+    await saved(vehicleId, row);
   });
-  return true;
+  return row;
 }

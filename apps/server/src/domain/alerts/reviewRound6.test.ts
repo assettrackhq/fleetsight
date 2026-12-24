@@ -112,6 +112,21 @@ const actionsFor = async (firingId: string) =>
       .where(inArray(alertAction.firingId, [firingId]))
   ).length;
 
+/// One start notifies per episode; any other start found inside it is kept and acts on nothing.
+async function toldOnce(alertId: string, episodes: [number, number][]) {
+  const starts = (await firings(alertId)).filter((f) => f.edge === 'start');
+  const told: number[] = [];
+  for (const start of starts) {
+    const second = (start.at.getTime() - START) / S;
+    const episode = episodes.findIndex(([begin, end]) => second >= begin && second <= end);
+    expect(episode, `start at ${second} is inside an episode`).toBeGreaterThanOrEqual(0);
+    const fired = start.status === 'fired';
+    expect(await actionsFor(start.id)).toBe(fired ? 1 : 0);
+    if (fired) told.push(episode);
+  }
+  expect(told.sort()).toEqual(episodes.map((_, i) => i));
+}
+
 async function finish(id: string, now: number) {
   for (let n = 0; n < 100 && (await pendingReplays([id])).has(id); n += 1) await runSweeps(at(now));
   vi.setSystemTime(at(now));
@@ -338,13 +353,10 @@ it('recomputes a held late temp start before the next live reading notifies anot
     [0, 22],
     [152, 178],
   ]);
-  const starts = (await firings(temp)).filter((f) => f.edge === 'start');
-  expect(starts.length).toBeGreaterThanOrEqual(2);
-  expect(starts.length).toBeLessThanOrEqual(3);
-  for (const start of starts) {
-    expect(start.status).toBe('fired');
-    expect(await actionsFor(start.id)).toBe(1);
-  }
+  await toldOnce(temp, [
+    [0, 22],
+    [152, 178],
+  ]);
 });
 
 it('recomputes a held late alarm before a same-time second batch starts another', async () => {
@@ -362,13 +374,7 @@ it('recomputes a held late alarm before a same-time second batch starts another'
   await send([placeless(id, 136, { 'io.alarm': true })], 141);
   await finish(id, 2_000);
   expect(await intervalsOf(id, alarm)).toEqual([[126, 136]]);
-  const starts = (await firings(alarm)).filter((f) => f.edge === 'start');
-  expect(starts.length).toBeGreaterThanOrEqual(1);
-  expect(starts.length).toBeLessThanOrEqual(2);
-  for (const start of starts) {
-    expect(start.status).toBe('fired');
-    expect(await actionsFor(start.id)).toBe(1);
-  }
+  await toldOnce(alarm, [[126, 136]]);
 });
 
 it('leaves a waiting row for the sweep and notifies once', async () => {

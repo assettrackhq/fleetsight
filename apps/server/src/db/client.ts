@@ -25,7 +25,7 @@ type Schema = typeof schema;
 export type Db = PgDatabase<PgQueryResultHKT, Schema>;
 export type Tx = PgTransaction<PgQueryResultHKT, Schema, ExtractTablesWithRelations<Schema>>;
 
-const migrationsFolder = join(fileURLToPath(new URL('../../', import.meta.url)), 'drizzle');
+export const migrationsFolder = join(fileURLToPath(new URL('../../', import.meta.url)), 'drizzle');
 
 /// What the raw reads (the reports engine, the health probe) go through: text with $1 markers.
 type Raw = (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -34,12 +34,17 @@ export interface Database {
   db: Db;
   raw: Raw;
   close: () => Promise<void>;
-  /// Every migration not yet applied; opening runs it before anything else.
+  /// Every migration not yet applied; opening runs it unless the database starts from a dump
+  /// that already carries them.
   migrate: () => Promise<void>;
   /// Where the data is, as an operator would name it: the host and database, never the password.
   where: string;
-  /// A copy of the data folder; only PGlite has one, a server is copied with pg_dump.
-  dump?: () => Promise<Blob>;
+  /// True when the whole process shares one connection (PGlite): an open transaction holds it to
+  /// its end, so work that waits on a lane must wait before opening one.
+  singleConnection: boolean;
+  /// A copy of the data folder; only PGlite has one, a server is copied with pg_dump. `none` leaves
+  /// the tar uncompressed, cheaper for a copy read on this machine rather than stored.
+  dump?: (compression?: 'gzip' | 'none') => Promise<Blob>;
 }
 
 export interface Where {
@@ -47,23 +52,31 @@ export interface Where {
   url: string;
   /// PGlite's folder, or `memory://`.
   dir: string;
-  /// A PGlite dump to start from instead of an empty folder; the test suite migrates one database
-  /// and opens each file's from it, which is several times cheaper than migrating each.
+  /// A PGlite dump to start from instead of an empty folder. Passing it says the dump already carries
+  /// the migrations, so opening it skips the migrator; a caller that cannot be sure calls `migrate()`
+  /// on what opening returns. The test suite migrates one database, opens each file's from it, and
+  /// opens a fresh database when the dump's stamp no longer matches the migrations folder.
   from?: Blob;
+  /// The SQL migrations to apply; the install's own folder when left out. A test points at a copy
+  /// it edited, to prove the edited SQL reaches a freshly migrated database.
+  migrations?: string;
   /// Told when the pool loses an idle connection, which would otherwise end the process.
   onError: (err: unknown) => void;
   /// The Postgres pools' sizes and patience; PGlite has no pool, and left out each keeps pg's own.
   pool?: { max: number; systemMax: number; idleMs: number; waitMs: number };
 }
 
-/** Opens and migrates. Nothing opens a database on import: the caller installs what this returns. */
+/** Opens and migrates, unless it starts from a dump that already carries them. Nothing opens a
+ * database on import: the caller installs what this returns. */
 export async function openDatabase({
   url,
   dir,
   from,
+  migrations,
   onError,
   pool: size,
 }: Where): Promise<Database> {
+  const folder = migrations ?? migrationsFolder;
   if (url) {
     const open = (max: number | undefined) =>
       new pg.Pool({
@@ -74,7 +87,7 @@ export async function openDatabase({
       }).on('error', onError);
     const pool = scopedPool(open(size?.max), open(size?.systemMax));
     const db = overPg(pool, { schema }) as unknown as Db;
-    const migrate = () => asOwner(() => migratePg(db as never, { migrationsFolder }));
+    const migrate = () => asOwner(() => migratePg(db as never, { migrationsFolder: folder }));
     await migrate();
     const parsed = new URL(url);
     return {
@@ -83,14 +96,16 @@ export async function openDatabase({
       close: () => pool.end(),
       migrate,
       where: `postgres://${parsed.host}${parsed.pathname}`,
+      singleConnection: false,
     };
   }
   if (!dir.includes('://')) mkdirSync(dir, { recursive: true });
   const client = new PGlite(dir, { loadDataDir: from });
   const scoped = scopedPglite(client);
   const db = overPglite(scoped, { schema }) as unknown as Db;
-  const migrate = () => asOwner(() => migratePglite(db as never, { migrationsFolder }));
-  await migrate();
+  const migrate = () => asOwner(() => migratePglite(db as never, { migrationsFolder: folder }));
+  if (from) await client.waitReady;
+  else await migrate();
   return {
     db,
     raw: (text, params) =>
@@ -100,7 +115,8 @@ export async function openDatabase({
     close: () => client.close(),
     migrate,
     where: dir,
-    dump: () => client.dumpDataDir('gzip') as Promise<Blob>,
+    singleConnection: true,
+    dump: (compression = 'gzip') => client.dumpDataDir(compression) as Promise<Blob>,
   };
 }
 

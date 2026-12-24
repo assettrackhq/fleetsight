@@ -5,7 +5,7 @@ import './trash.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Alert, AlertFiring } from '@routly/contract';
 import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
-import { serially } from '../../adapters/engine/index.js';
+import { ALL, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newLowerId } from '../../infra/id.js';
@@ -120,7 +120,7 @@ export async function saveAlert(
         isDeepStrictEqual(before[k], draft[k]),
       );
     /// In the engine's line: a turn under way would write back the state this drops.
-    await serially(() =>
+    await serially(ALL, () =>
       db.transaction(async () => {
         await db
           .update(alert)
@@ -151,7 +151,7 @@ export async function deleteAlert(
 ): Promise<Alert | undefined> {
   const found = await getAlert(id);
   if (!found) return undefined;
-  await serially(() =>
+  await serially(ALL, () =>
     db.transaction(async () => {
       await cancelOwed(firingIdsOf(id));
       await putInTrash('alert', id, by);

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { listDashboards, type Parameters, runDashboard } from '../../domain/dashboards/index.js';
+import {
+  listDashboards,
+  type Parameters,
+  readableDashboard,
+  runDashboard,
+} from '../../domain/dashboards/index.js';
 import { installZone } from '../../domain/settings/index.js';
 import { noSuchDashboard } from '../common.js';
 import type { ToolShape } from '../shapes.js';
@@ -15,14 +20,39 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
       idempotentHint: true,
       openWorldHint: false,
     },
-    input: paging,
+    input: {
+      dashboardId: z
+        .string()
+        .optional()
+        .describe(
+          'One screen by id: answers it whole, with the `definition` that `update_dashboard` takes unchanged. Leave out to list every screen; look here before saving a new one.',
+        ),
+      ...paging,
+    },
     run: async (input) => {
+      if (typeof input.dashboardId === 'string') {
+        const id = input.dashboardId;
+        const found = await readableDashboard(id, null);
+        if (!found) return noSuchDashboard(id);
+        return ok(
+          `“${found.name}”: ${found.definition.cards.length} card${found.definition.cards.length === 1 ? '' : 's'}, with the definition \`update_dashboard\` takes.`,
+          {
+            id: found.id,
+            name: found.name,
+            cards: found.definition.cards.length,
+            version: found.version,
+            updatedAt: found.updatedAt.toISOString(),
+            definition: found.definition,
+          },
+        );
+      }
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const all = await listDashboards(null);
       const rows = all.slice(offset, offset + limit).map((one) => ({
         id: one.id,
         name: one.name,
         cards: one.definition.cards.length,
+        version: one.version,
         updatedAt: one.updatedAt.toISOString(),
       }));
       return ok(

@@ -1,7 +1,7 @@
 // The console's deadline on one request, and the caller's own way to cancel it. Every call goes
 // through here, so a server or network that never answers ends as a failure instead of a spin.
 
-import { MINUTE_MS } from '@routly/contract';
+import { MINUTE_MS } from '@routly/contract/plain';
 
 /// Longer than the gateway's own deadline for a still off a card (50 s by default), the slowest
 /// route the console calls.

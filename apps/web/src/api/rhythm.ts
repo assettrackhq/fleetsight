@@ -1,6 +1,6 @@
 // How often the console asks again and how many rows it asks for at once, named once so two screens
 // showing the same thing refresh together and no URL carries a bare count.
-import { MINUTE_MS, SECOND_MS } from '@routly/contract';
+import { MINUTE_MS, SECOND_MS } from '@routly/contract/plain';
 
 export const POLL_MS = {
   /** Something in flight the person is waiting on: a pull, a recording, an open event. */

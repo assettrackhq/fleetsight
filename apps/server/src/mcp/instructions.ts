@@ -41,9 +41,9 @@ so a number you report is the number the owner sees on screen.
 | Who did what here, and when? | list_audit |
 | Run a saved report, or a spec, over a window and units | run_report |
 | Keep this report template under a name | save_report |
-| What screens has this install saved? | list_dashboards |
+| What screens has this install saved, or what is this one's definition? | list_dashboards |
 | Answer a whole screen, over its window or one you pick | run_dashboard |
-| Keep a screen of cards under a name | save_dashboard |
+| Keep a screen of cards under a name, with a link back | save_dashboard |
 | This card is handled — here is who and why | review_event |
 | Get the footage for this window off the camera | request_footage |
 | Send this clip to somebody outside | share_clip |
@@ -51,7 +51,7 @@ so a number you report is the number the owner sees on screen.
 | Add a note to a trip | comment_on_trip |
 | Drop a saved question nobody asks any more | delete_saved_report |
 | Rename a saved report, or change what it asks | update_saved_report |
-| Rename a screen, or replace its cards | update_dashboard |
+| Rename a screen, or replace its cards, with a link back | update_dashboard |
 | Drop a saved screen | delete_dashboard |
 | Register a new unit against the ident its camera reports | add_unit |
 | Bring in a fleet from a list, or correct many units at once (dry run first) | import_units |
@@ -82,6 +82,13 @@ so a number you report is the number the owner sees on screen.
   screen at once, and \`from\`, \`to\`, \`unitIds\` and \`groupIds\` override what the screen was saved with. A card
   that will not run carries its own \`error\` and the rest of the screen still answers. To write one,
   send \`widgets\` (a report spec and a view each) and the server lays them out as cards.
+- **Look for an existing screen before saving one.** \`list_dashboards\` lists the screens this
+  install keeps; with \`dashboardId\` it answers one screen whole, its \`definition\` and \`version\`
+  ready to pass unchanged to \`update_dashboard\`. A saved screen is visible to the whole install,
+  so change the one that exists rather than saving a duplicate. Keep live numbers in report
+  cards, never in a note (\`text\` view), which goes stale. \`save_dashboard\` and
+  \`update_dashboard\` answer the screen's URL, and \`update_dashboard\` refuses a save over a newer
+  version with \`conflict\`: read the screen again and retry with the version it now answers.
 - **Rehearse a write with \`dryRun: true\`.** Every write takes it: the server runs the call, answers
   what it would have done and undoes it, so nothing is written. Do it before a delete and before a
   write you have not made before, then send the same call without it.

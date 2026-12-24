@@ -1,34 +1,31 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { METRES_PER_KM, SECOND_MS } from '@routly/contract';
 import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
-  haversineDistance,
   IntervalEngine,
   IntervalSweeper,
   type JobContext,
   type NormalizedMessage,
 } from 'fleet-telematics-engine';
-import { limits } from '../../config/limits.js';
-import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { calcState, telemetry } from '../../db/schema.js';
+import type { RunSettings } from '../../domain/settings/index.js';
 import { TENANT } from './context.js';
-import { jobContext } from './jobContext.js';
+import type { Cuts } from './cuts.js';
+import { dropJumps, type Fix } from './fixJumps.js';
+import { jobContext, jobContextIn } from './jobContext.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, stillMs, type TripSettings } from './tripSettings.js';
 
-export type Fix = { at: Date; lat: number; lon: number };
-
 /// The engine's names for what it keeps per unit. The connectivity monitor keeps its own state under
 /// the same prefix and writes intervals of its own, and neither is recomputed from fixes.
-const STATES = 'interval:%';
+export const STATES = 'interval:';
 export const MONITOR_STATE = 'interval:connectivity-monitor';
 export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
 export const REPLAY = 'replay';
-/// The heard thread's own cursor in a REPLAY row (`thread.ts`), its fields read as the row's are.
 export type Unheard = [string, string][];
+/// The heard thread's own cursor in a REPLAY row (`thread.ts`), its fields read as the row's are.
 export type HeardState = {
   next?: string;
   after?: boolean;
@@ -38,6 +35,7 @@ export type HeardState = {
   liveFrom?: string;
   givenUp?: boolean;
   unheard?: Unheard;
+  cuts?: Cuts;
   /// Where the heard thread starts over on its own, before it has a cursor there.
   from?: string;
   /// Until the recompute begins, a message each alert hears up to its moment may continue an episode
@@ -51,21 +49,29 @@ export type HeardState = {
  * possible jump and is read again, with one fix more so the chunk always moves on. `prior` is the
  * last fix kept before the chunk, read back by its time.
  *
- * `ask` names the ask, so a failure recorded late never lands on a newer one. `reached` and
- * `failures` are the placed thread's, the heard thread keeping its own; a chunk past its reach clears
- * only its thread's count, so chunks run again behind it count up.
+ * `ask` names the ask, so late failures stay on it; `askedAt` is its first ask, absent stays late.
+ * `reached` is the furthest cursor any recompute of the unit got to, and `failures` counts the turns
+ * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
+ * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
+ * in and one that gets further clears the count. Both are the placed thread's, the heard thread
+ * keeping its own, and live as long as the row.
  *
- * `began` is when a recompute dropped the unit's states, so the live feed leaves the unit to it even
- * after an ask rewrites the row. `live`/`liveFrom` are the placed thread's judged messages, `unheard`
- * the batches it did not feed at or before `live`, and `heard` the heard thread's own cursor and
- * pair; `from` is the placed thread's start, and the heard one's unless `heard` has its own.
- * `givenUp` says that thread's failures ended it. `heardOnly` says the placed thread has
- * nothing to do: only the heard thread is recomputed, so the placed thread keeps feeding live and
- * `dropSince` drops only the heard alerts' intervals and states. A row without it is a full one.
+ * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
+ * unit to it from then on, even after an ask rewrites the row to start over. `cuts` is what it
+ * rewrites (`cuts.ts`), kept as long to tell which states it made whole. `live` is the newest
+ * message the live feed judged for the placed thread while the row waited to begin and `liveFrom`
+ * the first, and `unheard` the batches it did not feed that lie at or before `live`: the recompute
+ * acts only on messages the live feed did not judge (`judged.ts`). All live as long as the row.
+ *
+ * `heard` is the heard thread's own cursor, cuts and pair; `from` is the placed thread's start, and
+ * the heard one's unless `heard` has its own. `givenUp` says that thread's failures ended it.
+ * `heardOnly` says the placed thread has nothing to do: only the heard alerts are recomputed and
+ * dropped, and the placed thread keeps feeding live. A row without it is a full one.
  */
 export type Pending = {
   from: string;
   ask?: string;
+  askedAt?: string;
   next?: string;
   after?: boolean;
   held?: boolean;
@@ -74,6 +80,7 @@ export type Pending = {
   failures?: number;
   givenUp?: boolean;
   began?: string;
+  cuts?: Cuts;
   live?: string;
   liveFrom?: string;
   unheard?: Unheard;
@@ -91,66 +98,11 @@ export const throughEngine = async (
   feeder = DB_FEEDER,
 ): Promise<Transition[]> => (await new IntervalEngine(feeder.context).process(batch)).transitions;
 
-let chain: Promise<unknown> = Promise.resolve();
-/**
- * A batch's write and feed, a recompute and a sweep each read a unit's state and write it back, so
- * two at once would each resume from the state the other is about to replace. One at a time, in the
- * order they were asked.
- */
-export function serially<T>(work: () => Promise<T>): Promise<T> {
-  const run = chain.then(work);
-  chain = run.catch(() => undefined);
-  return run;
-}
-
-export const fixOf = (m: NormalizedMessage): Fix | undefined =>
-  m.lat === null || m.lon === null ? undefined : { at: m.timestamp, lat: m.lat, lon: m.lon };
-
-/// A silence as long as the unit's gap excuses any distance: it may have been carried, or driven
-/// with no fix.
-function plausible(a: Fix, b: Fix, gap: number): boolean {
-  const ms = b.at.getTime() - a.at.getTime();
-  if (ms >= gap) return true;
-  const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / METRES_PER_KM;
-  return km <= (limits.units.jumpKmh * Math.max(ms, SECOND_MS)) / HOUR_MS;
-}
-
-/**
- * The fixes without the ones that jump. A fix too far from the last kept one is held back, and kept
- * only if the next agrees with it: then the unit was really there, and the fix before was the bad
- * one. A held fix nothing follows is dropped, so one bad fix costs at most one good one.
- */
-export function dropJumps(
-  messages: NormalizedMessage[],
-  prior: Fix | undefined,
-  gap: number,
-): NormalizedMessage[] {
-  const kept: NormalizedMessage[] = [];
-  let last = prior;
-  let held: NormalizedMessage | undefined;
-  for (const message of messages) {
-    const here = fixOf(message);
-    if (!here) continue;
-    const heldAt = held && fixOf(held);
-    if (!last || plausible(last, here, gap)) {
-      kept.push(message);
-    } else if (held && heldAt && plausible(heldAt, here, gap)) {
-      kept.push(held, message);
-    } else {
-      held = message;
-      continue;
-    }
-    last = here;
-    held = undefined;
-  }
-  return kept;
-}
-
 /// The unit's engine states, minus the monitor's.
 export function statesOf(vehicleId: string) {
   return and(
     eq(calcState.deviceKey, vehicleId),
-    like(calcState.name, STATES),
+    like(calcState.name, `${STATES}%`),
     ne(calcState.name, MONITOR_STATE),
   );
 }
@@ -166,6 +118,11 @@ export type Feeder = {
   context: JobContext;
   dropPending(vehicleId: string, names?: ReadonlySet<string>): Promise<void>;
 };
+
+/// The feeder for one batch or sweep, with the zone it already read for its calculators' profiles.
+export function feederIn(run?: RunSettings): Feeder {
+  return run ? { ...DB_FEEDER, context: jobContextIn(run) } : DB_FEEDER;
+}
 
 /// The engine's states and intervals in the database, as the live feed and a recompute keep them.
 export const DB_FEEDER: Feeder = {
@@ -216,7 +173,7 @@ export async function closeAt(
  * A unit may stand still inside a trip for longer than its gap, so the sweep goes at least that
  * long past the last fix before the silence: the gap ends the trip whatever the still time.
  */
-export async function closeBefore(
+async function closeBefore(
   vehicleId: string,
   ident: string,
   at: Date,
@@ -233,11 +190,7 @@ export async function closeBefore(
 }
 
 /// One unit's fixes cut wherever the unit was silent for its gap: a run before each cut.
-export function runsOf(
-  messages: NormalizedMessage[],
-  prior: { at: Date } | undefined,
-  gap: number,
-) {
+export function runsOf(messages: NormalizedMessage[], prior: Fix | undefined, gap: number) {
   const runs: NormalizedMessage[][] = [[]];
   let previous = prior?.at.getTime();
   for (const message of messages) {
@@ -256,11 +209,9 @@ export async function feedVehicle(
   prior: Fix | undefined,
   settings: TripSettings,
   feeder: Feeder = DB_FEEDER,
-  drops = true,
 ): Promise<Transition[]> {
   const gap = gapMs(settings);
-  const kept = drops ? dropJumps(entry.messages, prior, gap) : entry.messages;
-  const runs = runsOf(kept, prior, gap);
+  const runs = runsOf(dropJumps(entry.messages, prior, gap), prior, gap);
   const made: Transition[] = [];
   let last = prior?.at;
   for (const [i, run] of runs.entries()) {

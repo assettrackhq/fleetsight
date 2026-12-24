@@ -1,4 +1,4 @@
-import { SENSOR_ICONS, SENSOR_TONES } from '@routly/contract';
+import { SENSOR_ICONS, SENSOR_TONES } from '@routly/contract/plain';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setMeasurement } from '@/format';

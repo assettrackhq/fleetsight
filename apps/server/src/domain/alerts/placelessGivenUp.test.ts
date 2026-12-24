@@ -7,14 +7,13 @@ vi.mock('../../adapters/engine/feed.js', async (original) => {
   return { ...real, lastFixBefore: vi.fn(real.lastFixBefore) };
 });
 const failedHeardStarts = vi.hoisted(() => new Set<string>());
-vi.mock('../../adapters/engine/replayStore.js', async (original) => {
-  const real = await original<typeof import('../../adapters/engine/replayStore.js')>();
+vi.mock('../../adapters/engine/heardStart.js', async (original) => {
+  const real = await original<typeof import('../../adapters/engine/heardStart.js')>();
   return {
     ...real,
-    recomputeStart: vi.fn(async (...args: Parameters<typeof real.recomputeStart>) => {
-      if (failedHeardStarts.has(args[0]) && args[4] === 'heard')
-        throw new Error('heard start failed');
-      return real.recomputeStart(...args);
+    planHeard: vi.fn(async (...args: Parameters<typeof real.planHeard>) => {
+      if (failedHeardStarts.has(args[0].id)) throw new Error('heard start failed');
+      return real.planHeard(...args);
     }),
   };
 });

@@ -7,7 +7,7 @@ import { eq, or, sql } from 'drizzle-orm';
 import { createApiKey } from '../access/apikey.js';
 import { dropPasskeysOf } from '../access/passkeys.js';
 import { stopTwoFactor } from '../access/twofactor.js';
-import { requestReplay, serially } from '../adapters/engine/index.js';
+import { requestReplay, serially, unitLane } from '../adapters/engine/index.js';
 import { hashPassword, randomPassword } from '../auth/password.js';
 import { endOtherSessions } from '../auth/session.js';
 import { env } from '../config/env.js';
@@ -178,7 +178,9 @@ export async function askRecompute(
   if (!unit) return { ok: false, why: `no unit is called ${word} here` };
   if (other) return { ok: false, why: `${found.length} units go by ${word}; name one by its id` };
   /// From the epoch: the sweep holds every recompute to the install's retention.
-  await withOrg(unit.org, () => serially(() => requestReplay(unit.id, new Date(0))));
+  await withOrg(unit.org, () =>
+    serially(unitLane(unit.id), () => requestReplay(unit.id, new Date(0))),
+  );
   return { ok: true, name: unit.name };
 }
 
