@@ -2,6 +2,7 @@
 // Cancel, Escape, the close button and a click outside all leave the stored value alone.
 
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { say } from '@/api';
 import { ChevronRight } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -91,9 +92,23 @@ export function EditDialog({
   const formId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  // It can be closed while its save is on the way, and its row opened again: an answer that comes
+  // after that leaves the new dialog alone, and a refusal is said where it can still be seen.
   const settle = (result: unknown) => {
-    setBusy(false);
     const failed = stopped(result);
+    if (!here.current) {
+      if (failed !== null)
+        say(m.common_receipt_not_saved({ name: title, reason: failed }), { failed: true });
+      return;
+    }
+    setBusy(false);
     if (failed !== null) setError(failed);
     else onClose();
   };
@@ -109,12 +124,7 @@ export function EditDialog({
     }
     if (result instanceof Promise) {
       setBusy(true);
-      result.then(settle, (failed: unknown) => {
-        setBusy(false);
-        setError(
-          failed instanceof Error && failed.message ? failed.message : m.common_error_save(),
-        );
-      });
+      result.then(settle, (failed: unknown) => settle(failed instanceof Error ? failed : false));
     } else {
       settle(result);
     }

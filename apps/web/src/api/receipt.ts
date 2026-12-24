@@ -11,6 +11,8 @@ export type Receipt = {
   times: number;
   /** Puts back what the write did; the bubble offers it until it goes. */
   undo?: () => void;
+  /** A refusal nothing else on the screen can show. */
+  failed?: boolean;
   /** A task still running: `null` for one that cannot say how far it is, else 0 to 1. */
   part?: number | null;
 };
@@ -26,12 +28,13 @@ function show(next: Receipt | null) {
   for (const hear of hearing) hear();
 }
 
-export function say(text: string | null, options: { undo?: () => void } = {}) {
+export function say(text: string | null, options: { undo?: () => void; failed?: boolean } = {}) {
   if (!text) return show(null);
   // The same plain line again while it is up counts up; a bubble with Undo is always its own.
   const again =
     receipt &&
     receipt.text === text &&
+    receipt.failed === options.failed &&
     !receipt.undo &&
     !options.undo &&
     receipt.part === undefined;
@@ -40,6 +43,7 @@ export function say(text: string | null, options: { undo?: () => void } = {}) {
     n: ++bubbles,
     times: again && receipt ? receipt.times + 1 : 1,
     ...(options.undo ? { undo: options.undo } : {}),
+    ...(options.failed ? { failed: true } : {}),
   });
 }
 
