@@ -39,6 +39,8 @@ export type HeardState = {
   cuts?: Cuts;
   /// Where the heard thread starts over on its own, before it has a cursor there.
   from?: string;
+  /// The candidate start whose memory probe let this thread rewrite its hole.
+  holeStart?: string;
   /// The newest fix the thread heard, when no later fix had yet said whether it jumps.
   held?: string;
   /// Until the recompute begins, a message each alert hears up to its moment may continue an episode
@@ -83,6 +85,9 @@ export type Pending = {
   failures?: number;
   givenUp?: boolean;
   began?: string;
+  /// The candidate start whose memory probe let this recompute rewrite its hole.
+  holeStart?: string;
+
   cuts?: Cuts;
   live?: string;
   liveFrom?: string;

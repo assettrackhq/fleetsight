@@ -6,7 +6,7 @@ import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { alertSlug } from './alerts.js';
 import { madeFrom, writingFrom } from './cuts.js';
-import { feederIn, feedVehicle, lastFixBefore, type Pending } from './feed.js';
+import { type Feeder, feederIn, feedVehicle, lastFixBefore, type Pending } from './feed.js';
 import { fixOf } from './fixJumps.js';
 import type { Turn } from './heardTurn.js';
 import { judgeJumps, saveHeldJumps } from './heldJumps.js';
@@ -28,23 +28,34 @@ export const planPlaced = (turn: Turn, row: Pending, at: Date): Promise<Plan> =>
 /// Drops what the thread rewrites and answers the row with its first chunk's place in it. Run in a
 /// transaction: what was dropped is gone, so a chunk that fails after it resumes rather than starts
 /// again.
-export async function beginPlaced(turn: Turn, row: Pending, plan: Plan): Promise<Pending> {
+export async function beginPlaced(
+  turn: Turn,
+  row: Pending,
+  plan: Plan,
+  dry?: Feeder,
+): Promise<Pending> {
   const { unit } = turn;
   const { start, cuts, memory } = plan;
   const prior = (await lastFixBefore(unit.ident, start))?.at.toISOString() ?? null;
   const next = start.toISOString();
-  await dropThread(db, unit.id, start, [...slugsOf(turn)], 'placed', cuts);
-  if (memory.last)
-    await db.insert(calcState).values({ deviceKey: unit.id, name: ZONE_MEMORY, state: memory });
+  if (!dry) {
+    await dropThread(db, unit.id, start, [...slugsOf(turn)], 'placed', cuts);
+    if (memory.last)
+      await db.insert(calcState).values({ deviceKey: unit.id, name: ZONE_MEMORY, state: memory });
+  }
   const begun: Pending = { ...row, next, after: false, held: false, prior, began: next, cuts };
-  await saved(unit.id, begun);
+  if (!dry) await saved(unit.id, begun);
   return begun;
 }
 
 /// Feeds the chunk the row points at and answers the row for the next; nothing when no fix is left.
 /// Between chunks the last kept fix is the next one's prior, and a fix still held back for a jump is
 /// read again at the head of the next, so the chunks keep and cut exactly what one pass would.
-export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending | undefined> {
+export async function feedPlaced(
+  turn: Turn,
+  pending: Pending,
+  dry?: Feeder,
+): Promise<Pending | undefined> {
   const { unit, now, run, covering } = turn;
   const { id: vehicleId, ident, settings } = unit;
   const { next = pending.from, after = false, held = false, prior: priorAt = null } = pending;
@@ -84,7 +95,7 @@ export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending 
     : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
   const slugs = slugsOf(turn);
-  const thread = threadFeeder(feederIn(run), (_id, slug) => !slugs.has(slug));
+  const thread = threadFeeder(dry ?? feederIn(run), (_id, slug) => !slugs.has(slug));
   const row: Pending = {
     ...pending,
     next: cursor,
@@ -97,6 +108,11 @@ export async function feedPlaced(turn: Turn, pending: Pending): Promise<Pending 
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
   /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
+  /// A memory probe does the engine's work, but writes no interval, state, firing or cursor.
+  if (dry) {
+    await feedVehicle({ ...entry, messages }, prior, settings, thread);
+    return row;
+  }
   await db.transaction(async () => {
     const feeder = cuts ? writingFrom(thread, cuts) : thread;
     const made = await feedVehicle({ ...entry, messages }, prior, settings, feeder);

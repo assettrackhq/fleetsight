@@ -9,16 +9,21 @@ import { failed } from '../../infra/log.js';
 import { mapLimit } from '../../infra/mapLimit.js';
 import { alertsFor, isHeard } from './alerts.js';
 import type { Cuts } from './cuts.js';
-import { type Pending, pendingReplays, REPLAY } from './feed.js';
+import { type Feeder, type Pending, pendingReplays, REPLAY } from './feed.js';
 import { beginHeard, feedHeardChunk, planHeardTurn, type Turn } from './heardTurn.js';
 import { heardPair } from './judged.js';
 import { serially, unitLane } from './lanes.js';
 import { beginPlaced, feedPlaced, planPlaced } from './placedTurn.js';
 import { type Hole, holeOf, isPast, settleHole, startsAround } from './replayHole.js';
+import { aroundHole, forgetHoleProbe, memoryStart } from './replayProbe.js';
 import { failedTurn, retentionFloor, saved } from './replayStore.js';
-import { forgetReplaySpans, forgetSpans } from './spans.js';
+import { forgetReplaySpans } from './spans.js';
 import type { Thread } from './thread.js';
 import { tripSettingsOf } from './tripSettings.js';
+import { ZONE_MEMORY, type ZoneMemory } from './zoneMemory.js';
+
+/// The common plan fields, plus the placed thread's restored zone memory.
+type WayPlan = { start: Date; cuts: Cuts; memory?: ZoneMemory };
 
 /// How one thread of a recompute goes, for the steps the two share.
 type Way = {
@@ -26,9 +31,12 @@ type Way = {
   from: (row: Pending) => string;
   cuts: (row: Pending) => Cuts | undefined;
   cursor: (row: Pending) => { next?: string; after?: boolean };
-  /// Where the thread would start from a moment, as the step that begins it there.
-  plan: (turn: Turn, row: Pending, at: Date) => Promise<(row: Pending) => Promise<Pending>>;
-  feed: (turn: Turn, row: Pending) => Promise<Pending | undefined>;
+  plan: (turn: Turn, row: Pending, at: Date) => Promise<WayPlan>;
+  begin: (turn: Turn, row: Pending, plan: WayPlan, dry?: Feeder) => Promise<Pending>;
+  feed: (turn: Turn, row: Pending, dry?: Feeder) => Promise<Pending | undefined>;
+  holeStart: (row: Pending) => string | undefined;
+  /// Proves a candidate without starting its durable write yet.
+  proved: (row: Pending, at: Date, requested: Date) => Pending;
 };
 
 const WAYS: Record<Thread, Way> = {
@@ -36,21 +44,33 @@ const WAYS: Record<Thread, Way> = {
     from: (row) => row.from,
     cuts: (row) => row.cuts,
     cursor: (row) => row,
-    plan: async (turn, row, at) => {
-      const plan = await planPlaced(turn, row, at);
-      return (now) => beginPlaced(turn, now, plan);
-    },
+    plan: planPlaced,
+    begin: (turn, row, plan, dry) =>
+      beginPlaced(turn, row, { ...plan, memory: plan.memory ?? {} }, dry),
     feed: feedPlaced,
+    holeStart: (row) => row.holeStart,
+    proved: (row, at, requested) => ({
+      ...row,
+      from: at.toISOString(),
+      holeStart: requested.toISOString(),
+    }),
   },
   heard: {
     from: (row) => row.heard?.from ?? row.from,
     cuts: (row) => row.heard?.cuts,
     cursor: (row) => row.heard ?? {},
-    plan: async (turn, row, at) => {
-      const plan = await planHeardTurn(turn, row, at);
-      return (now) => beginHeard(turn, now, plan);
-    },
-    feed: (turn, row) => feedHeardChunk(turn, row),
+    plan: planHeardTurn,
+    begin: beginHeard,
+    feed: (turn, row, dry) => feedHeardChunk(turn, row, false, dry),
+    holeStart: (row) => row.heard?.holeStart,
+    proved: (row, at, requested) => ({
+      ...row,
+      heard: {
+        ...heardPair(row),
+        from: at.toISOString(),
+        holeStart: requested.toISOString(),
+      },
+    }),
   },
 };
 
@@ -60,49 +80,49 @@ const askedOn = (thread: Thread, { floor }: Turn, row: Pending): Date => {
 };
 
 /**
- * Begins a thread with a hole (`replayHole.ts`) and goes past the hole's end in one transaction.
- * What made the last recompute fail may still be there, and then nothing is dropped: the turn tries
- * the next later start, and the hole stays for the next ask.
+ * Proves one thread can get past its hole in memory, one chunk a turn and two across all candidates.
+ * Only then is its candidate saved for a normal durable recompute. No interval or state is dropped
+ * while a lasting failure is tried, and the hole stays for the next ask until a real chunk passes it.
  */
 async function beginAround(
   thread: Thread,
   hole: Hole,
   turn: Turn,
   pending: Pending,
-): Promise<void> {
-  const { plan, feed, cuts, cursor } = WAYS[thread];
+): Promise<Pending | undefined> {
+  const { plan, feed, begin, cuts, cursor, proved } = WAYS[thread];
   const vehicleId = turn.unit.id;
-  const asked = askedOn(thread, turn, pending);
-  let error: unknown;
-  for (const at of startsAround(hole, cuts(pending), asked)) {
-    try {
-      const begin = await plan(
-        turn,
-        pending,
-        new Date(Math.max(at.getTime(), turn.floor.getTime())),
-      );
-      // note: one transaction from the start to the hole's end, long when two far apart holes were
-      // joined; keep a list of holes if that shows.
-      await db.transaction(async () => {
-        let row = await feed(turn, await begin(pending));
-        while (row && !isPast(hole, cursor(row))) row = await feed(turn, row);
-        await settleHole(vehicleId, thread, hole, at, asked);
-      });
-      return;
-    } catch (err) {
-      /// The spans moved with the chunks that were rolled back.
-      forgetSpans(vehicleId, thread === 'heard' ? 'heard' : 'replay');
-      failed('recompute of a unit around its hole', err, { vehicleId, from: at.toISOString() });
-      error = err;
-    }
-  }
-  throw error;
+  return await aroundHole(
+    vehicleId,
+    thread,
+    hole,
+    startsAround(hole, cuts(pending), askedOn(thread, turn, pending)).map((requested) => ({
+      requested,
+      at: new Date(Math.max(requested.getTime(), turn.floor.getTime())),
+    })),
+    pending,
+    {
+      cursor,
+      plan: (at) => plan(turn, pending, at),
+      dry: async (planned) => {
+        const feeder = await memoryStart(turn.run, vehicleId, turn.heard, thread);
+        if (planned.memory?.last)
+          await feeder.context.states.setBatch([
+            { deviceKey: vehicleId, calculatorName: ZONE_MEMORY, state: planned.memory },
+          ]);
+        return { pending: await begin(turn, pending, planned, feeder), feeder };
+      },
+      feed: (row, feeder) => feed(turn, row, feeder),
+      proved: (at, requested) => proved(pending, at, requested),
+    },
+  );
 }
 
 /// Which of the row's threads have yet to begin.
 function unbegun(row: Pending, hasHeard: boolean): Thread[] {
-  const placed = !row.heardOnly && row.next === undefined && !row.givenUp;
-  const heard = hasHeard && row.heard?.next === undefined && !row.heard?.givenUp;
+  const placed = !row.heardOnly && row.next === undefined && !row.givenUp && !row.holeStart;
+  const heard =
+    hasHeard && row.heard?.next === undefined && !row.heard?.givenUp && !row.heard?.holeStart;
   return [
     ...(placed ? (['placed'] as const) : []),
     ...(heard && (placed || row.heardOnly || row.heard?.from) ? (['heard'] as const) : []),
@@ -118,9 +138,9 @@ async function backToHole(row: Pending, vehicleId: string): Promise<Pending> {
   const { next, cuts, heard } = row;
   const left = async (thread: Thread) => (await holeOf(vehicleId, thread)) !== undefined;
   let back = row;
-  if (heard?.next && !heard.cuts && !heard.givenUp && (await left('heard')))
+  if (heard?.next && !heard.cuts && !heard.givenUp && !heard.holeStart && (await left('heard')))
     back = { ...back, heard: { ...heard, from: heard.next, next: undefined, after: undefined } };
-  if (next && !cuts && !row.givenUp && !row.heardOnly && (await left('placed')))
+  if (next && !cuts && !row.givenUp && !row.holeStart && !row.heardOnly && (await left('placed')))
     back = { ...back, from: next, next: undefined, after: undefined };
   return back;
 }
@@ -133,7 +153,11 @@ type At = { ask?: string; thread?: Thread };
 async function beginThreads(turn: Turn, asked: Pending, on: At): Promise<Pending | undefined> {
   const pending = await backToHole(asked, turn.unit.id);
   const waiting = unbegun(pending, turn.heard.length > 0);
-  if (waiting.length === 0) return pending;
+  /// The marker also lives until the durable cursor settles the hole; only an unbegun proof starts.
+  const proved = (['placed', 'heard'] as const).filter(
+    (one) => WAYS[one].holeStart(pending) && WAYS[one].cursor(pending).next === undefined,
+  );
+  if (waiting.length === 0 && proved.length === 0) return pending;
   const holes = new Map<Thread, Hole>();
   for (const thread of waiting) {
     const hole = await holeOf(turn.unit.id, thread);
@@ -144,23 +168,26 @@ async function beginThreads(turn: Turn, asked: Pending, on: At): Promise<Pending
     waiting.length === 2
       ? { ...pending, heard: { ...heardPair(pending), from: WAYS.heard.from(pending) } }
       : pending;
-  const begins: [Thread, (row: Pending) => Promise<Pending>][] = [];
-  for (const thread of waiting.filter((one) => !holes.has(one))) {
+  const begins: [Thread, WayPlan][] = [];
+  for (const thread of [...proved, ...waiting.filter((one) => !holes.has(one))]) {
     on.thread = thread;
     begins.push([thread, await WAYS[thread].plan(turn, row, askedOn(thread, turn, row))]);
   }
   row = await db.transaction(async () => {
     let next = row;
-    for (const [thread, begin] of begins) {
+    for (const [thread, plan] of begins) {
       on.thread = thread;
-      next = await begin(next);
+      next = await WAYS[thread].begin(turn, next, plan);
     }
     return next;
   });
   const [around] = waiting.filter((one) => holes.has(one));
   if (!around) return row;
   on.thread = around;
-  await beginAround(around, holes.get(around) as Hole, turn, row);
+  /// Keep the other thread's unrealized start while this one's memory probe spans several turns.
+  await saved(turn.unit.id, row);
+  const preparing = await beginAround(around, holes.get(around) as Hole, turn, row);
+  if (preparing) await saved(turn.unit.id, preparing);
   return undefined;
 }
 
@@ -192,6 +219,7 @@ async function step(
     .where(eq(vehicle.id, vehicleId));
   const finished = async () => {
     await saved(vehicleId, null);
+    forgetHoleProbe(vehicleId);
     forgetReplaySpans(vehicleId);
     return false;
   };
@@ -223,6 +251,11 @@ async function step(
       thread === 'placed'
         ? await feedPlaced(turn, row)
         : await feedHeardChunk(turn, row, placedDone);
+    /// Settling follows the real recompute, not the memory proof that permitted it to start.
+    const holeStart = WAYS[thread].holeStart(row);
+    const hole = holeStart && (await holeOf(vehicleId, thread));
+    if (holeStart && hole && (!fed || isPast(hole, WAYS[thread].cursor(fed))))
+      await settleHole(vehicleId, thread, hole, new Date(holeStart), askedOn(thread, turn, row));
     if (fed) return true;
     /// A held fix is read again once another confirms it, so its cursor stays.
     if (thread === 'placed') placedDone = !row.held;
@@ -259,6 +292,7 @@ export async function runReplays(now = new Date(), run?: RunSettings): Promise<n
         );
         return { vehicleId, outcome: more ? 'more' : 'done' };
       } catch (err) {
+        forgetHoleProbe(vehicleId);
         await serially(unitLane(vehicleId), () =>
           failedTurn(vehicleId, on.ask, err, now, on.thread),
         ).catch((again: unknown) =>
