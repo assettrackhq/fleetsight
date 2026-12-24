@@ -19,6 +19,7 @@ import { addUnit } from '../domain/fleet/index.js';
 import { retrySetAside } from '../domain/ingest/index.js';
 import {
   addPerson,
+  emailTaken,
   lockPerson,
   personByEmail,
   personOrg,
@@ -93,10 +94,9 @@ export async function seedOwner(asked: {
   const email = (asked.email ?? 'owner@localhost').trim().toLowerCase();
   if (!email.includes('@') || /\s/.test(email))
     throw new Error(`${asked.email} is not an email address`);
-  const existing = await personByEmail(email);
 
   let password: string | null = null;
-  if (!existing) {
+  if (!(await emailTaken(email))) {
     password = asked.password ?? randomPassword();
     if (password.length < PASSWORD_MIN) {
       throw new Error(`a password of at least ${PASSWORD_MIN} characters`);

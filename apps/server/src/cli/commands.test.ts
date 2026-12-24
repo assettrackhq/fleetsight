@@ -14,8 +14,11 @@ const { pendingReplays } = await import('../adapters/engine/index.js');
 const { checkPassword } = await import('../auth/password.js');
 const { readApiKey } = await import('../access/apikey.js');
 const { db } = await import('../db/client.js');
+const { acrossOrgs } = await import('../db/org.js');
 const { personByEmail } = await import('../domain/people/index.js');
-const { apiKey, audit, event, session, user, vehicle } = await import('../db/schema.js');
+const { apiKey, audit, event, organization, session, user, vehicle } = await import(
+  '../db/schema.js'
+);
 
 it('reads a command line into a command, its words and its flags', () => {
   expect(parse(['key', 'issue', 'Nightly digest', '--owner', 'ops@example.com'])).toEqual({
@@ -146,4 +149,23 @@ it('asks a recompute of a unit by its id, ident or name, and refuses a shared na
   const shared = await askRecompute('TWIN');
   expect(shared).toMatchObject({ ok: false, why: expect.stringContaining('2 units') });
   expect(await pendingReplays(['v-twin-a', 'v-twin-b'])).toEqual(new Map());
+});
+
+it('leaves the owner of a deleted organization alone when it is run again', async () => {
+  const asked = { email: 'kept@example.com' };
+  expect((await seedOwner(asked)).password).not.toBeNull();
+  const people = async () => (await db.select({ id: user.id }).from(user)).length;
+  const before = await people();
+  await acrossOrgs(() => db.update(organization).set({ deletedAt: new Date() }));
+  try {
+    expect(await seedOwner(asked)).toEqual({
+      email: 'kept@example.com',
+      password: null,
+      vehicle: null,
+    });
+    expect(await people()).toBe(before);
+    expect(await personByEmail('kept@example.com')).toBeUndefined();
+  } finally {
+    await acrossOrgs(() => db.update(organization).set({ deletedAt: null }));
+  }
 });
