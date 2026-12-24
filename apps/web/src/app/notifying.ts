@@ -36,6 +36,16 @@ export function setNotifying(change: Partial<Notifying>) {
   later = setTimeout(send, SETTLE_MS);
 }
 
+/**
+ * A change shown only once the server holds it, for a dialog that waits for the answer. Afterwards
+ * the whole row goes once more, because a switch pressed meanwhile was sent without this change.
+ */
+export async function saveNotifying(change: Partial<Notifying>): Promise<void> {
+  await api.put('/auth/notifying', { ...want, ...change });
+  // Signed out while it was on the way: the next person's row is not this one.
+  if (kept !== undefined) setNotifying(change);
+}
+
 /// From `me`. A null row is somebody who never opened the screen: the plain set is what the
 /// install already behaves as, so it is shown rather than written.
 export function adoptNotifying(saved: Notifying | null) {

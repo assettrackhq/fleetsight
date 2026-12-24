@@ -17,11 +17,11 @@ export const nightHours = (): QuietHours => ({
 
 function QuietDialog({
   quiet,
-  onChange,
+  onSave,
   close,
 }: {
   quiet: QuietHours | null;
-  onChange: (next: QuietHours | null) => void;
+  onSave: (next: QuietHours | null) => Promise<void>;
   close: () => void;
 }) {
   const [draft, setDraft] = useState<QuietHours | null>(quiet);
@@ -32,7 +32,7 @@ function QuietDialog({
       title={m.settings_field_quiet_hours()}
       onClose={close}
       ready={changed && valid}
-      onSave={() => onChange(draft)}
+      onSave={() => onSave(draft)}
     >
       <Switch
         checked={draft !== null}
@@ -73,10 +73,10 @@ function QuietDialog({
 
 export function QuietRow({
   quiet,
-  onChange,
+  onSave,
 }: {
   quiet: QuietHours | null;
-  onChange: (next: QuietHours | null) => void;
+  onSave: (next: QuietHours | null) => Promise<void>;
 }) {
   return (
     <DialogRow
@@ -84,7 +84,7 @@ export function QuietRow({
       label={m.settings_field_quiet_hours()}
       value={quiet ? `${quiet.from}–${quiet.to}` : m.common_badge_off()}
     >
-      {(close) => <QuietDialog quiet={quiet} onChange={onChange} close={close} />}
+      {(close) => <QuietDialog quiet={quiet} onSave={onSave} close={close} />}
     </DialogRow>
   );
 }
