@@ -10563,6 +10563,71 @@
       }
     },
     "/v1/sensor-templates/{id}/apply": {
+      "get": {
+        "summary": "The own sensors that putting this unit group on the template would remove. Changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The group that would follow the template."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplateGroupLoss"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "sensors.write"
+      },
       "post": {
         "summary": "Put every current member of a unit group on this template, with the same clash handling and one audit row per unit as applying it one by one. One refusal leaves every member unchanged.",
         "parameters": [
@@ -23913,6 +23978,43 @@
           "groupId": {
             "type": "string",
             "description": "The current members of this group follow it."
+          }
+        },
+        "required": ["groupId"],
+        "additionalProperties": false
+      },
+      "SensorTemplateGroupLoss": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "units": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["name", "units"],
+              "additionalProperties": false
+            },
+            "description": "The units' own sensors the template's take the place of, each with how many units lose it."
+          }
+        },
+        "required": ["removed"],
+        "additionalProperties": false
+      },
+      "SensorTemplateGroupQuery": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "description": "The group that would follow the template."
           }
         },
         "required": ["groupId"],

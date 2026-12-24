@@ -12,6 +12,8 @@ import {
   TYPE_ICON,
   templateSensors,
 } from '@routly/contract';
+import { clashes } from '@/screens/unit/sensors/follow';
+import { unitGroups } from './fixtures/units';
 import { ownSensors, parametersOf, sensorConfigAnswer } from './sensors';
 
 const entry = (
@@ -155,6 +157,7 @@ export function sensorTemplatesAnswer(
   part: string | undefined,
   entryId: string | undefined,
   body: Record<string, unknown>,
+  query = new URLSearchParams(),
 ): unknown {
   if (!id && method === 'GET')
     return {
@@ -186,6 +189,13 @@ export function sensorTemplatesAnswer(
     }
     if (method === 'PATCH') t.name = String(body.name ?? t.name).trim();
     return t;
+  }
+  if (part === 'apply' && method === 'GET') {
+    const units = new Map<string, number>();
+    for (const unitId of unitGroups.find((g) => g.id === query.get('groupId'))?.unitIds ?? [])
+      for (const name of clashes(ownSensors(unitId), t))
+        units.set(name, (units.get(name) ?? 0) + 1);
+    return { removed: [...units].map(([name, on]) => ({ name, units: on })) };
   }
   if (part !== 'entries') return undefined;
   if (!entryId && method === 'POST') {

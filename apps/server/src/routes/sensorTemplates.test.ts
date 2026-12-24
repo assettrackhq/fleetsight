@@ -470,6 +470,42 @@ it('applies to every group member with the per-unit clash handling and audit row
   ]);
 });
 
+it('names what applying to a group removes, detached sensors included, and removes just that', async () => {
+  const t = await template('Loss set');
+  await json('POST', `/v1/sensor-templates/${t.id}/entries`, entry('Loss fuel', ['ain.0']), 201);
+  for (const id of ['la', 'lb', 'lc']) await unit(id);
+  await group('losers', ['la', 'lb', 'lc']);
+  const loss = async () =>
+    (
+      await json<{ removed: { name: string; units: number }[] }>(
+        'GET',
+        `/v1/sensor-templates/${t.id}/apply?groupId=losers`,
+      )
+    ).removed;
+  expect(await loss()).toEqual([]);
+
+  const own = { name: 'Loss fuel', type: 'custom', formula: 'ain.1' };
+  await json('POST', '/v1/vehicles/la/sensors/config', own, 201);
+  await follow('lb', t.id);
+  const theirs = (await config('lb')).sensors.find((s) => s.name === 'Loss fuel');
+  await json('POST', `/v1/vehicles/lb/sensors/config/${theirs?.id}/detach`);
+  await follow('lc', t.id);
+  const told = await loss();
+  expect(told).toEqual([{ name: 'Loss fuel', units: 2 }]);
+
+  expect((await applyGroup(t.id, 'losers')).status).toBe(200);
+  const removed = (await opsOf('template.apply'))
+    .slice(-3)
+    .map((r) => [r.target, (r.detail as { removed: string[] }).removed]);
+  expect(Object.fromEntries(removed)).toEqual({ la: ['Loss fuel'], lb: ['Loss fuel'], lc: [] });
+  expect(await loss()).toEqual([]);
+
+  const path = `/v1/sensor-templates/${t.id}/apply`;
+  expect((await send('GET', `${path}?groupId=nope`)).status).toBe(404);
+  expect((await send('GET', '/v1/sensor-templates/nope/apply?groupId=losers')).status).toBe(404);
+  expect((await send('GET', `${path}?groupId=losers`, undefined, asViewer)).status).toBe(403);
+});
+
 it('applies to an empty group without writing an audit row', async () => {
   const t = await template('Empty group set');
   await group('empty-trucks', []);
