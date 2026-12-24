@@ -27,7 +27,7 @@ it('shows a unit beside the field and names the input with it as its description
   );
   expect(html).toContain('km/h');
   const described = html.match(/aria-describedby="([^"]+)"/)?.[1];
-  expect(described).toBeTruthy();
+  if (!described) throw new Error('the field has no unit description');
   expect(html).toContain(`id="${described}"`);
   expect(html).toMatch(/<input[^>]*aria-label="Above"/);
 });

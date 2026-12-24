@@ -100,7 +100,7 @@ it('does not repaint a pending look once the canvas shows a newer one', async ()
   paintVehicle(el, lookA);
   paintVehicle(el, lookB);
   const shown = puts[0];
-  expect(shown).toBeDefined();
+  if (!shown) throw new Error('the first paint put no image on the canvas');
 
   ctl.loads.get('van')?.resolve(model());
   await tick();

@@ -9,15 +9,23 @@ const base = { key: 'k', label: 'Door', type: 'customDigital', unit: '', icon: '
 afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 describe('sensor look', () => {
-  it('has a glyph for every icon and a class for every tone', () => {
-    for (const name of SENSOR_ICONS) expect(SENSOR_GLYPH[name]).toBeTruthy();
+  it('maps every contract icon to a glyph and every tone to its classes', () => {
+    expect(Object.keys(SENSOR_GLYPH).sort()).toEqual([...SENSOR_ICONS].sort());
+    expect(Object.keys(TONE_TEXT).sort()).toEqual([...SENSOR_TONES].sort());
+    expect(Object.keys(TONE_DOT).sort()).toEqual([...SENSOR_TONES].sort());
     for (const tone of SENSOR_TONES) {
-      expect(TONE_TEXT[tone]).toBeTypeOf('string');
-      expect(TONE_DOT[tone]).toBeTypeOf('string');
+      expect(TONE_TEXT[tone]).toMatch(/^text-/);
+      expect(TONE_DOT[tone]).toMatch(/^bg-/);
+    }
+    for (const icon of SENSOR_ICONS) {
+      const html = renderToStaticMarkup(
+        <SensorValue reading={{ ...base, icon, value: '1', at: null, state: null, raw: 1 }} />,
+      );
+      expect(html).toContain('lucide-');
     }
   });
 
-  it('shows the state word, else the value, and N/A for none', () => {
+  it('draws the icon and tone, and shows the state word, else N/A', () => {
     const open = renderToStaticMarkup(
       <SensorValue
         reading={{
@@ -31,6 +39,7 @@ describe('sensor look', () => {
       />,
     );
     expect(open).toContain('Open');
+    expect(open).toContain('lucide-door-closed');
     expect(open).toContain(TONE_TEXT.red);
     const none = renderToStaticMarkup(
       <SensorValue reading={{ ...base, value: 'N/A', at: null, state: null, raw: null }} />,

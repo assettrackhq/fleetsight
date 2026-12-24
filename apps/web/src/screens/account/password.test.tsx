@@ -56,6 +56,6 @@ it('offers to turn it off while it is on', () => {
 it('ties the footer button to the form, so Enter in a field submits', () => {
   const html = renderToStaticMarkup(<PasswordDialog onClose={() => {}} />);
   const id = html.match(/<form id="([^"]+)"/)?.[1];
-  expect(id).toBeTruthy();
+  if (!id) throw new Error('the dialog has no named form');
   expect(html).toMatch(new RegExp(`<button type="submit"[^>]* form="${id}"`));
 });

@@ -46,8 +46,7 @@ test('a unit is in the zones its fix is inside, counting every part and no hole'
 
 test('the demo depot holds the unit parked on it', () => {
   const depot = zones.find((z) => z.id === 'z1');
-  expect(depot).toBeDefined();
-  if (depot?.shape.kind !== 'circle') return;
+  if (depot?.shape.kind !== 'circle') throw new Error('the demo depot is not a circle');
   expect(withZones(at(depot.shape.lat, depot.shape.lon)).zones.map((z) => z.id)).toEqual(['z1']);
 });
 

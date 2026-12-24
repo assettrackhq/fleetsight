@@ -24,7 +24,7 @@ describe('Row', () => {
       </Row>,
     );
     const target = forOf(html);
-    expect(target).toBeTruthy();
+    if (!target) throw new Error('the row has no caption target');
     expect(idOf(html)).toBe(target);
   });
 
