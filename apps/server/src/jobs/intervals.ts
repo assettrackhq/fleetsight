@@ -130,20 +130,32 @@ async function sweepByGap(now: Date, run?: RunSettings): Promise<SweepResult> {
   return total;
 }
 
-/// When the sweeps last ran, kept beside the engine's states so a restart still knows how long the
-/// server was away; what the clock closes was found no earlier than that.
+/// When the sweeps last ran and the first successful sweep of their current uninterrupted run, kept
+/// beside the engine's states so a restart still knows how long the server was away; what the clock
+/// closes was found no earlier than the last sweep, and no cadence is assumed across missed sweeps.
 /// Keyed by organisation: the key is unique across the table, and each organisation sees only its
 /// own row.
 const lastSweepKey = () => ({ deviceKey: `sweep:${currentOrg()}`, name: 'sweep' });
 
-async function lastSweep(now: Date): Promise<Date> {
+async function sweepEvidence(now: Date): Promise<{ last: Date; since: Date }> {
   const key = lastSweepKey();
   const [row] = await db
     .select({ state: calcState.state })
     .from(calcState)
     .where(and(eq(calcState.deviceKey, key.deviceKey), eq(calcState.name, key.name)));
-  const at = (row?.state as { at?: string } | undefined)?.at;
-  return at ? new Date(at) : new Date(now.getTime() - limits.units.sweepEvery);
+  const state = row?.state as { at?: string; since?: string } | undefined;
+  const at = state?.at ? new Date(state.at) : undefined;
+  const every = limits.units.sweepEvery;
+  /// With no row yet, the previous cadence point is the last sweep the old fallback assumed.
+  if (!at) {
+    const last = new Date(now.getTime() - every);
+    return { last, since: last };
+  }
+  const since = new Date(state?.since ?? 0);
+  /// A gap past one cadence means at least one sweep did not run; the current sweep starts a new run
+  /// of successful sweeps, so earlier cadence points cannot be assumed to have run.
+  const missed = Math.floor((now.getTime() - at.getTime()) / every) > 1;
+  return { last: at, since: missed || Number.isNaN(since.getTime()) ? now : since };
 }
 
 export async function runSweeps(
@@ -176,21 +188,23 @@ export async function runSweeps(
     const sweep = await sweepByGap(now, run);
     /// The monitor is stateless between runs, so one for this sweep reads the zone the sweep read.
     const connectivity = await new ConnectivityMonitor(jobContextIn(run)).run(now);
+    const evidence = await sweepEvidence(now);
     await fireTransitions(
       [...sweep.transitions, ...connectivity.transitions],
       now,
-      await lastSweep(now),
+      evidence.last,
       undefined,
       undefined,
       askedAt,
       run,
     );
+    const state = { at: now.toISOString(), since: evidence.since.toISOString() };
     await db
       .insert(calcState)
-      .values({ ...lastSweepKey(), state: { at: now.toISOString() } })
+      .values({ ...lastSweepKey(), state })
       .onConflictDoUpdate({
         target: [calcState.deviceKey, calcState.name],
-        set: { state: { at: now.toISOString() }, updatedAt: new Date() },
+        set: { state, updatedAt: new Date() },
       });
     return { replayed, sweep, connectivity };
   });

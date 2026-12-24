@@ -6,6 +6,7 @@
 // gets no clip. Event moments have other writers besides ingest, so their callers say which check
 // applies.
 import { and, gte, inArray, lte, sql } from 'drizzle-orm';
+import { sweepRunStart } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
@@ -44,12 +45,14 @@ export async function freshLate(
 }
 
 /// Which ends a sweep closed may have been held behind a recompute: an end whose unit had a pending
-/// recompute asked no later than the sweep that would have closed it, on the cadence of the last
-/// sweep, and whose episode has a fired start with no end firing (any status) of the same alert, unit
-/// and zone written at or after that start. An end whose recompute was asked after that sweep, or a
-/// legacy row without an ask time, is not held back. One bounded read covers both edges, from the
-/// earliest beginning to now; the end being written in this batch is not in the table yet and does
-/// not disqualify its own start.
+/// recompute asked no later than the first successful sweep that would have closed it, and whose
+/// episode has a fired start with no end firing (any status) of the same alert, unit and zone written
+/// at or after that start. The cadence runs back from the last successful sweep, but never before
+/// `since`, the first sweep of the current uninterrupted run: a failed or missed sweep cannot make a
+/// closing sweep that never ran. An end whose recompute was asked after that sweep, or a legacy row
+/// without an ask time, is not held back. One bounded read covers both edges, from the earliest
+/// beginning to now; the end being written in this batch is not in the table yet and does not
+/// disqualify its own start.
 export async function waitedSweeps(
   ends: Firing[],
   now: Date,
@@ -57,11 +60,16 @@ export async function waitedSweeps(
   baseAt: (f: Firing) => number,
   lastSweep: number,
 ): Promise<Set<Firing>> {
+  if (ends.length === 0) return new Set();
   const every = limits.units.sweepEvery;
-  const closingSweep = (base: number) => lastSweep - Math.floor((lastSweep - base) / every) * every;
+  const since = (await sweepRunStart(new Date(lastSweep))).getTime();
+  const closingSweep = (base: number) =>
+    Math.max(since, lastSweep - Math.floor((lastSweep - base) / every) * every);
   const candidates = ends.filter((f) => {
     const asked = askedAt.get(f.t.vehicleId);
-    return asked !== undefined && asked.getTime() <= closingSweep(baseAt(f));
+    const base = baseAt(f);
+    const close = closingSweep(base);
+    return asked !== undefined && close - base <= limits.firings.latest && asked.getTime() <= close;
   });
   if (candidates.length === 0) return new Set();
   const from = new Date(
