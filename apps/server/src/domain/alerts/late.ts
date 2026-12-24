@@ -50,7 +50,8 @@ export async function freshLate(
 /// at or after that start. The cadence runs back from the last successful sweep, but never before
 /// `since`, the first sweep of the current uninterrupted run: a failed or missed sweep cannot make a
 /// closing sweep that never ran. An end whose recompute was asked after that sweep, or a legacy row
-/// without an ask time, is not held back. One bounded read covers both edges, from the earliest
+/// without an ask time, is not held back. `sweepSince`, when given, is the current sweep's run
+/// start before runSweeps persists it. One bounded read covers both edges, from the earliest
 /// beginning to now; the end being written in this batch is not in the table yet and does not
 /// disqualify its own start.
 export async function waitedSweeps(
@@ -59,10 +60,11 @@ export async function waitedSweeps(
   askedAt: Map<string, Date>,
   baseAt: (f: Firing) => number,
   lastSweep: number,
+  sweepSince?: Date,
 ): Promise<Set<Firing>> {
   if (ends.length === 0) return new Set();
   const every = limits.units.sweepEvery;
-  const since = (await sweepRunStart(new Date(lastSweep))).getTime();
+  const since = sweepSince?.getTime() ?? (await sweepRunStart(new Date(lastSweep))).getTime();
   const closingSweep = (base: number) =>
     Math.max(since, lastSweep - Math.floor((lastSweep - base) / every) * every);
   const candidates = ends.filter((f) => {

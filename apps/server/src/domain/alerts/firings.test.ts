@@ -13,6 +13,7 @@ const {
   alertFiring,
   calcState,
   interval,
+  ORG,
   telemetry,
   unitGroup,
   unitGroupMember,
@@ -2150,6 +2151,68 @@ it('fires an end at 910 s held back when the 1500 s sweep resumes after the 1200
     ['end', 10, 'fired'],
   ]);
   expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+});
+
+it.each([1_499_999, 1_500_000])(
+  'fires an end at 910 s after a failed 1200 s sweep when the resumed sweep is at %i ms',
+  async (ms) => {
+    const { alertId } = await replayHeldSweptEnd(`end-replay-jitter-${ms}`, 1_300, ms / 1_000, 900);
+    const rows = await firings(alertId);
+    expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+      ['start', -5, 'fired'],
+      ['end', 10, 'fired'],
+    ]);
+    expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+  },
+);
+
+it('keeps a placed end at 910 s late on the resuming sweep while a heard-only recompute waits', async () => {
+  const id = 'heard-only-resuming';
+  await unit(id);
+  await alarmSensor(id);
+  await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: [id], groupIds: [] },
+  });
+  const alertId = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: [id], groupIds: [] },
+  });
+  await send(fixes(id, -5, 10, () => 100, undefined, 1));
+  await send([placeless(id, 20, { 'io.alarm': true })]);
+  expect(await seen(alertId)).toEqual([['start', -5, 'fired']]);
+  vi.setSystemTime(at(1_000));
+  await requestReplay(id, new Date(0), undefined, true);
+  expect((await pendingReplays([id])).get(id)?.heardOnly).toBe(true);
+  await db.insert(calcState).values({
+    deviceKey: `sweep:${ORG}`,
+    name: 'sweep',
+    state: { at: at(5_000).toISOString(), since: at(500).toISOString() },
+  });
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  const now = at(5_600);
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    vi.setSystemTime(now);
+    await runSweeps(now);
+    expect((await pendingReplays([id])).get(id)?.heardOnly).toBe(true);
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+  const rows = await firings(alertId);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', -5, 'fired'],
+    ['end', 10, 'late'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toEqual([]);
+  const [kept] = await db
+    .select({ state: calcState.state })
+    .from(calcState)
+    .where(eq(calcState.name, 'sweep'));
+  expect(kept?.state).toEqual({ at: now.toISOString(), since: now.toISOString() });
 });
 
 it('keeps an end at 910 s late when the first sweep after a long outage is past the latest window', async () => {

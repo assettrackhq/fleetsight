@@ -152,9 +152,10 @@ async function sweepEvidence(now: Date): Promise<{ last: Date; since: Date }> {
     return { last, since: last };
   }
   const since = new Date(state?.since ?? 0);
-  /// A gap past one cadence means at least one sweep did not run; the current sweep starts a new run
-  /// of successful sweeps, so earlier cadence points cannot be assumed to have run.
-  const missed = Math.floor((now.getTime() - at.getTime()) / every) > 1;
+  /// A gap past half again one cadence means at least one sweep did not run even when timer jitter
+  /// lands the resumed tick just before two cadences; the current sweep starts a new run of
+  /// successful sweeps, so earlier cadence points cannot be assumed to have run.
+  const missed = now.getTime() - at.getTime() > every * 1.5;
   return { last: at, since: missed || Number.isNaN(since.getTime()) ? now : since };
 }
 
@@ -197,6 +198,7 @@ export async function runSweeps(
       undefined,
       askedAt,
       run,
+      evidence.since,
     );
     const state = { at: now.toISOString(), since: evidence.since.toISOString() };
     await db
