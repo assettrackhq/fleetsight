@@ -23,7 +23,7 @@ const NOW = new Date('2026-06-15T15:30:00Z');
 vi.useFakeTimers({ toFake: ['Date'], now: NOW });
 
 const { db } = await import('../db/client.js');
-const { user, zone, zoneGroup, zoneGroupZone } = await import('../db/schema.js');
+const { interval, user, zone, zoneGroup, zoneGroupZone } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { fillDemo } = await import('../demo/index.js');
 const { deps } = await import('../ports/index.js');
@@ -120,9 +120,13 @@ const QUERY: Record<string, string> = {
 /// fake timers do not reach, so such a moment is replaced by a placeholder. Every other moment the
 /// code computed from the pinned clock, and is held as it is. A zone made through the domain, as the
 /// demo's depots are, has a random UUID, so each is named by the order it first appears in.
-function settled(json: string) {
+function settled(json: string, intervals: Map<string, string>) {
   const uuids = new Map<string, string>();
   return json
+    .replace(/"(id\d{6})"/g, (all, id: string) => {
+      const name = intervals.get(id);
+      return name ? `"${name}"` : all;
+    })
     .replace(
       /"(createdAt|updatedAt)": "(\d{4}-\d\d-\d\dT[\d:.]+Z)"/g,
       (all, key: string, at: string) => (new Date(at) > NOW ? `"${key}": "<database clock>"` : all),
@@ -132,6 +136,18 @@ function settled(json: string) {
       if (!uuids.has(uuid)) uuids.set(uuid, `<uuid ${uuids.size + 1}>`);
       return uuids.get(uuid) ?? uuid;
     });
+}
+
+/// Units are recomputed side by side and give way to each other by the real clock, so which unit's
+/// trips take the lower ids changes from run to run. An interval is therefore named by its kind, unit
+/// and beginning; every other id is asked for one after another and is held as it is.
+async function intervalNames(): Promise<Map<string, string>> {
+  const rows = await db.select().from(interval);
+  const names = new Map(
+    rows.map((r) => [r.id, `<${r.type} of ${r.vehicleId} from ${r.begin.toISOString()}>`]),
+  );
+  expect(new Set(names.values()).size).toBe(rows.length);
+  return names;
 }
 
 function bodyOf(answer: unknown): unknown {
@@ -222,7 +238,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     answers[route.path] = await read(`${path}?${query}`, cookie);
   }
 
-  await expect(settled(JSON.stringify(answers, sortedKeys, 2))).toMatchFileSnapshot(
-    './__golden__/reads.json',
-  );
+  await expect(
+    settled(JSON.stringify(answers, sortedKeys, 2), await intervalNames()),
+  ).toMatchFileSnapshot('./__golden__/reads.json');
 });
