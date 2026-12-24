@@ -6,9 +6,11 @@ export { readTacho, VERIFIER } from './read.js';
 export {
   linkSync,
   type SyncRefusal,
+  startSync,
   syncCompanies,
   syncOnce,
   syncState,
+  TACHO_SYNC_JOB,
   unlinkSync,
 } from './sync.js';
 export { trackUnit, untrackUnit } from './units.js';

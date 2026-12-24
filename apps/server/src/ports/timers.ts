@@ -9,24 +9,29 @@ export function timerJobs(onError: (name: string, err: unknown) => void): Jobs {
   const timers: NodeJS.Timeout[] = [];
   let stopping = new AbortController();
 
-  const begin = (job: Job): Promise<void> => {
+  const launch = (
+    name: string,
+    work: (signal: AbortSignal) => Promise<unknown>,
+  ): Promise<void> | null => {
     const signal = stopping.signal;
-    if (signal.aborted) return Promise.resolve();
-    /// Through `then`, so a job that throws before its first await is reported like any other.
+    if (signal.aborted) return null;
+    /// Through `then`, so work that throws before its first await is reported like any other.
     const once = Promise.resolve()
-      .then(() => job.run(signal))
+      .then(() => work(signal))
       .then(
         () => undefined,
         (err: unknown) => {
           try {
-            onError(job.name, err);
+            onError(name, err);
           } catch {}
         },
       )
-      .finally(() => running.delete(job.name));
-    running.set(job.name, once);
+      .finally(() => running.delete(name));
+    running.set(name, once);
     return once;
   };
+
+  const begin = (job: Job): Promise<void> => launch(job.name, job.run) ?? Promise.resolve();
 
   const find = (name: string): Job => {
     const job = known.get(name);
@@ -64,6 +69,10 @@ export function timerJobs(onError: (name: string, err: unknown) => void): Jobs {
       known.set(job.name, job);
     },
     run,
+    background(name, work) {
+      if (running.has(name) || after.has(name)) return false;
+      return launch(name, work) !== null;
+    },
     start() {
       if (timers.length) return;
       if (stopping.signal.aborted) stopping = new AbortController();

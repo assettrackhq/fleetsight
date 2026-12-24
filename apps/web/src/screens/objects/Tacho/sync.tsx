@@ -1,15 +1,17 @@
 // The link to Teltonika TachoSync, for an owner: a key, the company it reaches, and the hourly
 // import's last result. The key is typed once and never read back.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   api,
+  say,
   type TachoSyncCompanies,
   type TachoSyncLinkBody,
   type TachoSyncState,
   useLoad,
   useSend,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Button } from '@/components/ui/button';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
@@ -24,13 +26,37 @@ export function SyncDialog({
   onClose: () => void;
   onImported: () => void;
 }) {
-  const { data: loaded, error: failed } = useLoad<TachoSyncState>('/tacho/sync');
+  const [watching, setWatching] = useState<TachoSyncState | null>(null);
+  const { data: loaded, error: failed } = useLoad<TachoSyncState>(
+    '/tacho/sync',
+    watching ? POLL_MS.live : undefined,
+  );
   const [state, setState] = useState<TachoSyncState | null>(null);
   const shown = state ?? loaded;
   const { send, busy, error } = useSend();
   const [apiKey, setApiKey] = useState('');
   const [companies, setCompanies] = useState<TachoSyncCompanies['companies'] | null>(null);
   const [companyId, setCompanyId] = useState('');
+
+  useEffect(() => {
+    if (loaded) setState(loaded);
+  }, [loaded]);
+
+  // A pass writes its time, count and error when it ends, not while it runs; files imported so
+  // far may already raise the count. Only a new lastRunAt completes what Sync now started; an
+  // unlink, a relink or a reset to never-run invalidates it without claiming a result.
+  useEffect(() => {
+    if (!watching || !loaded) return;
+    if (!loaded.configured || loaded.company?.id !== watching.company?.id) {
+      setWatching(null);
+      return;
+    }
+    if (loaded.lastRunAt === watching.lastRunAt) return;
+    setWatching(null);
+    if (loaded.lastRunAt === null) return;
+    say(m.tacho_receipt_tachosync_ran());
+    onImported();
+  }, [loaded, watching, onImported]);
 
   const find = async () => {
     const found = await send(() =>
@@ -47,22 +73,26 @@ export function SyncDialog({
       m.tacho_receipt_tachosync_linked(),
     );
     if (!linked) return;
+    setWatching(null);
     setState(linked);
     setApiKey('');
     setCompanies(null);
   };
   const unlink = async () => {
     const done = await send(() => api.del('/tacho/sync'), m.tacho_receipt_tachosync_unlinked());
-    if (done && shown) setState({ ...shown, configured: false, company: null, imported: 0 });
+    if (done && shown) {
+      setWatching(null);
+      setState({ ...shown, configured: false, company: null, imported: 0 });
+    }
   };
   const run = async () => {
     const ran = await send(
       () => api.post<TachoSyncState>('/tacho/sync/run'),
-      m.tacho_receipt_tachosync_ran(),
+      m.tacho_receipt_tachosync_started(),
     );
     if (!ran) return;
     setState(ran);
-    onImported();
+    setWatching(ran);
   };
 
   const linked = shown?.configured ? shown : null;
@@ -78,8 +108,12 @@ export function SyncDialog({
             <Button variant="ghost" disabled={busy} onClick={() => void unlink()}>
               {m.tacho_button_unlink()}
             </Button>
-            <Button variant="accent" disabled={busy} onClick={() => void run()}>
-              {m.tacho_button_import_now()}
+            <Button
+              variant="accent"
+              disabled={busy || watching !== null}
+              onClick={() => void run()}
+            >
+              {watching ? m.common_badge_working() : m.tacho_button_import_now()}
             </Button>
           </>
         ) : (

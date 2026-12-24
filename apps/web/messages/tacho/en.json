@@ -142,5 +142,6 @@
   "tacho_error_tachosync_no_secret": "Set FS_SECRET_KEY on this install to store a TachoSync key.",
   "tacho_receipt_tachosync_linked": "TachoSync linked",
   "tacho_receipt_tachosync_unlinked": "TachoSync unlinked",
+  "tacho_receipt_tachosync_started": "Import started",
   "tacho_receipt_tachosync_ran": "Import finished"
 }

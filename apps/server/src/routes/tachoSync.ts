@@ -2,7 +2,13 @@
 // put in an audit row; the audit names the company.
 import { tachoSyncCompaniesBody, tachoSyncLinkBody } from '@routly/contract';
 import { Hono } from 'hono';
-import { linkSync, syncCompanies, syncOnce, syncState, unlinkSync } from '../domain/tacho/index.js';
+import {
+  linkSync,
+  startSync,
+  syncCompanies,
+  syncState,
+  unlinkSync,
+} from '../domain/tacho/index.js';
 import { audited, bodyOf, may, type Vars } from './kit.js';
 
 export const tachoSync = new Hono<Vars>();
@@ -35,7 +41,7 @@ tachoSync.delete('/', may('settings.write'), async (c) => {
 });
 
 tachoSync.post('/run', may('settings.write'), async (c) => {
-  const state = await syncOnce();
+  const state = await startSync();
   if ('skipped' in state) {
     return state.skipped === 'offline'
       ? c.json({ error: 'TachoSync is switched off on this install' }, 502)

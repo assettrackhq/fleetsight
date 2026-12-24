@@ -90,6 +90,50 @@ it('hands a failed run to the error callback instead of rejecting', async () => 
   expect(seen).toEqual(['broken']);
 });
 
+it('starts background work once under its name and reports its failure', async () => {
+  let runs = 0;
+  let release = () => {};
+  const failed: string[] = [];
+  const jobs = timerJobs((name) => failed.push(name));
+  const started = jobs.background('sweep', () => {
+    runs += 1;
+    return new Promise<void>((done) => {
+      release = done;
+    });
+  });
+  expect(started).toBe(true);
+  expect(jobs.background('sweep', () => Promise.resolve())).toBe(false);
+  await new Promise((done) => setImmediate(done));
+  expect(runs).toBe(1);
+  release();
+  await new Promise((done) => setImmediate(done));
+  expect(jobs.background('broken', () => Promise.reject(new Error('no')))).toBe(true);
+  await new Promise((done) => setImmediate(done));
+  expect(failed).toEqual(['broken']);
+});
+
+it('shares one run between a timed job and background work under the same name', async () => {
+  let runs = 0;
+  let release = () => {};
+  const jobs = timerJobs(() => {});
+  jobs.add({
+    name: 'same',
+    every: 60_000,
+    run: () => {
+      runs += 1;
+      return new Promise<void>((done) => {
+        release = done;
+      });
+    },
+  });
+  const timerRun = jobs.run('same');
+  await new Promise((done) => setImmediate(done));
+  expect(jobs.background('same', () => Promise.resolve())).toBe(false);
+  expect(runs).toBe(1);
+  release();
+  await timerRun;
+});
+
 it('keeps media under its folder and refuses a key that leaves it', async () => {
   const media = diskMedia(mkdtempSync(join(tmpdir(), 'ports-')));
   await media.write('a/b.bin', new Uint8Array([1, 2, 3, 4]));
