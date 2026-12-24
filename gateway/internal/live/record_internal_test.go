@@ -1,7 +1,7 @@
 package live
 
 import (
-	"log/slog"
+	"errors"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -12,17 +12,19 @@ import (
 // A pull's timer ending the old pull must not stop a recording started after its check.
 func TestEndPullDoesNotStopALaterRecording(t *testing.T) {
 	s := New(Options{Addr: "127.0.0.1:0"})
-	newRec := &recorder{arm: Arm{RequestID: "new"}, problems: &tail{}, waiting: true}
+	newRec := &recorder{arm: Arm{RequestID: "new"}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
 	w := &writer{
 		ident: "cam", channel: 1, fps: 1, kept: &s.kept,
 		problems: &tail{}, log: s.log,
 	}
-	s.writers[chanKey("cam", 1)] = w
+	key := chanKey("cam", 1)
+	s.writers[key], s.latest[key] = w, w
 
 	for iter := 0; iter < 2000; iter++ {
-		oldRec := &recorder{arm: Arm{RequestID: "old"}, problems: &tail{}, waiting: true}
+		oldRec := &recorder{arm: Arm{RequestID: "old"}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
 		w.mu.Lock()
 		w.rec = oldRec
+		w.latest.Store(oldRec)
 		w.mu.Unlock()
 		var swapped atomic.Bool
 		stop := make(chan struct{})
@@ -40,6 +42,7 @@ func TestEndPullDoesNotStopALaterRecording(t *testing.T) {
 					if w.mu.TryLock() {
 						if w.rec == oldRec {
 							w.rec = newRec
+							w.latest.Store(newRec)
 							swapped.Store(true)
 						}
 						w.mu.Unlock()
@@ -80,11 +83,13 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 				if s.mu.TryLock() {
 					if _, ok := s.pending[key]; ok {
 						delete(s.pending, key)
-						s.writers[key] = &writer{
+						rec := &recorder{arm: Arm{}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
+						w := &writer{
 							ident: "cam", channel: 1, fps: 1, kept: &s.kept,
-							problems: &tail{}, log: s.log,
-							rec: &recorder{arm: Arm{}, problems: &tail{}, waiting: true},
+							problems: &tail{}, log: s.log, rec: rec,
 						}
+						w.latest.Store(rec)
+						s.writers[key], s.latest[key] = w, w
 					}
 					s.mu.Unlock()
 				}
@@ -101,7 +106,8 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 		s.pending[key] = Arm{}
 		delete(s.writers, key)
 		s.mu.Unlock()
-		if _, err := s.Record("cam", 1, false); err != nil {
+		// The stand-in recording has no ffmpeg, so a stop that reached it answers a failure.
+		if _, err := s.Record("cam", 1, false); errors.Is(err, ErrNothingToRecord) {
 			t.Fatalf("stop of an armed channel: %v", err)
 		}
 		if s.Recording("cam", 1) {
@@ -111,7 +117,7 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 }
 
 func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
-	s := New(Options{Dir: t.TempDir(), FFmpeg: "true"})
+	s := New(Options{Dir: t.TempDir(), FFmpeg: orderFFmpeg(t), Linger: time.Millisecond})
 	w := s.start(feedWriter, "cam", 1, 1)
 	if !w.utc {
 		t.Fatal("a writer fed by a listener was not marked UTC")
@@ -122,7 +128,14 @@ func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
 	if w.rec == nil || !w.rec.utc {
 		t.Fatal("the recorder did not keep the UTC mark")
 	}
-	got := w.rec.finish(slog.Default(), nil)
+	if err := w.write([]byte("frame"), true, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.stop)
+	got, err := w.stopRecording()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !got.UTC {
 		t.Fatalf("finished recording lost the UTC mark: %+v", got)
 	}

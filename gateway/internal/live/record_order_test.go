@@ -20,7 +20,7 @@ func orderFFmpeg(t *testing.T) string {
 	script := "#!/bin/sh\n" +
 		"for a in \"$@\"; do last=\"$a\"; done\n" +
 		"cat > \"$(dirname \"$last\")/fed.h264\"\n" +
-		"touch \"$last\"\n"
+		"echo fed > \"$last\"\n"
 	execstub.Write(t, path, script)
 	return path
 }
