@@ -194,9 +194,9 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
         set: { state: sql`excluded.state`, updatedAt: new Date() },
       });
 
-  /// A live report received at or after the learning report is on the new side, even when a
-  /// backward offset change makes its local timestamp look older. Other history predates the
-  /// change when its local timestamp precedes the boundary in the predecessor's clock. The
+  /// A live report or event received at or after the learning report is on the new side, even
+  /// when a backward offset change makes its local timestamp look older. Other history predates
+  /// the change when its local timestamp precedes the boundary in the predecessor's clock. The
   /// live reports that taught a no-fix boundary are on the new side too.
   const utc = (ident: string, at: string, receivedAt?: string) => {
     const unit = ids.get(ident);
@@ -240,7 +240,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
           },
     ),
     events: batch.events?.map((e) =>
-      e.utc ? e : { ...e, occurredAt: utc(e.ident, e.occurredAt) },
+      e.utc ? e : { ...e, occurredAt: utc(e.ident, e.occurredAt, e.receivedAt) },
     ),
     media: batch.media?.map((m) => {
       if (m.utc) return m;
