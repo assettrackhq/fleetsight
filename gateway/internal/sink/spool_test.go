@@ -392,30 +392,38 @@ func TestAFailingBatchIsSpooledAfterOneAttempt(t *testing.T) {
 	}
 }
 
+// The loop also writes the spool, so it is as slow as the disk: the test counts requests and batches,
+// and gives up only once none has reached the disk for a while. The queue holds every item, so none
+// can spill.
 func TestRunKeepsDrainingWhilePlatformFails(t *testing.T) {
-	defer func(was time.Duration) { firstBackoff = was }(firstBackoff)
-	firstBackoff = 50 * time.Millisecond
-	srv := slowDeadPlatform(t, 100*time.Millisecond, new(atomic.Int64))
+	t.Parallel()
+	const items = 20
+	var hits atomic.Int64
+	srv := slowDeadPlatform(t, 100*time.Millisecond, &hits)
 	s := New(Options{
 		URL: srv.URL, SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 24,
-		Queue: 16, BatchMax: 1, Interval: 10 * time.Millisecond,
+		Queue: items, BatchMax: 1, Interval: 10 * time.Millisecond,
 		ReplayEvery: time.Hour, ReplayRetry: time.Hour,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()
 
-	for range 40 {
+	for range items {
 		s.Position(samplePositions(1)[0])
-		time.Sleep(25 * time.Millisecond)
 	}
-	time.Sleep(300 * time.Millisecond)
-	st := s.Stats()
+	for landed, since := s.Stats().Waiting, time.Now(); landed < items && time.Since(since) < 5*time.Second; {
+		time.Sleep(5 * time.Millisecond)
+		if now := s.Stats().Waiting; now != landed {
+			landed, since = now, time.Now()
+		}
+	}
+	st, asked := s.Stats(), hits.Load()
 	cancel()
 	<-done
 
-	if st.Dropped != 0 || st.Spilled != 0 {
-		t.Fatalf("the queue backed up behind a failing platform: %+v", st)
+	if st.Waiting != items || st.Dropped != 0 || asked != 1 {
+		t.Fatalf("want %d batches on disk after one request, got %d requests: %+v", items, asked, st)
 	}
 }
 
