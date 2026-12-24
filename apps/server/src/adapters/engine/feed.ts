@@ -26,9 +26,6 @@ export const MONITOR_STATE = 'interval:connectivity-monitor';
 export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
 export const REPLAY = 'replay';
-/// The moment a recompute given up left the unit's intervals missing from. It does not hold the
-/// sweeper or the live feed as a REPLAY row does; the next ask starts no later than it.
-export const HOLE = 'replay-hole';
 /**
  * A REPLAY row: the moment to recompute from, and once a recompute has begun, where its next chunk
  * starts: at `next`, or just after it with `after`. `held` says the fix at `next` was held back as a
@@ -222,7 +219,7 @@ export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, 
  * recompute under way reads every fix from its next chunk on, so a fix there joins it by itself once
  * every calculator is rewritten. One behind that was never fed, or would be fed and not written, so
  * the recompute starts again from it: from what was open then, which keeps what the chunks before
- * it wrote. A new recompute also fills the hole one given up left (`HOLE`).
+ * it wrote.
  */
 export async function requestReplay(
   vehicleId: string,
@@ -237,11 +234,7 @@ export async function requestReplay(
   }
   const { reached, failures, began, cuts, live, liveFrom } = waiting ?? {};
   const askedAt = waiting?.askedAt ?? new Date().toISOString();
-  const hole = and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, HOLE));
-  const [left] = await db.select({ state: calcState.state }).from(calcState).where(hole);
-  const missing = left ? Date.parse((left.state as { from: string }).from) : from.getTime();
-  const start = new Date(Math.min(from.getTime(), missing));
-  const asked = { from: start.toISOString(), ask: newId(), askedAt };
+  const asked = { from: from.toISOString(), ask: newId(), askedAt };
   const state: Pending = { ...asked, reached, failures, began, cuts, live, liveFrom, unheard };
   await db
     .insert(calcState)
@@ -250,8 +243,6 @@ export async function requestReplay(
       target: [calcState.deviceKey, calcState.name],
       set: { state, updatedAt: turnedAt() },
     });
-  /// After the row that takes it over: stopped between the two, the hole is only asked for twice.
-  if (left) await db.delete(calcState).where(hole);
 }
 
 /**
