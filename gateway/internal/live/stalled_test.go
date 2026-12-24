@@ -125,7 +125,7 @@ func TestAStalledSinkDoesNotBlockTheReaderOrStop(t *testing.T) {
 	closed := make(chan error, 1)
 	started := time.Now()
 	go func() { closed <- srv.Close() }()
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(1500 * time.Millisecond)
 	if err := os.WriteFile(marker, []byte("go"), 0o644); err != nil {
 		t.Fatal(err)
 	}
