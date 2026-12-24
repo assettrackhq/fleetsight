@@ -531,6 +531,57 @@ it('keeps one alarm episode when a late alarm resumes a given-up heard thread', 
   expect(rows).toEqual([[`alert-${alertId}`, 90, 120]]);
 });
 
+it.each(['placed', 'heard'] as const)(
+  'reads what the %s thread gave up when a new message brings it back beside the other',
+  async (thread) => {
+    const id = `back-to-hole-${thread}`;
+    const speedAlert = await speedWatched(id);
+    const drive = (second: number) => ({
+      ...message(id, second, true, true),
+      'position.speed': 100,
+    });
+    await send(
+      Array.from({ length: 14 }, (_, i) => drive(i * 10)),
+      135,
+    );
+    Object.assign(units, { replayChunk: 3, replayChunksPerSweep: 1 });
+    await requestReplay(id, at(0));
+    await runReplays(at(140));
+    await runReplays(at(140));
+    const broken = vi
+      .spyOn(thread === 'placed' ? storedFixes : storedMessages, 'chunk')
+      .mockRejectedValue(new Error(`${thread} broke`));
+    for (let n = 0; n < 2 * limits.units.replayMostFailures + 2; n += 1) {
+      const now = await row(id);
+      if (thread === 'placed' ? now?.givenUp : now?.heard?.givenUp) break;
+      await runReplays(at(140));
+    }
+    broken.mockRestore();
+    const left = await row(id);
+    expect(thread === 'placed' ? left?.givenUp : left?.heard?.givenUp).toBe(true);
+    expect(thread === 'placed' ? left?.next : left?.heard?.next).toBeDefined();
+
+    await send([drive(140)], 145);
+    Object.assign(units, kept);
+    for (let n = 0; n < 100 && (await row(id)); n += 1) await runSweeps(at(3_000));
+    await runSweeps(at(3_000));
+    const rows = await db.select().from(interval).where(eq(interval.vehicleId, id));
+    const spans = rows
+      .filter((one) => one.type === 'trip' || one.type.startsWith('alert-'))
+      .map((one) => [
+        one.type === 'trip' ? 'trip' : one.type === `alert-${speedAlert}` ? 'speed' : 'alarm',
+        (one.begin.getTime() - START) / 1_000,
+        (one.end.getTime() - START) / 1_000,
+      ])
+      .sort();
+    expect(spans).toEqual([
+      ['alarm', 0, 140],
+      ['speed', 0, 140],
+      ['trip', 0, 140],
+    ]);
+  },
+);
+
 it('fires an alarm once through the sweep after the heard thread was given up before its first step', async () => {
   const id = 'given-up-heard-alarm';
   const alertId = await watched(id);

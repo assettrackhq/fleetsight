@@ -109,12 +109,29 @@ function unbegun(row: Pending, hasHeard: boolean): Thread[] {
   ];
 }
 
+/**
+ * The row with a thread that goes on after it was given up put back before its begin, when it left a
+ * hole. The other thread kept the row, so the thread has a cursor, at the message that brought it
+ * back, and no cuts; from that cursor alone it would never read what it gave up.
+ */
+async function backToHole(row: Pending, vehicleId: string): Promise<Pending> {
+  const { next, cuts, heard } = row;
+  const left = async (thread: Thread) => (await holeOf(vehicleId, thread)) !== undefined;
+  let back = row;
+  if (heard?.next && !heard.cuts && !heard.givenUp && (await left('heard')))
+    back = { ...back, heard: { ...heard, from: heard.next, next: undefined, after: undefined } };
+  if (next && !cuts && !row.givenUp && !row.heardOnly && (await left('placed')))
+    back = { ...back, from: next, next: undefined, after: undefined };
+  return back;
+}
+
 /// Where a failed turn is counted: the ask it ran for and the thread it was at.
 type At = { ask?: string; thread?: Thread };
 
 /// Begins the threads that have not. Those without a hole begin in one transaction, so neither has
 /// dropped anything when the other's start cannot be found.
-async function beginThreads(turn: Turn, pending: Pending, on: At): Promise<Pending | undefined> {
+async function beginThreads(turn: Turn, asked: Pending, on: At): Promise<Pending | undefined> {
+  const pending = await backToHole(asked, turn.unit.id);
   const waiting = unbegun(pending, turn.heard.length > 0);
   if (waiting.length === 0) return pending;
   const holes = new Map<Thread, Hole>();
