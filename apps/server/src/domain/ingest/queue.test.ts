@@ -1,11 +1,27 @@
 import type { IngestBatch, IngestPosition } from '@routly/contract';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+const control = vi.hoisted(() => ({
+  ingest: null as
+    | null
+    | ((batch: IngestBatch, seq?: number) => Promise<import('./ingest.js').Applied>),
+}));
+vi.mock('./ingest.js', async (real) => {
+  const actual = await real<typeof import('./ingest.js')>();
+  return {
+    ...actual,
+    ingestBatch: (batch: IngestBatch, seq?: number) =>
+      control.ingest?.(batch, seq) ?? actual.ingestBatch(batch, seq),
+  };
+});
 
 const { db } = await import('../../db/client.js');
 const { batchQueue, calcState, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { jobs } = await import('../../ports/index.js');
-const { apply, dropSetAside, queueBatch, retrySetAside, INTAKE } = await import('./index.js');
+const { apply, drainQueue, dropSetAside, queueBatch, retrySetAside, INTAKE } = await import(
+  './index.js'
+);
 const { eq } = await import('drizzle-orm');
 
 const IDENT = 'cam-queue';
@@ -58,6 +74,14 @@ const broken: IngestBatch = {
 const queued = () => db.select().from(batchQueue).orderBy(batchQueue.seq);
 const stored = async () => (await db.select().from(telemetry)).length;
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 it('applies batches in the order they came and empties the queue', async () => {
   const first = await queueBatch(batch(0));
   const second = await queueBatch(batch(1));
@@ -108,6 +132,78 @@ it('holds the batches of a failing unit, lets the other units by, then sets it a
   expect(await dropSetAside(new Date(0))).toBe(0);
   expect(await dropSetAside(new Date(Date.now() + 1000))).toBe(1);
   expect(await queued()).toEqual([]);
+});
+
+it('applies another unit while a batch is still running', async () => {
+  await db.insert(batchQueue).values([
+    { batch: batch(40), units: [IDENT] },
+    { batch: batch(41, OTHER), units: [OTHER] },
+  ]);
+  const started = deferred();
+  const slow = deferred();
+  const finished: string[] = [];
+  control.ingest = async (sent) => {
+    const ident = sent.positions?.[0]?.ident ?? '';
+    if (ident === IDENT) {
+      started.resolve();
+      await slow.promise;
+    }
+    finished.push(ident);
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  const running = drainQueue();
+  try {
+    await started.promise;
+    await vi.waitFor(() => expect(finished).toContain(OTHER));
+    expect(finished).not.toContain(IDENT);
+  } finally {
+    slow.resolve();
+    await running;
+    control.ingest = null;
+  }
+});
+
+it('keeps later batches behind their unit’s failed batch until its retry', async () => {
+  const rows = await db
+    .insert(batchQueue)
+    .values([
+      { batch: batch(50), units: [IDENT] },
+      { batch: batch(51), units: [IDENT] },
+      { batch: batch(52, OTHER), units: [OTHER] },
+    ])
+    .returning({ seq: batchQueue.seq });
+  const first = rows[0]?.seq;
+  const second = rows[1]?.seq;
+  const other = rows[2]?.seq;
+  control.ingest = async (_sent, seq) => {
+    if (seq === first) throw new Error('retry later');
+    if (seq === second) throw new Error('a later batch overtook a waiting batch');
+    expect(seq).toBe(other);
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  try {
+    expect(await drainQueue()).toBe(1);
+    const [held, behind] = await queued();
+    expect([held?.seq, behind?.seq]).toEqual([first, second]);
+    expect(held?.tries).toBe(1);
+    expect(held?.retryAt).not.toBeNull();
+    expect(behind?.tries).toBe(0);
+
+    await db
+      .update(batchQueue)
+      .set({ retryAt: null })
+      .where(eq(batchQueue.seq, first ?? 0));
+    const retried: (number | undefined)[] = [];
+    control.ingest = async (_sent, seq) => {
+      retried.push(seq);
+      return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+    };
+    expect(await drainQueue()).toBe(2);
+    expect(retried).toEqual([first, second]);
+    expect(await queued()).toEqual([]);
+  } finally {
+    control.ingest = null;
+  }
 });
 
 it('pays what a stored batch owed when the process stopped before it did', async () => {

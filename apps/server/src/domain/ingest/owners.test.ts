@@ -84,7 +84,7 @@ it('sends a unit with no vehicle to the install’s own organisation when it has
 
 it('queues one row per organisation and stores each unit’s fixes as its owner’s', async () => {
   await queueBatch(batch);
-  // As the intake job runs it: once for each organisation, which sees only its own queue rows.
+  // One drain sees all organisations; the job's next organisation finds an empty queue.
   await eachOrg(() => drainQueue());
   expect(await acrossOrgs(() => db.select().from(batchQueue))).toEqual([]);
   const stored = await acrossOrgs(() =>

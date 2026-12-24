@@ -53,24 +53,24 @@ type Head = {
   owed: unknown;
 };
 
-/**
- * The first batch that may go now. Two batches of one unit applied out of order would hand the
- * engine its road backwards, so a batch waiting for its next try holds back every batch behind it
- * that shares a unit with it, and those hold back the ones that share a unit with them.
- */
-function firstReady(heads: Head[], now: number): Head | undefined {
-  const held = new Set<string>();
-  for (const head of heads) {
-    const waits = head.retryAt !== null && head.retryAt.getTime() > now;
-    if (!waits && !head.units.some((unit) => held.has(unit))) return head;
-    for (const unit of head.units) held.add(unit);
-  }
-  return undefined;
-}
+/** A unit is distinct in each organisation, while every batch here is read across them. */
+const unitKeys = (head: Head) => head.units.map((unit) => `${head.orgId}\0${unit}`);
 
-/// The row keeps the organisation the batch was queued for, and the job runs for none.
-function tryOnce(head: Head): Promise<void> {
-  return withOrg(head.orgId, () => applyHead(head));
+/**
+ * The batches that may go now, without two of them sharing a unit. Two batches of one unit applied
+ * out of order would hand the engine its road backwards, so a batch waiting for its next try, or
+ * already running, holds back every batch behind it that shares a unit with it, and those hold
+ * back the ones that share a unit with them.
+ */
+function readyHeads(heads: Head[], now: number, held: Set<string>, room: number): Head[] {
+  const ready: Head[] = [];
+  for (const head of heads) {
+    const keys = unitKeys(head);
+    const waits = head.retryAt !== null && head.retryAt.getTime() > now;
+    if (ready.length < room && !waits && !keys.some((unit) => held.has(unit))) ready.push(head);
+    for (const unit of keys) held.add(unit);
+  }
+  return ready;
 }
 
 async function applyHead(head: Head): Promise<void> {
@@ -86,40 +86,16 @@ async function applyHead(head: Head): Promise<void> {
   if (done.unknownIdents.length) log.info({ idents: done.unknownIdents }, 'idents with no vehicle');
 }
 
-/**
- * Applies the queued batches oldest first, one at a time, and says how many went in. A batch that
- * fails waits, with the batches of its units behind it, until it has failed often enough to be set
- * aside. Stops between two batches once `signal` is aborted.
- */
-// note: one process drains the queue; a second worker would need the rows claimed with
-// FOR UPDATE SKIP LOCKED. The scan reads the first FS_INTAKE_SCAN rows, so past that many held
-// batches the ones behind wait for the next run.
-export async function drainQueue(signal?: AbortSignal): Promise<number> {
-  let applied = 0;
-  while (!signal?.aborted) {
-    const heads = await db
-      .select({
-        seq: batchQueue.seq,
-        orgId: batchQueue.orgId,
-        units: batchQueue.units,
-        tries: batchQueue.tries,
-        retryAt: batchQueue.retryAt,
-        owed: batchQueue.owed,
-      })
-      .from(batchQueue)
-      .where(isNull(batchQueue.failedAt))
-      .orderBy(asc(batchQueue.seq))
-      .limit(limits.intake.scan);
-    const next = firstReady(heads, Date.now());
-    if (!next) break;
-
+/** Applies one batch in its organisation and returns whether it left the queue. */
+async function runHead(head: Head): Promise<boolean> {
+  return withOrg(head.orgId, async () => {
     /// Counted before the try, so a batch that takes the process down with it is set aside too
     /// instead of being tried on every start.
-    const tries = next.tries + 1;
+    const tries = head.tries + 1;
     const setAside = tries >= limits.intake.mostTries;
-    await db.update(batchQueue).set({ tries }).where(eq(batchQueue.seq, next.seq));
+    await db.update(batchQueue).set({ tries }).where(eq(batchQueue.seq, head.seq));
     try {
-      await tryOnce(next);
+      await applyHead(head);
     } catch (err) {
       await db
         .update(batchQueue)
@@ -128,12 +104,57 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
           failedAt: setAside ? new Date() : null,
           retryAt: new Date(Date.now() + waitAfter(tries)),
         })
-        .where(eq(batchQueue.seq, next.seq));
-      failed(setAside ? 'batch set aside' : 'batch failed', err, { seq: next.seq, tries });
-      continue;
+        .where(eq(batchQueue.seq, head.seq));
+      failed(setAside ? 'batch set aside' : 'batch failed', err, { seq: head.seq, tries });
+      return false;
     }
-    await db.delete(batchQueue).where(eq(batchQueue.seq, next.seq));
-    applied += 1;
+    await db.delete(batchQueue).where(eq(batchQueue.seq, head.seq));
+    return true;
+  });
+}
+
+/**
+ * Applies up to `FS_INTAKE_AT_ONCE` batches that share no unit, and says how many went in. A batch
+ * that fails waits, with the batches of its units behind it, until it has failed often enough to
+ * be set aside. Stops starting batches once `signal` is aborted and waits for the ones under way.
+ */
+// note: one process drains the queue; a second worker would need the rows claimed with
+// FOR UPDATE SKIP LOCKED. The scan reads the first FS_INTAKE_SCAN rows, so past that many held
+// batches the ones behind wait for the next run.
+export async function drainQueue(signal?: AbortSignal): Promise<number> {
+  let applied = 0;
+  const active = new Map<number, { head: Head; done: Promise<void> }>();
+  while (!signal?.aborted || active.size) {
+    if (!signal?.aborted) {
+      const heads = await acrossOrgs(() =>
+        db
+          .select({
+            seq: batchQueue.seq,
+            orgId: batchQueue.orgId,
+            units: batchQueue.units,
+            tries: batchQueue.tries,
+            retryAt: batchQueue.retryAt,
+            owed: batchQueue.owed,
+          })
+          .from(batchQueue)
+          .where(isNull(batchQueue.failedAt))
+          .orderBy(asc(batchQueue.seq))
+          .limit(limits.intake.scan),
+      );
+      const held = new Set<string>();
+      for (const run of active.values()) for (const key of unitKeys(run.head)) held.add(key);
+      const ready = readyHeads(heads, Date.now(), held, limits.intake.atOnce - active.size);
+      for (const head of ready) {
+        const done = runHead(head)
+          .then((appliedOne) => {
+            if (appliedOne) applied += 1;
+          })
+          .finally(() => active.delete(head.seq));
+        active.set(head.seq, { head, done });
+      }
+    }
+    if (active.size) await Promise.race([...active.values()].map((run) => run.done));
+    else break;
   }
   return applied;
 }
