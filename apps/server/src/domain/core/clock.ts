@@ -27,7 +27,7 @@ type Clock = {
 
 async function vehiclesOf(
   idents: string[],
-): Promise<Map<string, { id: string; protocol: string }>> {
+): Promise<Map<string, { id: string; protocol: string | null }>> {
   if (idents.length === 0) return new Map();
   return new Map(
     (
@@ -40,7 +40,7 @@ async function vehiclesOf(
         })
         .from(vehicle)
         .where(inArray(vehicle.ident, idents))
-    ).map((row) => [row.ident, { id: row.id, protocol: row.protocol ?? row.expected }]),
+    ).map((row) => [row.ident, { id: row.id, protocol: row.protocol ?? row.expected ?? null }]),
   );
 }
 
@@ -71,7 +71,8 @@ export function offsetFrom(occurredAt: string, receivedAt: string): number | nul
  * already converted is marked `utc: true`: it is left alone and teaches nothing. An unmarked row
  * from N9M or Teltonika also teaches nothing without a fix: the gateway stamps their timestamps
  * UTC and their media timestamps must never be shifted by a guessed zone. Other unmarked rows are
- * read as they always were, including rows from an older gateway's spool or the queue. A live clip the gateway stamped itself is UTC already; a pulled
+ * read as they always were, including rows from an older gateway's spool or the queue. A live clip
+ * the gateway stamped itself is UTC already; a pulled
  * one starts where its request does, which this install holds in UTC (the gateway echoes the
  * window it was sent, in the camera's time).
  */
@@ -102,7 +103,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     if (offsetMs === null) continue;
 
     if (!namedOf(p).valid) {
-      if (UTC_PROTOCOLS.has(p.protocol ?? unit.protocol)) continue;
+      if (unit.protocol !== null && UTC_PROTOCOLS.has(unit.protocol)) continue;
       const evidence = current.withoutFix;
       const next = evidence?.offsetMs === offsetMs ? evidence.count + 1 : 1;
       const withoutFix = { offsetMs, count: Math.min(next, NO_FIX_SAMPLES) };
@@ -115,9 +116,11 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
       continue;
     }
 
-    if (current.offsetMs === offsetMs) continue;
-    if (storedClocks.has(id))
+    if (current.offsetMs === offsetMs) {
+      if (storedClocks.has(id) && !current.withoutFix) continue;
+    } else if (storedClocks.has(id)) {
       learned.set(id, { at: Date.parse(p.timestamp), before: current.offsetMs });
+    }
     changed.set(id, { offsetMs });
   }
   /// Together: when a fleet connects for the first time every unit of the batch is here.
