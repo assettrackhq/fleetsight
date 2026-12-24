@@ -8,7 +8,7 @@ set -eu
 
 umask 077
 DIR=${FS_DIR:-/opt/routly}
-VERSION=${FS_VERSION:-v0.3.0}
+VERSION=${FS_VERSION:-v0.4.0}
 RAW=${FS_RAW:-https://raw.githubusercontent.com/assettrackhq/routly/$VERSION/deploy}
 CR=$(printf '\r')
 
@@ -17,7 +17,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 case $VERSION in
 v[0-9]*) ;;
-*) die "FS_VERSION must be a release tag such as v0.3.0" ;;
+*) die "FS_VERSION must be a release tag such as v0.4.0" ;;
 esac
 IMAGE_TAG=${VERSION#v}
 FS_TAG=${FS_TAG:-$IMAGE_TAG}
@@ -165,6 +165,9 @@ curl -fsSL "$RAW/postgres-init.sh" -o postgres-init.sh.new
 mv compose.yaml.new compose.yaml
 mv Caddyfile.new Caddyfile
 mv postgres-init.sh.new postgres-init.sh
+# The init script runs as postgres, and Caddy and compose read their files as other users too.
+# chmod also repairs files an older installer downloaded under its secret-safe umask.
+chmod 0644 compose.yaml Caddyfile postgres-init.sh
 
 if [ -f .env ]; then
 	upgrade=yes
