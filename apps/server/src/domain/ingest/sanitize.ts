@@ -78,7 +78,7 @@ export function sanitize(batch: IngestBatch): IngestBatch {
       ['startedAt', 'filmedAt'],
       (m) => fitsInt4(m.channel) && fitsInt4(m.durationMs) && Number.isSafeInteger(m.sizeBytes),
     ),
-    health: keep('health', batch.health, ingestHealth, ['at'], () => true),
+    health: keep('health', batch.health, ingestHealth, ['at', 'lastActiveAt'], () => true),
     usage: keep('usage', batch.usage, ingestUsage, [], () => true),
     log: keep('log', batch.log, ingestLogEntry, ['at'], (l) => fitsInt4(l.rttMs)),
   };

@@ -137,6 +137,23 @@ it('does not let a camera clock years ahead freeze its health', async () => {
   expect((await unit('cam-c7')).connected).toBe(true);
 });
 
+it('drops a malformed health row instead of rejecting the whole mixed batch', async () => {
+  await db.insert(vehicle).values([
+    { id: 'veh-health-bad', ident: 'cam-health-bad', name: 'Bad clock', connected: true },
+    { id: 'veh-health-good', ident: 'cam-health-good', name: 'Good clock' },
+  ]);
+  await ingestBatch(
+    batch({
+      health: [
+        { ident: 'cam-health-bad', at: at(10), online: false, lastActiveAt: 'not-a-time' },
+        { ident: 'cam-health-good', at: at(10), online: true },
+      ],
+    }),
+  );
+  expect((await unit('cam-health-bad')).connected).toBe(true);
+  expect((await unit('cam-health-good')).connected).toBe(true);
+});
+
 it('keeps the newest traffic time a notice or a position carries, never one ahead of ours', async () => {
   await db.insert(vehicle).values({ id: 'veh-c8', ident: 'cam-c8', name: 'C8' });
   await apply(
