@@ -502,6 +502,27 @@ it('refuses an address somebody signs in with, in this organisation or another',
   expect(lettersTo(who.next)).toEqual([]);
 });
 
+it('refuses the address of a person whose organisation is deleted', async () => {
+  await acrossOrgs(async () => {
+    await db.insert(organization).values({ id: 'org-gone', name: 'Gone', deletedAt: new Date() });
+    await db.insert(user).values({
+      orgId: 'org-gone',
+      id: 'u-gone',
+      email: 'gone@example.com',
+      name: 'Gone',
+      role: 'owner',
+      passwordHash,
+    });
+  });
+  const who = await person();
+  expect((await ask(who, { email: 'gone@example.com' })).status).toBe(409);
+  expect(lettersTo('gone@example.com')).toEqual([]);
+  expect((await signIn('gone@example.com')).status).toBe(401);
+  expect((await post('/v1/auth/forgot', { email: 'gone@example.com' })).status).toBe(200);
+  await backgroundSettled();
+  expect(lettersTo('gone@example.com')).toEqual([]);
+});
+
 it('refuses the link when somebody took the address while it waited', async () => {
   const who = await person();
   await ask(who, { email: who.next });

@@ -13,9 +13,9 @@ import { env } from '../config/env.js';
 import type { User } from '../db/schema.js';
 import { forgetPerson } from '../domain/alerts/index.js';
 import {
+  emailTaken,
   listPeople,
   type PersonRefusal,
-  personByEmail,
   removePerson,
   updatePerson,
 } from '../domain/people/index.js';
@@ -102,7 +102,7 @@ users.post('/invites', may('users.write'), async (c) => {
   const email = textOf(body.email).trim().toLowerCase();
   if (!email.includes('@')) return c.json({ error: 'an email address' }, 400);
   if (!isRole(body.role)) return c.json({ error: 'a role' }, 400);
-  if (await personByEmail(email)) {
+  if (await emailTaken(email)) {
     return c.json({ error: 'somebody already signs in with that address' }, 409);
   }
 
