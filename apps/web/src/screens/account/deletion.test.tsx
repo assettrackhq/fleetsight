@@ -27,7 +27,7 @@ it('shows the authenticator field only for an account with a second factor', () 
     );
     expect(html).toContain('<dialog');
     expect(html).toContain('current-password');
-    expect(html).toContain('30 days');
+    expect(html).toContain('keys stay revoked even if the account is restored');
     expect(html.includes('one-time-code')).toBe(enabled);
     expect(html).toContain('type="submit"');
   }

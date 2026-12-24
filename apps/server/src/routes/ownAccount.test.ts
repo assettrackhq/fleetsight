@@ -3,17 +3,38 @@
 
 import { createHmac } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 
 const { db } = await import('../db/client.js');
 const { audit, apiKey, session, user } = await import('../db/schema.js');
 const { createApiKey, readApiKey } = await import('../access/apikey.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
+const { memoryState } = await import('../ports/memory.js');
 const { buildApp } = await import('../app.js');
 const { base32Decode, newTotpSecret } = await import('../infra/totp.js');
 
-const app = buildApp(deps());
+const memory = memoryState();
+let meanwhile: { key: string; run: () => Promise<unknown> } | null = null;
+// Reproduce a credential change committing after proof but before deletion starts.
+const app = buildApp({
+  ...deps(),
+  state: {
+    ...memory,
+    async get<T>(key: string) {
+      const value = await memory.get<T>(key);
+      if (meanwhile && key.startsWith(meanwhile.key)) {
+        const { run } = meanwhile;
+        meanwhile = null;
+        await run();
+      }
+      return value;
+    },
+  },
+});
+beforeEach(() => {
+  meanwhile = null;
+});
 const PASSWORD = 'a password long enough';
 const passwordHash = await hashPassword(PASSWORD);
 let serial = 0;
@@ -111,6 +132,26 @@ it('deletes the account with two-factor proof and ends every session and persona
   expect(rows.find((row) => row.action === 'users.remove')?.detail).toEqual({ self: true });
   const revocations = await db.select().from(audit).where(eq(audit.target, who.key.row.id));
   expect(revocations.map((row) => row.action)).toContain('keys.revoke');
+});
+
+it('refuses deletion after a non-owner changed their password between proof and removal', async () => {
+  const who = await person();
+  meanwhile = {
+    key: `tries:proof:${who.id}`,
+    run: async () => {
+      const changed = await post(
+        '/v1/auth/password',
+        { current: PASSWORD, next: 'a replacement password long enough' },
+        who.other,
+      );
+      expect(changed.status).toBe(200);
+    },
+  };
+  expect((await deleteAccount(who.cookie, { password: PASSWORD })).status).toBe(409);
+  expect(meanwhile).toBeNull();
+  expect(await db.select().from(user).where(eq(user.id, who.id))).toHaveLength(1);
+  expect(await keyCall(who.key.token)).toMatchObject({ key: { id: who.key.row.id } });
+  expect((await me(who.other)).status).toBe(200);
 });
 
 it('explains why the last owner cannot leave', async () => {

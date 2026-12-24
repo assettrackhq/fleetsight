@@ -20,7 +20,7 @@ ownAccount.delete('/me', signedIn, async (c) => {
     () => provedInFull(me, raw.data.password, raw.data.code ?? ''),
     'wrong password or two-step code',
     async () => {
-      // The session's proof is checked under the same owner-row lock that guards last-owner deletion.
+      // The session's fresh proof is guarded by the locked person's sign-in version.
       const removed = await removeOwnPerson(me.id, { id: me.id, name: me.name }, me);
       if (removed === 'last_owner')
         return c.json(

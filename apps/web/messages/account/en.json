@@ -16,7 +16,7 @@
   "account_text_email_needs_mail": "Mail has to be set up before you can change your email.",
   "account_button_delete_account": "Delete account",
   "account_dialog_delete_title": "Delete account",
-  "account_dialog_delete_text": "An owner can restore your account from the Trash within {days} days. Until then, your sessions and personal API keys stop working.",
+  "account_dialog_delete_text": "An owner can restore your account from the Trash. Your sessions are removed, and your personal API keys stay revoked even if the account is restored.",
   "account_dialog_delete_confirm": "Delete account",
   "account_field_authenticator_code": "Authenticator code",
   "account_button_change_password": "Change password",

@@ -48,9 +48,7 @@ export function DeleteAccountDialog({ me, onClose }: AccountProps & { onClose: (
           if (!busy) void remove();
         }}
       >
-        <p className="text-body text-muted-foreground">
-          {m.account_dialog_delete_text({ days: 30 })}
-        </p>
+        <p className="text-body text-muted-foreground">{m.account_dialog_delete_text()}</p>
         <InputRow
           icon={Lock}
           label={m.common_term_password()}

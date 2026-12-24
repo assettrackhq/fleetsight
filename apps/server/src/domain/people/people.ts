@@ -216,17 +216,14 @@ export async function setProfile(id: string, firstName: string, lastName: string
 const erasePerson = (
   id: string,
   by: { id: string | null; name: string },
-  expected?: Pick<User, 'passwordHash' | 'totpSecret'>,
+  expected?: Pick<User, 'id' | 'signInVersion'>,
 ): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
   db.transaction(async () => {
     const owners = await lockOwners();
-    const found = await personById(id);
+    // Non-owners are not among the owner rows above; locking the target covers them too.
+    const found = await lockPerson(id);
     if (!found) return 'missing' as const;
-    if (
-      expected &&
-      (found.passwordHash !== expected.passwordHash || found.totpSecret !== expected.totpSecret)
-    )
-      return 'stale' as const;
+    if (expected && found.signInVersion !== expected.signInVersion) return 'stale' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
     const revoked = await revokeKeysOf(id);
     await putInTrash('person', id, by);
@@ -243,10 +240,10 @@ export const removePerson = async (
   return removed;
 };
 
-/** Check the session's credentials under the same owner-row lock, without another lock order. */
+/** Check the session's sign-in version while holding the person's and the owner rows' locks. */
 export const removeOwnPerson = (
   id: string,
   by: { id: string | null; name: string },
-  expected: Pick<User, 'passwordHash' | 'totpSecret'>,
+  expected: Pick<User, 'id' | 'signInVersion'>,
 ): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
   erasePerson(id, by, expected);
