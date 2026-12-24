@@ -36,6 +36,19 @@ export const identLane = (ident: string): Lane => `ident:${ident}`;
 /// moment the turn releases its keys, so a callback that outlives it cannot borrow them.
 type Lease = { keys: ReadonlySet<string>; live: boolean };
 
+/// A turn asked for lanes its live lease does not hold. `writeTurn` catches it, takes `lanes` and
+/// starts the write over.
+export class LanesNeeded extends Error {
+  constructor(
+    readonly lanes: Lane[],
+    holds: Lane[],
+  ) {
+    super(
+      `nested serially cannot take new lanes (${lanes.join(', ')}); the live turn holds ${holds.join(', ') || 'none'}`,
+    );
+  }
+}
+
 type Waiting = {
   /// The keys this turn still has to acquire.
   keys: string[];
@@ -150,11 +163,7 @@ export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promi
   if (live !== undefined) {
     const extra = live.keys.has(ALL) ? [] : asked.filter((key) => !live.keys.has(key));
     if (extra.length > 0) {
-      return Promise.reject(
-        new Error(
-          `nested serially cannot take new lanes (${extra.join(', ')}); the live turn holds ${[...live.keys].join(', ')}`,
-        ),
-      );
+      return Promise.reject(new LanesNeeded(extra, [...live.keys]));
     }
     /// A nested turn with nothing new to take cannot be blocked: it already holds what it touches.
     const borrowed = [...live.keys];
@@ -182,6 +191,17 @@ export function serially<T>(lanes: Lane | Lane[], work: () => Promise<T>): Promi
     });
     pump();
   });
+}
+
+/// Runs `work` under a lease that holds nothing and is no turn: it waits for nobody, and a lane asked
+/// for inside is refused with `LanesNeeded` instead of waited for.
+export async function withoutLanes<T>(work: () => Promise<T>): Promise<T> {
+  const lease: Lease = { keys: new Set(), live: true };
+  try {
+    return await leases.run(lease, work);
+  } finally {
+    lease.live = false;
+  }
 }
 
 /// The keys currently held by running turns, for tests that the held set empties after use.
