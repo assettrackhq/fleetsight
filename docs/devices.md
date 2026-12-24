@@ -215,7 +215,7 @@ decoder sends no mileage, so its template has no Mileage entry.
 
   N9M units also get the alarm and card sensors listed under the N9M template. Power off (`shutdown.alarm ?? false`)
   reads Off from the first regular message after a shutdown, even when the recorder never sent the
-  alarm's end. A unit whose protocol is not known yet gets the GPS-only system sensors, and its
+  alarm's end. An alert on one of the other alarms, or on Storage, holds until the recorder reports the end. A unit whose protocol is not known yet gets the GPS-only system sensors, and its
   protocol's defaults when the server first learns it, as long as nobody changed them.
 - Telemetry keeps `position.valid` as a column. Its `acc` and `odometer_km` columns hold what the
   unit's Ignition and Mileage sensors read, so trips and boards keep their queries.

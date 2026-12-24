@@ -38,11 +38,52 @@ export const changeOf = (def: SensorDef): SensorDef => ({
   channel: null,
 });
 
+/// The parameters an N9M recorder sends only when an alarm starts and ends.
+const HELD_FORMULAS = new Set([
+  'gnss.failure.alarm',
+  'video.loss.alarm',
+  'video.blind.alarm',
+  'low.voltage.alarm',
+  'emergency.alarm',
+  'storage.media.malfunction',
+]);
+
+const held = (def: SensorDef) => HELD_FORMULAS.has(def.formula.trim());
+
+export const heldId = (def: SensorDef) => `held:${def.id}`;
+
+/// A held sensor's value: what it read now, or its last reported value when it read nothing.
+export const heldOf = (def: SensorDef): SensorDef => ({
+  ...def,
+  id: heldId(def),
+  name: `held:${def.name}`,
+  type: 'customDigital',
+  formula: `$[${def.name}] ?? prev($[${def.name}])`,
+  calibration: [],
+  min: null,
+  max: null,
+  validator: null,
+  digital: null,
+  intervals: [],
+  unavailable: null,
+  channel: null,
+});
+
+/// The derived sensors an asked set needs: each change, and each held alarm, once per sensor.
+export function derivedOf(asked: Asked[]): SensorDef[] {
+  const out = new Map<string, SensorDef>();
+  for (const { def, changed } of asked) {
+    if (changed) out.set(changeId(def), changeOf(def));
+    if (held(def)) out.set(heldId(def), heldOf(def));
+  }
+  return [...out.values()];
+}
+
 /// What a fix's `rawData` gains: each asked sensor's value, and its change where asked.
 export const alertReadings = (asked: Asked[], values: Values | undefined) =>
   Object.fromEntries(
     asked.flatMap(({ ref, def, changed }) => [
-      [sensorKey(ref), values?.get(def.id) ?? null],
+      [sensorKey(ref), values?.get(held(def) ? heldId(def) : def.id) ?? null],
       ...(changed ? [[changeKey(ref), values?.get(changeId(def)) ?? null]] : []),
     ]),
   );

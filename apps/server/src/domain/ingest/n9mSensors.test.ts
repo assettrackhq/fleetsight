@@ -378,6 +378,93 @@ it('makes no events or alerts by itself, and an alert reads an alarm from a mess
   expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
 });
 
+it('holds an N9M alarm for its alert until the recorder reports its end, live and recomputed', async () => {
+  await n9m('n9m-hold');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-hold',
+  );
+  await send({ positions: [position('n9m-hold', 10, { 'video.loss.alarm': true })] }, 10);
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-hold', second)] }, second);
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  await send({ positions: [position('n9m-hold', 70, { 'video.loss.alarm': false })] }, 70);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 60, 'fired'],
+  ]);
+
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await requestReplay('n9m-hold', new Date(0));
+  for (let n = 0; n < 50 && (await pendingReplays(['n9m-hold'])).has('n9m-hold'); n += 1)
+    await runReplays(at(100));
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 60, 'fired'],
+  ]);
+});
+
+it('starts an N9M alarm alert after its wait while the alarm still holds', async () => {
+  await n9m('n9m-wait');
+  const alertId = await made(
+    {
+      ...body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+      timing: { forAtLeastS: 20 },
+    },
+    'n9m-wait',
+  );
+  await send({ positions: [position('n9m-wait', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-wait', second)] }, second);
+  expect(await seen(alertId)).toEqual([['start', 40, 'fired']]);
+  await send({ positions: [position('n9m-wait', 70, { 'video.loss.alarm': false })] }, 70);
+  expect(await seen(alertId)).toEqual([
+    ['start', 40, 'fired'],
+    ['end', 60, 'fired'],
+  ]);
+});
+
+it('holds an N9M alarm across batches and a message without a position', async () => {
+  await n9m('n9m-batches');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-batches',
+  );
+  await send({ positions: [position('n9m-batches', 10, { 'video.loss.alarm': true })] }, 10);
+  await send({ positions: [position('n9m-batches', 20, {}, false)] }, 20);
+  await send({ positions: [position('n9m-batches', 30)] }, 30);
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  await send({ positions: [position('n9m-batches', 40, { 'video.loss.alarm': false })] }, 40);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('ends a jt808 sensor alert on the next positioned message without its alarm key', async () => {
+  await db.insert(vehicle).values({
+    id: 'jt-alarm',
+    ident: 'jt-alarm',
+    name: 'jt-alarm',
+    protocol: 'jt808',
+  });
+  await sensors.createSensor('jt-alarm', {
+    name: 'Alarm',
+    type: 'customDigital',
+    formula: 'io.alarm',
+  });
+  const alertId = await made(body({ kind: 'sensor', sensor: 'Alarm', test: 'on' }), 'jt-alarm');
+  await send({ positions: [position('jt-alarm', 10, { 'io.alarm': true })] }, 10);
+  await send({ positions: [position('jt-alarm', 20, { 'io.alarm': true })] }, 20);
+  expect(await seen(alertId)).toEqual([['start', 10, 'fired']]);
+  await send({ positions: [position('jt-alarm', 30)] }, 30);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 20, 'fired'],
+  ]);
+});
+
 it('does not bring a deleted N9M sensor back when the unit opens a new session', async () => {
   await n9m('n9m-delete', { protocol: null, expectedProtocol: 'n9m' });
   const listed = await sensors.listSensors('n9m-delete');
