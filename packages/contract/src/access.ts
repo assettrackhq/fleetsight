@@ -122,6 +122,19 @@ export type TwoFactorConfirmed = z.infer<typeof twoFactorConfirmed>;
 
 export const codeBody = z.object({ code: z.string() }).meta({ id: 'CodeBody' });
 
+/// A stored password remains valid proof here regardless of its length.
+export const accountDeletionBody = z
+  .strictObject({
+    password: z.string().min(1).meta({ description: 'The current password.' }),
+    code: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional()
+      .meta({ description: 'The authenticator code when two-factor authentication is enabled.' }),
+  })
+  .meta({ id: 'AccountDeletion' });
+export type AccountDeletionBody = z.infer<typeof accountDeletionBody>;
+
 /**
  * Proof that the person at the keyboard owns the account and not merely its open session: the
  * password, or a code from the authenticator that is already on. Either one will do, which is why
@@ -177,6 +190,15 @@ export const AUTH_ROUTES: Route[] = [
     action: null,
     readerZone: true,
     answers: { 200: me, 401: apiError, 413: apiError },
+  },
+  {
+    method: 'delete',
+    path: '/v1/auth/me',
+    summary:
+      'Delete your own account after fresh password and second-factor proof. Refuses to remove the last owner.',
+    action: null,
+    body: accountDeletionBody,
+    answers: { 200: okAnswer, 401: apiError, 409: apiError, 413: apiError, 429: apiError },
   },
   {
     method: 'post',

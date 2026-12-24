@@ -12,10 +12,23 @@ const SCREENS = {
   reports: '/reports',
   dashboard: '/dashboards/d1',
   settings: '/settings/general',
+  'sensor-template': '/settings/templates/sensors/eh26',
 };
 
 // What only shows after a click: a picture of the screen as it opens says nothing about these.
 const STATES: Record<string, { path: string; open: (page: Page) => Promise<void> }> = {
+  'sensor-template-group': {
+    path: '/settings/templates/sensors/eh26',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('button', { name: 'Apply to a unit group', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: /to a unit group/ })
+        .getByRole('button', { name: /^Group/ })
+        .click();
+      await page.getByRole('button', { name: 'Trucks', exact: true }).click();
+    },
+  },
   'unit-picker': {
     path: '/reports',
     open: (page) => page.getByRole('button', { name: /^Units/ }).click(),

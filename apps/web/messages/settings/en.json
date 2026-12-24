@@ -13,6 +13,7 @@
   "settings_badge_on_air": "On air",
   "settings_badge_waiting": "Waiting",
   "settings_button_allow_in_browser": "Allow in this browser",
+  "settings_button_apply_template_group": "Apply to group",
   "settings_button_claim": "Claim it",
   "settings_button_copy_all": "Copy all",
   "settings_button_import_apply": [
@@ -38,6 +39,7 @@
   "settings_button_new_unit": "New unit",
   "settings_button_push_closed_tab": "Also when no tab is open",
   "settings_dialog_backup_codes_title": "Your backup codes",
+  "settings_dialog_apply_template_group_title": "Apply {template} to a unit group",
   "settings_dialog_enter_code_title": "Enter the code",
   "settings_dialog_import_hint": "The first line names the columns: ident or IMEI (required), name, plate, channels, group, model. An empty cell leaves a unit as it is.",
   "settings_dialog_import_title": "Import units from a list",
@@ -100,6 +102,7 @@
   "settings_field_unit_groups": "Unit groups",
   "settings_field_unit_name_placeholder": "Van 3",
   "settings_menu_new_link": "New link",
+  "settings_menu_apply_template_group": "Apply to a unit group",
   "settings_menu_withdraw": "Withdraw",
   "settings_panel_cameras_dialling": [
     {
@@ -379,6 +382,22 @@
   "settings_tip_series": "Series {n}",
   "settings_tip_contrast": "Hard to read on this colour ({ratio}:1)",
   "settings_receipt_audit_exporting": "Gathering the audit log…",
+  "settings_receipt_template_group_applied": [
+    {
+      "declarations": [
+        "input count",
+        "input group",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Template applied to {count} unit in {group}.",
+        "countPlural=*": "Template applied to {count} units in {group}."
+      }
+    }
+  ],
   "settings_button_add_to_group": "Add to group",
   "settings_receipt_added_to_group": [
     {

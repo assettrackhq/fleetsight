@@ -11,7 +11,7 @@ import {
 } from '@routly/contract';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { say } from '@/api';
-import { Gauge, Tag } from '@/components/icons';
+import { Copy, Gauge, Tag } from '@/components/icons';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
@@ -22,6 +22,7 @@ import { draftOf } from '@/screens/unit/sensors/add';
 import { sensorApi } from '@/screens/unit/sensors/api';
 import { AddSensorMenu, SensorRow } from '@/screens/unit/sensors/list';
 import { sensorStore } from '@/screens/unit/sensors/store';
+import { ApplyToGroup } from './apply';
 import { EntryPanel } from './entry';
 
 type Entry = SensorTemplate['entries'][number];
@@ -67,6 +68,7 @@ export function TemplatePanel({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [name, setName] = useState(template.name);
+  const [applying, setApplying] = useState(false);
   const [dropping, setDropping] = useState(false);
   const startName = useRef(autoFocusName);
   const startAdd = useRef(openAdd);
@@ -157,7 +159,20 @@ export function TemplatePanel({
       onBack={flat ? onClose : undefined}
       onClose={onClose}
       flat={flat}
-      menu={mayWrite ? <MoreMenu items={[deleteItem(() => setDropping(true))]} /> : null}
+      menu={
+        mayWrite ? (
+          <MoreMenu
+            items={[
+              {
+                icon: <Copy />,
+                label: m.settings_menu_apply_template_group(),
+                onSelect: () => setApplying(true),
+              },
+              deleteItem(() => setDropping(true)),
+            ]}
+          />
+        ) : null
+      }
     >
       <PaneSection>
         <SectionRows>
@@ -200,6 +215,7 @@ export function TemplatePanel({
             </ul>
           </SectionRows>
         ) : null}
+        {applying ? <ApplyToGroup template={template} onClose={() => setApplying(false)} /> : null}
         {mayWrite && entries && !failed ? (
           <div className={flat ? 'pb-3' : 'px-4 pb-3'}>
             <AddSensorMenu

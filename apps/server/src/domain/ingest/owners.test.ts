@@ -9,12 +9,30 @@ ports.install({ ...ports.deps(), org: undefined });
 
 const { db } = await import('../../db/client.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
-const { eachOrg } = await import('../core/index.js');
 const { batchQueue, organization, sdRequest, telemetry, vehicle } = await import(
   '../../db/schema.js'
 );
-const { drainQueue, queueBatch } = await import('./index.js');
+const { drainQueue, queueBatch, INTAKE } = await import('./index.js');
 const { splitByOrg } = await import('./owners.js');
+
+const control = vi.hoisted(() => ({
+  held: null as null | Promise<void>,
+  started: [] as string[],
+  both: null as null | (() => void),
+}));
+vi.mock('./ingest.js', async (real) => {
+  const actual = await real<typeof import('./ingest.js')>();
+  return {
+    ...actual,
+    ingestBatch: async (batch: IngestBatch, seq?: number) => {
+      const ident = batch.positions?.[0]?.ident ?? '';
+      control.started.push(ident);
+      if (control.started.length >= 2) control.both?.();
+      await control.held;
+      return actual.ingestBatch(batch, seq);
+    },
+  };
+});
 
 await acrossOrgs(() =>
   db.insert(organization).values([
@@ -84,8 +102,8 @@ it('sends a unit with no vehicle to the install’s own organisation when it has
 
 it('queues one row per organisation and stores each unit’s fixes as its owner’s', async () => {
   await queueBatch(batch);
-  // As the intake job runs it: once for each organisation, which sees only its own queue rows.
-  await eachOrg(() => drainQueue());
+  // Wait with the scheduler: a separate manual drain races the automatic intake run.
+  await ports.jobs().run(INTAKE);
   expect(await acrossOrgs(() => db.select().from(batchQueue))).toEqual([]);
   const stored = await acrossOrgs(() =>
     db
@@ -101,6 +119,51 @@ it('queues one row per organisation and stores each unit’s fixes as its owner�
     db.select().from(sdRequest).where(eq(sdRequest.id, 'pull-b')),
   );
   expect(pull?.status).toBe('failed');
+});
+
+it('runs disjoint organisations beside each other in their own scopes', async () => {
+  await acrossOrgs(() =>
+    db.insert(batchQueue).values([
+      {
+        orgId: 'acme',
+        batch: { ...batch, positions: [fix('cam-a')] },
+        units: ['cam-a'],
+      },
+      {
+        orgId: 'beta',
+        batch: { ...batch, positions: [fix('cam-b')] },
+        units: ['cam-b'],
+      },
+    ]),
+  );
+  let release!: () => void;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  control.held = held;
+  control.started = [];
+  control.both = release;
+  const running = drainQueue();
+  try {
+    await vi.waitFor(() => expect([...control.started].sort()).toEqual(['cam-a', 'cam-b']));
+    expect(control.started.length).toBe(2);
+  } finally {
+    release();
+    expect(await running).toBe(2);
+    control.held = null;
+    control.both = null;
+  }
+  expect(
+    await acrossOrgs(() =>
+      db
+        .select({ ident: telemetry.ident, org: telemetry.orgId })
+        .from(telemetry)
+        .orderBy(telemetry.ident),
+    ),
+  ).toEqual([
+    { ident: 'cam-a', org: 'acme' },
+    { ident: 'cam-b', org: 'beta' },
+  ]);
 });
 
 it('queues nothing for a batch none of whose rows has an owner', async () => {

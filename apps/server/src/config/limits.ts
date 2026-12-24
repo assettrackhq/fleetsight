@@ -7,6 +7,7 @@ import { apiLimits } from './apiLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
 import { hotspotLimits } from './hotspotLimits.js';
+import { intakeLimits } from './intakeLimits.js';
 import { keepLimits } from './keepLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
@@ -32,6 +33,7 @@ export const limits = {
   ...tachoLimits,
   ...gatewayLimits,
   ...hotspotLimits,
+  ...intakeLimits,
   ...keepLimits,
   ...weatherLimits,
   /// What the board calls a unit, and when it gives up on one.
@@ -114,19 +116,6 @@ export const limits = {
     /// protects memory from idents a sender invents.
     unclaimedKept: num('FS_INGEST_UNCLAIMED_KEPT', 1024),
   },
-  /// The queue between a gateway's batch and the engine.
-  intake: {
-    /// A batch is applied as soon as it is queued; this tick only picks up what a restart or a
-    /// failed try left behind.
-    every: num('FS_INTAKE_EVERY_SECONDS', 10) * SECOND_MS,
-    /// A batch that fails this often is set aside. With the waits doubling up to `longestWait`,
-    /// twelve tries span about an hour: a database away that long is an outage, not a bad batch.
-    mostTries: num('FS_INTAKE_MOST_TRIES', 12),
-    longestWait: num('FS_INTAKE_LONGEST_WAIT_SECONDS', 600) * SECOND_MS,
-    /// Batches the job looks at past one held back, looking for one of another unit.
-    scan: num('FS_INTAKE_SCAN', 200),
-  },
-
   /// A live recording: every camera of a unit filmed together until somebody stops it.
   recording: {
     /// The console stops one at this length, and one it lost track of is read as this long.

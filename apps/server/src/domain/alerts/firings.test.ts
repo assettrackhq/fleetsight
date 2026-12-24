@@ -627,6 +627,36 @@ it('fires sensor conditions live and in a full recompute alike', async () => {
   expect({ door: await seen(door), warm: await seen(warm), jump: await seen(jump) }).toEqual(live);
 });
 
+it('fires a sensor alert for a camera with no fix whose local clock runs ahead', async () => {
+  await unit('clockless');
+  await alarmSensor('clockless');
+  const id = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['clockless'], groupIds: [] },
+    edges: ['start'],
+  });
+  const reports = fixes(
+    'clockless',
+    0,
+    20,
+    () => 0,
+    () => ({ 'io.alarm': 1 }),
+  ).map((p) => ({
+    ...p,
+    timestamp: new Date(Date.parse(p.timestamp) + 3 * 3_600 * S).toISOString(),
+    kind: 'live' as const,
+    params: { ...p.params, 'position.valid': false },
+  }));
+  vi.setSystemTime(at(25));
+  await ingestBatch({ gateway: 't', sentAt: at(25).toISOString(), positions: reports });
+  const live = await seen(id);
+  expect(live).toEqual([['start', 0, 'fired']]);
+
+  await db.delete(alertFiring);
+  await replayAll('clockless');
+  expect(await seen(id)).toEqual(live);
+});
+
 it('never fires on a unit outside the alert, and reads a group as its members now', async () => {
   await unit('inside');
   await unit('outside');
