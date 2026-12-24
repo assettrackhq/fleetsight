@@ -55,6 +55,7 @@
   "common_empty_nothing_in_period": "Nothing in this period",
   "common_empty_nothing_matches": "Nothing matches",
   "common_error_copy": "Could not copy to the clipboard.",
+  "common_error_part": "This part of the page could not be loaded.",
   "common_error_save": "Could not save. Try again.",
   "common_error_too_many": "Too many tries. Wait a moment and try again.",
   "common_error_unreachable": "The console cannot reach the server.",

@@ -1,4 +1,5 @@
-import { lazy, type ReactNode, Suspense } from 'react';
+import type { ReactNode } from 'react';
+import { download, LazyPart } from '@/components/ui/lazy-part';
 import { ago, at, initials } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -7,7 +8,7 @@ import { Rich } from './editor/Rich';
 
 // The editor and the markdown packages behind it are their own download: a reader who only reads
 // the thread never fetches them, and the box arrives when it is shown.
-const Composer = lazy(() => import('./editor/Composer').then((m) => ({ default: m.Composer })));
+const COMPOSER = download(() => import('./editor/Composer').then((m) => m.Composer));
 
 /**
  * Comments oldest first on one rail, then the box to write in under the writer's own circle; an
@@ -56,11 +57,11 @@ export function Thread({
         <li className="flex gap-3 pt-1.5">
           <Face name={you} />
           <div className="min-w-0 flex-1">
-            <Suspense
+            <LazyPart
+              part={COMPOSER}
+              props={{ busy, onPost }}
               fallback={<div className="min-h-24 rounded-lg bg-foreground/[0.05]" aria-hidden />}
-            >
-              <Composer busy={busy} onPost={onPost} />
-            </Suspense>
+            />
           </div>
         </li>
       ) : null}
