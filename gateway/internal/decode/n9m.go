@@ -521,8 +521,15 @@ func (d *Decoder) n9mCurrentTime(a *n9m.Alarm, now time.Time, loc *time.Location
 // compared as written wall clocks before any zone, P.T is read in the location it was parsed
 // with, and CURRENTTIME is read as UTC or the recorder's zone. P.T in the zone agreeing with UTC
 // CURRENTTIME proves that reading; otherwise CURRENTTIME is used when the two disagree, and no
-// time is stored more than Slack ahead of receipt.
+// time is stored more than Slack ahead of receipt. The first time is remembered per unit, UUID
+// and CMDTYPE, so a resend keeps it even when receipt has moved the message into another
+// branch; an empty UUID is never remembered.
 func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
+	if a.UUID != "" {
+		if at, ok := d.alarmTimes.kept(ident, a); ok {
+			return at
+		}
+	}
 	now := d.Now()
 	loc := d.LocOf(ident)
 	var pWall time.Time
@@ -552,6 +559,9 @@ func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
 	}
 	if limit := now.Add(clock.Slack); at.After(limit) {
 		at = now
+	}
+	if a.UUID != "" {
+		return d.alarmTimes.keep(ident, a, at)
 	}
 	return at
 }

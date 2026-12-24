@@ -31,6 +31,9 @@ type Decoder struct {
 	// vendor's own field is found: the alternative is that it is silently dropped, which
 	// is exactly what happens today on every camera nobody has profiled.
 	Unknown func(id uint8, data []byte, f Frame)
+	// alarmTimes remembers the first time recent alarms got, across links, so a resend
+	// keeps it. Its zero value is ready to use.
+	alarmTimes alarmTimeBook
 }
 
 type Result struct {

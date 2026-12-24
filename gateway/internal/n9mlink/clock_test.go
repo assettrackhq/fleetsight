@@ -486,11 +486,11 @@ func TestN9MAlarmsOnlyDoNotTeachTheClock(t *testing.T) {
 		off, ok := srv.opts.Decoder.Clocks.Offset("00D204C553")
 		return ok && off == 3*time.Hour
 	})
-	const uuid = "ef2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
 	for i := range 6 {
 		clk.set(base.Add(time.Duration(i) * 20 * time.Second))
 		at := clk.at.Format("20060102150405")
 		p := fmt.Sprintf(`{"C":0,"H":0,"J":"151.209290","S":0,"T":%q,"V":0,"W":"-33.868820"}`, at)
+		uuid := fmt.Sprintf("ef2a1c9e-7b6d-4e5f-8a9b-%012d", i)
 		sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, clk.at.Unix(), p, ""))
 		got := waitPositions(t, plat, i+1)
 		want := clk.at.Add(101 * time.Millisecond)
@@ -536,11 +536,11 @@ func TestN9MSparsePositionsAndAlarmsDoNotTeachTheClock(t *testing.T) {
 	})
 	sendJSON(t, c, syntheticIOPositionFrame(clk.at.Add(3*time.Hour).Format("20060102150405"), 1))
 	waitPositions(t, plat, 1)
-	const uuid = "ff2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
 	for i := range 15 {
 		clk.set(base.Add(time.Duration(i+1) * 20 * time.Second))
 		at := clk.at.Format("20060102150405")
 		p := fmt.Sprintf(`{"C":0,"H":0,"J":"151.209290","S":0,"T":%q,"V":0,"W":"-33.868820"}`, at)
+		uuid := fmt.Sprintf("ff2a1c9e-7b6d-4e5f-8a9b-%012d", i)
 		sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, clk.at.Unix(), p, ""))
 		got := waitPositions(t, plat, i+2)
 		want := clk.at.Add(101 * time.Millisecond)
