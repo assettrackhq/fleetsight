@@ -13,7 +13,7 @@ func fullQueueWriter() *writer {
 	w := &writer{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	w.cond = sync.NewCond(&w.qmu)
 	for i := 0; i < queueBound; i++ {
-		w.queue = append(w.queue, queued{frame: heldFrame{data: []byte("queued"), key: true, at: uint64(i)}})
+		w.queue = append(w.queue, queued{frame: &pendingFrame{heldFrame: heldFrame{data: []byte("queued"), key: true, at: uint64(i)}}})
 	}
 	w.frames = queueBound
 	return w
