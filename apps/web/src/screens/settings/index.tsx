@@ -9,7 +9,6 @@ import { FLEET_PAGES } from '@/app/extensions';
 import { useMove } from '@/components/nav';
 import { usePhone } from '@/lib/usePhone';
 import { AlertsSettings } from './Alerts';
-import { EmailSettings } from './Email.tsx';
 import { General } from './General.tsx';
 import { KeysSettings } from './Keys';
 import { PeopleSettings } from './People';
@@ -60,7 +59,6 @@ export function SettingsRoutes({
         <Route path="general" element={<General refresh={refresh} problem={problem} />} />
         <Route path="users" element={<PeopleSettings />} />
         <Route path="access" element={<KeysSettings />} />
-        <Route path="email" element={<EmailSettings />} />
         <Route path="trash" element={<TrashSettings />} />
         <Route path="templates/sensors/*" element={<SensorTemplatesSettings />} />
         <Route path="templates/alerts/*" element={<AlertsSettings />} />

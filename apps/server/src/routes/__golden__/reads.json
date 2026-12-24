@@ -5662,19 +5662,8 @@
       ],
       "fleetName": "Wisła Kurier",
       "installName": "Routly Core",
-      "letters": {
-        "names": {},
-        "sender": {
-          "name": "",
-          "replyTo": "",
-          "signature": ""
-        },
-        "singleButton": "Open the event"
-      },
       "mail": {
-        "configured": false,
-        "from": "",
-        "link": ""
+        "configured": false
       },
       "retentionDays": 90,
       "sharing": {

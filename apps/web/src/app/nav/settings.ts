@@ -41,13 +41,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     group: GROUP_ORGANIZATION,
   },
   {
-    to: '/settings/email',
-    label: m.shell_nav_email(),
-    note: m.shell_nav_email_note(),
-    may: 'settings.write',
-    group: GROUP_ORGANIZATION,
-  },
-  {
     to: '/settings/trash',
     label: m.settings_nav_trash(),
     note: m.settings_nav_trash_note(),

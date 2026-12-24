@@ -24,23 +24,11 @@ function transport(): Transporter {
   return relay;
 }
 
-/// The relay's address under the install's display name. A name with a quote or a line break in it
-/// would split the header, so those are dropped rather than escaped.
-function fromOf(name: string | undefined): string | { name: string; address: string } {
-  const clean = name?.replace(/["\r\n<>]/g, '').trim();
-  if (!clean) return env.mailFrom;
-  const address = /<([^>]+)>/.exec(env.mailFrom)?.[1] ?? env.mailFrom;
-  return { name: clean, address };
-}
-
 export interface Letter {
   to: string | string[];
   subject: string;
   text: string;
   html?: string;
-  /// The display name the letter says it is from, on the relay's own address.
-  fromName?: string;
-  replyTo?: string;
 }
 
 /**
@@ -65,8 +53,14 @@ export async function sendMail(letter: Letter): Promise<boolean> {
   const to = all.filter((_, i) => open[i]);
   if (to.length === 0) return false;
   try {
-    const { fromName, ...rest } = letter;
-    await transport().sendMail({ ...rest, from: fromOf(fromName), to });
+    const { subject, text, html } = letter;
+    await transport().sendMail({
+      from: env.mailFrom,
+      to,
+      subject,
+      text,
+      ...(html === undefined ? {} : { html }),
+    });
     return true;
   } catch (err) {
     failed('mail failed', err, { subject: letter.subject });

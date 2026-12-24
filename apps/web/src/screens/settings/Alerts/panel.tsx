@@ -67,6 +67,7 @@ export function AlertPanel({
   onSave,
   onDelete,
   items,
+  mailConfigured,
   flat = false,
 }: {
   edit: Draft;
@@ -75,6 +76,7 @@ export function AlertPanel({
   groups: PickGroup[];
   eventTypes: string[];
   mayWrite: boolean;
+  mailConfigured?: boolean;
   /** A write is in flight: Save waits for it, or a second click would make a second alert. */
   busy: boolean;
   dirty: boolean;
@@ -137,6 +139,7 @@ export function AlertPanel({
         mayWrite={mayWrite}
         footer={footer}
         missing={need}
+        mailConfigured={mailConfigured}
         flat={flat}
         onChange={onChange}
         onClose={onClose}

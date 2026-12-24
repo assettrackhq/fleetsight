@@ -14,7 +14,6 @@ export * from './events.js';
 export * from './fleet.js';
 export * from './ingest.js';
 export * from './keys.js';
-export * from './letters.js';
 export * from './live.js';
 export * from './mcp.js';
 export * from './measurement.js';

@@ -699,6 +699,12 @@ it('registers a unit against one ident, changes it, and leaves its clips behind 
   expect((await run('remove_unit', { unitId: id })).err.code).toBe('not_found');
 });
 
+it('offers no letter texts to update and answers none from the settings', async () => {
+  expect(Object.hasOwn(WRITES.update_settings!.input, 'letters')).toBe(false);
+  const answer = await READS.get_settings!.run({}, CALLER);
+  expect(answer.structuredContent).not.toHaveProperty('letters');
+});
+
 it('changes the install, field by field, and refuses a change nobody asked for', async () => {
   const changed = await run('update_settings', { fleetName: 'Night fleet' });
   expect(changed.answer.isError).toBeUndefined();
@@ -721,11 +727,6 @@ it('changes the install, field by field, and refuses a change nobody asked for',
   const flagOnly = await run('update_settings', { dryRun: false });
   expect(flagOnly.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
 
-  const retired = await run('update_settings', { letters: { digestSubject: 'Tonight' } });
-  expect(retired.err).toMatchObject({
-    code: 'bad_request',
-    error: 'letters has no digestSubject',
-  });
   const bad = await run('update_settings', { timezone: 'Mars/Olympus' });
   expect(bad.answer.isError).toBe(true);
   expect(bad.err.hint).toContain('get_settings');

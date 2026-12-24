@@ -18,7 +18,7 @@ export const notifyLimits = {
     perAddressWindow: num('FS_MAIL_ADDRESS_WINDOW_MINUTES', 60) * MINUTE_MS,
   },
 
-  /// Which alarms are still news, what one person may mute, and how long a letter's texts may be.
+  /// Which alarms are still news and what one person may mute.
   alerts: {
     /// How old an alarm may be when it lands and still be news. A camera that uploads a week of its
     /// card at once would otherwise show a week of alarms to a browser a push has woken.
@@ -29,10 +29,6 @@ export const notifyLimits = {
     /// Things one person may have muted at once. Past this the screen is a second intake filter,
     /// and that one belongs in Events and alerts.
     mostMutes: num('FS_ALERT_MOST_MUTES', 100),
-    /// A button is a few words; a long one wraps badly in a narrow mail client.
-    longestButton: num('FS_LETTER_LONGEST_BUTTON', 40),
-    /// What closes every letter: a name and a line or two, not a second letter.
-    longestSignature: num('FS_LETTER_LONGEST_SIGNATURE', 600),
   },
 
   /// What an alert does with what its units report.

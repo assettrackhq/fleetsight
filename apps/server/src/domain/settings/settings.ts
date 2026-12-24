@@ -1,6 +1,6 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
-import { type Brand, EVENT_TYPES, isZone, type Letters } from '@routly/contract';
+import { type Brand, EVENT_TYPES, isZone } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';
@@ -8,7 +8,6 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { event, setting } from '../../db/schema.js';
 import { brandFrom } from './brand.js';
-import { checkLetters, lettersFrom, lettersToStore } from './lettersStore.js';
 
 export const defaultInstallName = 'Routly Core';
 
@@ -41,14 +40,13 @@ export type Settings = {
   timezoneSet: boolean;
   retentionDays: number;
   sharing: Sharing;
-  letters: Letters;
   brand: Brand;
   /// Written by whoever provides the install, never through a settings write: see fleet/locked.ts.
   unitsLocked: boolean;
 };
 
-/// The brand is read for /v1/brand and letters but is not written from here, and `timezoneSet`
-/// follows from writing a zone.
+/// The brand is read for /v1/brand but is not written from here, and `timezoneSet` follows from
+/// writing a zone.
 export type SettingsChange = Omit<Partial<Settings>, 'brand' | 'timezoneSet'>;
 
 /// One JSON row, so a value an older version wrote may be missing a key or hold the wrong shape,
@@ -130,7 +128,6 @@ function settingsFrom(rows: { key: string; value: unknown }[]): Settings {
     timezoneSet: stored.has('timezone'),
     retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
-    letters: lettersFrom(stored.get('letters')),
     brand: brandFrom(stored.get('brand')),
     unitsLocked: stored.get('unitsLocked') === true,
   };
@@ -172,11 +169,6 @@ export async function updateSettings(body: SettingsChange): Promise<Settings | {
 export async function changeSettings(
   body: SettingsChange,
 ): Promise<{ saved: Settings; changed: (keyof Settings)[] } | { error: string }> {
-  const letters =
-    body.letters === undefined
-      ? undefined
-      : checkLetters(body.letters, (await readSettings()).letters);
-  if (typeof letters === 'string') return { error: letters };
   const writes: [string, unknown][] = [];
   for (const key of ['installName', 'fleetName'] as const) {
     const name = body[key];
@@ -200,7 +192,6 @@ export async function changeSettings(
     }
     writes.push(['retentionDays', Math.round(body.retentionDays)]);
   }
-  if (letters) writes.push(['letters', lettersToStore(letters)]);
   return await db.transaction(async () => {
     /// Locked so two writes at once each compare against what the other left, and neither
     /// records the other's field as its own.

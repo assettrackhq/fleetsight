@@ -5,7 +5,7 @@ import { limits } from '../config/limits.js';
 import { currentOrg } from '../db/org.js';
 import { atomically, lockKey } from '../domain/core/index.js';
 import { listPeople } from '../domain/people/index.js';
-import { envelope, readSettings } from '../domain/settings/index.js';
+import { readSettings } from '../domain/settings/index.js';
 import { markReminded, unreminded } from '../domain/tacho/index.js';
 import { mailConfigured, sendMail } from '../infra/mail.js';
 import type { Job } from '../ports/index.js';
@@ -34,8 +34,7 @@ export async function remindOnce(now = new Date()): Promise<number> {
     const subject = `${settings.fleetName}: ${due.length} tachograph download${due.length === 1 ? '' : 's'} due`;
     let sent = false;
     for (const reader of readers)
-      if (await sendMail({ to: [reader.email], subject, text, ...envelope(settings.letters) }))
-        sent = true;
+      if (await sendMail({ to: [reader.email], subject, text })) sent = true;
     if (!sent) return 0;
     await markReminded(due);
     return due.length;

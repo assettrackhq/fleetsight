@@ -69,9 +69,9 @@ const NAMES: Record<string, string> = Object.fromEntries(
   EVENT_CATALOG.map((e) => [e.type, e.name]),
 );
 
-/** A type's name in a letter: the install's own word for it, the catalog's, or the key in words. */
-export function typeName(type: string, names: Record<string, string> = {}): string {
-  const named = names[type]?.trim() || NAMES[type];
+/** A type's name in a letter: the catalog's, or the key in words. */
+export function typeName(type: string): string {
+  const named = NAMES[type];
   if (named) return named;
   const words = type.replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);

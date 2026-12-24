@@ -87,6 +87,27 @@ it('hands the letter over, headers and body', async () => {
   expect(letter).toContain('look');
 });
 
+it('sends from FS_MAIL_FROM with no display name or reply-to of its own', async () => {
+  const { sendMail } = await load(
+    `smtp://127.0.0.1:${await relay.port}`,
+    'Fleet <fleet@example.test>',
+  );
+  await expect(
+    sendMail({
+      to: 'one@example.test',
+      subject: 'x',
+      text: 'y',
+      fromName: 'Old Sender',
+      replyTo: 'old@example.test',
+    } as never),
+  ).resolves.toBe(true);
+  const letter = relay.letters.at(-1) ?? '';
+  expect(letter).toMatch(/From: .*fleet@example\.test/);
+  expect(letter).not.toContain('Old Sender');
+  expect(letter).not.toContain('Reply-To');
+  expect(letter).not.toContain('old@example.test');
+});
+
 it('gives up on a relay that never greets, inside its deadline', async () => {
   const { sendMail } = await load(`smtp://127.0.0.1:${silentPort}`);
   const started = Date.now();

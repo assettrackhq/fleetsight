@@ -2,7 +2,6 @@
 // endpoint is. Three screens in Settings, and nothing they share but the role that opens them.
 import { z } from 'zod';
 import { role } from './access.js';
-import { letters } from './letters.js';
 import { answer, apiError, bytes, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -21,7 +20,6 @@ export const storedSettings = answer({
   timezoneSet: z.boolean().describe('False while the organization has never picked a zone.'),
   retentionDays: z.number().int(),
   sharing: sharingRules,
-  letters,
 }).meta({ id: 'StoredSettings' });
 export type StoredSettings = z.infer<typeof storedSettings>;
 
@@ -41,13 +39,10 @@ export const settings = answer({
     ftp: z.number().int(),
     ftpPassive: z.string().describe('A port range, as a camera is configured with one.'),
   }).meta({ id: 'CameraPorts' }),
-  /// Whether this install was given a relay, the address its letters carry and the console origin
-  /// their links point at (empty: a letter names the card without linking it). Set in the
-  /// environment and read-only here: a console able to rewrite it could silence its own
-  /// invitations, and the one person who should change it is already at the machine.
-  mail: answer({ configured: z.boolean(), from: z.string(), link: z.string() }).meta({
-    id: 'MailState',
-  }),
+  /// Whether this install was given a relay. Set in the environment and read-only here: a console
+  /// able to rewrite it could silence its own invitations, and the one person who should change it
+  /// is already at the machine.
+  mail: answer({ configured: z.boolean() }).meta({ id: 'MailState' }),
   /// Every type a filter can name: the cameras' own list and any other this install has stored, so
   /// a type a new firmware sends can be switched off the day it first lands.
   eventTypes: z.array(z.string()),
