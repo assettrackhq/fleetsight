@@ -25,12 +25,14 @@ export function schedule(jobs: Jobs): void {
     commandJob,
     connectionJob,
     firingsJob,
-    tachoDueJob,
-    tachoSyncJob,
     keyCountryJob,
     weatherJob,
     ...(env.demoLive ? [liveJob()] : []),
   ]) {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal)) });
+  }
+  /// A deleted organisation gets no letters and no imports; both go on once it is restored.
+  for (const job of [tachoDueJob, tachoSyncJob]) {
+    jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal), 'live') });
   }
 }
