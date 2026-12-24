@@ -459,6 +459,32 @@ it.each([
   },
 );
 
+/// A late fix agrees with a jump the live feed held back, so the recompute accepts the jump and
+/// ends without a held fix. Its old carry must not be fed again beside the next live one.
+it('clears a live jump carry when a recompute resolves it', async () => {
+  const id = 'late-carry';
+  await unit(id);
+  await send([...moving(id, 0, 7), pos(id, 8, { 'position.latitude': 60.33 })]);
+  const carries = () =>
+    db
+      .select()
+      .from(calcState)
+      .where(and(eq(calcState.deviceKey, id), eq(calcState.name, 'live-jump')));
+  expect(await carries()).toHaveLength(1);
+
+  await send([pos(id, 7.5, { 'position.latitude': 60.331 })]);
+  await recompute(id, 10_000);
+  expect(await carries()).toHaveLength(0);
+
+  await send([pos(id, 9, { 'position.latitude': 60.331 })]);
+  await sweep(90);
+  const live = await trips(id);
+  expect(live).toHaveLength(1);
+  await recompute(id, 10_000);
+  await sweep(90);
+  expect(await trips(id)).toEqual(live);
+});
+
 it('ends a recompute whose newest fix is a held jump, which one pass drops too', async () => {
   await unit('jumped');
   await send([...moving('jumped', 0, 15), pos('jumped', 16, { 'position.latitude': 60.33 })]);

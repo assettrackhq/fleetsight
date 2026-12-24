@@ -134,8 +134,10 @@ async function feedChunk(turn: Turn, pending: Pending): Promise<Pending | undefi
   const rows = await storedFixes.chunk(ident, new Date(next), after, most);
   /// A held fix nothing follows is dropped, as one pass drops it, and the recompute is done.
   if (rows.length <= (held ? 1 : 0)) {
-    await saved(vehicleId, null);
-    if (held) await saveHeldJumps([[vehicleId, undefined]]);
+    await db.transaction(async () => {
+      await saved(vehicleId, null);
+      await saveHeldJumps([[vehicleId, undefined]]);
+    });
     forgetSpans(vehicleId, 'replay');
     return undefined;
   }
