@@ -2,10 +2,11 @@ package live
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 )
 
 func TestGrabTakesOneKeyFrameAndLetsGo(t *testing.T) {
@@ -47,9 +48,7 @@ func TestJPEGKeepsOnlyTheEndOfFFmpegErrors(t *testing.T) {
 	script := "#!/bin/sh\ncat >/dev/null\ni=0\nwhile [ $i -lt 2000 ]; do\n" +
 		"echo 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' >&2\n" +
 		"i=$((i+1))\ndone\nexit 1\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, ffmpeg, script)
 	s := New(Options{FFmpeg: ffmpeg})
 	_, err := s.JPEG(context.Background(), KeyFrame{Codec: 98, Data: []byte{1}})
 	if err == nil {

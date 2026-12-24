@@ -44,6 +44,7 @@ func postN9MRaw(t *testing.T, apiURL, body string) (int, n9mRawAnswer, error) {
 }
 
 func TestN9MRawCommandRoundTripReturnsRawReplyAndOtherMessages(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 
@@ -102,6 +103,7 @@ func TestN9MRawCommandRoundTripReturnsRawReplyAndOtherMessages(t *testing.T) {
 }
 
 func TestN9MRawSecondCommandIsBusy(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 
@@ -133,6 +135,7 @@ func TestN9MRawSecondCommandIsBusy(t *testing.T) {
 }
 
 func TestN9MRawTimeoutHasNullReplyAndMessages(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 
@@ -164,6 +167,7 @@ func TestN9MRawTimeoutHasNullReplyAndMessages(t *testing.T) {
 }
 
 func TestN9MRawCaptureAdmitsMatchingStreamAndWritesBytes(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 
@@ -245,6 +249,7 @@ func TestN9MRawCaptureAdmitsMatchingStreamAndWritesBytes(t *testing.T) {
 }
 
 func TestN9MRawCaptureRefusesNonMatchingStreamName(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 

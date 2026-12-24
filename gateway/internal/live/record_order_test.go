@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 )
 
 // orderFFmpeg writes a stub that keeps everything fed to it next to the file it was
@@ -20,9 +21,7 @@ func orderFFmpeg(t *testing.T) string {
 		"for a in \"$@\"; do last=\"$a\"; done\n" +
 		"cat > \"$(dirname \"$last\")/fed.h264\"\n" +
 		"touch \"$last\"\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, path, script)
 	return path
 }
 

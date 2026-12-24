@@ -36,6 +36,7 @@ func syntheticIOPositionFrame(clock string, acc int) string {
 }
 
 func TestN9MWholeSecondBinaryAndIOStatusBothArrive(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -63,56 +64,8 @@ func TestN9MWholeSecondBinaryAndIOStatusBothArrive(t *testing.T) {
 	})
 }
 
-func TestN9MWholeSecondExactRepeatKeepsTime(t *testing.T) {
-	addr, plat, _ := newRig(t)
-	c, _ := connectTestRecorder(t, addr)
-
-	const second = "20261219173349"
-	frame := syntheticIOPositionFrame(second, 1)
-	sendJSON(t, c, frame)
-	sendJSON(t, c, frame)
-
-	eventually(t, "two exact repeats at the same time", func() bool {
-		var at []time.Time
-		for _, p := range plat.positions() {
-			if p.HeadingDeg == 1 && p.Params["engine.ignition.status"] == true {
-				at = append(at, p.OccurredAt)
-			}
-		}
-		return len(at) >= 2 &&
-			at[0].Equal(time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)) &&
-			at[1].Equal(at[0])
-	})
-}
-
-func TestN9MNextWholeSecondStartsAtZero(t *testing.T) {
-	addr, plat, _ := newRig(t)
-	c, _ := connectTestRecorder(t, addr)
-
-	sendJSON(t, c, syntheticIOPositionFrame("20261219173349", 1))
-	sendJSON(t, c, syntheticIOPositionFrame("20261219173349", 0))
-	sendJSON(t, c, syntheticIOPositionFrame("20261219173350", 1))
-
-	eventually(t, "the next second back at .000", func() bool {
-		var trueAt []time.Time
-		var secondAt time.Time
-		haveSecond := false
-		for _, p := range plat.positions() {
-			if p.Params["engine.ignition.status"] == true {
-				trueAt = append(trueAt, p.OccurredAt)
-			}
-			if p.Params["engine.ignition.status"] == false {
-				secondAt, haveSecond = p.OccurredAt, true
-			}
-		}
-		return len(trueAt) >= 2 && haveSecond &&
-			trueAt[0].Equal(time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)) &&
-			secondAt.Equal(time.Date(2026, 12, 19, 17, 33, 49, 1_000_000, time.UTC)) &&
-			trueAt[1].Equal(time.Date(2026, 12, 19, 17, 33, 50, 0, time.UTC))
-	})
-}
-
 func TestN9MAlarmBetweenWholeSecondPositionsCollidesWithNeither(t *testing.T) {
+	t.Parallel()
 	addr, plat, _ := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
@@ -160,6 +113,21 @@ func TestN9MWholeSecondInterleavedSecondKeepsItsOwnMillisecond(t *testing.T) {
 	}
 }
 
+func TestN9MWholeSecondAfterASharedOneStartsAtZero(t *testing.T) {
+	ln := &link{}
+	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
+	a := contract.Position{OccurredAt: base, HeadingDeg: 1}
+	b := contract.Position{OccurredAt: base, HeadingDeg: 2}
+	next := contract.Position{OccurredAt: base.Add(time.Second), HeadingDeg: 3}
+	for _, pos := range []*contract.Position{&a, &b, &next} {
+		ln.spaceWholeSecond(pos)
+	}
+	if !b.OccurredAt.Equal(base.Add(time.Millisecond)) || !next.OccurredAt.Equal(base.Add(time.Second)) {
+		t.Fatalf("second position at %v, next second at %v; want 1 ms after %v and %v",
+			b.OccurredAt, next.OccurredAt, base, base.Add(time.Second))
+	}
+}
+
 func TestN9MWholeSecondExactRepeatReusesItsMillisecond(t *testing.T) {
 	ln := &link{}
 	base := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
@@ -204,6 +172,7 @@ func TestN9MWholeSecondLeavesSubSecondTimeUnchanged(t *testing.T) {
 }
 
 func TestN9MRepeatAcrossTelemetryKeepsItsTimeAndLeavesTheValues(t *testing.T) {
+	t.Parallel()
 	const first, next = "20261219173349", "20261219173350"
 	at := time.Date(2026, 12, 19, 17, 33, 49, 0, time.UTC)
 	a := syntheticIOPositionFrame(first, 1)

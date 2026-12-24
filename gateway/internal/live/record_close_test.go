@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 )
 
@@ -31,9 +32,7 @@ func slowRecorder(t *testing.T) (ffmpeg, marker string) {
 		"  touch \"$last\"\n" +
 		"  ;;\n" +
 		"esac\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, ffmpeg, script)
 	return ffmpeg, marker
 }
 

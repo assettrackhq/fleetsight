@@ -131,6 +131,7 @@ func TestN9MRawCapturePathStaysInsideProbeDir(t *testing.T) {
 }
 
 func TestN9MRawUnclaimedCaptureFileIsRemovedOnExpiry(t *testing.T) {
+	t.Parallel()
 	r := newRawRig(t, nil, nil)
 	_, _ = connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
@@ -149,6 +150,7 @@ func TestN9MRawUnclaimedCaptureFileIsRemovedOnExpiry(t *testing.T) {
 }
 
 func TestN9MRawBlocksLiveUntilRawWaitEnds(t *testing.T) {
+	t.Parallel()
 	r := newRawRig(t, nil, nil)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 

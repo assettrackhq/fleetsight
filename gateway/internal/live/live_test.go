@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 	"github.com/assettrackhq/routly/gateway/internal/meter"
 )
@@ -23,9 +24,7 @@ func fakeFFmpeg(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\necho \"$@\" > \"$(dirname \"$last\")/args\"\ncat > \"$(dirname \"$last\")/fed.h264\"\ntouch \"$last\"\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, path, script)
 	return path
 }
 

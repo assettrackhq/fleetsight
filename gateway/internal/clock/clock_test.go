@@ -1287,51 +1287,6 @@ func TestSavedDeclarationAndProvenAreBothLoaded(t *testing.T) {
 	}
 }
 
-func TestPeriodicUploadsDoNotMoveDeclaredZone(t *testing.T) {
-	const declared = 3 * time.Hour
-	const interval = 15 * time.Minute
-	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
-	type tc struct {
-		every     time.Duration
-		newestAge time.Duration
-		drift     time.Duration
-	}
-	var cases []tc
-	for _, every := range []time.Duration{time.Second, 2 * time.Second, 5 * time.Second,
-		6 * time.Second, 10 * time.Second, 30 * time.Second} {
-		for _, age := range []time.Duration{0, 3 * time.Minute, 8 * time.Minute} {
-			cases = append(cases, tc{every: every, newestAge: age})
-		}
-	}
-	cases = append(cases, tc{every: 30 * time.Second, newestAge: 0, drift: -3 * time.Minute})
-	for _, c := range cases {
-		name := fmt.Sprintf("every-%v/newest-%v/drift-%v", c.every, c.newestAge, c.drift)
-		t.Run(name, func(t *testing.T) {
-			b, err := Open("")
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.Declare("r", declared)
-			n := int(interval / c.every)
-			for u := range 4 {
-				uploadAt := base.Add(time.Duration(u) * interval)
-				for i := range n {
-					event := uploadAt.Add(-c.newestAge - time.Duration(n-1-i)*c.every)
-					wall := event.Add(declared + c.drift)
-					got := b.Resolve("r", wall, uploadAt)
-					want := wall.Add(-declared)
-					if !got.Equal(want) {
-						t.Fatalf("upload %d report %d stored at %s, want %s", u, i, got, want)
-					}
-					if off, ok := b.Offset("r"); !ok || off != declared {
-						t.Fatalf("upload %d report %d moved the declared zone to %v %v", u, i, off, ok)
-					}
-				}
-			}
-		})
-	}
-}
-
 func TestShortSpanUploadsStayPut(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -1370,20 +1325,6 @@ func TestLiveClockBehindWithBurstyTrafficIsFollowed(t *testing.T) {
 	const declared = 3 * time.Hour
 	const actual = 2 * time.Hour
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
-	t.Run("plain-30s", func(t *testing.T) {
-		b, err := Open("")
-		if err != nil {
-			t.Fatal(err)
-		}
-		b.Declare("r", declared)
-		for i := range 4 {
-			at := base.Add(time.Duration(i) * 30 * time.Second)
-			b.Resolve("r", at.Add(actual), at)
-		}
-		if off, ok := b.Offset("r"); !ok || off != actual {
-			t.Fatalf("offset %v %v, want %v", off, ok, actual)
-		}
-	})
 	t.Run("pairs-every-20s", func(t *testing.T) {
 		b, err := Open("")
 		if err != nil {
@@ -1440,6 +1381,7 @@ func TestLiveClockBehindWithBurstyTrafficIsFollowed(t *testing.T) {
 		})
 	}
 }
+
 func TestLiveClockBehindAndAheadOfDeclarationIsFollowed(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

@@ -22,6 +22,7 @@ import (
 	"github.com/assettrackhq/routly/gateway/internal/admit"
 	"github.com/assettrackhq/routly/gateway/internal/api"
 	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 	"github.com/assettrackhq/routly/gateway/internal/ingest"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 	"github.com/assettrackhq/routly/gateway/internal/n9mlink"
@@ -74,9 +75,7 @@ func newN9MRig(t *testing.T) *n9mRig {
 		"case \"$*\" in *mjpeg*) printf '\\377\\330\\377\\331'; exit 0;; esac\n" +
 		"dir=$(dirname \"$last\")\necho \"$@\" > \"$dir/args\"\n" +
 		"cat > \"$dir/fed.h264\"\ntouch \"$last\"\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, ffmpeg, script)
 	streams := live.New(live.Options{Dir: liveDir, FFmpeg: ffmpeg, Linger: time.Millisecond})
 	livePort, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -440,6 +439,7 @@ func stopN9MLiveAndCheckFed(t *testing.T, r *n9mRig, media net.Conn) {
 }
 
 func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	media, _ := openN9MLiveMedia(t, r)
 	if _, err := media.Write(n9mFramedVideo(t)); err != nil {
@@ -550,6 +550,7 @@ func TestN9MHevcLiveFeedsTheHevcWriter(t *testing.T) {
 }
 
 func TestN9MRawAnnexBLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	media, _ := openN9MLiveMedia(t, r)
 	if _, err := media.Write(n9mRawVideo()); err != nil {
@@ -562,6 +563,7 @@ func TestN9MRawAnnexBLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 // writer keeps its pictures. Another channel starts beside it, gets its own request and
 // media, and stopping one channel leaves the other streaming.
 func TestN9MLiveChannelsAreIndependent(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	media1, rec := openN9MLiveMedia(t, r)
 	if _, err := media1.Write(n9mFramedVideo(t)); err != nil {
@@ -624,6 +626,7 @@ func TestN9MLiveChannelsAreIndependent(t *testing.T) {
 }
 
 func TestN9MUnknownMediaStreamIsClosedAndNothingIsFed(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	conn, err := net.Dial("tcp", r.n9mAddr)
 	if err != nil {
@@ -731,6 +734,7 @@ func TestN9MLiveChannelThreeAndDefault(t *testing.T) {
 }
 
 func TestN9MTaskFullThenSlotFreeSucceeds(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 
@@ -791,6 +795,7 @@ func TestN9MTaskFullThenSlotFreeSucceeds(t *testing.T) {
 }
 
 func TestN9MTaskFullExhaustedIsBusy(t *testing.T) {
+	t.Parallel()
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
 

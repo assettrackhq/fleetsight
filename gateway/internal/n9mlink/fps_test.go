@@ -121,6 +121,7 @@ func TestN9MUndecodableSubConfigKeepsMainAndLogsOnce(t *testing.T) {
 }
 
 func TestN9MConfigAnswersUpdateOnlyTheirStream(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, time.Hour, nil)
 	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	linkFPS := func() (float64, float64) {

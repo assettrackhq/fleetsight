@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
+	"github.com/assettrackhq/routly/gateway/internal/execstub"
 	"github.com/assettrackhq/routly/gateway/internal/live"
 )
 
@@ -62,15 +63,14 @@ func stalledFFmpeg(t *testing.T) (ffmpeg, marker, drained string) {
 		"while [ ! -f \"" + marker + "\" ]; do sleep 0.01; done\n" +
 		"cat > /dev/null\n" +
 		"touch \"" + drained + "\"\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	execstub.Write(t, ffmpeg, script)
 	return ffmpeg, marker, drained
 }
 
 // A sink that stops draining must not stop the protocol reader: queued frames up to the
 // bound wait for it, past that they are dropped and logged, and stop still closes the pipe.
 func TestAStalledSinkDoesNotBlockTheReaderOrStop(t *testing.T) {
+	t.Parallel()
 	ffmpeg, marker, drained := stalledFFmpeg(t)
 	var logs safeLog
 	l, err := net.Listen("tcp", "127.0.0.1:0")

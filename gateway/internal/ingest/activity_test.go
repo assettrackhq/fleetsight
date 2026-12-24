@@ -46,6 +46,7 @@ func (r *rig) lastSeen(ident string) time.Time {
 
 // A parked camera says nothing but heartbeats, and those are what show it is there.
 func TestHeartbeatsAreActivityReportedOncePerInterval(t *testing.T) {
+	t.Parallel()
 	c := &clock{t: time.Date(2026, 9, 19, 20, 0, 0, 0, time.UTC)}
 	r := newRig(t, Options{Now: c.now})
 	dev := r.camera(t, "1001")
@@ -97,6 +98,7 @@ func TestHeartbeatsAreActivityReportedOncePerInterval(t *testing.T) {
 
 // A session with no traffic is closed, so an open session is a camera that is there.
 func TestASilentSessionIsClosedAndReportedOffline(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{SessionIdle: 300 * time.Millisecond})
 	dev := r.camera(t, "1001")
 	if !closed(dev, 3*time.Second) {
@@ -112,4 +114,5 @@ func TestASilentSessionIsClosedAndReportedOffline(t *testing.T) {
 	}) {
 		t.Fatalf("the idle close was not reported offline: %+v", r.plat.all().Health)
 	}
+	r.logged(t, "1001", "session.closed", "idle_timeout")
 }

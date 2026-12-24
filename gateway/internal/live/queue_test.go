@@ -53,6 +53,7 @@ func TestAFullQueueWaitsForPumpProgress(t *testing.T) {
 // Once a frame is dropped, accepting another non-key frame would leave the sink decoding
 // a reference to a picture it never received.
 func TestAFullQueueResumesAtAKeyFrameAfterDropping(t *testing.T) {
+	t.Parallel()
 	w := fullQueueWriter()
 	if err := w.write([]byte("first-drop"), false, 4000); err != nil {
 		t.Fatal(err)
