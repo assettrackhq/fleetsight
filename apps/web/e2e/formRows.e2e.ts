@@ -221,3 +221,42 @@ test('email addresses keep the typed text until the field is left while the draf
   );
   expect(single?.actions[0]).toMatchObject({ addresses: ['c@x.test'] });
 });
+
+test('a number the form caps or rounds shows as kept once the field is left', async ({ page }) => {
+  const alert = await makeAlert(page, {
+    timing: { forAtLeastS: 3, ignoreUnderS: 1, cooldownMin: 5, capPerDay: 5 },
+    actions: [
+      {
+        kind: 'video',
+        channels: [1],
+        beforeS: 30,
+        afterS: 10,
+        quality: 'sd',
+        mode: 'when_online',
+      },
+    ],
+  });
+  await page.goto(`/settings/templates/alerts/${alert.id}`);
+  const longer = page.getByRole('textbox', { name: 'Longer than', exact: true });
+  await longer.fill('3.4');
+  await expect(longer).toHaveValue('3.4');
+  await longer.press('Tab');
+  await expect(longer).toHaveValue('3');
+  // Emptied, it holds zero and says so.
+  await longer.fill('');
+  await longer.press('Tab');
+  await expect(longer).toHaveValue('0');
+  // Text that is no number goes back to what is kept.
+  await longer.fill('soon');
+  await longer.press('Tab');
+  await expect(longer).toHaveValue('0');
+
+  await page.getByRole('button', { name: /^Video/ }).click();
+  const before = page.getByRole('textbox', { name: 'Before', exact: true });
+  await before.fill('300');
+  await before.press('Tab');
+  await expect(before).toHaveValue('30');
+  await before.fill('12');
+  await before.press('Tab');
+  await expect(before).toHaveValue('12');
+});
