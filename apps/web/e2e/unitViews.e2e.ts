@@ -186,3 +186,41 @@ test('the delete confirmation names the group or unit that loses the view', asyn
     await page.request.delete(`/v1/unit-groups/${group.id}`);
   }
 });
+
+test('a group that did not load is not called deleted', async ({ page }) => {
+  const made = await page.request.post('/v1/unit-groups', {
+    data: { name: 'Unloaded group', unitIds: [] },
+  });
+  const group = (await made.json()) as { id: string };
+  const id = `unloaded-${Date.now().toString(36)}`;
+  try {
+    await page.request.put('/v1/unit-views', {
+      data: {
+        views: [{ id, version: 0, name: 'Bay', cards: [], shownOn: { groupId: group.id } }],
+      },
+    });
+    await page.route('**/v1/unit-groups', (route) =>
+      route.fulfill({ status: 500, json: { error: 'Groups are down.' } }),
+    );
+    await page.goto('/objects/units/views');
+    await page.getByRole('button', { name: 'Bay · Unit group', exact: true }).click();
+    await page.getByTitle('Settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText(
+      "Every unit in the view's group loses it.",
+    );
+    await expect(page.getByText('Deleted group')).toHaveCount(0);
+
+    // Once the list is there without it, the group is gone.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.delete(`/v1/unit-groups/${group.id}`);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Bay · Deleted group' })).toBeVisible();
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.put('/v1/unit-views', {
+      data: { views: [], removed: [{ id, version: 1 }] },
+    });
+    await page.request.delete(`/v1/unit-groups/${group.id}`);
+  }
+});

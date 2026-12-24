@@ -211,7 +211,7 @@ export function ViewsEditor({
             value: v.id,
             label: m.unit_tab_view_for({
               name: v.name || '—',
-              target: scopeLabel(v.shownOn, fleet ? null : unit.id, named, known),
+              target: scopeLabel(v.shownOn, fleet ? null : unit.id, named, groups),
             }),
           }))}
         />
@@ -267,7 +267,7 @@ export function ViewsEditor({
                   value={view.shownOn}
                   unit={unit}
                   fleet={fleet}
-                  groups={known}
+                  groups={groups}
                   onChange={(shownOn) => put({ ...view, shownOn })}
                 />
               }
@@ -300,7 +300,7 @@ export function ViewsEditor({
         open={dropping}
         onClose={() => setDropping(false)}
         title={m.common_dialog_delete_name({ name: view.name })}
-        body={sendError ?? deleteMessage(view.shownOn, named, known)}
+        body={sendError ?? deleteMessage(view.shownOn, named, groups)}
         verb={m.common_dialog_delete_confirm()}
         danger
         busy={busy}
@@ -324,7 +324,7 @@ export function ViewsEditor({
           items={gone}
           unitId={fleet ? null : unit.id}
           units={named}
-          groups={known}
+          groups={groups}
           busy={busy}
           error={sendError}
           onRestore={(one) => {

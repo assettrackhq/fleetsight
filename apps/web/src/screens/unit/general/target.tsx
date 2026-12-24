@@ -8,17 +8,20 @@ import { m } from '@/paraglide/messages.js';
 type Target = NonNullable<UnitView['shownOn']>;
 type Named = { id: string; name: string };
 
-export const targetName = (target: Target, units: Named[], groups: Named[]): string =>
+/** Null groups have not loaded: a group is called deleted only when the list says it is gone. */
+export const targetName = (target: Target, units: Named[], groups: Named[] | null): string =>
   'unitId' in target
     ? (units.find((u) => u.id === target.unitId)?.name ?? m.unit_select_deleted_unit())
-    : (groups.find((g) => g.id === target.groupId)?.name ?? m.unit_select_deleted_group());
+    : groups === null
+      ? m.unit_select_unloaded_group()
+      : (groups.find((g) => g.id === target.groupId)?.name ?? m.unit_select_deleted_group());
 
 /** What a view's target reads as: All units, one group, this unit on its page or one named unit. */
 export const scopeLabel = (
   target: Target | undefined,
   unitId: string | null,
   units: Named[],
-  groups: Named[],
+  groups: Named[] | null,
 ): string => {
   if (!target) return m.unit_select_all_units();
   if (unitId && 'unitId' in target && target.unitId === unitId) return m.unit_select_this_unit();
@@ -29,11 +32,12 @@ export const scopeLabel = (
 export const deleteMessage = (
   target: Target | undefined,
   units: Named[],
-  groups: Named[],
+  groups: Named[] | null,
 ): string => {
   if (!target) return m.unit_dialog_delete_view_all();
   if ('unitId' in target)
     return m.unit_dialog_delete_view_unit({ unit: targetName(target, units, groups) });
+  if (groups === null) return m.unit_dialog_delete_view_unloaded_group();
   return m.unit_dialog_delete_view_group({ group: targetName(target, units, groups) });
 };
 
@@ -48,12 +52,12 @@ const keyOf = (target: Target | undefined) =>
 export function targetsFor(
   value: Target | undefined,
   unit: Named,
-  groups: UnitGroup[],
+  groups: UnitGroup[] | null,
   fleet?: Named[],
 ): { key: string; label: string; target: Target | undefined }[] {
   const offered: Target[] = [
     { unitId: unit.id },
-    ...(fleet ? groups : groupsOf(unit.id, groups)).map((g) => ({ groupId: g.id })),
+    ...(fleet ? (groups ?? []) : groupsOf(unit.id, groups ?? [])).map((g) => ({ groupId: g.id })),
   ];
   if (value && !offered.some((one) => keyOf(one) === keyOf(value))) offered.push(value);
   return [
@@ -79,7 +83,7 @@ export function TargetField({
   value: Target | undefined;
   unit: Unit;
   fleet?: Unit[];
-  groups: UnitGroup[];
+  groups: UnitGroup[] | null;
   onChange: (next: Target | undefined) => void;
 }) {
   const targets = targetsFor(value, unit, groups, fleet);

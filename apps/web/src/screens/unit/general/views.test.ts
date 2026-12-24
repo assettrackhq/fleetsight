@@ -267,11 +267,15 @@ describe('scope labels', () => {
     expect(scopeLabel({ groupId: 'g1' }, 'v1', units, groups)).toBe('Miami depot');
     expect(scopeLabel({ unitId: 'v1' }, null, units, groups)).toBe('Van 3');
     expect(scopeLabel({ groupId: 'gone' }, null, units, groups)).toBe('Deleted group');
+    expect(scopeLabel({ groupId: 'g1' }, null, units, null)).toBe('Unit group');
   });
 
   it('say what deleting a view leaves, by the scope it was shown on', () => {
     expect(deleteMessage(undefined, units, groups)).toBe(
       'Every unit loses this view. It can be restored from the Settings menu.',
+    );
+    expect(deleteMessage({ groupId: 'g1' }, units, null)).toBe(
+      "Every unit in the view's group loses it. It can be restored from the Settings menu.",
     );
     expect(deleteMessage({ groupId: 'g1' }, units, groups)).toBe(
       'Every unit in Miami depot loses this view. It can be restored from the Settings menu.',
