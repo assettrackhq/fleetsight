@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Location } from 'react-router-dom';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { m } from '@/paraglide/messages.js';
 import { ApiError, api, type Me, onSessionLost, useLoad } from './api';
 import { Alarms } from './app/alarms.tsx';
 import { adoptAppearance, forgetAppearanceRow } from './app/appearance.ts';
@@ -22,7 +23,6 @@ import { ErrorBoundary } from './components/ui/boundary.tsx';
 import { FailedState } from './components/ui/feedback.tsx';
 import { Receipt } from './components/ui/notice';
 import { backgroundOf, isSettingsPath } from './lib/location.ts';
-import { m } from './paraglide/messages.js';
 import { adoptZones, forgetZones } from './readerZone.ts';
 
 /// Screens load as their own chunks: the map and the charts weigh a megabyte each, and
