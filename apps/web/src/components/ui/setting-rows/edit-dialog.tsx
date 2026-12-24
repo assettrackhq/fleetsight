@@ -104,7 +104,8 @@ export function EditDialog({
   const settle = (result: unknown) => {
     const failed = stopped(result);
     if (!here.current) {
-      if (failed !== null) say(m.common_receipt_not_saved({ name: title, reason: failed }));
+      if (failed !== null)
+        say(m.common_receipt_not_saved({ name: title, reason: failed }), { failed: true });
       return;
     }
     setBusy(false);

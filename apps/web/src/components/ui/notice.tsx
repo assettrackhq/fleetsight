@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { say, useReceipt } from '@/api';
-import { Check, Loader2, RotateCcw } from '@/components/icons';
+import { Check, CircleX, Loader2, RotateCcw } from '@/components/icons';
 import { SECOND_MS } from '@/domain/time';
+import { cn } from '@/lib/cn';
 import { keysFree } from '@/lib/keys';
 import { m } from '@/paraglide/messages.js';
 import { Button } from './button';
@@ -77,7 +78,7 @@ export function Receipt() {
     }
     if (seen.current !== said.n) {
       seen.current = said.n;
-      remaining.current = said.undo ? UNDO_MS : RECEIPT_MS;
+      remaining.current = said.undo || said.failed ? UNDO_MS : RECEIPT_MS;
       setLeft(remaining.current);
     }
     if (held) return;
@@ -124,10 +125,14 @@ export function Receipt() {
         >
           {running ? (
             <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+          ) : said.failed ? (
+            <CircleX className="size-3.5 shrink-0 text-danger" />
           ) : (
             <Check className="size-3.5 shrink-0 text-success" />
           )}
-          <span className="min-w-0 truncate py-0.5 pr-1.5">{said.text}</span>
+          <span className={cn('min-w-0 py-0.5 pr-1.5', !said.failed && 'truncate')}>
+            {said.text}
+          </span>
           {said.times > 1 ? (
             <span className="tabular-nums rounded-md bg-muted px-1.5 text-caption text-muted-foreground">
               {m.common_text_times({ count: said.times })}
