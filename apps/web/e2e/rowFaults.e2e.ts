@@ -180,3 +180,37 @@ test('a refused setting save keeps the dialog open with the server message', asy
     await page.unroute('**/v1/settings');
   }
 });
+
+test('a template sensor saved offline shows the stored value and can be sent again', async ({
+  page,
+}) => {
+  const made = await page.request.post('/v1/sensor-templates', {
+    data: { name: `Offline ${stamp()}` },
+  });
+  const { id } = (await made.json()) as { id: string };
+  try {
+    await page.request.post(`/v1/sensor-templates/${id}/entries`, {
+      data: { name: 'Fuel', type: 'custom', formulas: ['ain.0'], unit: 'L' },
+    });
+    await page.goto(`/settings/templates/sensors/${id}`);
+    await page.getByRole('button', { name: /^Fuel/ }).click();
+    const row = page.getByRole('region', { name: 'Fuel' }).getByRole('button', { name: /^Unit/ });
+    await row.click();
+    const dialog = page.getByRole('dialog', { name: 'Unit', exact: true });
+    await dialog.getByRole('textbox').fill('gal');
+    await page.route(/\/v1\/sensor-templates/, (route) => route.abort());
+    const save = dialog.getByRole('button', { name: 'Save', exact: true });
+    await save.click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(row).toContainText('L');
+    await expect(row).not.toContainText('gal');
+
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await save.click();
+    await expect(dialog).toBeHidden();
+    await expect(row).toContainText('gal');
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.delete(`/v1/sensor-templates/${id}`);
+  }
+});
