@@ -359,13 +359,13 @@ func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arri
 		}
 		ln.mergeParams(s.opts.Decoder.N9MModem(modem))
 	case n9m.KindAlarm:
-		a, err := m.Alarm(time.UTC)
+		// P.T is parsed in the recorder's zone so the decoder can recover its wall clock, but
+		// it never goes through the clock book: an alarm's P.T may run on another clock and
+		// must not teach a zone.
+		a, err := m.Alarm(s.opts.Decoder.LocOf(ln.ident))
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
-		}
-		if a.Position != nil {
-			a.Position.Time = s.n9mPositionTime(ln, wallUTC(a.Position.Time))
 		}
 		last := ln.last
 		last.Ident = ln.ident

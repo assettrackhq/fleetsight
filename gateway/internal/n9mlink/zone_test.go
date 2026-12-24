@@ -64,7 +64,7 @@ func TestN9MAlarmAndBinaryFramesWaitForTheZoneAnswer(t *testing.T) {
 	addr, plat, _, _ := newRigAt(t, clk.now, books)
 	c, frames := connectTestRecorder(t, addr)
 	p := `{"C":0,"H":0,"J":"151.209290","S":0,"T":"20261223141500","V":0,"W":"-33.868820"}`
-	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b", 1798027200, p, ""))
+	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b", 1798024500, p, ""))
 	if _, err := c.Write(binaryFrames(t)[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestN9MHeldFramesAreReleasedByTheTimer(t *testing.T) {
 	c, frames := connectTestRecorder(t, addr)
 	sendJSON(t, c, syntheticIOPositionFrame("20261223115500", 1))
 	p := `{"C":0,"H":0,"J":"151.209290","S":0,"T":"20261223115500","V":0,"W":"-33.868820"}`
-	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b", 1798027200, p, ""))
+	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b", 1798026900, p, ""))
 	sendJSON(t, c, string(sample(t, "keepalive.json")))
 	_ = readJSON(t, frames)
 	time.Sleep(80 * time.Millisecond)
