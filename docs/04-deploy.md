@@ -212,11 +212,13 @@ docker compose up -d --wait postgres
 docker compose exec -T postgres sh /usr/local/bin/routly-app-role
 ```
 
-Before pulling or restarting anything on an upgrade, the installer checks for a running Postgres
-container and attempts `pg_dump -U routly -Fc routly`. A successful dump is named
-`/opt/routly/routly-pre-upgrade-<UTC timestamp>.dump`. The attempt is best effort: a failure
-prints a warning and the upgrade continues, so check for the **Pre-upgrade dump complete** line
-before relying on it. Copy the dump off the host together with `.env` and the media backup.
+On an upgrade, before pulling the new images or starting the server, the installer attempts
+`pg_dump -U routly -Fc routly`. If the Postgres container is stopped, it starts Postgres first so
+the dump is still taken before the server starts and migrates the database. A successful dump is
+named `/opt/routly/routly-pre-upgrade-<UTC timestamp>.dump`. The attempt is best effort: if
+Postgres cannot start or the dump fails, the installer prints a warning and the upgrade continues,
+so check for the **Pre-upgrade dump complete** line before relying on it. Copy the dump off the
+host together with `.env` and the media backup.
 
 Release publication requires a successful CI run for the exact tagged commit. The release workflow
 also writes keyless build provenance to GHCR and uploads an SPDX SBOM for each image. Verify the
