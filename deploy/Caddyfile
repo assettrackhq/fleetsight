@@ -2,6 +2,17 @@
 # Caddy issues and renews on its own, so there is no certbot timer to forget.
 {
 	email {$FS_ACME_EMAIL}
+
+	servers {
+		timeouts {
+			# Match the listener's receive limits: a slow header or body cannot hold a socket.
+			read_header 30s
+			read_body 5m
+			# The listener stays alive 15 seconds longer, so Caddy decides when to reconnect.
+			idle 60s
+			# No write timeout: event streams and clips are long-lived responses by design.
+		}
+	}
 }
 
 {$FS_DOMAIN} {
@@ -18,6 +29,13 @@
 	# them is a frozen picture.
 	reverse_proxy server:5181 {
 		flush_interval -1
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 60s
+			# Bound sending a request body as the listener does, but do not cut off a response.
+			write_timeout 5m
+			read_timeout 0s
+		}
 	}
 
 	header {

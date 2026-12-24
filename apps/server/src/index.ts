@@ -43,6 +43,9 @@ deps.jobs.start();
 const server = serve({ fetch: app.fetch, port: env.port }, (info) => {
   log.info({ port: info.port }, 'routly listening');
 }) as Server;
+server.headersTimeout = limits.http.headersTimeout;
+server.requestTimeout = limits.http.requestTimeout;
+server.keepAliveTimeout = limits.http.keepAliveTimeout;
 
 /// Docker sends SIGTERM and kills ten seconds later. In that window: stop taking requests, let the
 /// ones in flight finish, and close the database last so nothing in flight loses its connection.
