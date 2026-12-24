@@ -466,15 +466,12 @@ func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n
 			pos.AltitudeM = lastFix.AltitudeM
 		}
 	}
-	// N9M times are whole seconds and the server drops one repeating (ident, time), so CMDNO places an alarm in the 100..549 ms band, clear of ordinary positions (0..99 ms) and of ends (550..999 ms) whatever CMDNO wraps to; a resend keeps its time.
+	// N9M times are whole seconds and the server drops one repeating (ident, time), so CMDNO places an alarm in the 100..549 ms band, clear of ordinary positions (0..99 ms) and of ends (550..999 ms) whatever CMDNO wraps to; a resend keeps its time. n9mAlarmTime answers at most Slack - 1 s ahead of receipt and a zero answer falls back to receipt here, so adding any offset below 1 s stays below receipt + Slack without a clamp.
 	offset := time.Duration(a.CmdNo%450+100) * time.Millisecond
 	if a.CmdType == 0 {
 		offset = time.Duration(a.CmdNo%450+550) * time.Millisecond
 	}
 	pos.OccurredAt = pos.OccurredAt.Add(offset)
-	if limit := now.Add(clock.Slack); pos.OccurredAt.After(limit) {
-		pos.OccurredAt = limit
-	}
 	return pos
 }
 
@@ -520,10 +517,12 @@ func (d *Decoder) n9mCurrentTime(a *n9m.Alarm, now time.Time, loc *time.Location
 // n9mAlarmTime is the alarm's one clock for its event and position: P.T and CURRENTTIME are
 // compared as written wall clocks before any zone, P.T is read in the location it was parsed
 // with, and CURRENTTIME is read as UTC or the recorder's zone. P.T in the zone agreeing with UTC
-// CURRENTTIME proves that reading; otherwise CURRENTTIME is used when the two disagree, and no
-// time is stored more than Slack ahead of receipt. The first time is remembered per unit, UUID
-// and CMDTYPE, so a resend keeps it even when receipt has moved the message into another
-// branch; an empty UUID is never remembered.
+// CURRENTTIME proves that reading; otherwise CURRENTTIME is used when the two disagree. No time
+// is stored more than Slack ahead of receipt: one beyond receipt + Slack becomes the receipt,
+// and one in the last second before that limit becomes limit - 1 s so the CMDNO offset still
+// stays below receipt + Slack. The first time is remembered per unit, UUID and CMDTYPE, so a
+// resend keeps it even when receipt has moved the message into another branch; an empty UUID
+// is never remembered.
 func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
 	if a.UUID != "" {
 		if at, ok := d.alarmTimes.kept(ident, a); ok {
@@ -559,6 +558,8 @@ func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
 	}
 	if limit := now.Add(clock.Slack); at.After(limit) {
 		at = now
+	} else if ceiling := limit.Add(-time.Second); at.After(ceiling) {
+		at = ceiling
 	}
 	if a.UUID != "" {
 		return d.alarmTimes.keep(ident, a, at)
