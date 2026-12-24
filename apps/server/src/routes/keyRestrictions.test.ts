@@ -20,6 +20,7 @@ const app = buildApp(deps());
 const edge = limits.edge as { calls: number; trustedProxies: number };
 const was = { ...edge };
 const PASSWORD = 'correct horse battery staple';
+const passwordHash = await hashPassword(PASSWORD);
 const ANN = { id: 'ann', name: 'Ann', role: 'owner' as const };
 const BEN = { id: 'ben', name: 'Ben', role: 'operator' as const };
 
@@ -31,7 +32,7 @@ let keyId = '';
 
 async function signIn(who: typeof ANN | typeof BEN) {
   const email = `${who.id}@example.com`;
-  await db.insert(user).values({ ...who, email, passwordHash: await hashPassword(PASSWORD) });
+  await db.insert(user).values({ ...who, email, passwordHash });
   const res = await app.request('/v1/auth/sign-in', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
