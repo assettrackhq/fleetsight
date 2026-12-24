@@ -65,7 +65,7 @@ function IconPicker() {
 
 export const Icon: StoryObj = { render: () => <IconPicker /> };
 
-/** A word and the tone it reads in: the menu edits the word and picks the tone from swatches. */
+/** A word and the tone it reads in: the dialog edits the word and picks the tone from swatches. */
 function WordPicker() {
   const [on, setOn] = useState({ word: 'Open', tone: 'orange' as (typeof SENSOR_TONES)[number] });
   const [off, setOff] = useState({
@@ -108,6 +108,7 @@ function Tables({ disabled = false }: { disabled?: boolean }) {
     others: [],
     change: (patch: SensorPatch) => setSensor((s) => ({ ...s, ...patch })),
     disabled,
+    form: false,
   };
   return (
     <div className="w-80 rounded-lg border border-border bg-card">

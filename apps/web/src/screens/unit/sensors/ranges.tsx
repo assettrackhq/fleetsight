@@ -14,8 +14,8 @@ import { ArrowDownToLine, ArrowUpToLine, Spline } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';
 import { useLayer } from '@/components/ui/field/shared';
 import { PaneSection } from '@/components/ui/panel';
-import { SectionRows, TextRow } from '@/components/ui/setting-rows';
-import { Head } from '@/components/ui/setting-rows/base';
+import { NumberFieldRow, SectionRows, TextRow } from '@/components/ui/setting-rows';
+import { Head, type Icon } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import {
@@ -24,6 +24,7 @@ import {
   type IntervalRow,
   intervalRow,
   intervalsWire,
+  numberOf,
   type PointRow,
   pastedPoints,
   pointRow,
@@ -180,8 +181,59 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
   );
 }
 
+/** One of the numeric bounds: a dialog on a kept sensor, a plain field in a new one's form. */
+function BoundRow({
+  icon,
+  label,
+  value,
+  onChange,
+  disabled,
+  form,
+}: {
+  icon: Icon;
+  label: string;
+  value: number | null;
+  onChange: (next: number | null) => unknown;
+  disabled?: boolean;
+  form: boolean;
+}) {
+  const shown = value == null ? '' : String(value);
+  if (form)
+    return (
+      <NumberFieldRow
+        icon={icon}
+        label={label}
+        value={value}
+        parse={(text) => {
+          if (text.trim() === '') return null;
+          const next = numberOf(text);
+          return next === null ? undefined : next;
+        }}
+        disabled={disabled}
+        onValue={onChange}
+      />
+    );
+  return (
+    <TextRow
+      icon={icon}
+      label={label}
+      value={shown}
+      inputMode="decimal"
+      mono
+      validate={(text) =>
+        text.trim() !== '' && numberOf(text) === null ? m.settings_error_number() : null
+      }
+      onChange={(text) => {
+        const next = boundOf(text, value);
+        if (next !== value) return onChange(next);
+      }}
+      disabled={disabled}
+    />
+  );
+}
+
 /** Bounds and calibration. */
-export function LimitsSection({ sensor, change, disabled }: SectionProps) {
+export function LimitsSection({ sensor, change, disabled, form }: SectionProps) {
   const flat = useContext(FlatHost);
   const t = useRows(sensor.calibration ?? [], pointRow, pointsWire, (calibration) =>
     change({ calibration }),
@@ -197,29 +249,21 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
   return (
     <PaneSection title={m.unit_panel_limits()}>
       <SectionRows className="pt-2 pb-0">
-        <TextRow
+        <BoundRow
           icon={ArrowDownToLine}
           label={m.unit_field_min()}
-          value={sensor.min == null ? '' : String(sensor.min)}
-          inputMode="decimal"
-          mono
-          onChange={(text) => {
-            const min = boundOf(text, sensor.min ?? null);
-            if (min !== (sensor.min ?? null)) change({ min });
-          }}
+          value={sensor.min ?? null}
+          onChange={(min) => change({ min })}
           disabled={disabled}
+          form={form}
         />
-        <TextRow
+        <BoundRow
           icon={ArrowUpToLine}
           label={m.unit_field_max()}
-          value={sensor.max == null ? '' : String(sensor.max)}
-          inputMode="decimal"
-          mono
-          onChange={(text) => {
-            const max = boundOf(text, sensor.max ?? null);
-            if (max !== (sensor.max ?? null)) change({ max });
-          }}
+          value={sensor.max ?? null}
+          onChange={(max) => change({ max })}
           disabled={disabled}
+          form={form}
         />
         <div
           className={cn(

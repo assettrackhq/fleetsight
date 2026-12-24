@@ -36,14 +36,14 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
     await page.getByRole('button', { name: unit.name, exact: true }).click();
     await page.keyboard.press('Escape');
     const number = async (label: string, value: string) => {
-      await page.getByRole('button', { name: new RegExp(`^${label}`) }).click();
-      await page.getByRole('textbox', { name: label }).fill(value);
-      await page.getByRole('textbox', { name: label }).press('Enter');
+      const field = page.getByRole('textbox', { name: label });
+      await field.fill(value);
+      await field.press('Enter');
     };
     await number('Above', '80');
     await number('Longer than', '3');
-    await expect(page.getByRole('button', { name: /^Above/ })).toContainText('80 km/h');
-    await expect(page.getByRole('button', { name: /^Longer than/ })).toContainText('3 s');
+    await expect(page.getByRole('textbox', { name: 'Above' })).toHaveValue('80');
+    await expect(page.getByRole('textbox', { name: 'Longer than' })).toHaveValue('3');
     // A new alert comes with a task; the pop-up opens one step down, where Save sends the whole alert.
     await page.getByRole('button', { name: 'Add action' }).click();
     await page.getByRole('button', { name: 'Pop-up', exact: true }).click();
@@ -127,7 +127,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
     await page.getByRole('button', { name: 'More' }).click();
     await page.getByRole('button', { name: 'Test', exact: true }).click();
     await expect(page.getByRole('button', { name: /^Unit/ })).toContainText(unit.name);
-    await expect(page.getByRole('button', { name: /^Days/ })).toContainText('1');
+    await expect(page.getByRole('textbox', { name: 'Days' })).toHaveValue('1');
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Fired', exact: true })).toHaveCount(1);
 

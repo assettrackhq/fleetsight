@@ -1,130 +1,17 @@
 // The rows that hold a value of their own rather than a pick: free text, a value to read or copy,
 // and a row that does one thing when clicked.
 
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { CopyMark, useCopy } from '../copy';
 import { Input } from '../field';
 import { Problem } from '../notice';
-import { CONTROL_W, Head, type Icon, MenuRow, useRowClass } from './base';
+import { DialogRow, TextDialog } from './edit-dialog';
+import { CONTROL_W, Head, type Icon, useRowClass } from './row';
 
-/** The text a commit keeps: trimmed, unrepeated, and never blank unless the field allows one. */
-export function commitField(text: string, stored: string, blank: boolean): string | null {
-  const next = text.trim();
-  if (next === stored) return null;
-  if (!next && !blank) return null;
-  return next;
-}
-
-/**
- * Free text in the row itself, kept on Enter or when the field leaves focus; Escape restores the
- * stored value, and a blank value reverts unless the field allows one. A commit answered false
- * also restores the stored value.
- */
-export function FieldRow({
-  icon,
-  label,
-  value,
-  onCommit,
-  blank,
-  placeholder,
-  disabled,
-  mono,
-  type,
-  inputMode,
-  maxLength,
-  autoComplete,
-  autoFocus,
-  onInput,
-  onEnter,
-}: {
-  icon: Icon;
-  label: string;
-  value: string;
-  /** Called with the trimmed value; answering false, or a promise of false, restores the stored one. */
-  onCommit: (value: string) => unknown;
-  /** Whether a blank value may be kept; otherwise it reverts to the stored one. */
-  blank?: boolean;
-  placeholder?: string;
-  disabled?: boolean;
-  mono?: boolean;
-  type?: 'text' | 'email' | 'password';
-  inputMode?: 'decimal';
-  maxLength?: number;
-  autoComplete?: string;
-  /** Focus starts in the field on mount, for a new item's form. */
-  autoFocus?: boolean;
-  /** Every keystroke as typed, for a form that enables its button before the field is left. */
-  onInput?: (text: string) => void;
-  /** Enter keeps the value and runs the form's own action. */
-  onEnter?: () => void;
-}) {
-  const id = useId();
-  const [text, setText] = useState(value);
-  const stored = useRef(value);
-  const shown = useRef(value);
-  shown.current = text;
-  useEffect(() => {
-    stored.current = value;
-    setText(value);
-  }, [value]);
-  const commit = () => {
-    const next = commitField(text, stored.current, blank === true);
-    if (next === null) {
-      setText(stored.current);
-      return;
-    }
-    const before = stored.current;
-    stored.current = next;
-    setText(next);
-    const fail = () => {
-      if (stored.current !== next) return;
-      stored.current = before;
-      if (shown.current === next) setText(before);
-    };
-    const done = onCommit(next);
-    if (done instanceof Promise) void done.then((ok: unknown) => ok === false && fail(), fail);
-    else if (done === false) fail();
-  };
-  return (
-    <label htmlFor={id} className={useRowClass(false)}>
-      <Head icon={icon} label={label} />
-      <Input
-        id={id}
-        type={type}
-        inputMode={inputMode}
-        maxLength={maxLength}
-        autoComplete={autoComplete}
-        autoFocus={autoFocus}
-        disabled={disabled}
-        placeholder={placeholder}
-        value={text}
-        className={cn('ml-auto', CONTROL_W, mono && 'font-mono text-label')}
-        onChange={(e) => {
-          setText(e.currentTarget.value);
-          onInput?.(e.currentTarget.value);
-        }}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            e.currentTarget.blur();
-            onEnter?.();
-          }
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            setText(stored.current);
-          }
-        }}
-      />
-    </label>
-  );
-}
-
-/** Free text, edited in the row's menu and kept when the menu closes; Escape drops the edit. */
+/** Free text, edited in a dialog and kept on Save; every other way out leaves it as it was. */
 export function TextRow({
   icon,
   label,
@@ -136,11 +23,18 @@ export function TextRow({
   type,
   inputMode,
   maxLength,
+  autoComplete,
+  blank = true,
+  validate,
+  format,
+  unit,
+  autoFocus,
 }: {
   icon: Icon;
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  /** Called with the trimmed value; answering false, a message or a rejected promise keeps the dialog up. */
+  onChange: (value: string) => unknown;
   placeholder?: string;
   disabled?: boolean;
   mono?: boolean;
@@ -148,18 +42,30 @@ export function TextRow({
   /** The keyboard a touch screen shows: `decimal` for a number that may take a decimal comma. */
   inputMode?: 'decimal';
   maxLength?: number;
+  autoComplete?: string;
+  /** Whether the field may be saved empty; a row that needs a value disables Save on blank. */
+  blank?: boolean;
+  /** Why the typed value cannot be saved, or null while it can. */
+  validate?: (text: string) => string | null;
+  /** The row's value in words, where the field holds a different form (a number with its unit). */
+  format?: (value: string) => string;
+  /** A unit shown quietly beside the field and read as its description. */
+  unit?: string;
+  /** Focus the row's trigger when it mounts. */
+  autoFocus?: boolean;
 }) {
   return (
-    <MenuRow
+    <DialogRow
       icon={icon}
       label={label}
       disabled={disabled}
-      value={<span className={cn(mono && 'font-mono text-label')}>{value}</span>}
-      className="w-72 p-2"
-      look="editor"
+      autoFocus={autoFocus}
+      value={
+        <span className={cn(mono && 'font-mono text-label')}>{format ? format(value) : value}</span>
+      }
     >
       {(close) => (
-        <TextEdit
+        <TextDialog
           label={label}
           value={value}
           onChange={onChange}
@@ -169,13 +75,17 @@ export function TextRow({
           type={type}
           inputMode={inputMode}
           maxLength={maxLength}
+          autoComplete={autoComplete}
+          blank={blank}
+          validate={validate}
+          unit={unit}
         />
       )}
-    </MenuRow>
+    </DialogRow>
   );
 }
 
-/** The editor a TextRow opens, for a row whose menu holds more than the text. */
+/** The editor a draft form's menu holds where a typed word also takes a tone; kept as the menu closes, Escape drops the edit. */
 export function TextEdit({
   label,
   value,

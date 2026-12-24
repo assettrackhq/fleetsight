@@ -182,7 +182,7 @@ test('a template is made by its name or Add sensor, and leaving its editor makes
     expect(byName.name).toBe(ENTERED);
     await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors/${byName.id}$`));
     const opened = page.getByRole('region', { name: ENTERED });
-    await expect(opened.getByRole('textbox', { name: 'Name' })).toBeFocused();
+    await expect(opened.getByRole('button', { name: /^Name/ })).toBeFocused();
     await opened.getByRole('button', { name: 'Add sensor' }).click();
     await expect(page.getByRole('button', { name: 'Temperature', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');

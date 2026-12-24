@@ -3,7 +3,7 @@
 
 import { ALERT_CLIP_SIDE_MAX_S, type AlertAction, type Channel } from '@routly/contract';
 import { ArrowLeft, ArrowRight, Camera, Clock, Film, Link2 } from '@/components/icons';
-import { PickManyRow, PickRow, TextRow } from '@/components/ui/setting-rows';
+import { FieldRow, PickManyRow, PickRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { HookSecretRows } from './hookSecret';
 import { channelOptions, type Draft } from './model';
@@ -29,12 +29,14 @@ export function PullRows({
   if (action.kind === 'webhook')
     return (
       <>
-        <TextRow
+        <FieldRow
           icon={Link2}
           label={m.settings_field_url()}
           mono
           value={action.url ?? ''}
-          onChange={(url) => onChange({ ...action, url: url.trim() })}
+          blank
+          onInput={(url) => onChange({ ...action, url })}
+          onCommit={(url) => onChange({ ...action, url: url.trim() })}
           disabled={disabled}
         />
         <HookSecretRows key={action.url} url={action.url ?? ''} disabled={disabled} />
@@ -60,7 +62,7 @@ export function PullRows({
         icon={ArrowLeft}
         label={m.settings_field_before()}
         value={action.beforeS}
-        read={m.settings_text_seconds}
+        unit={m.common_term_seconds()}
         onChange={(n) => set({ beforeS: Math.min(Math.round(n ?? 0), ALERT_CLIP_SIDE_MAX_S) })}
         disabled={disabled}
       />
@@ -68,7 +70,7 @@ export function PullRows({
         icon={ArrowRight}
         label={m.settings_field_after()}
         value={action.afterS}
-        read={m.settings_text_seconds}
+        unit={m.common_term_seconds()}
         onChange={(n) => set({ afterS: Math.min(Math.round(n ?? 0), ALERT_CLIP_SIDE_MAX_S) })}
         disabled={disabled}
       />

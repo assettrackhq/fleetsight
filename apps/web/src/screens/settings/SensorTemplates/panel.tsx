@@ -16,7 +16,7 @@ import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/u
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, PaneSection } from '@/components/ui/panel';
-import { FieldRow, SectionRows } from '@/components/ui/setting-rows';
+import { SectionRows, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { draftOf } from '@/screens/unit/sensors/add';
 import { sensorApi } from '@/screens/unit/sensors/api';
@@ -88,18 +88,16 @@ export function TemplatePanel({
   useEffect(load, [load]);
 
   const shownName = mayWrite ? name : template.name;
-  const keepName = (typed: string) => {
+  const keepName = async (typed: string): Promise<boolean> => {
     const next = typed.trim();
     if (!next || next === template.name) {
       setName(template.name);
       return false;
     }
+    const done = await onRename(next);
+    if (done === false) return false;
     setName(next);
-    return onRename(next).then((done) => {
-      if (done) return true;
-      setName(template.name);
-      return false;
-    });
+    return true;
   };
   const create = async (draft: SensorTemplateEntryBody) => {
     setBusy(true);
@@ -130,7 +128,10 @@ export function TemplatePanel({
         {...context}
         entry={shown}
         others={othersOf(shown.id)}
-        onPatch={(change) => store.patch(shown.id, change)}
+        onPatch={async (change) => {
+          const ok = await store.patch(shown.id, change);
+          return ok ? true : (store.refusal() ?? false);
+        }}
         onDelete={async () => {
           const gone = await store.remove(shown.id, m.unit_receipt_sensor_deleted());
           if (gone) setOpen(null);
@@ -176,14 +177,15 @@ export function TemplatePanel({
     >
       <PaneSection>
         <SectionRows>
-          <FieldRow
+          <TextRow
             icon={Tag}
             label={m.common_term_name()}
             placeholder={m.common_term_name()}
             value={shownName}
             disabled={!mayWrite}
+            blank={false}
             autoFocus={startName.current}
-            onCommit={keepName}
+            onChange={keepName}
           />
         </SectionRows>
       </PaneSection>

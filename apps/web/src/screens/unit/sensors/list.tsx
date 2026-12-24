@@ -134,7 +134,10 @@ export function SensorsSection({
       {...context}
       sensor={shown}
       onClose={() => setOpen(null)}
-      onPatch={(change) => store.patch(shown.id, change)}
+      onPatch={async (change) => {
+        const ok = await store.patch(shown.id, change);
+        return ok ? true : (store.refusal() ?? false);
+      }}
       onDelete={() => remove(shown.id)}
       onDetach={() => void detach(shown.id, shown.name)}
     />

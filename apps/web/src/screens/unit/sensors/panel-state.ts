@@ -17,17 +17,20 @@ export const afterDetach = (cur: Open, id: string, copy: string): Open =>
 export function renamed(
   typed: string,
   saved: string,
-  patch: (change: { name: string }) => Promise<boolean>,
+  patch: (change: { name: string }) => Promise<unknown>,
   show: (name: string) => void,
-): Promise<void> | void {
+): Promise<boolean | string> | boolean {
   const next = typed.trim();
   if (!next || next === saved) {
     show(saved);
-    return;
+    return false;
   }
   show(next);
   return patch({ name: next }).then((ok) => {
-    if (!ok) show(saved);
+    const refused = ok === false || (typeof ok === 'string' && ok !== '') || ok instanceof Error;
+    if (!refused) return true;
+    show(saved);
+    return typeof ok === 'string' ? ok : false;
   });
 }
 

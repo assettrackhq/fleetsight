@@ -9,7 +9,7 @@ import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
-import { PickRow, RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
+import { FieldRow, PickRow, RowGroup, ValueRow } from '@/components/ui/setting-rows';
 import { ROLE_META, ROLES } from '@/domain/meta';
 import { ago } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -153,13 +153,15 @@ export function InvitePanel({
       }
     >
       <RowGroup title={m.settings_panel_invitation()}>
-        <TextRow
+        <FieldRow
           icon={Mail}
           label={m.common_term_email()}
           type="email"
           value={email}
           placeholder={m.settings_field_email_placeholder()}
-          onChange={onEmail}
+          blank
+          onInput={onEmail}
+          onCommit={onEmail}
         />
         <PickRow
           icon={Shield}

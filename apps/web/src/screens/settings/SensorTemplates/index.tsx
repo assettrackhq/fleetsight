@@ -48,7 +48,7 @@ export function SensorTemplatesSettings() {
     (most, u) => (u.channels.length > most.length ? u.channels : most),
     [],
   );
-  const { send, error } = useSend();
+  const { send, ask, error } = useSend();
   const { params, set } = useUrlFilters();
   const typed = params.get('q');
   const q = typed?.toLowerCase();
@@ -195,7 +195,10 @@ export function SensorTemplatesSettings() {
         channels={channels}
         mayWrite={mayWrite}
         onClose={back}
-        onRename={(name) => write(() => api.patch(`${PATH}/${template.id}`, { name }))}
+        onRename={async (name) => {
+          await ask(() => api.patch(`${PATH}/${template.id}`, { name }));
+          reload();
+        }}
         onDelete={async () => {
           if (await write(() => api.del(`${PATH}/${template.id}`))) back();
         }}

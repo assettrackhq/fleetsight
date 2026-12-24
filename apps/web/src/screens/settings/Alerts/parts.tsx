@@ -28,7 +28,7 @@ import {
 import { FlatHost } from '@/components/layout/ContentContext';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
-import { PickRow, SectionRows, TextRow } from '@/components/ui/setting-rows';
+import { FieldRow, PickRow, SectionRows } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import { ROLE_META } from '@/domain/meta';
 import { cn } from '@/lib/cn';
@@ -53,6 +53,12 @@ export const ALERT_FIELDS = [
   'zone',
   'link',
 ] as const;
+
+const addressList = (text: string) =>
+  text
+    .split(/[,;\s]+/)
+    .map((a) => a.trim())
+    .filter(Boolean);
 
 export type CameraUnit = Pick<Unit, 'id' | 'name' | 'plate' | 'model' | 'channels'>;
 
@@ -128,20 +134,14 @@ export function ActionRows({
     <>
       <SectionRows>
         {recipients}
-        <TextRow
+        <FieldRow
           icon={Mail}
           label={m.settings_field_addresses()}
           type="email"
           value={(action.addresses ?? []).join(', ')}
-          onChange={(text) =>
-            onChange({
-              ...action,
-              addresses: text
-                .split(/[,;\s]+/)
-                .map((a) => a.trim())
-                .filter(Boolean),
-            })
-          }
+          blank
+          onInput={(text) => onChange({ ...action, addresses: addressList(text) })}
+          onCommit={(text) => onChange({ ...action, addresses: addressList(text) })}
           disabled={disabled}
         />
       </SectionRows>

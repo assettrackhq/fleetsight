@@ -71,7 +71,7 @@ import { ExportDialog } from './screens/objects/Tacho/export';
 import { TrackDialog } from './screens/objects/Tacho/track';
 import { ScheduleRows } from './screens/settings/Alerts/condition';
 import { DayRow } from './screens/settings/Alerts/rows';
-import { QuietRow } from './screens/settings/notifying/quiet';
+import { nightHours, QuietRow } from './screens/settings/notifying/quiet';
 
 // 10 December in Tokyo and still the 9th in Warsaw and in UTC.
 const NOW = '2026-12-09T20:30:00.000Z';
@@ -213,10 +213,7 @@ it('marks the organization’s today on the calendars its days are picked from',
 
 it('offers quiet hours in the reader’s zone', () => {
   zones('Asia/Tokyo', 'Europe/Warsaw');
-  let offered: unknown;
-  const row = QuietRow({ quiet: null, onChange: (next) => (offered = next) });
-  const parts = (row.props.children as () => { props: { children: unknown[] } })();
-  const toggle = parts.props.children[0] as { props: { onChange: (on: boolean) => void } };
-  toggle.props.onChange(true);
-  expect(offered).toMatchObject({ zone: 'Asia/Tokyo' });
+  expect(nightHours()).toMatchObject({ zone: 'Asia/Tokyo' });
+  const row = renderToStaticMarkup(<QuietRow quiet={null} onChange={() => {}} />);
+  expect(row).toContain('Quiet hours');
 });

@@ -1,6 +1,5 @@
 import type { TripNumber, TripSettings, UnitTrip } from '@routly/contract';
 import { TRIP_RANGES } from '@routly/contract/plain';
-import { useEffect, useState } from 'react';
 import type { UnitPatch } from '@/api';
 import {
   Clock,
@@ -12,8 +11,7 @@ import {
   SquareParking,
   Timer,
 } from '@/components/icons';
-import { Problem } from '@/components/ui/notice';
-import { MenuRow, PickRow, RowGroup, TextEdit } from '@/components/ui/setting-rows';
+import { PickRow, RowGroup, TextRow } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import {
   fieldNumber,
@@ -55,6 +53,16 @@ const READ: Record<TripNumber, Read> = {
   gapMinutes: m.settings_text_minutes,
 };
 
+const UNIT: Record<TripNumber, () => string> = {
+  movingKmh: () => readingUnits().speed,
+  stillSeconds: m.common_term_seconds,
+  minMovingSeconds: m.common_term_seconds,
+  shortestSeconds: m.common_term_seconds,
+  leastKm: () => readingUnits().distance,
+  idleShortestSeconds: m.common_term_seconds,
+  gapMinutes: m.common_term_minutes,
+};
+
 const NAMED = Object.fromEntries(
   NUMBERS.map(([key, label]) => [key, { label, read: READ[key] }]),
 ) as Record<TripNumber, { label: () => string; read: Read }>;
@@ -84,6 +92,25 @@ function rangeWords(key: TripNumber, min: number, max: number) {
   };
 }
 
+function refusedTrip(key: TripNumber): string {
+  const { min, max, whole } = TRIP_RANGES[key];
+  const { label } = NAMED[key];
+  const words = { label: label(), ...rangeWords(key, min, max) };
+  return whole ? m.settings_error_trip_whole(words) : m.settings_error_trip_range(words);
+}
+
+/** The refusal a typed trip value would get, or null while it can be saved. */
+export function tripRefusal(key: TripNumber, text: string): string | null {
+  if (text.trim() === '') return null;
+  const parsed = numberOf(text);
+  if (parsed === null) return refusedTrip(key);
+  const convert = CONVERT[key];
+  const next = convert ? convert.store(parsed) : parsed;
+  const { min, max, whole } = TRIP_RANGES[key];
+  if (next < min || next > max || (whole && !Number.isInteger(next))) return refusedTrip(key);
+  return null;
+}
+
 /**
  * The patch a typed setting sends, null for none, or the sentence a value out of its range is
  * refused with before it is sent: an empty row goes back to the install default, and text that is
@@ -107,19 +134,9 @@ export function typedTrip(
   if (saved !== null && Math.abs(next - saved) < 1e-9) return null;
   const { min, max, whole } = TRIP_RANGES[key];
   if (next < min || next > max || (whole && !Number.isInteger(next))) {
-    const { label } = NAMED[key];
-    const words = { label: label(), ...rangeWords(key, min, max) };
-    return {
-      refused: whole ? m.settings_error_trip_whole(words) : m.settings_error_trip_range(words),
-    };
+    return { refused: refusedTrip(key) };
   }
   return { trip: { [key]: next } };
-}
-
-/** Clears a refusal when the menu it was reported in closes, however it closes. */
-function ClearRefused({ set }: { set: (next: null) => void }) {
-  useEffect(() => () => set(null), [set]);
-  return null;
 }
 
 /** A unit's trip detection; a unit without an Ignition sensor detects by speed, and says so. */
@@ -127,62 +144,51 @@ export function TripRows({
   trip,
   mayWrite,
   onUpdate,
+  onPick,
 }: {
   trip: UnitTrip;
   mayWrite: boolean;
-  onUpdate: (patch: UnitPatch) => void;
+  onUpdate: (patch: UnitPatch) => unknown;
+  onPick?: (patch: UnitPatch) => unknown;
 }) {
   const { settings } = trip;
-  const [refused, setRefused] = useState<string | null>(null);
+  const pick = onPick ?? onUpdate;
   return (
-    <>
-      <RowGroup title={m.settings_title_trip_detection()}>
-        <PickRow
-          icon={Power}
-          label={m.settings_term_movement_detection()}
-          options={[
-            { value: 'ignition', label: m.settings_select_ignition_and_speed() },
-            { value: 'speed', label: m.settings_select_speed_only() },
-          ]}
-          value={settings.detection}
-          disabled={!mayWrite || !trip.ignitionSensor}
-          onChange={(detection) =>
-            onUpdate({ trip: { detection: detection as TripSettings['detection'] } })
-          }
-        />
-        {NUMBERS.map(([key, label, icon]) => {
-          const shown = shownSetting(key, settings[key]);
-          return (
-            <MenuRow
-              key={key}
-              icon={icon}
-              label={label()}
-              value={READ[key]({ value: shown })}
-              disabled={!mayWrite}
-              className="w-72 p-2"
-              look="editor"
-            >
-              {(close) => (
-                <>
-                  <ClearRefused set={setRefused} />
-                  <TextEdit
-                    label={label()}
-                    value={shown}
-                    inputMode="decimal"
-                    close={close}
-                    onChange={(text) => {
-                      const typed = typedTrip(key, text, settings);
-                      setRefused(typed && 'refused' in typed ? typed.refused : null);
-                      if (typed && !('refused' in typed)) onUpdate(typed);
-                    }}
-                  />
-                </>
-              )}
-            </MenuRow>
-          );
-        })}
-      </RowGroup>
-      <Problem error={refused} />
-    </>
+    <RowGroup title={m.settings_title_trip_detection()}>
+      <PickRow
+        icon={Power}
+        label={m.settings_term_movement_detection()}
+        options={[
+          { value: 'ignition', label: m.settings_select_ignition_and_speed() },
+          { value: 'speed', label: m.settings_select_speed_only() },
+        ]}
+        value={settings.detection}
+        disabled={!mayWrite || !trip.ignitionSensor}
+        onChange={(detection) =>
+          pick({ trip: { detection: detection as TripSettings['detection'] } })
+        }
+      />
+      {NUMBERS.map(([key, label, icon]) => {
+        const shown = shownSetting(key, settings[key]);
+        return (
+          <TextRow
+            key={key}
+            icon={icon}
+            label={label()}
+            value={shown}
+            format={(value) => READ[key]({ value })}
+            unit={UNIT[key]()}
+            inputMode="decimal"
+            disabled={!mayWrite}
+            validate={(text) => tripRefusal(key, text)}
+            onChange={(text) => {
+              const typed = typedTrip(key, text, settings);
+              if (typed && 'refused' in typed) return typed.refused;
+              if (typed) return onUpdate(typed);
+            }}
+          />
+        );
+      })}
+    </RowGroup>
   );
 }

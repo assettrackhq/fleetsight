@@ -19,9 +19,17 @@ import { sensorGlyph } from '@/components/domain/sensors/look';
 import { IconRow, WordRow } from '@/components/domain/sensors/pickers';
 import { Ban, Blend, Eye, Hash, Ruler, ShieldCheck, Tag, Video } from '@/components/icons';
 import { PaneSection } from '@/components/ui/panel';
-import { PickRow, SectionRows, SegmentRow, SwitchRow, TextRow } from '@/components/ui/setting-rows';
+import {
+  FieldRow,
+  NumberFieldRow,
+  PickRow,
+  SectionRows,
+  SegmentRow,
+  SwitchRow,
+  TextRow,
+} from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
-import { typedOr } from './calibration';
+import { numberOf, typedOr } from './calibration';
 import { TYPE_WORD } from './words';
 
 /** A sensor, or a template's entry: the sections read every field but the formula. */
@@ -31,8 +39,10 @@ export type SectionProps = {
   sensor: Shown;
   /** The unit's sensors but this one. */
   others: SensorDef[];
-  change: (patch: Omit<SensorPatch, 'formula'>) => void;
+  change: (patch: Omit<SensorPatch, 'formula'>) => unknown;
   disabled: boolean;
+  /** A sensor not made yet keeps its fields inline until Add. */
+  form: boolean;
 };
 
 export const isDigital = (type: Shown['type']) => DIGITAL_TYPES.includes(type as SensorType);
@@ -43,6 +53,7 @@ export function ValueSection({
   others,
   change,
   disabled,
+  form,
   onRetype,
   formula,
 }: SectionProps & {
@@ -75,14 +86,27 @@ export function ValueSection({
           disabled={disabled}
         />
         {formula}
-        <TextRow
-          icon={Ruler}
-          label={m.unit_field_measure_unit()}
-          value={sensor.unit ?? ''}
-          maxLength={SENSOR_UNIT_MAX}
-          onChange={(unit) => change({ unit })}
-          disabled={disabled}
-        />
+        {form ? (
+          <FieldRow
+            icon={Ruler}
+            label={m.unit_field_measure_unit()}
+            value={sensor.unit ?? ''}
+            maxLength={SENSOR_UNIT_MAX}
+            blank
+            onInput={(unit) => change({ unit })}
+            onCommit={(unit) => change({ unit })}
+            disabled={disabled}
+          />
+        ) : (
+          <TextRow
+            icon={Ruler}
+            label={m.unit_field_measure_unit()}
+            value={sensor.unit ?? ''}
+            maxLength={SENSOR_UNIT_MAX}
+            onChange={(unit) => change({ unit })}
+            disabled={disabled}
+          />
+        )}
         <IconRow
           label={m.settings_term_icon()}
           value={sensor.icon ?? 'dot'}
@@ -95,7 +119,7 @@ export function ValueSection({
 }
 
 /** A digital sensor's two words; a sensor without its own reads On and Off. */
-export function ReadsAsSection({ sensor, change, disabled }: SectionProps) {
+export function ReadsAsSection({ sensor, change, disabled, form }: SectionProps) {
   const words = sensor.digital ?? {
     on: { word: m.common_badge_on(), tone: 'neutral' as const },
     off: { word: m.common_badge_off(), tone: 'neutral' as const },
@@ -106,12 +130,14 @@ export function ReadsAsSection({ sensor, change, disabled }: SectionProps) {
         <WordRow
           label={m.common_badge_on()}
           value={words.on}
+          form={form}
           onChange={(on) => change({ digital: { ...words, on } })}
           disabled={disabled}
         />
         <WordRow
           label={m.common_badge_off()}
           value={words.off}
+          form={form}
           onChange={(off) => change({ digital: { ...words, off } })}
           disabled={disabled}
         />
@@ -141,6 +167,7 @@ export function LogicSection({
   others,
   change,
   disabled,
+  form,
   channels,
 }: SectionProps & { channels: Channel[] }) {
   const validator = sensor.validator ?? null;
@@ -198,16 +225,32 @@ export function LogicSection({
           onChange={(v) => change({ unavailable: v === 'skip' ? null : 0 })}
           disabled={disabled}
         />
-        {unavailable === null ? null : (
+        {unavailable === null ? null : form ? (
+          <NumberFieldRow
+            icon={Hash}
+            label={m.unit_field_value()}
+            value={unavailable}
+            parse={(text) => {
+              if (text.trim() === '') return undefined;
+              return numberOf(text) ?? undefined;
+            }}
+            mono
+            blank={false}
+            onValue={(next) => (next === null ? false : change({ unavailable: next }))}
+            disabled={disabled}
+          />
+        ) : (
           <TextRow
             icon={Hash}
             label={m.unit_field_value()}
             value={String(unavailable)}
             inputMode="decimal"
             mono
+            blank={false}
+            validate={(text) => (numberOf(text) === null ? m.settings_error_number() : null)}
             onChange={(text) => {
               const n = typedOr(text, unavailable);
-              if (n !== unavailable) change({ unavailable: n });
+              if (n !== unavailable) return change({ unavailable: n });
             }}
             disabled={disabled}
           />

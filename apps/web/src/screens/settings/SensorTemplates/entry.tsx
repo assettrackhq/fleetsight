@@ -40,8 +40,8 @@ export function EntryPanel({
   busy?: boolean;
   onBack: () => void;
   onClose: () => void;
-  /** Resolves false when the server refused the change. */
-  onPatch: (patch: SensorTemplateEntryPatch) => Promise<boolean>;
+  /** False when the server refused the change; its sentence, when one was answered. */
+  onPatch: (patch: SensorTemplateEntryPatch) => Promise<boolean | string>;
   onDelete: () => Promise<boolean>;
   /** Given for an entry not made yet: nothing is kept until Add. */
   onCreate?: (entry: SensorTemplateEntryBody) => void;
@@ -70,7 +70,7 @@ export function EntryPanel({
     void onPatch(patch).then((ok) => {
       sending.current = null;
       // Typed since: that is newer than the refusal and is kept on the next leave.
-      if (!ok)
+      if (ok !== true)
         setFormulas((now) => (JSON.stringify(keptFormulas(now)) === key ? entry.formulas : now));
     });
   };

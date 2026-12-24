@@ -23,6 +23,7 @@ export function UnitPanel({
   camera,
   onClose,
   onUpdate,
+  onSave,
   onRemove,
 }: {
   unit: Unit;
@@ -34,8 +35,10 @@ export function UnitPanel({
   /** Where devices dial, shown until this one is heard; null while settings load. */
   camera: Settings['camera'] | null;
   onClose: () => void;
-  /** False when the server refused the change. */
+  /** A picker's or title's change: a refusal stays on the page's error line. */
   onUpdate: (patch: UnitPatch) => Promise<boolean>;
+  /** A dialog's change: a rejection reaches the dialog that took the edit. */
+  onSave: (patch: UnitPatch) => Promise<unknown>;
   onRemove: () => void;
 }) {
   const navigate = useGo();
@@ -45,7 +48,8 @@ export function UnitPanel({
     const next = name.trim();
     if (!next || next === unit.name) return setName(unit.name);
     setName(next);
-    if (!(await onUpdate({ name: next }))) setName(unit.name);
+    const kept = await onUpdate({ name: next });
+    if (kept !== true) setName(unit.name);
   };
   return (
     <Panel
@@ -96,7 +100,8 @@ export function UnitPanel({
         groups={groups}
         mayWrite={mayWrite}
         locked={locked}
-        onUpdate={(patch) => void onUpdate(patch)}
+        onUpdate={onSave}
+        onPick={onUpdate}
       />
     </Panel>
   );

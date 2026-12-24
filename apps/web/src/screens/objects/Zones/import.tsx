@@ -168,7 +168,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
         <div className="grid gap-3">
           <Problem error={problem} />
           {needsWidth ? (
-            <Row label={m.objects_field_width()} className="max-w-48">
+            <Row label={m.objects_field_width_metres()} className="max-w-48">
               <Input
                 inputMode="decimal"
                 disabled={busy}

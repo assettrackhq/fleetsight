@@ -26,7 +26,7 @@ import {
 } from '@/components/icons';
 import { Row } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';
-import { MenuRow, Options, PickRow, TextRow } from '@/components/ui/setting-rows';
+import { FieldRow, MenuRow, Options, PickRow } from '@/components/ui/setting-rows';
 import { eventName } from '@/domain/meta';
 import { readingUnits, showSpeed, storeSpeed } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -156,23 +156,21 @@ export function MeasuredRows({
   disabled?: boolean;
 }) {
   const tests = value.kind === 'speed' ? SPEED_TESTS : SENSOR_TESTS;
-  const read =
-    value.kind === 'speed'
-      ? ({ value: shown }: { value: string }) =>
-          m.settings_text_measure({ value: shown, unit: readingUnits().speed })
-      : undefined;
   const convert = value.kind === 'speed' ? { show: showSpeed, store: storeSpeed } : undefined;
+  const speedUnit = value.kind === 'speed' ? readingUnits().speed : undefined;
   const set = (patch: Partial<Measured>) => onChange({ ...value, ...patch } as Measured);
   const t = value.test;
   return (
     <>
       {value.kind === 'sensor' ? (
-        <TextRow
+        <FieldRow
           icon={Gauge}
           label={m.common_term_sensor()}
           value={value.sensor}
           maxLength={ALERT_SENSOR_MAX}
-          onChange={(sensor) => set({ sensor })}
+          blank
+          onInput={(sensor) => set({ sensor })}
+          onCommit={(sensor) => set({ sensor })}
           disabled={disabled}
         />
       ) : null}
@@ -190,7 +188,7 @@ export function MeasuredRows({
           signed={value.kind === 'sensor'}
           label={t === 'between' ? m.common_term_from() : m.settings_select_test_above()}
           value={value.above ?? null}
-          read={read}
+          unit={speedUnit}
           convert={convert}
           onChange={(n) => set({ above: n ?? undefined })}
           disabled={disabled}
@@ -202,7 +200,7 @@ export function MeasuredRows({
           signed={value.kind === 'sensor'}
           label={t === 'between' ? m.common_term_to() : m.settings_select_test_below()}
           value={value.below ?? null}
-          read={read}
+          unit={speedUnit}
           convert={convert}
           onChange={(n) => set({ below: n ?? undefined })}
           disabled={disabled}

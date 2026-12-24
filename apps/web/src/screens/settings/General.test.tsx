@@ -20,7 +20,7 @@ const namesSwept = (html: string) => {
 describe('GeneralForm', () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <GeneralForm data={settings} mayWrite keep={() => {}} />
+      <GeneralForm data={settings} mayWrite keep={() => {}} rename={async () => true} />
     </MemoryRouter>,
   );
 
@@ -30,7 +30,8 @@ describe('GeneralForm', () => {
     expect(html).not.toContain('Distance');
     expect(html).toContain('Keep video for');
     expect(html).toContain(settings.installName);
-    expect(html).toMatch(/<input[^>]*value="Demo fleet/);
+    expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>.*Name.*Demo fleet/);
+    expect(html).not.toContain('<input');
     expect(html).toContain('max-w-[720px]');
     expect(html).not.toContain('aria-pressed');
   });
@@ -51,6 +52,7 @@ describe('GeneralForm', () => {
           data={{ ...settings, timezone: 'UTC', timezoneSet: false }}
           mayWrite
           keep={() => {}}
+          rename={async () => true}
         />
       </MemoryRouter>,
     );
