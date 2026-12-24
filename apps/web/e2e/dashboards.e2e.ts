@@ -43,3 +43,38 @@ test('a save over a newer version is refused, keeps the draft and reloads the se
     await page.request.delete(`/v1/dashboards/${created.id}`);
   }
 });
+
+test('a reload after a refused save takes the stored parameters, and the next save keeps them', async ({
+  page,
+}) => {
+  const made = await page.request.post('/v1/dashboards', {
+    data: { name: 'Weekly board', definition: { parameters: { range: '7d' }, cards: [] } },
+  });
+  const created = (await made.json()) as Dashboard;
+  try {
+    await page.goto(`/dashboards/${created.id}`);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const parameters = { range: '30d', groupBy: 'week' };
+    const theirs = await page.request.patch(`/v1/dashboards/${created.id}`, {
+      data: {
+        name: 'Monthly board',
+        definition: { parameters, cards: [] },
+        version: created.version,
+      },
+    });
+    expect(theirs.ok()).toBe(true);
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Reload', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
+      'Monthly board',
+    );
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden();
+    const stored = await page.request.get(`/v1/dashboards/${created.id}`);
+    expect(((await stored.json()) as Dashboard).definition.parameters).toEqual(parameters);
+  } finally {
+    await page.request.delete(`/v1/dashboards/${created.id}`);
+  }
+});

@@ -48,6 +48,13 @@ export function seeded(
   return out;
 }
 
+/** The address with its own parameters replaced by the saved ones, for a dashboard read again. */
+export function reseeded(params: URLSearchParams, saved: ScreenParameters | undefined) {
+  const bare = new URLSearchParams(params);
+  for (const key of KEYS) bare.delete(key);
+  return seeded(bare, saved);
+}
+
 /**
  * The units and the unit groups the address names; naming neither is every unit. A group means its
  * members as they are now, which the server and `useScopeUnits` work out.
