@@ -43,18 +43,21 @@ export function judgeJumps(
 export async function liveProgress(vehicleIds: string[]) {
   const waiting = new Map<string, Pending>();
   const jumps = new Map<string, HeldJump>();
-  if (vehicleIds.length === 0) return { waiting, jumps };
+  const heardHoles = new Map<string, string>();
+  if (vehicleIds.length === 0) return { waiting, jumps, heardHoles };
   const rows = await db
     .select({ deviceKey: calcState.deviceKey, name: calcState.name, state: calcState.state })
     .from(calcState)
     .where(
       and(
         inArray(calcState.deviceKey, vehicleIds),
-        inArray(calcState.name, ['replay', JUMP_STATE]),
+        inArray(calcState.name, ['replay', JUMP_STATE, 'replay-hole-heard']),
       ),
     );
   for (const row of rows) {
     if (row.name === 'replay') waiting.set(row.deviceKey, row.state as Pending);
+    else if (row.name === 'replay-hole-heard')
+      heardHoles.set(row.deviceKey, (row.state as { to: string }).to);
     else {
       const stored = row.state as StoredJump;
       jumps.set(row.deviceKey, {
@@ -69,7 +72,7 @@ export async function liveProgress(vehicleIds: string[]) {
       });
     }
   }
-  return { waiting, jumps };
+  return { waiting, jumps, heardHoles };
 }
 
 const stored = ({ prior, message }: HeldJump): StoredJump => ({
