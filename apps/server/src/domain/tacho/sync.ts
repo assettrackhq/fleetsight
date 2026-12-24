@@ -182,9 +182,12 @@ export async function startSync(
   const [link] = await db.select({ orgId: tachoSync.orgId }).from(tachoSync);
   if (!link) return { skipped: 'unlinked' };
   if (offline()) return { skipped: 'offline' };
+  // Read before the pass starts so a pass that finishes quickly still answers with the previous
+  // result, and the console polls for the new lastRunAt instead of mistaking it for the start.
+  const before = await syncState();
   const org = currentOrg();
   jobs().background(TACHO_SYNC_JOB, () => detached(() => withOrg(org, () => syncOnce(now))));
-  return syncState();
+  return before;
 }
 
 /**
