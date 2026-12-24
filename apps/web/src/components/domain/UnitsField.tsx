@@ -47,7 +47,11 @@ export function UnitsField({
           {oneGroup ? m.common_term_group() : one ? m.common_term_unit() : m.common_term_units()}
         </span>
         <span aria-hidden className="h-4 w-px bg-border" />
-        <span className="max-w-48 truncate font-medium">{unitsLabel(units, groups, value)}</span>
+        <span className="max-w-48 truncate font-medium">
+          {oneGroup && value.groupIds.length === 0
+            ? m.common_badge_none()
+            : unitsLabel(units, groups, value)}
+        </span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
       <Popover.Portal container={layer}>

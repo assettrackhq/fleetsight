@@ -16,9 +16,12 @@ const EMPTY: UnitsPick = { unitIds: [], groupIds: [] };
 
 export function ApplyToGroup({
   template,
+  onApplied,
   onClose,
 }: {
   template: SensorTemplate;
+  /** The group follows it now: the list's count of units is old. */
+  onApplied: () => void;
   onClose: () => void;
 }) {
   const [value, setValue] = useState<UnitsPick>(EMPTY);
@@ -35,6 +38,7 @@ export function ApplyToGroup({
     );
     if (done) {
       say(m.settings_receipt_template_group_applied({ count: done.units, group: group.name }));
+      onApplied();
       onClose();
     }
   };

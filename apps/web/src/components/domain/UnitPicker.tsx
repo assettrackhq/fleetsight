@@ -192,7 +192,7 @@ export function UnitPicker({
         }
         onPick={toggle}
       />
-      {options.length === 0 ? (
+      {options.length === 0 && !(oneGroup && groupsError) ? (
         <p className="px-2.5 py-2 text-label text-muted-foreground">
           {oneGroup ? m.parts_empty_no_groups_match() : m.parts_empty_no_units_match()}
         </p>
