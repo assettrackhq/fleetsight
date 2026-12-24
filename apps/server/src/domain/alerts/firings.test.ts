@@ -139,7 +139,11 @@ beforeEach(() => {
   camera.requestFootage.mockReset();
   camera.frameAt.mockReset();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(async () => {
+  vi.useRealTimers();
+  // A sweep reads every unit, so one left behind makes each later test slower.
+  await db.delete(vehicle);
+});
 
 it('fires once at the start and once at the end of speeding held longer than 30 s', async () => {
   await unit('fast');
@@ -1631,16 +1635,18 @@ it('finds a connection end closed by a sweep no later than the last sweep', asyn
   expect(await actionsOf(rows[0]?.id ?? '')).toHaveLength(1);
 });
 
-it('fires swept ends after the sum of the gap and ignore-under, keeping each old upload late', async () => {
-  const rows = [
-    { gapMinutes: 90, ignoreUnderS: 5_400, closesAt: 11_100 },
-    { gapMinutes: 60, ignoreUnderS: 3_600, closesAt: 7_500 },
-    { gapMinutes: 70, ignoreUnderS: 3_600, closesAt: 8_100 },
-    { gapMinutes: 15, ignoreUnderS: 5_400, closesAt: 6_600 },
-    { gapMinutes: 90, ignoreUnderS: 0, closesAt: 5_700 },
-  ];
+/// Closed by the sweep at the sum of the unit's gap and what the alert ignores.
+const SUMS = [
+  { gapMinutes: 90, ignoreUnderS: 5_400, closesAt: 11_100 },
+  { gapMinutes: 60, ignoreUnderS: 3_600, closesAt: 7_500 },
+  { gapMinutes: 70, ignoreUnderS: 3_600, closesAt: 8_100 },
+  { gapMinutes: 15, ignoreUnderS: 5_400, closesAt: 6_600 },
+  { gapMinutes: 90, ignoreUnderS: 0, closesAt: 5_700 },
+];
+
+it('fires swept ends after the sum of the gap and ignore-under', async () => {
   const live = [];
-  for (const row of rows) {
+  for (const row of SUMS) {
     const id = `sum-live-${row.gapMinutes}-${row.ignoreUnderS}`;
     await unit(id, { gapMinutes: row.gapMinutes });
     const alertId = await made({
@@ -1674,11 +1680,13 @@ it('fires swept ends after the sum of the gap and ignore-under, keeping each old
     ]);
     expect(await actionsOf(found[1]?.id ?? '')).toHaveLength(1);
   }
+});
 
+it('keeps the swept end of an old upload late, whatever the gap and ignore-under', async () => {
   const DAY = 86_400;
   const now = at(3 * DAY + 200);
   const old = [];
-  for (const row of rows) {
+  for (const row of SUMS) {
     const id = `sum-old-${row.gapMinutes}-${row.ignoreUnderS}`;
     await unit(id, { gapMinutes: row.gapMinutes });
     const alertId = await made({
