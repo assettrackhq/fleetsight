@@ -377,6 +377,44 @@ it('cools and caps late episodes that pull, counting only late ones that pulled'
   });
 });
 
+it('notifies for on-time speed fixes found in a queued late batch recompute', async () => {
+  await unit('mixedspeed');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['mixedspeed'], groupIds: [] },
+    edges: ['start'],
+    actions: [TASK],
+  });
+  const point = (second: number, speed: number, latitude = 59.33 + second / 100_000) => ({
+    ...fixes('mixedspeed', second, second, () => speed)[0]!,
+    'position.latitude': latitude,
+  });
+  await sendLate([point(13, 100), placeless('mixedspeed', 32), point(48, 95)], at(63));
+  await sendLate(
+    [
+      placeless('mixedspeed', 74),
+      placeless('mixedspeed', 178),
+      point(0, 105, 60.33),
+      point(269, 10),
+      point(294, 55),
+    ],
+    at(294),
+  );
+  await sendLate([point(336, 95)], at(336));
+  while ((await pendingReplays(['mixedspeed'])).has('mixedspeed')) await runReplays(at(336));
+  await runSweeps(at(400));
+  expect(await pendingReplays(['mixedspeed'])).toHaveLength(0);
+
+  const rows = await firings(id);
+  const fresh = rows.filter((f) => f.edge === 'start' && atStart(f) === 336);
+  expect(fresh.map((f) => f.status)).toEqual(['fired']);
+  expect((await actionsOf(fresh[0]?.id ?? '')).map((a) => [a.kind, a.status])).toEqual([
+    ['task', 'waiting'],
+  ]);
+  for (const late of rows.filter((f) => f.status === 'late'))
+    expect(await actionsOf(late.id)).toEqual([]);
+});
+
 it('counts live firings against only fired rows, though late pulls used the day cap', async () => {
   await unit('mixedcap');
   await db.insert(user).values({
