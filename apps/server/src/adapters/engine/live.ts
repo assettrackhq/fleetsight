@@ -78,6 +78,7 @@ export function decideFeed(
   now: Date,
   lastSweep?: Date,
   swept?: { rows?: HeardRow[]; ends?: Map<string, Date> },
+  heardHole?: string,
 ): FeedDecision {
   const placedMessages = placed?.messages ?? [];
   const heardMessages = hasHeard ? (heard?.messages ?? []) : placedMessages;
@@ -106,6 +107,11 @@ export function decideFeed(
   const sweptResult = sweptAsk(swept?.rows, swept?.ends, heardMessages, lastSweep, now, gap);
   const sweptFrom = sweptResult?.from;
   const heardFrom = earlier(lateHeard, sweptFrom);
+  /// With its recompute row gone, a heard thread's hole is what tells a later message to bring it back.
+  const repair =
+    !pending && hasHeard && heardHole && firstHeard && firstHeard.timestamp > new Date(heardHole)
+      ? firstHeard.timestamp
+      : undefined;
   if (!pending?.heardOnly && (pending?.began || pending?.next || pending?.heard?.next)) {
     /// A message without a place is none of the placed thread's, which keeps its cursor.
     if (!firstPlaced) return { kind: 'replay', from: notFed[0], notFed, threads: 'heard' };
@@ -136,7 +142,7 @@ export function decideFeed(
     }
   }
   const heardAsk = {
-    from: earlier(heardFrom, held),
+    from: earlier(earlier(heardFrom, repair), held),
     ...(nextHeld !== undefined ? { heldUntil: nextHeld } : {}),
   };
   if (placedAsk) return { kind: 'replay', from: placedAsk, notFed, threads: 'both', heardAsk };
@@ -188,7 +194,7 @@ export async function feed(
       ),
     ),
   ];
-  const [{ waiting, jumps }, trips, lastSweep, heardStates] = await Promise.all([
+  const [{ waiting, jumps, heardHoles }, trips, lastSweep, heardStates] = await Promise.all([
     liveProgress(ids),
     tripsOf(ids),
     anyHeard ? lastSweepAt() : Promise.resolve(undefined),
@@ -231,6 +237,7 @@ export async function feed(
         rows: heardRowsById.get(vehicleId),
         ends: ends?.get(vehicleId),
       },
+      heardHoles.get(vehicleId),
     );
     if (decision.kind === 'none') continue;
     let sendHeard = decision.kind === 'feed' ? decision.heard : false;

@@ -216,6 +216,40 @@ it('moves both threads on together, so a late message never sends a recompute ba
   }
 });
 
+it('resumes a given-up heard thread at a later placeless point', async () => {
+  await unit('placeless-resume');
+  await alarmSensor('placeless-resume');
+  const sensor = await made({
+    trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+    units: { unitIds: ['placeless-resume'], groupIds: [] },
+  });
+  await send([
+    placeless('placeless-resume', 0, { 'io.alarm': true }),
+    placeless('placeless-resume', 10, { 'io.alarm': false }),
+    placeless('placeless-resume', 20, { 'io.alarm': true }),
+  ]);
+  const most = units.replayMostFailures;
+  const broken = vi.spyOn(storedMessages, 'chunk').mockRejectedValue(new Error('heard broke'));
+  try {
+    units.replayMostFailures = 1;
+    await requestReplay('placeless-resume', new Date(0));
+    await runReplays(at(310));
+    expect((await pendingReplays(['placeless-resume'])).has('placeless-resume')).toBe(false);
+  } finally {
+    units.replayMostFailures = most;
+    broken.mockRestore();
+  }
+
+  await send([placeless('placeless-resume', 30, { 'io.alarm': true })]);
+  expect((await pendingReplays(['placeless-resume'])).has('placeless-resume')).toBe(true);
+  await sweepsUntilDone('placeless-resume', at(40));
+  expect(await seen(sensor)).toEqual([
+    ['end', 0, 'fired'],
+    ['start', 0, 'fired'],
+    ['start', 20, 'fired'],
+  ]);
+});
+
 it('keeps a finished placed trip when the heard thread is given up', async () => {
   await unit('gave-up-heard');
   await alarmSensor('gave-up-heard');
