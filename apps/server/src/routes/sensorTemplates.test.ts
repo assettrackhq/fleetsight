@@ -479,7 +479,7 @@ it('names what applying to a group removes, detached sensors included, and remov
     (
       await json<{ removed: { name: string; units: number }[] }>(
         'GET',
-        `/v1/sensor-templates/${t.id}/apply/losers`,
+        `/v1/sensor-templates/${t.id}/apply?groupId=losers`,
       )
     ).removed;
   expect(await loss()).toEqual([]);
@@ -501,9 +501,9 @@ it('names what applying to a group removes, detached sensors included, and remov
   expect(await loss()).toEqual([]);
 
   const path = `/v1/sensor-templates/${t.id}/apply`;
-  expect((await send('GET', `${path}/nope`)).status).toBe(404);
-  expect((await send('GET', '/v1/sensor-templates/nope/apply/losers')).status).toBe(404);
-  expect((await send('GET', `${path}/losers`, undefined, asViewer)).status).toBe(403);
+  expect((await send('GET', `${path}?groupId=nope`)).status).toBe(404);
+  expect((await send('GET', '/v1/sensor-templates/nope/apply?groupId=losers')).status).toBe(404);
+  expect((await send('GET', `${path}?groupId=losers`, undefined, asViewer)).status).toBe(403);
 });
 
 it('applies to an empty group without writing an audit row', async () => {

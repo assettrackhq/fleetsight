@@ -10562,7 +10562,7 @@
         "x-routly-action": "sensors.write"
       }
     },
-    "/v1/sensor-templates/{id}/apply/{groupId}": {
+    "/v1/sensor-templates/{id}/apply": {
       "get": {
         "summary": "The own sensors that putting this unit group on the template would remove. Changes nothing.",
         "parameters": [
@@ -10576,10 +10576,11 @@
           },
           {
             "name": "groupId",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "description": "The group that would follow the template."
             }
           }
         ],
@@ -10626,9 +10627,7 @@
           }
         },
         "x-routly-action": "sensors.write"
-      }
-    },
-    "/v1/sensor-templates/{id}/apply": {
+      },
       "post": {
         "summary": "Put every current member of a unit group on this template, with the same clash handling and one audit row per unit as applying it one by one. One refusal leaves every member unchanged.",
         "parameters": [
@@ -24008,6 +24007,17 @@
           }
         },
         "required": ["removed"],
+        "additionalProperties": false
+      },
+      "SensorTemplateGroupQuery": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "description": "The group that would follow the template."
+          }
+        },
+        "required": ["groupId"],
         "additionalProperties": false
       },
       "SensorTemplatePatch": {

@@ -107,7 +107,8 @@ const DAY = NOW.toISOString().slice(0, 10);
 const FROM = `${DAY}T00:00:00.000Z`;
 const TO = NOW.toISOString();
 
-/// The query each parameterised read needs; the trip thread is filled in once a trip is known.
+/// The query each parameterised read needs; those that name a trip or a group are filled in once it
+/// is known.
 const QUERY: Record<string, string> = {
   '/v1/vehicles/{id}/trips': `day=${DAY}`,
   '/v1/vehicles/{id}/track': `from=${FROM}&to=${TO}`,
@@ -213,6 +214,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     alerts: firstId(bodyOf(answers['/v1/alerts'])),
     drivers: firstId(bodyOf(answers['/v1/drivers'])),
     tacho: firstId(bodyOf(answers['/v1/tacho/files'])),
+    'sensor-templates': 'eh26',
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };
@@ -227,14 +229,17 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     }
   }
   if (!begin) throw new Error('the demo drove no trip on the pinned day');
+  const found: Record<string, string> = {
+    '/v1/vehicles/{id}/trips/thread': `begin=${begin}`,
+    '/v1/sensor-templates/{id}/apply': `groupId=${firstId(bodyOf(answers['/v1/unit-groups']))}`,
+  };
   for (const route of READS.filter((r) => r.path.includes('{'))) {
     const area = route.path.split('/')[2] ?? '';
     const id = ids[area];
     if (!id) throw new Error(`no ${area} row to read ${route.path} for`);
     const path = route.path.replace(/\{\w+\}/, id);
     if (path.includes('{')) throw new Error(`${route.path} takes more than one parameter`);
-    const query =
-      QUERY[route.path] ?? (route.path.endsWith('/trips/thread') ? `begin=${begin}` : '');
+    const query = found[route.path] ?? QUERY[route.path] ?? '';
     answers[route.path] = await read(`${path}?${query}`, cookie);
   }
 

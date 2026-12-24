@@ -41,7 +41,8 @@ export function handleFleet(
   seg: string[],
 ): unknown {
   if (root === 'unit-groups') return unitGroupsAnswer(method, one, body);
-  if (root === 'sensor-templates') return sensorTemplatesAnswer(method, one, two, seg[3], body);
+  if (root === 'sensor-templates')
+    return sensorTemplatesAnswer(method, one, two, seg[3], body, query);
   if (root === 'sensors') {
     const many = unitsOf(query);
     const asked = units.filter((u) => !many || many.includes(u.id));

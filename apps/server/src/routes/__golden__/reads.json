@@ -5434,6 +5434,25 @@
     },
     "status": 200
   },
+  "/v1/sensor-templates/{id}/apply": {
+    "body": {
+      "removed": [
+        {
+          "name": "Ignition",
+          "units": 1
+        },
+        {
+          "name": "Signal",
+          "units": 1
+        },
+        {
+          "name": "Odometer",
+          "units": 1
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/sensors": {
     "body": {
       "page": 1,

@@ -37,7 +37,7 @@ function useLoss(templateId: string, groupId: string | undefined) {
       if (!left) setCheck({ groupId, loss, error });
     };
     api
-      .get<SensorTemplateGroupLoss>(`/sensor-templates/${templateId}/apply/${groupId}`)
+      .get<SensorTemplateGroupLoss>(`/sensor-templates/${templateId}/apply?groupId=${groupId}`)
       .then((loss) => done(loss, null))
       .catch((failed: Error) => done(null, failed.message));
     return () => {

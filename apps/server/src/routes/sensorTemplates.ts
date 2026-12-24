@@ -59,8 +59,8 @@ sensorTemplates.delete('/:id', may('sensors.write'), async (c) => {
   return c.json({ ok: true as const });
 });
 
-sensorTemplates.get('/:id/apply/:groupId', may('sensors.write'), async (c) => {
-  const loss = await templateGroupLoss(c.req.param('id'), c.req.param('groupId'));
+sensorTemplates.get('/:id/apply', may('sensors.write'), async (c) => {
+  const loss = await templateGroupLoss(c.req.param('id'), c.req.query('groupId') ?? '');
   return 'error' in loss ? c.json(loss, 404) : c.json(loss);
 });
 

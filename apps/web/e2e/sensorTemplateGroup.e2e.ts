@@ -93,7 +93,7 @@ test('a group is not put on a template before what it loses is known', async ({ 
   try {
     const { templates } = await read<SensorTemplates>(page, '/v1/sensor-templates');
     let fails = true;
-    await page.route(`**/apply/${group.id}`, (route) =>
+    await page.route(`**/apply?groupId=${group.id}`, (route) =>
       fails ? route.fulfill({ status: 500, json: { error: 'Check failed' } }) : route.continue(),
     );
     await page.goto(`/settings/templates/sensors/${templates[0].id}`);
