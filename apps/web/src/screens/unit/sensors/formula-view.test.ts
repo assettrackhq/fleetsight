@@ -16,7 +16,7 @@ it('links the formula field to its error and leaves it a textbox', () => {
   );
   expect(html).not.toContain('role="combobox"');
   const errorId = html.match(/<p id="([^"]+)" role="alert"/)?.[1];
-  expect(errorId).toBeDefined();
+  if (!errorId) throw new Error('the formula error has no id');
   expect(html).toContain(`aria-describedby="${errorId}"`);
   expect(html).toContain('unexpected end');
 });

@@ -119,8 +119,9 @@ describe('quiet hours wait for the server', () => {
       await Promise.resolve();
     });
     const still = renderer.root.findByType('dialog');
-    expect(still.findAllByProps({ role: 'alert' })[0]).toBeDefined();
-    expect(textOf(still)).toContain('Quiet hours are refused here.');
+    expect(still.findAllByProps({ role: 'alert' }).map(textOf).join(' ')).toContain(
+      'Quiet hours are refused here.',
+    );
     expect(still.findAllByType('input')[0]?.props.checked).toBe(true);
     expect(rowText(renderer)).toContain(m.common_badge_off());
     expect(rowText(renderer)).not.toContain('22:00');
