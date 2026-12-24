@@ -23,6 +23,7 @@
   "parts_empty_looked": "No one has looked yet",
   "parts_empty_message_gone": "That message is no longer kept",
   "parts_empty_no_links": "No links yet",
+  "parts_empty_no_groups_match": "No groups match",
   "parts_empty_no_units_match": "No units match",
   "parts_error_groups_load": "Unit groups could not be loaded.",
   "parts_field_add_comment": "Add a comment",

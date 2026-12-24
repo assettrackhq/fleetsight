@@ -7,16 +7,20 @@ import {
   createTemplate,
   deleteEntry,
   deleteTemplate,
+  followTemplateGroup,
   listTemplates,
+  NO_GROUP,
+  NO_TEMPLATE,
   renameTemplate,
   reorderEntries,
 } from '../domain/sensors/index.js';
 import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+import { auditTemplateFollow } from './sensorAudit.js';
 
 export const sensorTemplates = new Hono<Vars>();
 
-const NO_TEMPLATE = { error: 'no such template' };
 const NO_ENTRY = { error: 'no such template or entry' };
+const NO_UNIT = { error: 'no such vehicle' };
 
 sensorTemplates.get('/', signedIn, async (c) => c.json({ templates: await listTemplates() }));
 
@@ -52,6 +56,15 @@ sensorTemplates.delete('/:id', may('sensors.write'), async (c) => {
   if ('error' in gone) return c.json({ error: gone.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'template.delete', name: gone.name });
   return c.json({ ok: true as const });
+});
+
+sensorTemplates.post('/:id/apply', may('sensors.write'), async (c) => {
+  const followed = await followTemplateGroup(c.req.param('id'), await bodyOf(c));
+  if (followed === NO_TEMPLATE || followed === NO_GROUP) return c.json(followed, 404);
+  if (!followed) return c.json(NO_UNIT, 404);
+  if ('error' in followed) return c.json({ error: followed.error }, 400);
+  for (const one of followed) await auditTemplateFollow(c, one.unitId, one);
+  return c.json({ units: followed.length });
 });
 
 sensorTemplates.post('/:id/entries', may('sensors.write'), async (c) => {

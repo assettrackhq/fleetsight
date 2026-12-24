@@ -1,7 +1,7 @@
 // What a person sends to keep an organisation's sensor templates, and the routes that write them and
 // put a unit on one. The shapes a template answers with live in sensors.ts beside SensorDef.
 import { z } from 'zod';
-import { apiError, okAnswer } from './primitives.js';
+import { answer, apiError, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 import {
   sensorBody,
@@ -47,6 +47,16 @@ export const unitTemplateBody = z
   })
   .meta({ id: 'UnitTemplateBody' });
 export type UnitTemplateBody = z.infer<typeof unitTemplateBody>;
+
+export const sensorTemplateGroupBody = z
+  .strictObject({ groupId: z.string().describe('The current members of this group follow it.') })
+  .meta({ id: 'SensorTemplateGroupBody' });
+export type SensorTemplateGroupBody = z.infer<typeof sensorTemplateGroupBody>;
+
+export const sensorTemplateGroupApplied = answer({
+  units: z.number().int().nonnegative().describe('How many group members now follow the template.'),
+}).meta({ id: 'SensorTemplateGroupApplied' });
+export type SensorTemplateGroupApplied = z.infer<typeof sensorTemplateGroupApplied>;
 
 const refusals = { 400: apiError, 401: apiError, 403: apiError, 404: apiError };
 const CHECKED =
@@ -114,6 +124,16 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
     summary: `Remove an entry. ${CHECKED}`,
     action: 'sensors.write',
     answers: { 200: okAnswer, ...refusals, 413: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/sensor-templates/{id}/apply',
+    summary:
+      'Put every current member of a unit group on this template, with the same clash handling and ' +
+      'one audit row per unit as applying it one by one. One refusal leaves every member unchanged.',
+    action: 'sensors.write',
+    body: sensorTemplateGroupBody,
+    answers: { 200: sensorTemplateGroupApplied, ...refusals, 413: apiError },
   },
   {
     method: 'put',

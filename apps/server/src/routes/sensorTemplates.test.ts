@@ -20,12 +20,15 @@ const {
   sensorTemplate,
   sensorTemplateEntry,
   telemetry,
+  unitGroup,
+  unitGroupMember,
   user,
   vehicle,
 } = await import('../db/schema.js');
 const { acrossOrgs, withOrg } = await import('../db/org.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
+const { followTemplateGroup } = await import('../domain/sensors/index.js');
 const { buildApp } = await import('../app.js');
 const { limits } = await import('../config/limits.js');
 
@@ -87,6 +90,13 @@ const opsOf = async (op: string) =>
 /// A lens covered entry a person writes for a camera of three channels; none is seeded.
 const LENSES = [0, 1, 2].map((c) => `bit(video.obstructed.bitmask, ${c})`);
 const entry = (name: string, formulas: string[], type = 'custom') => ({ name, type, formulas });
+const group = async (id: string, ids: string[]) => {
+  await db.insert(unitGroup).values({ id, name: `Group ${id}` });
+  if (ids.length)
+    await db.insert(unitGroupMember).values(ids.map((unitId) => ({ groupId: id, unitId })));
+};
+const applyGroup = (id: string, groupId: string) =>
+  send('POST', `/v1/sensor-templates/${id}/apply`, { groupId });
 const template = (name: string, body: object = {}) =>
   json<SensorTemplate>('POST', '/v1/sensor-templates', { name, ...body }, 201);
 
@@ -100,6 +110,9 @@ it('lists the seeded EH26 template and refuses every write to a viewer', async (
     ['fmc130', 'Teltonika FMC130', 7, 0],
   ]);
   expect((await send('POST', '/v1/sensor-templates', { name: 'X' }, asViewer)).status).toBe(403);
+  expect(
+    (await send('POST', '/v1/sensor-templates/eh26/apply', { groupId: 'none' }, asViewer)).status,
+  ).toBe(403);
   expect(
     (await send('PUT', '/v1/vehicles/x/sensors/template', { templateId: null }, asViewer)).status,
   ).toBe(403);
@@ -421,4 +434,96 @@ it('gives a lens covered entry of one formula the channel it names', async () =>
   );
   const copied = await template('From chsrc', { fromUnit: 'chsrc' });
   expect(copied.entries.find((e) => e.name === 'Cab lens')?.channel).toBe(2);
+});
+
+it('applies to every group member with the per-unit clash handling and audit rows', async () => {
+  const t = await template('Group set');
+  await json(`POST`, `/v1/sensor-templates/${t.id}/entries`, entry('Group fuel', ['ain.0']), 201);
+  await unit('ga');
+  await unit('gb');
+  await json(
+    'POST',
+    '/v1/vehicles/ga/sensors/config',
+    {
+      name: 'Group fuel',
+      type: 'custom',
+      formula: 'ain.1',
+    },
+    201,
+  );
+  await follow('gb', 'eh26');
+  await group('trucks', ['ga', 'gb']);
+
+  const applied = await applyGroup(t.id, 'trucks');
+  expect([applied.status, await applied.json()]).toEqual([200, { units: 2 }]);
+  for (const id of ['ga', 'gb']) {
+    const after = await config(id);
+    expect(after.template).toEqual({ id: t.id, name: 'Group set' });
+    expect(after.sensors.filter((s) => s.name === 'Group fuel')).toHaveLength(1);
+  }
+  const rows = (await opsOf('template.apply')).filter(
+    (r) => r.target === 'ga' || r.target === 'gb',
+  );
+  expect(rows.slice(-2).map((r) => [r.target, r.detail])).toEqual([
+    ['ga', { op: 'template.apply', templateId: t.id, left: null, removed: ['Group fuel'] }],
+    ['gb', { op: 'template.apply', templateId: t.id, left: 'eh26', removed: [] }],
+  ]);
+});
+
+it('applies to an empty group without writing an audit row', async () => {
+  const t = await template('Empty group set');
+  await group('empty-trucks', []);
+  const before = await opsOf('template.apply');
+  const res = await applyGroup(t.id, 'empty-trucks');
+  expect([res.status, await res.json()]).toEqual([200, { units: 0 }]);
+  expect(await opsOf('template.apply')).toEqual(before);
+});
+
+it('rolls back every earlier member when a later member refuses the set', async () => {
+  const t = await template('Refused group set');
+  await json(
+    'POST',
+    `/v1/sensor-templates/${t.id}/entries`,
+    entry('Distance', ['jt808.0x01 / 10'], 'mileage'),
+    201,
+  );
+  await unit('rollback-a');
+  await unit('rollback-b');
+  await json('DELETE', '/v1/vehicles/rollback-b/sensors/config/odometer');
+  await json(
+    'POST',
+    '/v1/vehicles/rollback-b/sensors/config',
+    { name: 'Trip mileage', type: 'mileage', formula: 'jt808.0x01 / 10', unit: 'km' },
+    201,
+  );
+  await json(
+    'POST',
+    '/v1/vehicles/rollback-b/sensors/config',
+    { name: 'Dependent', type: 'custom', formula: '$[Trip mileage] + 1' },
+    201,
+  );
+  await group('refused', ['rollback-a', 'rollback-b']);
+  const before = await opsOf('template.apply');
+
+  const res = await applyGroup(t.id, 'refused');
+  expect([res.status, await res.json()]).toEqual([
+    400,
+    { error: 'rollback-b: Dependent: no sensor named Trip mileage on this unit' },
+  ]);
+  for (const id of ['rollback-a', 'rollback-b']) {
+    const after = await config(id);
+    expect(after.template).toBeNull();
+    expect(after.sensors.some((s) => s.name === 'Distance')).toBe(false);
+  }
+  expect(await opsOf('template.apply')).toEqual(before);
+});
+
+it("does not open another organisation's group", async () => {
+  await group('org-one-group', []);
+  await withOrg('other', async () => {
+    const [mine] = await db.insert(sensorTemplate).values({ id: 'mine', name: 'Mine' }).returning();
+    expect(await followTemplateGroup(mine?.id ?? '', { groupId: 'org-one-group' })).toEqual({
+      error: 'no such group',
+    });
+  });
 });

@@ -21,6 +21,7 @@ export function UnitsField({
   onChange,
   pickGroups,
   one,
+  oneGroup = false,
   groupsError,
   onRetryGroups,
 }: {
@@ -31,6 +32,8 @@ export function UnitsField({
   pickGroups?: boolean;
   /** Exactly one unit, and a pick closes the list. */
   one?: boolean;
+  /** Exactly one group: the same picker, with unit choices and filters left out. */
+  oneGroup?: boolean;
   /** The groups request failed: the picker says so and offers the retry. */
   groupsError?: string | null;
   onRetryGroups?: () => void;
@@ -41,7 +44,7 @@ export function UnitsField({
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger className={cn(base, CHIP)}>
         <span className="text-muted-foreground">
-          {one ? m.common_term_unit() : m.common_term_units()}
+          {oneGroup ? m.common_term_group() : one ? m.common_term_unit() : m.common_term_units()}
         </span>
         <span aria-hidden className="h-4 w-px bg-border" />
         <span className="max-w-48 truncate font-medium">{unitsLabel(units, groups, value)}</span>
@@ -64,11 +67,12 @@ export function UnitsField({
             groups={groups}
             value={value}
             onChange={(next) => {
-              if (one) setOpen(false);
+              if (one || oneGroup) setOpen(false);
               onChange(next);
             }}
             pickGroups={pickGroups}
             one={one}
+            oneGroup={oneGroup}
             groupsError={groupsError}
             onRetryGroups={onRetryGroups}
           />
