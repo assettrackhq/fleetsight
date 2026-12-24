@@ -1,12 +1,8 @@
 // A list read a page at a time: page one replaces what is held, a later page is appended without
 // the rows a poll has already delivered, and a new filter starts from nothing.
 import { useCallback, useEffect, useState } from 'react';
+import { appended, hasMore, mayAdvance, type Paging } from './paging';
 import { type Pullable, usePull } from './pull';
-
-interface Paging {
-  page: number;
-  total: number;
-}
 
 export function useAppended<T>(
   answer: Paging | null,
@@ -22,14 +18,10 @@ export function useAppended<T>(
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer brings new rows with it
   useEffect(() => {
     if (!answer || !rows) return;
-    setHeld((was) => {
-      if (answer.page <= 1) return rows;
-      const known = new Set(was.map(keyOf));
-      return [...was, ...rows.filter((row) => !known.has(keyOf(row)))];
-    });
+    setHeld((was) => appended(was, answer.page, rows, keyOf));
   }, [answer]);
 
-  return { rows: held, more: answer !== null && held.length < answer.total };
+  return { rows: held, more: hasMore(answer, held.length) };
 }
 
 /**
@@ -68,10 +60,8 @@ export function usePaged<L extends Pullable & { data: Paging | null; pending: bo
   };
   const { pulling, pull } = usePull({ ...load, reload });
 
-  // Only once the page asked for has landed: the list can report its end again before that, and a
-  // second step would skip a page.
   const next = () => {
-    if (more && !load.pending && data?.page === paging.page) paging.advance();
+    if (more && mayAdvance(data, paging.page)) paging.advance();
   };
 
   return { rows, more, pulling, pull, reload, next };

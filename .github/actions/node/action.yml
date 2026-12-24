@@ -1,6 +1,10 @@
 # pnpm, Node and the workspace's dependencies from the lockfile, the same way in every job.
 name: node
 description: Install pnpm, Node and the workspace's dependencies
+inputs:
+  node-version:
+    description: An exact version, for a job that records the one it ran on
+    default: "26"
 runs:
   using: composite
   steps:
@@ -9,7 +13,7 @@ runs:
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 26
+        node-version: ${{ inputs.node-version }}
         cache: pnpm
     - shell: bash
       run: pnpm install --frozen-lockfile

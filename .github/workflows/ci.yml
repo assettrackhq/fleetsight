@@ -60,12 +60,15 @@ jobs:
         uses: ./.github/actions/scope
       # Plain Node and git: a file the documents name can move in any part of the repository.
       - run: node scripts/doc-paths.mjs
+      # Plain sh and git too, and it counts mobile/, which is outside this job's scope.
+      - run: sh scripts/max-lines.sh
       - if: steps.scope.outputs.node == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.node == 'true'
         run: pnpm check
+      # Reads this file and the scope action, and runs the action over changes of every kind.
       - if: steps.scope.outputs.node == 'true'
-        run: pnpm max-lines
+        run: pnpm test:ci
       # Emits the mobile client's types from openapi.json: a keyword the generator does not know throws.
       - if: steps.scope.outputs.node == 'true'
         run: pnpm mobile-types
@@ -241,3 +244,65 @@ jobs:
           sudo apt-get install -yq --no-install-recommends ffmpeg
       - if: steps.scope.outputs.gateway == 'true'
         run: go test ./...
+
+  # The mobile client on Linux: its types against the contract, its lint and its unit tests. The
+  # versions are exact because this directory installs with npm, outside the workspace's lockfile.
+  mobile-linux:
+    name: Mobile / Linux
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NODE_VERSION: 26.15.1
+      NPM_VERSION: 11.21.3
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scope
+        uses: ./.github/actions/scope
+      # The workspace is installed for the root's Biome, which npm run lint calls.
+      - if: steps.scope.outputs.mobile == 'true'
+        uses: ./.github/actions/node
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # npm comes with Node, so a Node bump that brings another npm fails here until both are named.
+      - if: steps.scope.outputs.mobile == 'true'
+        run: |
+          echo "Node $(node -v), npm $(npm -v)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(node -v)" = "v$NODE_VERSION"
+          test "$(npm -v)" = "$NPM_VERSION"
+      - if: steps.scope.outputs.mobile == 'true'
+        run: npm ci
+      - if: steps.scope.outputs.mobile == 'true'
+        run: npm run contract:check
+      - if: steps.scope.outputs.mobile == 'true'
+        run: npm run type-check
+      - if: steps.scope.outputs.mobile == 'true'
+        run: npm run lint
+      # Vitest fails when it finds no test file; the count also catches files whose tests all skip.
+      - if: steps.scope.outputs.mobile == 'true'
+        run: |
+          results="$RUNNER_TEMP/mobile-tests.json"
+          npm test -- --reporter=default --reporter=json --outputFile.json="$results"
+          jq -r '"npm test: \(.numPassedTests) of \(.numTotalTests) tests passed"' "$results" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.success and .numPassedTests > 0' "$results"
+
+  # One name for every mobile job. It runs whatever became of them, because a job skipped over a
+  # failed need counts as passed, and only "success" from each one is a pass.
+  mobile:
+    name: Mobile
+    needs: [mobile-linux]
+    if: always() && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          test -n "$RESULTS"
+          for result in $RESULTS; do test "$result" = success; done

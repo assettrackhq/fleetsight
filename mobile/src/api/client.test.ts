@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIMITS } from '@/config/limits';
+import { ApiError, call, endpoint, holdCookie, refusal } from './client';
+import { TIME_ZONE_HEADER } from './schema';
+
+const BASE = 'https://fleet.example.com/';
+const fetched = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetched);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  fetched.mockReset();
+  holdCookie(null);
+});
+
+/** A server that never answers and gives up only when the request is aborted. */
+const silent: typeof fetch = (_url, init) =>
+  new Promise((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+
+describe('endpoint', () => {
+  it('encodes path parameters and query values', () => {
+    expect(
+      endpoint(BASE, '/v1/vehicles/{id}/days', { id: 'a/b c' }, { q: 'x&y=é', from: '+02:00' }),
+    ).toBe('https://fleet.example.com/v1/vehicles/a%2Fb%20c/days?q=x%26y%3D%C3%A9&from=%2B02%3A00');
+  });
+
+  it('leaves out what is undefined or empty and keeps a zero', () => {
+    expect(endpoint(BASE, '/v1/events', undefined, { q: '', group: undefined, page: 0 })).toBe(
+      'https://fleet.example.com/v1/events?page=0',
+    );
+  });
+
+  it('refuses a path parameter nobody passed', () => {
+    expect(() => endpoint(BASE, '/v1/vehicles/{id}', {})).toThrow('/v1/vehicles/{id} needs a id');
+  });
+});
+
+describe('call', () => {
+  it('sends the held cookie and the phone zone, and parses the answer', async () => {
+    holdCookie('fs_session=one');
+    fetched.mockResolvedValue(Response.json({ user: null }));
+    await expect(call(BASE, 'get', '/v1/auth/me')).resolves.toEqual({ user: null });
+    const [url, init] = fetched.mock.calls[0] ?? [];
+    expect(url).toBe('https://fleet.example.com/v1/auth/me');
+    expect(init).toMatchObject({
+      method: 'GET',
+      credentials: 'omit',
+      headers: { Cookie: 'fs_session=one', [TIME_ZONE_HEADER]: 'Europe/Berlin' },
+    });
+  });
+
+  it('answers undefined for 204', async () => {
+    fetched.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(call(BASE, 'get', '/v1/auth/me')).resolves.toBeUndefined();
+  });
+
+  it('carries the status and the reason of a refusal', async () => {
+    fetched.mockResolvedValue(Response.json({ error: 'not signed in' }, { status: 401 }));
+    const failure = await call(BASE, 'get', '/v1/auth/me').catch((reason: unknown) => reason);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({ status: 401, message: 'Not signed in' });
+  });
+
+  it('names the install when it cannot be reached', async () => {
+    fetched.mockRejectedValue(new TypeError('refused'));
+    await expect(call(BASE, 'get', '/v1/auth/me')).rejects.toMatchObject({
+      status: 0,
+      message: 'Cannot reach https://fleet.example.com. TypeError: refused',
+    });
+  });
+
+  it('gives up after the timeout', async () => {
+    vi.useFakeTimers();
+    fetched.mockImplementation(silent);
+    const failure = call(BASE, 'get', '/v1/auth/me').catch((reason: unknown) => reason);
+    await vi.advanceTimersByTimeAsync(LIMITS.timeoutMs);
+    expect(await failure).toMatchObject({
+      status: 0,
+      message: 'The install did not answer in time.',
+    });
+  });
+
+  it('stops when the caller does and takes its listener off again', async () => {
+    fetched.mockImplementation(silent);
+    const caller = new AbortController();
+    const removed = vi.spyOn(caller.signal, 'removeEventListener');
+    const failure = call(BASE, 'get', '/v1/auth/me', { signal: caller.signal }).catch(
+      (reason: unknown) => reason,
+    );
+    caller.abort();
+    expect(await failure).toBeInstanceOf(ApiError);
+    expect(removed).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
+});
+
+it('falls back to the status when a refusal is not JSON', async () => {
+  expect(await refusal(new Response('<html>', { status: 502 }))).toBe(
+    'The install refused that (502).',
+  );
+});

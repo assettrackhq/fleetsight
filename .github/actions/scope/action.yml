@@ -4,7 +4,8 @@
 # "server (1)", and the ruleset would wait for the shard forever.
 #
 # The compare API answers without history; past its 300-file page, or when it fails, every scope is
-# "changed", so a large change never skips a job by accident.
+# "changed", so a large change never skips a job by accident. A path the lists below do not know
+# counts as a change to everything for the same reason. scripts/ci.test.mjs runs this file.
 name: scope
 description: Which parts of the repository the push, pull request or merge group changes
 outputs:
@@ -12,7 +13,7 @@ outputs:
     description: The Go gateway, or a fixture its tests read from packages/contract
     value: ${{ steps.diff.outputs.gateway }}
   node:
-    description: Anything the pnpm workspace's checks read, which is everything outside gateway/
+    description: Anything the pnpm workspace's checks read, which is everything outside gateway/ and mobile/
     value: ${{ steps.diff.outputs.node }}
   tests:
     description: Anything the server or console suites read
@@ -20,6 +21,9 @@ outputs:
   console:
     description: Anything the end-to-end run can tell from, which leaves out prose
     value: ${{ steps.diff.outputs.console }}
+  mobile:
+    description: The mobile client, or what its checks read from the contract and the root tooling
+    value: ${{ steps.diff.outputs.mobile }}
 runs:
   using: composite
   steps:
@@ -33,23 +37,31 @@ runs:
         set -eu
         emit() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
         all() {
-          for scope in gateway node tests console; do emit "$scope" true; done
+          for scope in gateway node tests console mobile; do emit "$scope" true; done
           exit 0
         }
         if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then all; fi
-        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename') || all
+        # A moved file is a change to the place it left as well.
+        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" \
+          --jq '.files[] | .filename, (.previous_filename // empty)') || all
         if [ -z "$files" ] || [ "$(wc -l <<<"$files")" -ge 300 ]; then all; fi
 
         # A here-string, not a pipe: grep -q stops reading early, and the writer of a pipe would
         # then die of SIGPIPE.
         any() { grep -qE "$1" <<<"$files"; }
         outside() { grep -qvE "$1" <<<"$files"; }
+        known='^(\.claude-plugin|\.githooks|\.github|apps|deploy|docs|gateway|mobile|packages|plugin|scripts)/'
+        known="$known"'|^[^/]+\.(md|json|ya?ml)$|^(LICENSE|\.dockerignore|\.gitattributes|\.gitignore)$'
+        if outside "$known"; then all; fi
+
         # The server's suite reads the gateway's error codes and the gateway's reads the contract's
         # fixtures, so each of those files is in the other side's scope. The suites also read
         # README.md and plugin/skills/routly/SKILL.md, so only the end-to-end run leaves prose out.
         shared='^gateway/internal/api/testdata/error-codes\.json$'
 
         if any '^(gateway|packages/contract/fixtures|\.github)/'; then emit gateway true; else emit gateway false; fi
-        if outside '^gateway/' || any "$shared"; then emit node true; else emit node false; fi
+        if outside '^(gateway|mobile)/' || any "$shared"; then emit node true; else emit node false; fi
         if outside '^(gateway|mobile|docs)/' || any "$shared"; then emit tests true; else emit tests false; fi
         if outside '^(gateway|mobile|docs)/|\.md$'; then emit console true; else emit console false; fi
+        # The mobile client reads the contract, the root's Biome and its lockfile, and nothing here.
+        if outside '^(apps|deploy|docs|gateway|packages/sdk|plugin)/|^[^/]+\.md$'; then emit mobile true; else emit mobile false; fi
