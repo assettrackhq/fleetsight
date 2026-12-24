@@ -35,10 +35,15 @@ export const planHeardTurn = (turn: Turn, row: Pending, at: Date): Promise<Heard
 
 /// Drops what the thread rewrites and answers the row with its first chunk's place in it. Run in a
 /// transaction, as `beginPlaced` is.
-export async function beginHeard(turn: Turn, row: Pending, plan: HeardPlan): Promise<Pending> {
+export async function beginHeard(
+  turn: Turn,
+  row: Pending,
+  plan: HeardPlan,
+  dry?: Feeder,
+): Promise<Pending> {
   const { unit, heard } = turn;
   const slugs = heard.map((one) => alertSlug(one.id));
-  await dropThread(db, unit.id, plan.start, slugs, 'heard', plan.cuts);
+  if (!dry) await dropThread(db, unit.id, plan.start, slugs, 'heard', plan.cuts);
   const next = plan.start.toISOString();
   const begun: Pending = {
     ...row,
@@ -54,7 +59,7 @@ export async function beginHeard(turn: Turn, row: Pending, plan: HeardPlan): Pro
       heldUntil: undefined,
     },
   };
-  await saved(unit.id, begun);
+  if (!dry) await saved(unit.id, begun);
   return begun;
 }
 
@@ -64,6 +69,7 @@ export async function feedHeardChunk(
   turn: Turn,
   pending: Pending,
   placedDone = false,
+  dry?: Feeder,
 ): Promise<Pending | undefined> {
   const { unit, now, run, covering } = turn;
   const { id: vehicleId, ident, settings } = unit;
@@ -84,6 +90,12 @@ export async function feedHeardChunk(
   const heldAt = heard.held ? new Date(heard.held) : undefined;
   /// Heard without its place before the fix that confirms it was stored, so it is heard again.
   if (heldAt && verdict?.kept.some((one) => one.timestamp.getTime() === heldAt.getTime())) {
+    if (dry)
+      /// The dry row replays this held message once more, as the real row's ask makes it do.
+      return {
+        ...pending,
+        heard: { ...heard, next: heldAt.toISOString(), after: false, held: undefined },
+      };
     await requestReplay(vehicleId, heldAt, undefined, true);
     return (await pendingReplays([vehicleId])).get(vehicleId);
   }
@@ -102,7 +114,7 @@ export async function feedHeardChunk(
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
   const { cuts } = heard;
-  const base = feederIn(run);
+  const base = dry ?? feederIn(run);
   const feederOf = (slugs: Set<string>): Feeder => {
     const own = threadFeeder(base, (_id, slug) => slugs.has(slug), true);
     return cuts ? writingFrom(own, cuts) : own;
@@ -121,6 +133,10 @@ export async function feedHeardChunk(
       failures: further ? undefined : heard.failures,
     },
   };
+  if (dry) {
+    await feedHeard(entry, messages, turn.heard, settings, feederOf);
+    return row;
+  }
   await db.transaction(async () => {
     const made = await feedHeard(entry, messages, turn.heard, settings, feederOf);
     await fireTransitions(

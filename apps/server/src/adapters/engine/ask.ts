@@ -81,6 +81,7 @@ export async function requestReplay(
     next: undefined,
     after: undefined,
     givenUp: undefined,
+    holeStart: undefined,
     from: undefined,
   };
   const heardAt = new Date(heardStart);
@@ -102,13 +103,17 @@ export async function requestReplay(
       ? {
           ...heardBase,
           ...noted,
-          ...(resumesHeard ? resuming(waiting.heard?.next, heardStart) : {}),
+          ...(resumesHeard
+            ? { ...resuming(waiting.heard?.next, heardStart), holeStart: undefined }
+            : {}),
         }
       : { ...heardAnew, from: heardStart };
     const state: Pending = {
       ...waiting,
       ...(stays ? {} : { ask: newId() }),
-      ...(resumesPlaced ? { ...resuming(waiting.next, start), held: false, prior: null } : {}),
+      ...(resumesPlaced
+        ? { ...resuming(waiting.next, start), held: false, prior: null, holeStart: undefined }
+        : {}),
       ...(hasNote || !stays ? { heard } : {}),
       unheard,
     };

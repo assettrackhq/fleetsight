@@ -25,14 +25,14 @@ const { apply, ingestBatch } = await import('../ingest/ingest.js');
 const { limits } = await import('../../config/limits.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { pendingReplays, requestReplay, runReplays, storedFixes, storedMessages } = await import(
-  '../../adapters/engine/index.js'
-);
+const { pendingReplays, planHeard, requestReplay, runReplays, storedFixes, storedMessages } =
+  await import('../../adapters/engine/index.js');
 const { failedTurn } = await import('../../adapters/engine/replayStore.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { lastFixBefore } = await import('../../adapters/engine/feed.js');
 const { asc, eq } = await import('drizzle-orm');
 const lastFixMock = vi.mocked(lastFixBefore);
+const planHeardMock = vi.mocked(planHeard);
 const realLastFix = lastFixMock.getMockImplementation() as typeof lastFixBefore;
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
@@ -180,6 +180,58 @@ it('keeps the trips of a restarted recompute that is given up before its first c
   const left = await db.select().from(interval).where(eq(interval.vehicleId, 'restarted'));
   expect(left.map((one) => one.type)).toEqual(['trip']);
 });
+
+it.each(['placed', 'heard'] as const)(
+  'does not begin a proved %s thread again after its durable start is given up',
+  async (failed) => {
+    const id = `proved-${failed}`;
+    await watched(id);
+    await send(
+      Array.from({ length: 6 }, (_, second) => message(id, second * 10, true, second < 4)),
+      55,
+    );
+    await put(id, {
+      from: iso(0),
+      ask: 'proved',
+      failures: failed === 'placed' ? limits.units.replayMostFailures - 1 : 0,
+      holeStart: failed === 'placed' ? iso(0) : undefined,
+      next: failed === 'heard' ? iso(0) : undefined,
+      after: false,
+      heard: {
+        from: failed === 'heard' ? iso(0) : undefined,
+        next: failed === 'placed' ? iso(0) : undefined,
+        after: false,
+        failures: failed === 'heard' ? limits.units.replayMostFailures - 1 : 0,
+        holeStart: failed === 'heard' ? iso(0) : undefined,
+      },
+    });
+    await failedTurn(id, 'proved', new Error('durable begin failed'), at(60), failed);
+    expect(await row(id)).toMatchObject(
+      failed === 'placed'
+        ? { givenUp: true, heard: { next: iso(0) } }
+        : { next: iso(0), heard: { givenUp: true } },
+    );
+    if (failed === 'placed') expect((await row(id))?.holeStart).toBeUndefined();
+    else expect((await row(id))?.heard?.holeStart).toBeUndefined();
+
+    /// A surviving marker, as in a row written before this fix, must not restart the stopped thread.
+    const stopped = await row(id);
+    expect(stopped).toBeDefined();
+    await put(id, {
+      ...stopped,
+      ...(failed === 'placed'
+        ? { holeStart: iso(0) }
+        : { heard: { ...stopped?.heard, holeStart: iso(0) } }),
+    });
+    lastFixMock.mockClear();
+    planHeardMock.mockClear();
+    failedHeardStarts.add(id);
+    await runReplays(at(60));
+    failedHeardStarts.delete(id);
+    expect(lastFixMock.mock.calls.filter(([ident]) => ident === id)).toEqual([]);
+    expect(planHeardMock.mock.calls.filter(([unit]) => unit.id === id)).toEqual([]);
+  },
+);
 
 it('hears on when the placed thread of a widened recompute fails before its first chunk', async () => {
   await watched('widened');
