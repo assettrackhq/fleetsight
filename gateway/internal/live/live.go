@@ -549,9 +549,10 @@ const queueWait = time.Second
 // last one: a stalled sink would otherwise write a line for every frame the camera sends.
 const dropLogEvery = 5 * time.Second
 
-// stopDrain is how long stop lets queued frames drain before closing the pipes under a
-// stalled sink, so shutdown is bounded here instead of by a pipe write's feedWait.
-const stopDrain = 250 * time.Millisecond
+// stopDrain is how often stop checks that queued frames still reach ffmpeg. A check that finds
+// no progress since the last one closes the pipes, so a stalled sink holds stop for less than
+// two of these. It is as long as queueWait, since ffmpeg may still be starting.
+const stopDrain = queueWait
 
 // A raw H.264/H.265 pipe carries no timestamps, so ffmpeg needs a frame rate. Arrival time
 // is not one: a modem delivers frames in bursts, and playback from the card arrives faster
@@ -654,7 +655,10 @@ func (w *writer) launch(fps int) error {
 func (w *writer) noteProgress() {
 	w.qmu.Lock()
 	w.progress++
-	w.cond.Signal()
+	// A writer stopped before its first frame launches without a pump.
+	if w.cond != nil {
+		w.cond.Signal()
+	}
 	w.qmu.Unlock()
 }
 
@@ -942,11 +946,11 @@ func (w *writer) shutdown() {
 	if w.cond != nil {
 		w.cond.Broadcast()
 	}
-	done := w.pumpDone
+	done, progress := w.pumpDone, w.progress
 	w.qmu.Unlock()
 
-	// Let the pump finish the frames already queued. If a sink has stalled, close the
-	// pipes instead of waiting for feedWait on the shutdown path.
+	// Let the pump finish the frames already queued for as long as ffmpeg takes them. If a
+	// sink has stalled, close the pipes instead of waiting for feedWait on the shutdown path.
 	if done != nil {
 		timer := time.NewTimer(stopDrain)
 		defer timer.Stop()
@@ -955,7 +959,13 @@ func (w *writer) shutdown() {
 			case <-done:
 				waiting = false
 			case <-timer.C:
-				w.interrupt()
+				w.qmu.Lock()
+				stalled := w.progress == progress
+				progress = w.progress
+				w.qmu.Unlock()
+				if stalled {
+					w.interrupt()
+				}
 				timer.Reset(stopDrain)
 			}
 		}
