@@ -5,8 +5,8 @@ import { and, count, eq, isNotNull } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { db } from '../../db/client.js';
-import { currentOrg } from '../../db/org.js';
+import { db, detached } from '../../db/client.js';
+import { currentOrg, withOrg } from '../../db/org.js';
 import { tachoSync, tachoSyncSeen } from '../../db/schema.js';
 import { log } from '../../infra/log.js';
 import { canSeal, seal, unseal } from '../../infra/sealed.js';
@@ -17,11 +17,23 @@ import {
   remoteFiles,
   TachoSyncError,
 } from '../../infra/tachosync.js';
+import { jobs } from '../../ports/index.js';
+import { lockLiveOrganization, organizationIsLive } from '../settings/index.js';
 import { intake } from './files.js';
 
 export type SyncRefusal = { error: string; status: 400 | 502 };
 
+export const TACHO_SYNC_JOB = 'tachosync';
+
 const KINDS: RemoteKind[] = ['driver', 'vehicle'];
+
+type Link = typeof tachoSync.$inferSelect;
+type LinkIdentity = Pick<Link, 'companyId' | 'apiKey' | 'linkedAt'>;
+
+const sameLink = (left: LinkIdentity, right: LinkIdentity) =>
+  left.companyId === right.companyId &&
+  left.apiKey === right.apiKey &&
+  left.linkedAt.getTime() === right.linkedAt.getTime();
 
 const sealContext = () => `tachosync:${currentOrg()}`;
 
@@ -125,11 +137,62 @@ const seenBefore = async (kind: RemoteKind, remoteId: string) =>
       .where(and(eq(tachoSyncSeen.kind, kind), eq(tachoSyncSeen.remoteId, remoteId)))
   ).length > 0;
 
+const identity = {
+  companyId: tachoSync.companyId,
+  apiKey: tachoSync.apiKey,
+  linkedAt: tachoSync.linkedAt,
+};
+
+/** Whether the row this pass started from is still linked, unchanged, under a live organization. */
+async function stillCurrent(link: Link, org: string): Promise<boolean> {
+  if (!(await organizationIsLive())) return false;
+  const [now] = await db.select(identity).from(tachoSync).where(eq(tachoSync.orgId, org));
+  return now !== undefined && sameLink(now, link);
+}
+
+/** Marks a download seen only while the same link and a live organization still hold it. */
+async function markSeen(
+  link: Link,
+  org: string,
+  kind: RemoteKind,
+  remoteId: string,
+  fileId: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await lockLiveOrganization(tx, 'key share'))) return false;
+    const [now] = await tx
+      .select(identity)
+      .from(tachoSync)
+      .where(eq(tachoSync.orgId, org))
+      .for('update');
+    if (!now || !sameLink(now, link)) return false;
+    await tx.insert(tachoSyncSeen).values({ kind, remoteId, fileId }).onConflictDoNothing();
+    return true;
+  });
+}
+
+/**
+ * Starts one pass in the background unless a pass is already running, and answers the state as it
+ * stands now. Refuses before starting when TachoSync is switched off or nothing is linked, so the
+ * route's answers stay the same without waiting for the import.
+ */
+export async function startSync(
+  now = new Date(),
+): Promise<TachoSyncState | { skipped: 'offline' | 'unlinked' }> {
+  const [link] = await db.select({ orgId: tachoSync.orgId }).from(tachoSync);
+  if (!link) return { skipped: 'unlinked' };
+  if (offline()) return { skipped: 'offline' };
+  const org = currentOrg();
+  jobs().background(TACHO_SYNC_JOB, () => detached(() => withOrg(org, () => syncOnce(now))));
+  return syncState();
+}
+
 /**
  * One pass over the window since the checkpoint, less the overlap. A file that fails is not marked
  * seen and holds the checkpoint where it was, so the next sweep asks for it again; the others are
  * kept as they arrive. Says why it did not run when the import is switched off or nothing is linked,
- * decided where it decided not to run rather than asked again after.
+ * decided where it decided not to run rather than asked again after. An unlinked, relinked or
+ * deleted organization invalidates the pass: it stops before its next write and leaves no result.
  */
 export async function syncOnce(
   now = new Date(),
@@ -137,6 +200,8 @@ export async function syncOnce(
   const [link] = await db.select().from(tachoSync);
   if (!link) return { skipped: 'unlinked' };
   if (offline()) return { skipped: 'offline' };
+  const org = currentOrg();
+  const current = () => stillCurrent(link, org);
   const failures: string[] = [];
   const from = link.checkpoint
     ? new Date(link.checkpoint.getTime() - limits.tachoSync.overlap)
@@ -148,49 +213,72 @@ export async function syncOnce(
     failures.push('the stored key cannot be opened: FS_SECRET_KEY changed; link TachoSync again');
   }
   for (const kind of apiKey ? KINDS : []) {
+    if (!(await current())) return syncState();
     try {
-      await pullKind(apiKey as string, kind, link.companyId, { from, to: now }, failures);
+      if (
+        !(await pullKind(apiKey as string, kind, link, org, { from, to: now }, failures, current))
+      ) {
+        return syncState();
+      }
     } catch (e) {
+      if (!(await current())) return syncState();
       failures.push(`${kind} files: ${reason(e)}`);
     }
   }
-  if (failures.length) log.warn({ failures }, 'TachoSync import left files behind');
-  await db
-    .update(tachoSync)
-    .set({
-      lastRunAt: now,
-      lastError: summary(failures),
-      ...(failures.length ? {} : { checkpoint: now }),
-    })
-    .where(eq(tachoSync.companyId, link.companyId));
+  if (!(await current())) return syncState();
+  const saved = await db.transaction(async (tx) => {
+    if (!(await lockLiveOrganization(tx, 'key share'))) return false;
+    const updated = await tx
+      .update(tachoSync)
+      .set({
+        lastRunAt: now,
+        lastError: summary(failures),
+        ...(failures.length ? {} : { checkpoint: now }),
+      })
+      .where(
+        and(
+          eq(tachoSync.orgId, org),
+          eq(tachoSync.companyId, link.companyId),
+          eq(tachoSync.apiKey, link.apiKey),
+          eq(tachoSync.linkedAt, link.linkedAt),
+        ),
+      )
+      .returning({ orgId: tachoSync.orgId });
+    return updated.length > 0;
+  });
+  if (saved && failures.length) log.warn({ failures }, 'TachoSync import left files behind');
   return syncState();
 }
 
 async function pullKind(
   apiKey: string,
   kind: RemoteKind,
-  companyId: string,
+  link: Link,
+  org: string,
   window: { from: Date; to: Date },
   failures: string[],
-) {
+  current: () => Promise<boolean>,
+): Promise<boolean> {
+  const companyId = link.companyId;
   for (let page = 1; ; page++) {
     const got = await remoteFiles(apiKey, kind, { companyId, ...window, page });
+    if (!(await current())) return false;
     for (const item of got.items) {
       // CompanyId is asked for; whether TachoSync then also answers its child companies is not
       // documented, and a child company is not what was linked.
       if (item.companyId && item.companyId !== companyId) continue;
       if (await seenBefore(kind, item.id)) continue;
+      if (!(await current())) return false;
       try {
         const bytes = await remoteDownload(apiKey, kind, item.id);
+        if (!(await current())) return false;
         const { file } = await intake(bytes, { fileName: item.fileName, source: 'tachosync' });
-        await db
-          .insert(tachoSyncSeen)
-          .values({ kind, remoteId: item.id, fileId: file.id })
-          .onConflictDoNothing();
+        if (!(await markSeen(link, org, kind, item.id, file.id))) return false;
       } catch (e) {
+        if (!(await current())) return false;
         failures.push(`${item.fileName ?? item.id}: ${reason(e)}`);
       }
     }
-    if (!got.hasNext || page >= got.totalPages) return;
+    if (!got.hasNext || page >= got.totalPages) return true;
   }
 }

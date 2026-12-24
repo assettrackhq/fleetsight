@@ -31,7 +31,7 @@ export interface Job {
   run: (signal: AbortSignal) => Promise<unknown>;
 }
 
-/** Named work run on a timer, one run of a job at a time. */
+/** Named work, one run at a time: on a timer or started on demand. */
 export interface Jobs {
   add(job: Job): void;
   /**
@@ -39,6 +39,12 @@ export interface Jobs {
    * always gets a run that began after it asked; callers asking meanwhile share that one.
    */
   run(name: string): Promise<void>;
+  /**
+   * Starts `work` under `name` unless that name is already running or queued to run, and never
+   * queues another behind it. True when this call started it. The failure goes to the error
+   * callback and `stop` waits for it like a job's.
+   */
+  background(name: string, work: (signal: AbortSignal) => Promise<unknown>): boolean;
   start(): void;
   /**
    * Ends the timers, tells the runs under way to stop and waits for them, at most `waitMost`
