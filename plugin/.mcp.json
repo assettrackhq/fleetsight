@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "routly": {
-      "type": "http",
-      "url": "${ROUTLY_URL:-http://localhost:5181}/v1/mcp",
-      "headers": { "Authorization": "Bearer ${ROUTLY_KEY}" }
-    }
-  }
-}

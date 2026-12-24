@@ -1,6 +1,0 @@
-{
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["app/**/*.tsx", "metro.config.js", "scripts/*.mjs"],
-  "project": ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}", "scripts/*.mjs"],
-  "ignoreExportsUsedInFile": { "interface": true, "type": true }
-}

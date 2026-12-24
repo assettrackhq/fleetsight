@@ -1,1 +1,0 @@
-ALTER TABLE "api_request" ADD COLUMN "country" text;

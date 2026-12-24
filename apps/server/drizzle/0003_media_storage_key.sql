@@ -1,1 +1,0 @@
-CREATE INDEX "media_storage_key" ON "media" USING btree ("storage_key");
