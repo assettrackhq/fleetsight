@@ -2,8 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const { eq, sql } = await import('drizzle-orm');
 const { db, rowsOf } = await import('../../db/client.js');
-const { asOwner } = await import('../../db/org.js');
-const { layout, trash, user, vehicle, event } = await import('../../db/schema.js');
+const { acrossOrgs, asOwner } = await import('../../db/org.js');
+const { layout, organization, trash, user, vehicle, event } = await import('../../db/schema.js');
+const { deps } = await import('../../ports/index.js');
+const { lockLiveOrganization } = await import('../settings/index.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
 const { serially, unitLane, waitingKeys } = await import('../../adapters/engine/index.js');
@@ -317,3 +319,69 @@ it('returns null and restores nothing when a purge holds the snapshot the restor
   expect(await db.select().from(layout).where(eq(layout.id, 'l-race-purge'))).toEqual([]);
   expect((await trashPage()).items).toEqual([]);
 });
+
+const markOrganization = (deletedAt: Date | null) =>
+  acrossOrgs(() => db.update(organization).set({ deletedAt }));
+
+const aTrashedUnit = async (id: string) => {
+  await db.insert(vehicle).values({ id, name: id, ident: id });
+  const item = await putInTrash('linked_vehicle', id, by);
+  if (!item) throw new Error('the unit did not reach the trash');
+  return item;
+};
+
+const unitsNamed = (id: string) => db.select().from(vehicle).where(eq(vehicle.id, id));
+
+it('restores nothing into a deleted organisation and keeps the record for its return', async () => {
+  const item = await aTrashedUnit('v-org-gone');
+  await markOrganization(new Date());
+  try {
+    expect(await restoreFromTrash(item.id)).toBeNull();
+    expect(await unitsNamed('v-org-gone')).toEqual([]);
+    expect((await trashPage()).items.map((one) => one.id)).toEqual([item.id]);
+  } finally {
+    await markOrganization(null);
+  }
+  expect(await restoreFromTrash(item.id)).toMatchObject({ item: { id: item.id } });
+  expect(await unitsNamed('v-org-gone')).toHaveLength(1);
+});
+
+/// Needs a database with several connections: set FS_TEST_DATABASE_URL to a disposable Postgres.
+it.skipIf(deps().database.singleConnection)(
+  'restores nothing when the organisation is deleted while the restore waits',
+  async () => {
+    const item = await aTrashedUnit('v-org-race');
+    let commit = () => {};
+    const held = new Promise<void>((done) => (commit = done));
+    let locked = () => {};
+    const holding = new Promise<void>((done) => (locked = done));
+    const deleting = db.transaction(async (tx) => {
+      await lockLiveOrganization(tx);
+      locked();
+      await held;
+      await acrossOrgs(() => tx.update(organization).set({ deletedAt: new Date() }));
+    });
+    await holding;
+    const restoring = restoreFromTrash(item.id);
+    try {
+      await vi.waitFor(async () => {
+        const waiting = await asOwner(() =>
+          rowsOf<{ count: number }>(sql`
+            select count(*)::int as count from pg_stat_activity
+            where wait_event_type = 'Lock' and datname = current_database()`),
+        );
+        expect(waiting[0]?.count).toBe(1);
+      });
+    } finally {
+      commit();
+      await deleting;
+    }
+    try {
+      expect(await restoring).toBeNull();
+      expect(await unitsNamed('v-org-race')).toEqual([]);
+      expect((await trashPage()).items.map((one) => one.id)).toEqual([item.id]);
+    } finally {
+      await markOrganization(null);
+    }
+  },
+);
