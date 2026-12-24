@@ -1,0 +1,98 @@
+// A span in the middle of a history reads what one pass over the whole history would, however its
+// messages arrived.
+import type { IngestPosition } from '@routly/contract';
+import { and, eq, lt } from 'drizzle-orm';
+import { expect, it } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { telemetry, vehicle } = await import('../../db/schema.js');
+const { compileSet, evaluateAlong, withDefaults } = await import('../sensors/index.js');
+const { apply } = await import('./ingest.js');
+const { inputsFor, readRows } = await import('./lookBack.js');
+const { runSpan } = await import('./seed.js');
+
+const START = Date.UTC(2026, 4, 4, 8);
+const at = (second: number) => new Date(START + second * 1_000);
+
+/// The same numbers on every run.
+function numbers(seed: number) {
+  let n = seed;
+  return () => {
+    n = (n * 48_271) % 2_147_483_647;
+    return n / 2_147_483_647;
+  };
+}
+
+const position = (ident: string, second: number, params: IngestPosition['params']) => ({
+  ident,
+  timestamp: at(second).toISOString(),
+  receivedAt: at(1_000).toISOString(),
+  'position.latitude': 59.33,
+  'position.longitude': 18.06,
+  'position.speed': 20,
+  'position.direction': 0,
+  'position.altitude': 20,
+  params,
+});
+
+const custom = (id: string, formula: string, more = {}) =>
+  withDefaults({ id, name: id, type: 'custom', formula, ...more });
+/// Each sensor in a set of its own: one the stored changes cannot answer has the whole history read,
+/// which would hide a wrong answer for another.
+const SETS = [
+  custom('alarm', 'x.alarm'),
+  custom('bounded', 'x.level', { min: 2 }),
+  custom('two', 'x.alarm + x.level'),
+  custom('never', 'x.never'),
+  // Kept in a column of the message, not among the stored changes.
+  custom('fix', 'position.fix'),
+].map((def) => {
+  const set = compileSet([
+    def,
+    custom('held', `$[${def.name}] ?? prev($[${def.name}])`),
+    custom('change', `$[${def.name}] - prev($[${def.name}])`),
+  ]);
+  if ('error' in set) throw new Error(set.error);
+  return { name: def.name, set };
+});
+
+it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+  'equals one pass over a history of late reports, %i',
+  async (n) => {
+    const next = numbers(n * 7_919);
+    const ident = `seed-${n}`;
+    await db.insert(vehicle).values({ id: ident, ident, name: ident });
+    const sent = Array.from({ length: 60 }, (_, i) => ({
+      second: i,
+      late: next() < 0.3,
+      params: {
+        ...(next() < 0.15 ? { 'position.valid': next() < 0.5 } : {}),
+        ...(next() < 0.15 ? { 'x.alarm': Math.floor(next() * 2) } : {}),
+        ...(next() < 0.15 ? { 'x.level': Math.floor(next() * 4) } : {}),
+      },
+    }));
+    for (const one of [...sent.filter((m) => !m.late), ...sent.filter((m) => m.late)])
+      await apply({
+        gateway: 't',
+        sentAt: at(1_000).toISOString(),
+        positions: [position(ident, one.second, one.params)],
+      });
+    // Half of the histories begin before key sets were stored.
+    if (n % 2 === 0)
+      await db
+        .update(telemetry)
+        .set({ keysId: null })
+        .where(and(eq(telemetry.ident, ident), lt(telemetry.at, at(15))));
+
+    const rows = (await readRows([{ ident, bound: null }], 100, true)).get(ident) ?? [];
+    expect(rows).toHaveLength(60);
+    for (const { name, set } of SETS) {
+      const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+      const whole = evaluateAlong(set, inputs);
+      for (const from of [1, 5, 14, 20, 35, 50, 59]) {
+        const { values } = await runSpan(ident, set, inputs.slice(from, from + 6));
+        expect([name, from, values]).toEqual([name, from, whole.slice(from, from + 6)]);
+      }
+    }
+  },
+);

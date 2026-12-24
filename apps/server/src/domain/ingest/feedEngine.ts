@@ -41,30 +41,20 @@ export async function replayOwed(owed: Pick<Ingested['owed'], 'replays'>): Promi
 }
 
 /// A late alarm behind the live memory changes what it holds, so drop the memory for the next span.
-function forgetLateHeld(
-  allHeard: VehicleMessages[],
-  positions: IngestPosition[],
+/// Called before the rows commit: a turn that fails after that is paid by a retry, which no longer
+/// knows what was new. A memory dropped for a write that did not land only costs a look back.
+export function forgetLateHeld(
+  added: IngestPosition[],
   vehicleIdByIdent: Map<string, string>,
 ): string[] {
-  const params = new Map<string, IngestPosition['params']>();
-  for (const p of positions) {
-    const id = vehicleIdByIdent.get(p.ident);
-    if (id) params.set(`${id}\u0000${Date.parse(p.timestamp)}`, p.params);
-  }
   const forgotten: string[] = [];
-  for (const entry of allHeard) {
-    const key = spanKey(entry.vehicleId, 'live');
-    const kept = spans.get(key);
-    if (!kept) continue;
-    const late = entry.messages.some(
-      (m) =>
-        m.timestamp.getTime() <= kept.after.getTime() &&
-        carriesHeld(params.get(`${entry.vehicleId}\u0000${m.timestamp.getTime()}`)),
-    );
-    if (late) {
-      spans.delete(key);
-      forgotten.push(key);
-    }
+  for (const p of added) {
+    const id = vehicleIdByIdent.get(p.ident);
+    const key = id && spanKey(id, 'live');
+    const kept = key && spans.get(key);
+    if (!kept || Date.parse(p.timestamp) > kept.after.getTime() || !carriesHeld(p.params)) continue;
+    spans.delete(key);
+    forgotten.push(key);
   }
   return forgotten;
 }
@@ -75,7 +65,7 @@ function forgetLateHeld(
  * A redelivered fix is not among them, so the engine never counts the same road twice.
  */
 export async function feedEngine(
-  { vehicleIdByIdent, written, owed, covering, floor }: Ingested,
+  { vehicleIdByIdent, written, owed, covering, floor, forgotten }: Ingested,
   seq: number | undefined,
   run: RunSettings,
   sensors: SensorDefs,
@@ -84,7 +74,6 @@ export async function feedEngine(
   const allHeard = toVehicleMessages(written.added, vehicleIdByIdent);
   const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
   if (allHeard.length === 0 && perVehicle.length === 0) return [];
-  const forgotten = forgetLateHeld(allHeard, written.added, vehicleIdByIdent);
   const heardPositions = written.added.filter((p) => {
     const stamp = Date.parse(p.timestamp);
     const received = Math.min(Date.parse(p.receivedAt), now.getTime());

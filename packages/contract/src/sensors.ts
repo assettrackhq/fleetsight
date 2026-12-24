@@ -213,6 +213,25 @@ export function templateSensors(
     );
 }
 
+/**
+ * The entries a unit with these sensors goes without when it is put on the template, as if it had
+ * detached them. Only the seeded N9M template has any: a Storage sensor of the unit's own stays in
+ * place of its Storage entry, whose parameter the recorder may never send. One that has the name of
+ * another entry cannot stay.
+ */
+export function entriesLeftOut(
+  template: Pick<SensorTemplate, 'id' | 'name' | 'entries'>,
+  defs: readonly SensorDef[],
+): string[] {
+  const own = defs.find((d) => d.type === 'storage' && !d.template);
+  if (template.id !== 'n9m' || !own) return [];
+  const out = template.entries.filter((e) => e.type === 'storage').map((e) => e.id);
+  const named = templateSensors(template, { detached: out }).some(
+    (t) => t.name.toLowerCase() === own.name.toLowerCase(),
+  );
+  return named ? [] : out;
+}
+
 /// What a person sends to create one. The domain fills every field left out; a field it does not
 /// name is refused, as inside the nested ones.
 export const sensorBody = z

@@ -64,6 +64,13 @@ describe('a unit following a template', () => {
     );
   });
 
+  it("keeps a unit's own Storage sensor on the N9M template", () => {
+    sensorConfigAnswer('u4', 'POST', undefined, { name: 'Card', type: 'storage', formula: 'x' });
+    const on = followAnswer('u4', { templateId: 'n9m' }) as SensorDefs;
+    expect(on.sensors.filter((s) => s.type === 'storage').map((s) => s.name)).toEqual(['Card']);
+    expect(on.sensors.some((s) => s.id === 't.videoLoss.1')).toBe(true);
+  });
+
   it('detaches one entry into the own sensors and stops following it', () => {
     followAnswer('u3', { templateId: 'eh26' });
     const after = detachAnswer('u3', 't.signal.1') as SensorDefs;

@@ -1,5 +1,6 @@
 // A span of messages evaluated as one pass over the unit's whole history would: prev() at its first
 // message reads the valid message before it, not null.
+import type { SensorDef } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 import {
   type CompiledSet,
@@ -11,8 +12,18 @@ import {
   type SensorValue,
   usesPrev,
 } from '../sensors/index.js';
-import type { MessageRow } from './along.js';
-import { carry, holds, inputsFor, readPage, readRows } from './lookBack.js';
+import { FIX, type MessageRow, OVERLAY } from './along.js';
+import {
+  carry,
+  holds,
+  inputsFor,
+  nullBare,
+  needs as parametersOf,
+  readPage,
+  readRows,
+  readsNoPrev,
+} from './lookBack.js';
+import { lastCarried } from './paramsRead.js';
 
 type Run = ReturnType<typeof evaluateFrom>;
 const decided = (run: Run) => run.undecided.every((u) => u.size === 0);
@@ -72,11 +83,54 @@ const withoutUndecided = (run: Run) =>
     return now;
   });
 
+/// The one parameter a sensor's value comes from, when a message without it reads null: its last
+/// value is then what the last message that carried the parameter gave it. A parameter kept in a
+/// column of the message has no stored changes to ask.
+function soleParameter(set: CompiledSet, def: SensorDef): string | undefined {
+  const [only, ...rest] = new Set(parametersOf(set, def));
+  return only !== undefined &&
+    rest.length === 0 &&
+    only !== FIX &&
+    !OVERLAY.includes(only) &&
+    readsNoPrev(set, def) &&
+    nullBare(set, def)
+    ? only
+    : undefined;
+}
+
 /**
- * The memory just before `before`, holding each need (`s:<sensor id>`, `p:<parameter>`), from pages
- * of 2, 20, 200, … up to `lookBackPageMost` read backwards; null when a need is undecided further
- * back or never found, which only a run from the first message settles, and with `bounded` when the
- * first page of `lookBackPageMost` has not found it.
+ * The needs an indexed read of stored changes answers, whatever the history's length: a sensor of
+ * one parameter reads what it was last sent, and one whose parameter was never sent is known to be
+ * null. A value sent that the sensor reads as null leaves the need to the pages.
+ */
+async function lastReported(
+  ident: string,
+  set: CompiledSet,
+  before: Date,
+  needs: Set<string>,
+): Promise<EvalState> {
+  const seed = midHistory();
+  const asked = [...needs].flatMap((key) => {
+    const def = key.startsWith('s:') ? set.byId.get(key.slice(2)) : undefined;
+    const parameter = def && soleParameter(set, def);
+    return parameter ? [{ id: def.id, parameter }] : [];
+  });
+  const sent = await lastCarried(ident, [...new Set(asked.map((a) => a.parameter))], before);
+  const message = { at: before, params: Object.fromEntries(sent), keys: new Set(sent.keys()) };
+  const [read] = evaluateFrom(set, [message], midHistory()).values;
+  for (const { id, parameter } of asked) {
+    const value = read?.get(id) ?? null;
+    if (value !== null || !sent.has(parameter)) seed.lastSensor.set(id, value);
+  }
+  return seed;
+}
+
+/**
+ * The memory just before `before`, holding each need (`s:<sensor id>`, `p:<parameter>`): from
+ * `lastReported` where that answers it, otherwise from pages of 2, 20, 200, … up to
+ * `lookBackPageMost` read backwards; null when a need is undecided further back or never found,
+ * which only a run from the first message settles, and with `bounded` when the first page of
+ * `lookBackPageMost` has not found it.
  */
 async function seedBefore(
   ident: string,
@@ -86,7 +140,8 @@ async function seedBefore(
   bounded: boolean,
   budget?: { left: number },
 ): Promise<EvalState | null> {
-  const seed = midHistory();
+  const seed = await lastReported(ident, set, before, needs);
+  if ([...needs].every((key) => holds(seed, key))) return seed;
   let bound = before;
   for (let k = 0; ; k += 1) {
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
