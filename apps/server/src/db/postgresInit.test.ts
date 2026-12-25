@@ -76,6 +76,9 @@ it('gives psql its settings by name and lets it read the password itself', () =>
       "SET log_statement = 'none';",
       "SET log_min_error_statement = 'panic';",
       'SET log_min_duration_statement = -1;',
+      'SET log_min_duration_sample = -1;',
+      'SET log_transaction_sample_rate = 0;',
+      'SET track_activities = off;',
     ]) {
       expect(stdout.slice(0, first)).toContain(setting);
     }
