@@ -49,6 +49,11 @@ const STATES: Record<string, { path: string; open: (page: Page) => Promise<void>
       await page.getByRole('button', { name: 'Deleted views', exact: true }).click();
     },
   },
+  'time-alert-letter': {
+    path: '/settings/time-alerts/weekly-note',
+    open: (page) =>
+      page.getByRole('heading', { name: 'The fixed letter', exact: true }).scrollIntoViewIfNeeded(),
+  },
   'time-alert-empty-recipients': {
     path: '/settings/time-alerts/new',
     open: (page) => page.getByRole('button', { name: 'Save', exact: true }).click(),
@@ -112,6 +117,28 @@ for (const theme of ['light', 'dark']) {
             await settle(2);
           }
           await expect(page.getByText('Loading map')).toHaveCount(0);
+          if (name === 'time-alert-editor' && viewport.width === 375) {
+            // A setting's qualifier must wrap, not continue off the narrow viewport.
+            const heading = page.getByRole('heading', {
+              name: 'Active console recipients with email addresses',
+              exact: true,
+            });
+            const text = await heading.evaluate((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const bounds = range.getBoundingClientRect();
+              return { left: bounds.left, right: bounds.right, width: window.innerWidth };
+            });
+            expect(text.left).toBeGreaterThanOrEqual(0);
+            expect(text.right).toBeLessThanOrEqual(text.width);
+          } else if (name === 'time-alert-letter') {
+            for (const text of [
+              'The exact subject and body are sent as written. There are no unit fields, measurements or substitutions.',
+              'Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.',
+            ]) {
+              await expect(page.getByText(text, { exact: true })).toBeInViewport();
+            }
+          }
           await page.evaluate(() => document.fonts.ready);
           const shot = `${name}-${theme}-${viewport.width}`;
           // Where no baseline may be written, Playwright takes no picture of a screen that has

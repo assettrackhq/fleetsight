@@ -144,7 +144,10 @@ export function TimeAlertPanel({
           {m.timealerts_text_zone({ zone: settings?.timezone ?? 'UTC' })}
         </p>
       </RowSection>
-      <RowSection title={m.timealerts_field_recipients()}>
+      <RowSection
+        title={m.timealerts_field_recipients()}
+        titleClassName="whitespace-normal break-words"
+      >
         <div className="grid gap-1 px-4 py-2">
           {people.map((one) => (
             <label

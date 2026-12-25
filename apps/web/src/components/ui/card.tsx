@@ -25,19 +25,26 @@ export function CardHead({
   hint,
   action,
   className,
+  titleClassName,
 }: {
   title: ReactNode;
   /** The line that says what the card is counting, or over what window. */
   hint?: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** A long caption can wrap rather than hide its important qualifier. */
+  titleClassName?: string;
 }) {
   const flat = useContext(FlatHost);
   if (flat)
     return (
       <div className={cn('grid gap-1 pb-2', className)}>
         <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-body font-semibold">{title}</h3>
+          <h3
+            className={cn('min-w-0 flex-1 text-body font-semibold', titleClassName ?? 'truncate')}
+          >
+            {title}
+          </h3>
           {action ? <span className="flex shrink-0 items-center gap-1.5">{action}</span> : null}
         </div>
         {hint ? <p className="text-label text-muted-foreground">{hint}</p> : null}
