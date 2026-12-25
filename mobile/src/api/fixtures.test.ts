@@ -47,7 +47,7 @@ describe('the navigation evidence installer', () => {
     });
     expect(form.status).toBe(200);
     expect(reports).toHaveBeenCalledOnce();
-    expect(reports.mock.calls[0]?.[0]).toBe('http://localhost:8090/request');
+    expect(reports.mock.calls[0]?.[0]).toBe('http://127.0.0.1:8090/request');
     expect(reports.mock.calls[0]?.[1]?.body).not.toMatch(
       /password|fs_session|fixture-session|@fixture\.invalid/,
     );

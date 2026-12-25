@@ -92,7 +92,7 @@ export function installFixtureTransport(
   const fixture = create(async (request) => {
     // This is not an API connection or an upstream fallback. The pinned local evidence collector
     // accepts only the already-sanitized method, path, query and status (no original init).
-    await nativeFetch('http://localhost:8090/request', {
+    await nativeFetch('http://127.0.0.1:8090/request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),

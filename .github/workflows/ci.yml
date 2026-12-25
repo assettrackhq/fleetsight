@@ -440,7 +440,7 @@ jobs:
             found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/navigation/takeScreenshot/$name.png" -type f -print -quit)
             test -s "$found"
           done
-          curl --fail --silent --show-error --request POST http://localhost:8090/finish
+          curl --fail --silent --show-error --request POST http://127.0.0.1:8090/finish
           wait "$evidence"
           node mobile/ci/assert-evidence.mjs
           node mobile/ci/prove-evidence-failures.mjs

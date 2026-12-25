@@ -1,6 +1,5 @@
 // One fetch for the whole app, against whichever install the phone is signed in to.
 import { LIMITS } from '@/config/limits';
-import { installFixtureTransport } from './fixtures';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
 
@@ -10,8 +9,11 @@ if (
   __DEV__ &&
   process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation'
 ) {
-  // A static Metro dependency, evaluated only for the named development evidence lane.
-  installFixtureTransport(require('./navigation.fixture').createFixtureTransport);
+  // Static Metro dependencies stay entirely inside the named development evidence branch, so a
+  // release does not even hold their temporary origin, credentials or observation hook.
+  require('./fixtures').installFixtureTransport(
+    require('./navigation.fixture').createFixtureTransport,
+  );
 }
 
 /** The server's one error shape, carried as an exception a screen can print. */
