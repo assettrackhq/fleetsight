@@ -15,21 +15,33 @@ function Download({ file }: { file: MediaRow }) {
   return (
     <>
       <ListRow
-        title={state.busy ? 'Cancel download' : 'Download file'}
-        subtitle={
-          state.busy ? 'The whole file must arrive before it can be handed off.' : undefined
+        title={
+          state.sheetOpen
+            ? 'Save or share in the system sheet'
+            : state.busy
+              ? 'Cancel download'
+              : 'Save or share file'
         }
-        value={state.busy ? bytes(state.received) : undefined}
+        subtitle={
+          state.sheetOpen
+            ? 'Choose a destination in the system sheet. Dismissing it does not confirm a save.'
+            : state.busy
+              ? 'The whole file must arrive before it can be handed off.'
+              : undefined
+        }
+        value={state.busy && !state.sheetOpen ? bytes(state.received) : undefined}
         progress={state.busy ? (state.total ? state.received / state.total : 0) : undefined}
-        icon={state.busy ? 'xmark.circle' : 'arrow.down.circle'}
+        icon={state.busy && !state.sheetOpen ? 'xmark.circle' : 'arrow.down.circle'}
         iconTone="info"
         chevron={false}
-        onPress={() => (state.busy ? state.cancel() : void state.start(file))}
+        onPress={
+          state.sheetOpen ? undefined : () => (state.busy ? state.cancel() : void state.start(file))
+        }
       />
       <Refusal>{state.error}</Refusal>
       {state.done === null ? null : (
         <Txt face="footnote" tone="muted" style={{ padding: GUTTER }}>
-          {`The whole ${bytes(state.done)} file was received. This build has no native file provider, so nothing was saved or passed to a system share sheet.`}
+          {`The whole ${bytes(state.done)} file reached the system save/share sheet. The sheet does not tell Routly whether a copy was saved or shared.`}
         </Txt>
       )}
     </>
