@@ -19,6 +19,7 @@ const probe = vi.hoisted(() => ({
   back: vi.fn(),
   done: vi.fn(),
   refused: vi.fn(),
+  prevent: [] as boolean[],
 }));
 type Children = { children?: ReactNode };
 
@@ -47,7 +48,9 @@ vi.mock('@/api/access', () => ({
 }));
 vi.mock('expo-router', () => ({
   useCanGoBack: () => true,
-  usePreventRemove: () => {},
+  usePreventRemove: (blocked: boolean) => {
+    probe.prevent.push(blocked);
+  },
   router: { replace: probe.replace, back: probe.back },
 }));
 vi.mock('@/lib/feel', () => ({
@@ -75,7 +78,8 @@ vi.mock('@/ui', () => ({
     probe.rows.push(props);
     return (
       <button type="button">
-        {props.title} {props.value}
+        {props.title}
+        {props.value}
       </button>
     );
   },
@@ -120,6 +124,7 @@ beforeEach(() => {
   probe.platform = 'android';
   probe.error = null;
   probe.sends.length = 0;
+  probe.prevent.length = 0;
   vi.clearAllMocks();
 });
 
@@ -189,6 +194,7 @@ describe('new unit submission', () => {
       pathname: '/unit/[id]',
       params: { id: 'unit-new' },
     });
+    expect(probe.prevent.at(-1)).toBe(false);
     await act(async () => widget.unmount());
   });
 
@@ -218,15 +224,15 @@ describe('new unit submission', () => {
   });
 
   it.each([
-    ['400', 'Device ID is 15 digits'],
-    ['409', 'A unit already uses that device ID.'],
-    ['403', 'Your role does not allow settings.write.'],
+    ['400', 'channels must be a whole number from 1 to 16'],
+    ['409', 'device 1234567890 already belongs to a unit'],
+    ['403', 'units are added by your provider'],
     ['offline', 'The install could not be reached. Nothing was sent.'],
   ])(
     'keeps the exact %s refusal and every typed field, with retry able to send again',
     async (_, error) => {
       probe.error = error;
-      probe.send.mockResolvedValue(null);
+      probe.send.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'unit-again' });
       let widget: ReactTestRenderer;
       await act(async () => {
         widget = create(<NewUnitScreen />);
@@ -245,7 +251,41 @@ describe('new unit submission', () => {
       expect(field('Device ID')?.value).toBe('1234567890');
       expect(field('Plate')?.value).toBe('P-1');
       expect(button('Add unit')).toBeDefined();
+      probe.error = null;
+      await act(async () => {
+        button('Add unit')?.onPress?.();
+      });
+      expect(probe.send).toHaveBeenCalledTimes(2);
+      expect(probe.replace).toHaveBeenCalledExactlyOnceWith({
+        pathname: '/unit/[id]',
+        params: { id: 'unit-again' },
+      });
       await act(async () => widget.unmount());
     },
   );
+
+  it('sends an explicit no-camera count after picking it on Android', async () => {
+    probe.send.mockResolvedValue({ id: 'unit-no-camera' });
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<NewUnitScreen />);
+    });
+    await fillRequired('Van 7', '123456');
+    await act(async () => {
+      row('Camera channels')?.onPress?.();
+    });
+    expect(probe.rows.map((item) => item.title)).toContain('No camera');
+    expect(probe.rows.map((item) => item.title)).toContain('16');
+    await act(async () => {
+      row('No camera')?.onPress?.();
+    });
+    expect(row('Camera channels')?.value).toBe('No camera');
+    await act(async () => {
+      button('Add unit')?.onPress?.();
+    });
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      body: { name: 'Van 7', ident: '123456', cameraChannels: null },
+    });
+    await act(async () => widget.unmount());
+  });
 });

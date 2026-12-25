@@ -1,7 +1,7 @@
 // A new unit stays in this form until the server accepts it; its 201 is a VehicleRow with no
 // position, so opening it reads the unit afresh instead of inventing a place on the fleet.
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useSend } from '@/api/hooks';
 import { RequireAction } from '@/flows/access';
@@ -9,7 +9,7 @@ import { feel } from '@/lib/feel';
 import { useBack } from '@/navigation/back';
 import { to } from '@/navigation/routes';
 import { useUnsavedChanges } from '@/navigation/unsaved';
-import { CameraCountPicker, CAMERA_COUNTS } from '@/settings/CameraCountPicker';
+import { CAMERA_COUNTS, CameraCountPicker } from '@/settings/CameraCountPicker';
 import { ask, Button, Group, Inset, ListRow, Page, Refusal, RowField } from '@/ui';
 import {
   blankNewUnit,
@@ -25,10 +25,16 @@ function NewUnitForm() {
   const [draft, setDraft] = useState(blankNewUnit);
   const [localError, setLocalError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
   // State feedback lands after a render; this reference stops a second tap in the same frame.
   const sending = useRef(false);
   const back = useBack(to('fleet'));
-  const leave = useUnsavedChanges(newUnitDirty(draft));
+  const leave = useUnsavedChanges(created === null && newUnitDirty(draft));
+
+  // The accepted form is no longer unsaved: let the guard drop before replacing the route.
+  useEffect(() => {
+    if (created !== null) router.replace(to('unit', { id: created }));
+  }, [created]);
 
   const chooseChannels = (next: number | null) => {
     setDraft((held) => ({ ...held, cameraChannels: next }));
@@ -60,13 +66,16 @@ function NewUnitForm() {
     }
     setLocalError(null);
     sending.current = true;
+    let accepted = false;
     try {
       const answer = await save.send({ body: checked.body });
       if (answer === null) return feel.refused();
       feel.done();
-      router.replace(to('unit', { id: answer.id }));
+      accepted = true;
+      setCreated(answer.id);
     } finally {
-      sending.current = false;
+      // An accepted form never sends again while the route replace is in flight.
+      if (!accepted) sending.current = false;
     }
   };
 
@@ -123,12 +132,7 @@ function NewUnitForm() {
         ))}
       </Group>
       <Group title="Camera">
-        <ListRow
-          title="Camera channels"
-          value={channels}
-          onPress={pickChannels}
-          chevron
-        />
+        <ListRow title="Camera channels" value={channels} onPress={pickChannels} chevron />
       </Group>
       {picking ? (
         <CameraCountPicker

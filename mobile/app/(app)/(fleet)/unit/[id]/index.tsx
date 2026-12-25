@@ -143,7 +143,9 @@ export default function UnitScreen() {
             <Pill label={status.label} tone={status.tone} icon={status.icon} />
           </Row>
           <Txt face="footnote" tone="muted">
-            {unit.address ?? 'No address for the last fix.'}
+            {unit.lastSeenAt === null
+              ? 'This unit has not reported yet.'
+              : (unit.address ?? 'No address for the last fix.')}
           </Txt>
           {unit.zones.length > 0 ? (
             <Txt face="footnote" tone="muted" numberOfLines={2}>

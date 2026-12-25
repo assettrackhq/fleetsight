@@ -38,9 +38,7 @@ export const newUnitError = (draft: NewUnitDraft): string | null => {
   return null;
 };
 
-export function newUnitBody(
-  draft: NewUnitDraft,
-): { body: NewUnit | null; error: string | null } {
+export function newUnitBody(draft: NewUnitDraft): { body: NewUnit | null; error: string | null } {
   const required = newUnitError(draft);
   if (required) return { body: null, error: required };
   if (
