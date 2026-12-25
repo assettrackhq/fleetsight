@@ -1,0 +1,132 @@
+// The person section of a driver: read-only without drivers.write, otherwise fields sent as only
+// the changes, plus the one-way change to having left.
+import { useEffect, useState } from 'react';
+import { useSend } from '@/api/hooks';
+import type { Driver, DriverPatch } from '@/api/schema';
+import { feel } from '@/lib/feel';
+import { dateTime } from '@/lib/format';
+import { useUnsavedChanges } from '@/navigation/unsaved';
+import { Button, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
+import { driverDraft, driverDirty, driverError, driverPatch } from './drafts';
+import { STATUS_LABELS } from './labels';
+
+export function DriverPerson({
+  driver,
+  canWrite,
+  onChanged,
+}: {
+  driver: Driver;
+  canWrite: boolean;
+  onChanged: (driver: Driver) => void;
+}) {
+  const save = useSend('patch', '/v1/drivers/{id}');
+  const [base, setBase] = useState(driver);
+  const [draft, setDraft] = useState(() => driverDraft(driver));
+  const [localError, setLocalError] = useState<string | null>(null);
+  const writable = canWrite && driver.erasedAt === null;
+  const dirty = writable && driverDirty(draft, base);
+  useUnsavedChanges(dirty);
+
+  useEffect(() => {
+    setBase(driver);
+    setDraft(driverDraft(driver));
+  }, [driver]);
+
+  const write = async (body: DriverPatch) => {
+    const answer = await save.send({ params: { id: driver.id }, body });
+    if (answer === null) {
+      feel.refused();
+      return null;
+    }
+    feel.done();
+    setLocalError(null);
+    setBase(answer);
+    setDraft(driverDraft(answer));
+    onChanged(answer);
+    return answer;
+  };
+
+  const saveDetails = async () => {
+    const problem = driverError(draft);
+    if (problem) return setLocalError(problem);
+    const patch = driverPatch(draft, base);
+    if (!patch) {
+      setLocalError(null);
+      return;
+    }
+    setLocalError(null);
+    await write(patch);
+  };
+
+  const markLeft = async () => {
+    setLocalError(null);
+    await write({ status: 'left' });
+  };
+
+  return (
+    <>
+      <Group title="Person">
+        {writable ? (
+          <>
+            <RowField
+              label="Name"
+              value={draft.name}
+              onChangeText={(name) => setDraft((held) => ({ ...held, name }))}
+              autoCapitalize="words"
+            />
+            <RowField
+              label="Employee number"
+              value={draft.employeeNumber}
+              onChangeText={(employeeNumber) => setDraft((held) => ({ ...held, employeeNumber }))}
+              autoCapitalize="characters"
+            />
+            <RowField
+              label="Tracking since"
+              value={draft.trackingSince}
+              placeholder="YYYY-MM-DD"
+              onChangeText={(trackingSince) => {
+                setDraft((held) => ({ ...held, trackingSince }));
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <ListRow title="Name" value={driver.name} chevron={false} />
+            <ListRow
+              title="Employee number"
+              value={driver.employeeNumber || 'None'}
+              chevron={false}
+            />
+            <ListRow
+              title="Tracking since"
+              value={driver.trackingSince || 'Not recorded'}
+              chevron={false}
+            />
+          </>
+        )}
+        <ListRow title="Status" value={STATUS_LABELS[driver.status]} chevron={false} />
+        {driver.erasedAt ? (
+          <ListRow title="Erased" value={dateTime(driver.erasedAt)} chevron={false} />
+        ) : null}
+      </Group>
+      <Refusal inset>{localError ?? save.error}</Refusal>
+      {writable ? (
+        <Inset gap={8}>
+          <Button
+            label="Save"
+            busy={save.busy}
+            disabled={!dirty}
+            onPress={() => void saveDetails()}
+          />
+          <Button
+            label="Mark as left"
+            kind="danger"
+            busy={save.busy}
+            disabled={driver.status === 'left' || dirty}
+            onPress={() => void markLeft()}
+          />
+        </Inset>
+      ) : null}
+    </>
+  );
+}
