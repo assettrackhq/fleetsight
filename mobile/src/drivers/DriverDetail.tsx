@@ -1,5 +1,5 @@
 // One driver: the person and current vehicle, identifiers, paged assignments and erasure.
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
@@ -59,8 +59,7 @@ function Opened({ initial }: { initial: Detail }) {
   );
 }
 
-export function DriverDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+export function DriverDetail({ id }: { id: string }) {
   const reading = usePoll('/v1/drivers/{id}', { params: { id } });
   if (reading.error) {
     return (
