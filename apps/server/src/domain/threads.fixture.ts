@@ -188,7 +188,14 @@ function batchesOf(positions: IngestPosition[], rng: () => number): IngestPositi
   return batches.sort((a, b) => a.order - b.order).map((one) => one.batch);
 }
 
-async function stored(id: string, names: Map<string, string>) {
+export type StoredInterval = {
+  type: string;
+  begin: number;
+  end: number;
+  km?: number;
+};
+
+async function stored(id: string, names: Map<string, string>): Promise<StoredInterval[]> {
   return (await db.select().from(interval).where(eq(interval.vehicleId, id)))
     .filter((row) => names.has(row.type))
     .map((row) => ({
@@ -221,79 +228,100 @@ function breakReads(
   else broken[thread] = fails === 'passing' ? 1 : fails === 'lasting' ? 1_000_000 : reads;
 }
 
+export type SeededRun = {
+  live: StoredInterval[];
+  recompute: StoredInterval[];
+  told: string[];
+  unseenStarts: string[];
+};
+
+/// Runs one drawn stream through its batches, asks and whole recompute, returning both results.
+/// `onlyBatches` keeps the seed's draw but ingests only those zero-based batches, so a minimal batch
+/// set can reproduce a stream's intervals without inventing messages for it.
+export async function runStream(
+  seed: number,
+  fails: Fails,
+  fixes: Fixes,
+  onlyBatches?: readonly number[],
+): Promise<SeededRun> {
+  const rng = seeded(seed);
+  const id = `threads-${seed}-${fails}-${fixes}`;
+  const [speed, alarm, temperature] = await unitWith(id, rng, seeded(seed ^ 0x85ebca6b));
+  const names = new Map([
+    ['trip', 'trip'],
+    [`alert-${speed}`, 'speed'],
+    [`alert-${alarm}`, 'alarm'],
+    [`alert-${temperature}`, 'temperature'],
+  ]);
+  const { positions: steady, last } = streamOf(`ident-${id}`, rng);
+  const positions = fixes === 'jumping' ? jumping(steady, seed) : steady;
+  const waits = async () => (await pendingReplays([id])).has(id);
+  Object.assign(units, {
+    replayChunk: pick(rng, [2, 3, 5]),
+    replayChunksPerSweep: pick(rng, [1, 1, 2, 4]),
+    replayMostFailures: pick(rng, [1, 2, 3]),
+  });
+
+  const keptBatches = onlyBatches ? new Set(onlyBatches) : undefined;
+  let clock = START;
+  for (const [index, positionsNow] of batchesOf(positions, rng).entries()) {
+    const newest = Math.max(...positionsNow.map((p) => Date.parse(p.timestamp)));
+    clock = Math.max(clock + pick(rng, [1, 5, 20]) * S, newest + 2 * S);
+    vi.setSystemTime(clock);
+    const receivedAt = new Date(clock).toISOString();
+    if (!keptBatches || keptBatches.has(index))
+      await ingestBatch({
+        gateway: 't',
+        sentAt: receivedAt,
+        positions: positionsNow.map((p) => ({ ...p, receivedAt })),
+      });
+    for (let n = pick(rng, [0, 1, 1, 2, 5]); n > 0; n--) {
+      if (rng() < 0.3)
+        breakReads(
+          fails,
+          pick(rng, ['placed', 'heard'] as const),
+          pick(rng, [1, 2, 9]),
+          positionsNow,
+        );
+      clock += S;
+      vi.setSystemTime(clock);
+      await runSweeps(new Date(clock));
+    }
+    const causeGone = fails === 'lasting' || fails === 'message' ? 0.1 : 0.5;
+    if (rng() < causeGone) Object.assign(broken, mended);
+  }
+
+  /// What failed has passed. The recompute under way ends, since an ask it still has to read joins
+  /// it, and the next one, for the stream's last moment, fills what was given up.
+  Object.assign(broken, mended);
+  Object.assign(units, { replayChunksPerSweep: 50 });
+  const end = at(last + 7_200);
+  vi.setSystemTime(end);
+  const served = async (from?: Date) => {
+    if (from) await requestReplay(id, from);
+    for (let n = 0; n < 40 && (await waits()); n++) await runSweeps(end);
+    expect(await waits(), 'the recompute never ended').toBe(false);
+    await runSweeps(end);
+  };
+  await served();
+  await served(at(last));
+  const live = await stored(id, names);
+  const told = await startsOf(id);
+
+  await served(new Date(0));
+  const recompute = await stored(id, names);
+  const unseenStarts = (await startsOf(id)).filter((key) => !told.includes(key));
+  return { live, recompute, told, unseenStarts };
+}
+
 /// Holds every stream given to one recompute over its whole history.
 export const matchesOneRecompute = (streams: Stream[]) =>
   it.each(streams)(
     'matches a whole recompute after late batches, failures and new asks on both threads (seed %i, %s, %s)',
     async (seed, fails, fixes) => {
-      const rng = seeded(seed);
-      const id = `threads-${seed}-${fails}-${fixes}`;
-      const [speed, alarm, temperature] = await unitWith(id, rng, seeded(seed ^ 0x85ebca6b));
-      const names = new Map([
-        ['trip', 'trip'],
-        [`alert-${speed}`, 'speed'],
-        [`alert-${alarm}`, 'alarm'],
-        [`alert-${temperature}`, 'temperature'],
-      ]);
-      const { positions: steady, last } = streamOf(`ident-${id}`, rng);
-      const positions = fixes === 'jumping' ? jumping(steady, seed) : steady;
-      const waits = async () => (await pendingReplays([id])).has(id);
-      Object.assign(units, {
-        replayChunk: pick(rng, [2, 3, 5]),
-        replayChunksPerSweep: pick(rng, [1, 1, 2, 4]),
-        replayMostFailures: pick(rng, [1, 2, 3]),
-      });
-
-      let clock = START;
-      for (const positionsNow of batchesOf(positions, rng)) {
-        const newest = Math.max(...positionsNow.map((p) => Date.parse(p.timestamp)));
-        clock = Math.max(clock + pick(rng, [1, 5, 20]) * S, newest + 2 * S);
-        vi.setSystemTime(clock);
-        const receivedAt = new Date(clock).toISOString();
-        await ingestBatch({
-          gateway: 't',
-          sentAt: receivedAt,
-          positions: positionsNow.map((p) => ({ ...p, receivedAt })),
-        });
-        for (let n = pick(rng, [0, 1, 1, 2, 5]); n > 0; n--) {
-          if (rng() < 0.3)
-            breakReads(
-              fails,
-              pick(rng, ['placed', 'heard'] as const),
-              pick(rng, [1, 2, 9]),
-              positionsNow,
-            );
-          clock += S;
-          vi.setSystemTime(clock);
-          await runSweeps(new Date(clock));
-        }
-        const causeGone = fails === 'lasting' || fails === 'message' ? 0.1 : 0.5;
-        if (rng() < causeGone) Object.assign(broken, mended);
-      }
-
-      /// What failed has passed. The recompute under way ends, since an ask it still has to read joins
-      /// it, and the next one, for the stream's last moment, fills what was given up.
-      Object.assign(broken, mended);
-      Object.assign(units, { replayChunksPerSweep: 50 });
-      const end = at(last + 7_200);
-      vi.setSystemTime(end);
-      const served = async (from?: Date) => {
-        if (from) await requestReplay(id, from);
-        for (let n = 0; n < 40 && (await waits()); n++) await runSweeps(end);
-        expect(await waits(), 'the recompute never ended').toBe(false);
-        await runSweeps(end);
-      };
-      await served();
-      await served(at(last));
-      const live = await stored(id, names);
-      const told = await startsOf(id);
-
-      await served(new Date(0));
-      expect(live).toEqual(await stored(id, names));
-      expect(
-        (await startsOf(id)).filter((key) => !told.includes(key)),
-        'episodes whose start was never written',
-      ).toEqual([]);
+      const { live, recompute, unseenStarts } = await runStream(seed, fails, fixes);
+      expect(live).toEqual(recompute);
+      expect(unseenStarts, 'episodes whose start was never written').toEqual([]);
     },
     30_000,
   );
