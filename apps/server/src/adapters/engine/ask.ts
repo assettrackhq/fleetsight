@@ -143,6 +143,7 @@ export async function requestReplay(
   await writeReplay(vehicleId, {
     ...asked,
     ...placed,
+    ...(waiting?.sweepRun ? { sweepRun: waiting.sweepRun } : {}),
     ...(hasNote || own.from ? { heard: { ...heardAnew, ...own } } : {}),
   });
 }

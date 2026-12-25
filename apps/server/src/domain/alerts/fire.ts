@@ -20,7 +20,7 @@ import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { installZone, type RunSettings } from '../settings/index.js';
-import { freshLate, waitedSweeps } from './late.js';
+import { freshLate, type SweepEvidence, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
 import { promotedStart } from './promote.js';
@@ -145,19 +145,18 @@ async function bridging(mine: Firing[], run?: RunSettings): Promise<(f: Firing) 
 }
 
 /**
- * Writes the firing each alert transition makes, oldest first, with one waiting action per action
- * the alert held then; answers how many were new. A transition is passed over when its alert is
- * gone or off, does not act on its edge, or its episode began outside the alert's dates or before
- * what it holds on last changed.
+ * Writes the firing each alert transition makes, oldest first, with a waiting action per action the
+ * alert held then; answers how many were new. A transition is passed over when its alert is gone or
+ * off, does not act on its edge, or began outside its dates or before its last change.
  *
  * A start is heard at its moment and an end at its last moment plus its bridge; a sweep closure
  * adds the unit's gap, except a heard sensor alert, which closes at max(gap, ignore-under). Only
- * `closedSince` marks a sweep, and it floors a swept start and a swept end whose episode has a
- * fired start with no end firing at or after it and whose unit's recompute was asked no later than
- * the end's closed moment, so a recompute-held end is sent while an old upload, an end-only alert
- * with no start row, or an end a returning message closed stays late. `judged` writes recompute
- * firings over live-judged fixes; `checkReceivedAt` decides footage freshness from source arrival;
- * `askedAt` is each unit's pending recompute ask time.
+ * `closedSince` marks a sweep; it floors a swept start and a swept end whose episode has a fired
+ * start with no end firing at or after it and whose unit's recompute was asked no later than the
+ * sweep that would have closed the end, so a recompute-held end is sent while an old upload, an
+ * end-only alert with no start row, or an end a returning message closed stays late. `judged`
+ * writes recompute firings over live-judged fixes; `checkReceivedAt` decides footage freshness from
+ * arrival; `askedAt` is each unit's ask time; `sweep` is its run evidence.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -167,6 +166,7 @@ export async function fireTransitions(
   checkReceivedAt = true,
   askedAt?: Map<string, Date>,
   run?: RunSettings,
+  sweep?: SweepEvidence,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -180,7 +180,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt, askedAt, run);
+  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt, askedAt, run, sweep);
 }
 
 /**
@@ -195,6 +195,7 @@ export async function writeFirings(
   checkReceivedAt = true,
   askedAt?: Map<string, Date>,
   run?: RunSettings,
+  sweep?: SweepEvidence,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;
@@ -243,7 +244,7 @@ export async function writeFirings(
   const delayed = mine.filter(
     (f) => swept(f) && baseAt(f) < floor && now.getTime() - baseAt(f) > limits.firings.latest,
   );
-  const waited = await waitedSweeps(delayed, now, askedAt ?? new Map(), baseAt);
+  const waited = await waitedSweeps(delayed, now, askedAt ?? new Map(), baseAt, floor, sweep);
   const heardOf = (f: Firing) => {
     if (f.heard) return f.heard;
     const base = baseAt(f);
@@ -278,8 +279,7 @@ export async function writeFirings(
     const at = f.t.timestamp;
     if (!row?.enabled || unitName === undefined) continue;
     if (row.activeTo && at >= row.activeTo) continue;
-    /// An end the alert does not tell still bounds its episode and may promote a held-back start;
-    /// no firing is written for it.
+    /// An untold end still bounds its episode and may promote a held-back start; none is written.
     const told = row.edges.includes(f.edge);
     if (!told && !(f.edge === 'end' && alertTransition(f.t.type))) continue;
     const heard = heardOf(f);
