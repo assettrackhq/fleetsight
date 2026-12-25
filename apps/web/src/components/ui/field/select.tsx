@@ -1,9 +1,11 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as SelectPrimitive from '@radix-ui/react-select';
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode, useState } from 'react';
 import { Check as CheckIcon, ChevronDown } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { base, type Change, POPUP, POPUP_HEIGHT, useLayer } from './shared.js';
+import { m } from '@/paraglide/messages.js';
+import { base, type Change, POPUP, POPUP_HEIGHT, SEARCH_FROM, useLayer } from './shared.js';
+import { SearchField } from './text.js';
 
 /** Radix forbids "" as an item value, and "" is how every filter here says "all". */
 const NONE = '__none__';
@@ -108,16 +110,33 @@ export function MultiSelect({
   className?: string;
 }) {
   const layer = useLayer();
+  const [find, setFind] = useState('');
+  const needle = find.trim().toLowerCase();
+  const shown = options.filter(
+    (option) =>
+      needle === '' ||
+      typeof option.label !== 'string' ||
+      option.label.toLowerCase().includes(needle),
+  );
   const on = new Set(value);
   const toggle = (key: string) => {
-    if (on.has(key)) on.delete(key);
-    else on.add(key);
-    onChange(options.filter((o) => on.has(o.value)).map((o) => o.value));
+    const next = new Set(on);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    const offered = new Set(options.map((option) => option.value));
+    const picked = options.filter((option) => next.has(option.value)).map((option) => option.value);
+    // A selected id outside the offered rows, such as a driver who has since left, stays selected.
+    const hidden = value.filter((id) => !offered.has(id) && next.has(id));
+    onChange([...hidden, ...picked]);
   };
   const row =
     'flex min-h-row w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-body outline-none select-none hover:bg-muted focus-visible:bg-muted';
   return (
-    <PopoverPrimitive.Root>
+    <PopoverPrimitive.Root
+      onOpenChange={(open) => {
+        if (!open) setFind('');
+      }}
+    >
       <PopoverPrimitive.Trigger
         className={cn(
           base,
@@ -136,6 +155,16 @@ export function MultiSelect({
           collisionPadding={8}
           className={cn(POPUP, POPUP_HEIGHT, 'min-w-48 overflow-y-auto p-1')}
         >
+          {options.length > SEARCH_FROM ? (
+            <SearchField
+              aria-label={m.common_button_search()}
+              placeholder={m.common_button_search()}
+              autoFocus
+              value={find}
+              onChange={(event) => setFind(event.currentTarget.value)}
+              className="mb-1"
+            />
+          ) : null}
           {clearLabel ? (
             <button
               type="button"
@@ -148,7 +177,7 @@ export function MultiSelect({
               {value.length === 0 ? <CheckIcon className="size-3.5 shrink-0 text-accent" /> : null}
             </button>
           ) : null}
-          {options.map((option) => (
+          {shown.map((option) => (
             <button
               key={option.value}
               type="button"
@@ -163,6 +192,11 @@ export function MultiSelect({
               ) : null}
             </button>
           ))}
+          {options.length > SEARCH_FROM && shown.length === 0 ? (
+            <p className="px-3 py-2 text-label text-muted-foreground">
+              {m.common_empty_nothing_matches()}
+            </p>
+          ) : null}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

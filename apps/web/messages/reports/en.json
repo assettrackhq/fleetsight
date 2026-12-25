@@ -4,6 +4,7 @@
   "reports_empty_no_such": "No such report",
   "reports_empty_none_yet": "No reports yet",
   "reports_empty_not_run": "Nothing run yet",
+  "reports_error_drivers_incomplete": "Could not load every active driver. Try again.",
   "reports_field_aggregate": "Aggregate",
   "reports_field_order": "Order",
   "reports_field_row_limit": "Row limit",

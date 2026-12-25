@@ -1,9 +1,30 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+const drivers = vi.hoisted(() => [
+  { driver: { id: 'd1', name: 'Anna' } },
+  ...Array.from({ length: 129 }, (_, i) => ({
+    driver: { id: `d${i + 2}`, name: `Driver ${i + 2}` },
+  })),
+]);
+
+vi.mock('@radix-ui/react-popover', async () => {
+  const React = await import('react');
+  return {
+    Root: ({ children }: { children: React.ReactNode }) =>
+      React.createElement('div', null, children),
+    Trigger: ({ children }: { children: React.ReactNode }) =>
+      React.createElement('button', { type: 'button' }, children),
+    Portal: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    Content: ({ children }: { children: React.ReactNode }) =>
+      React.createElement('div', null, children),
+  };
+});
+
 vi.mock('@/domain/drivers', () => ({
   useDrivers: () => ({
-    drivers: [{ driver: { id: 'd1', name: 'Anna' } }],
+    drivers,
     groups: [
       { id: 'g1', name: 'Night', deletedAt: null, driverIds: ['d1'] },
       { id: 'gone', name: 'Former group', deletedAt: '2026-01-01T00:00:00Z', driverIds: [] },
@@ -33,6 +54,12 @@ describe('the report and alert driver scope', () => {
     expect(html).toContain('1 selected');
     expect(html).toContain('live membership');
     expect(html).toContain('Night');
+  });
+  it('offers every active driver past the first hundred and lets them be searched', () => {
+    const { html } = render();
+    expect(html).toContain('Driver 130');
+    expect(html.match(/role="menuitemcheckbox"/g)?.length).toBeGreaterThanOrEqual(130);
+    expect(html).toContain('placeholder="Search"');
   });
   it('keeps a soft-deleted reference with a warning rather than silently widening', () => {
     const { html } = render(undefined, ['gone']);

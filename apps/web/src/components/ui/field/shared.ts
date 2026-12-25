@@ -23,6 +23,9 @@ export const useLayer = () => useContext(Layer);
 export const CHIP =
   'inline-flex w-auto cursor-pointer items-center gap-2 text-left whitespace-nowrap';
 
+/** Past this many options a menu opens with a search box. */
+export const SEARCH_FROM = 8;
+
 export const POPUP = 'z-50 rounded-md border border-border bg-card shadow-pop';
 
 /** The height a popup may grow to: the room Radix measured on the side it opened, so a long menu scrolls instead of leaving the screen. */
