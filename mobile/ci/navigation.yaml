@@ -21,20 +21,18 @@ appId: app.routly.mobile
 - tapOn:
     id: Email
 - inputText: e2e@example.com
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: Email
     text: e2e@example.com
 - tapOn:
     id: Password
 - inputText: e2e smoke password
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: Sign in
     enabled: true
 - takeScreenshot: 01-filled-sign-in
-- tapOn:
-    id: Sign in
 - extendedWaitUntil:
     visible:
       id: Fleet
