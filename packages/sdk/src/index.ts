@@ -180,6 +180,7 @@ export function createClient(options: ClientOptions = {}) {
 }
 
 export type RoutlyClient = ReturnType<typeof createClient>;
+
 export type {
   BoardCounts,
   Comment,
@@ -192,3 +193,4 @@ export type {
   MediaRow,
   Role,
 } from '@routly/contract';
+export { exampleReports, groupTripReport, ignitionAlertForGroup } from './examples.js';

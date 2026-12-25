@@ -3,6 +3,7 @@ import { bad, type Path, type SpecBad } from '../refusal.js';
 import {
   AGGS,
   aliasOf,
+  DRIVER_SELECTION,
   type Filter,
   GRANULARITIES,
   type Grouping,
@@ -320,7 +321,20 @@ export function specFrom(shapes: Shapes): {
         ...(sort.length > 0 ? { sort } : {}),
         ...(limit !== undefined ? { limit: Math.floor(limit as number) } : {}),
         ...(body.dense === true ? { dense: true } : {}),
+        ...(strings(body.driverIds).length > 0 ? { driverIds: strings(body.driverIds) } : {}),
+        ...(strings(body.driverGroupIds).length > 0
+          ? { driverGroupIds: strings(body.driverGroupIds) }
+          : {}),
         ...(line.totals ? { totals: line.totals } : {}),
+        ...((value as { [DRIVER_SELECTION]?: ReportSpec[typeof DRIVER_SELECTION] })[
+          DRIVER_SELECTION
+        ]
+          ? {
+              [DRIVER_SELECTION]: (
+                value as { [DRIVER_SELECTION]?: ReportSpec[typeof DRIVER_SELECTION] }
+              )[DRIVER_SELECTION],
+            }
+          : {}),
       },
     };
   }

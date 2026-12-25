@@ -1,0 +1,63 @@
+import type { NormalizedMessage } from 'fleet-telematics-engine';
+import { expect, it } from 'vitest';
+import { annotateDriverMessages } from './driverEvidence.js';
+
+const at = (hour: number, speedKmh: number) =>
+  ({
+    vehicleId: 'u1',
+    timestamp: new Date(`2026-01-01T${String(hour).padStart(2, '0')}:00:00Z`),
+    speedKmh,
+    rawData: {},
+  }) as unknown as NormalizedMessage;
+const span = {
+  driverId: 'd1',
+  driverName: 'Driver',
+  from: Date.parse('2026-01-01T01:00:00Z'),
+  to: Date.parse('2026-01-01T02:00:00Z'),
+  groupIds: ['g1', 'g2'],
+  groupNames: { g1: 'One', g2: 'Two' },
+};
+const key = 'driverScope_alert';
+
+it('marks live groups at assignment time, including boundaries and unassigned records', () => {
+  const marked = annotateDriverMessages(
+    [at(0, 70), at(3, 70)],
+    new Map([
+      [
+        'alert',
+        { history: [span], driverIds: new Set<string>(), groupIds: new Set<string>(['g1']) },
+      ],
+    ]),
+  );
+  expect(marked.map((one) => [one.timestamp.toISOString(), one.rawData[key]])).toEqual([
+    ['2026-01-01T00:00:00.000Z', 0],
+    ['2026-01-01T01:00:00.000Z', 1],
+    ['2026-01-01T02:00:00.000Z', 0],
+    ['2026-01-01T03:00:00.000Z', 0],
+  ]);
+});
+
+it('matches direct drivers regardless of groups, never an unknown driver', () => {
+  const selection = new Map([
+    [
+      'alert',
+      {
+        history: [span],
+        driverIds: new Set(['d1']),
+        groupIds: new Set(['other']),
+      },
+    ],
+  ]);
+  expect(annotateDriverMessages([at(1, 70)], selection)[0]?.rawData[key]).toBe(1);
+  const outside = new Map([
+    [
+      'alert',
+      {
+        history: [{ ...span, driverId: 'erased' }],
+        driverIds: new Set<string>(),
+        groupIds: new Set<string>(),
+      },
+    ],
+  ]);
+  expect(annotateDriverMessages([at(1, 70)], outside)[0]?.rawData[key]).toBe(0);
+});

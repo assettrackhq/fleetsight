@@ -24,6 +24,7 @@ import { freshLate, type SweepEvidence, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
 import { type Promoted, promotedStart } from './promote.js';
+import { scopedFirings } from './scoped.js';
 import { beganAt, num, statusOf } from './status.js';
 
 export { beganAt };
@@ -73,26 +74,9 @@ const promote = (row: AlertRow, { id, at, outcome: { status, pull } }: Promoted)
     await addActions(tx, id, row, status, pull, at);
   });
 
-/// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
-/// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
-export type Firing = {
-  t: Pick<Transition, 'id' | 'type' | 'vehicleId' | 'timestamp' | 'data'> & {
-    lat?: number | null;
-    lon?: number | null;
-  };
-  alertId: string;
-  edge: AlertEdge;
-  trigger?: Record<string, unknown>;
-  heard?: Date;
-  /// What pairs a camera end with its start: the same reason and channel. Not the onset, which an
-  /// offline notice moves while the unit stays offline.
-  pairs?: { reason: string; channel: number | null };
-  /// The zone a zone trigger's firing was for: its id inside, none outside; `zone` is its name.
-  place?: { zoneId: string | null; zone: string };
-  /// What a firing was made from when that can make a late firing pull: a transition's telemetry
-  /// row at its moment, or the event row itself. Absent for camera and connection moments.
-  origin?: { kind: 'transition' } | { kind: 'event'; eventId: string };
-};
+export type { Firing } from './firing.js';
+
+import type { Firing } from './firing.js';
 
 /// The connectivity monitor's silences, which every connection alert covering the unit hears.
 const SILENCE = /^connectivity:(start|end)$/;
@@ -184,7 +168,9 @@ export async function writeFirings(
   run?: RunSettings,
   sweep?: SweepEvidence,
 ): Promise<number> {
-  const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
+  const sorted = (await scopedFirings(firings)).sort(
+    (a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime(),
+  );
   if (sorted.length === 0) return 0;
   const [alerts, units] = await Promise.all([
     db

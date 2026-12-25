@@ -1,5 +1,5 @@
 import { limits } from '../../config/limits.js';
-import { listSavedReports } from '../../domain/dashboards/index.js';
+import { hasDriverScope, listSavedReports } from '../../domain/dashboards/index.js';
 import { listPeople } from '../../domain/people/index.js';
 import {
   eventTypes,
@@ -28,7 +28,7 @@ export const SETTINGS_READS: Record<string, ToolShape> = {
     title: 'Who holds an account',
     input: schemas.list_people,
     annotations: READ,
-    run: async (input) => {
+    run: async (input, _caller) => {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       /// Name, role and last sign-in, and no email: an assignee is chosen by id, and a key that
       /// leaks must not hand somebody a list of addresses to write to.
@@ -65,16 +65,18 @@ export const SETTINGS_READS: Record<string, ToolShape> = {
     title: 'The saved questions',
     input: schemas.list_saved_reports,
     annotations: READ,
-    run: async (input) => {
+    run: async (input, caller) => {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
-      const all = (await listSavedReports()).map((row) => ({
-        id: row.id,
-        name: row.name,
-        spec: row.spec,
-        createdByName: row.createdByName,
-        createdAt: row.createdAt,
-        lastRunAt: row.lastRunAt,
-      }));
+      const all = (await listSavedReports())
+        .filter((row) => !caller.key || !hasDriverScope(row.spec))
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          spec: row.spec,
+          createdByName: row.createdByName,
+          createdAt: row.createdAt,
+          lastRunAt: row.lastRunAt,
+        }));
       const rows = all
         .slice(offset, offset + limit)
         .map((row) => pick(row, input.fields as string[]));

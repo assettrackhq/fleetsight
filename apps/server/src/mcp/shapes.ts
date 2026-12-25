@@ -147,6 +147,51 @@ export const SHAPES = {
   },
 } as const;
 
+type DriverIds = { driverIds: Set<string>; groupIds: Set<string> };
+
+function omitDriverIds(input: Record<string, unknown>, _groupIds: Set<string>) {
+  const out = Object.fromEntries(
+    Object.entries(input).filter(([key]) => !['driverIds', 'driverGroupIds'].includes(key)),
+  );
+  if (out.units && typeof out.units === 'object') {
+    const units = { ...(out.units as Record<string, unknown>) };
+    delete units.driverIds;
+    delete units.driverGroupIds;
+    out.units = units;
+  }
+  return out;
+}
+
+/// Personal selectors are not MCP's to disclose. Saved reports keep portable IDs; selected unit
+/// IDs stay visible as always. A key may not turn an omission into a fleet-wide report.
+export function privateReportView(
+  result: Record<string, unknown> | undefined,
+  key: boolean,
+  driverIds: DriverIds,
+): Record<string, unknown> {
+  if (key && (result?.driverIds as string[] | undefined)?.length)
+    return { error: 'Driver-scoped reports need a console user holding drivers.read.' };
+  return !result || key
+    ? (result ?? {})
+    : withDriverIds(result, driverIds.driverIds, driverIds.groupIds);
+}
+
+export function reportCallerPolicy(key: boolean, role: 'owner' | 'operator' | 'viewer'): boolean {
+  return key || role === 'viewer';
+}
+
+/// Alert reads omit personal driver selectors, while keeping the existing address redaction for
+/// unit rows that were not part of a key's partial projection.
+export function withDriverIds(
+  answer: Record<string, unknown>,
+  driverIds: Set<string>,
+  groupIds: Set<string>,
+): Record<string, unknown> {
+  const redacted = omitDriverIds(answer, groupIds);
+  if (redacted.address && !driverIds.has(redacted.unitId as string)) redacted.address = null;
+  return redacted;
+}
+
 /**
  * What a tool does, handed the caller as well as the call: a write has to name who did it, and the
  * reads ignore the second argument. A caller and not a request, because the next transport is a

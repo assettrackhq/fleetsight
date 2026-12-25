@@ -4,9 +4,10 @@
 import { dayOf, daySpan } from '@routly/contract';
 import { z } from 'zod';
 import { type Catalog, catalogSchema } from '../catalog.js';
-import type { Answer, ReportSpec, Row, Source } from '../spec.js';
+import { type Answer, DRIVER_SELECTION, type ReportSpec, type Row } from '../spec.js';
 import { shapesOf } from './catalog.js';
-import { compare, fieldsRead, idsIn, matches } from './pure.js';
+import { matchesDriverSelection, splitDriverIntervals } from './drivers.js';
+import { compare, fieldsRead, idsIn, leavesIn, matches } from './pure.js';
 import { rowsFrom } from './rows.js';
 import { specFrom } from './spec.js';
 import {
@@ -19,6 +20,8 @@ import {
   type Unit,
 } from './types.js';
 
+export { DRIVER_SELECTION } from '../spec.js';
+export { driverMatches } from './drivers.js';
 export type {
   Loader,
   Memo,
@@ -35,11 +38,21 @@ export { attrsOf, newMemo, unitRows } from './types.js';
 export function createReports<C = undefined, S extends string = string>(
   options: ReportsOptions<C, S>,
 ) {
-  const { loaders, onDemand, units, groupLevels, mostBuckets, mostDays } = options;
+  const { loaders, onDemand, units, groupLevels, mostBuckets, mostDays, driverRows } = options;
   const checked = catalogSchema.safeParse(options.catalog);
   if (!checked.success) throw new Error(`report catalog: ${z.prettifyError(checked.error)}`);
   const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets, mostDays);
   const { SOURCES, FIELDS, DIMENSIONS, fieldsOf, fieldOf, columnOf, creditsOf } = shapes;
+  const driverDimensions = new Map(
+    SOURCES.map((source) => [
+      source,
+      new Set(
+        fieldsOf(source)
+          .map((one) => one.key)
+          .filter((key) => key.startsWith('driver')),
+      ),
+    ]),
+  );
   const unloaded = SOURCES.filter((source) => typeof loaders[source as S] !== 'function');
   if (unloaded.length > 0) throw new Error(`report catalog: no loader for ${unloaded.join(', ')}`);
 
@@ -52,37 +65,46 @@ export function createReports<C = undefined, S extends string = string>(
     return found;
   }
 
+  const { levelsOf, plain, grouped, totalsOf } = rowsFrom(shapes);
+
   /// A source's rows with their unit's attribute fields filled in, so no source has to know what a
-  /// unit is called or whether its card is failing.
-  async function rowsOf(source: Source, scope: Scope, ctx: C): Promise<Raw[]> {
+  /// unit is called or whether its card is failing. Attribution belongs to a port, not to the maths.
+  async function rowsOf(spec: ReportSpec, scope: Scope, ctx: C): Promise<Raw[]> {
+    const source = spec.source;
     const load = loaders[source as S];
     if (!load) return [];
-    /// A dimension the unit holds rather than the row (the groups it is in) is filled the same way;
-    /// a row's own value for a key always wins over the unit's.
     const keys = fieldsOf(source)
       .filter((field) => field.kind !== 'measure')
       .map((field) => field.key);
     const byId = new Map(scope.units.map((unit) => [unit.id, attrsOf(unit)]));
-    const rows = await load(scope, ctx);
-    return rows.map((row) => {
+    const selected = spec[DRIVER_SELECTION];
+    const scoped =
+      selected !== undefined ||
+      (spec.filter ?? []).flatMap(leavesIn).some((one) => one.field.startsWith('driver'));
+    const loaded = await load(scope, ctx);
+    if (selected?.size === 0 || (scoped && !driverRows)) return [];
+    const values = scoped && driverRows ? await driverRows(loaded, source, selected, ctx) : loaded;
+    const rows = values.map((row) => {
       const attrs = byId.get(String(row.unitId));
-      if (!attrs) return row;
       const filled: Raw = {};
-      for (const key of keys) if (attrs[key] !== undefined) filled[key] = attrs[key];
+      for (const key of keys) if (attrs?.[key] !== undefined) filled[key] = attrs[key];
       return { ...filled, ...row };
     });
+    const split = rows.some((row) => row.driverSpans !== undefined)
+      ? splitDriverIntervals(rows, spec, levelsOf(spec.groupBy, source), shapes)
+      : rows;
+    return matched(split, spec, selected);
   }
 
-  function dataFor(source: Source, scope: Scope, ctx: C, memo?: Memo): Promise<Raw[]> {
-    const key = `${source}|${scope.onDemand}|${scope.zone}|${scope.start}|${scope.end}|${scope.ids.join(',')}`;
+  function dataFor(spec: ReportSpec, scope: Scope, ctx: C, memo?: Memo): Promise<Raw[]> {
+    const selected = spec[DRIVER_SELECTION];
+    const key = `${spec.source}|${JSON.stringify(spec)}|${JSON.stringify(selected ? [...selected].map(([id, groups]) => [id, [...groups]]) : null)}`;
     const hit = memo?.data.get(key);
     if (hit !== undefined) return hit;
-    const made = rowsOf(source, scope, ctx);
+    const made = rowsOf(spec, scope, ctx);
     memo?.data.set(key, made);
     return made;
   }
-
-  const { levelsOf, plain, grouped, totalsOf } = rowsFrom(shapes);
 
   /**
    * The rows the line under the table adds up. A row whose level holds a list (a unit in two groups)
@@ -133,7 +155,14 @@ export function createReports<C = undefined, S extends string = string>(
       return { answer: { columns, rows: [], totals: null, ranAt, credits }, total: 0 };
 
     const zone = spec.window.tz ?? inZone;
-    const scope: Scope = {
+    if (
+      !driverDimensions.get(spec.source)?.size &&
+      (spec.filter ?? [])
+        .flatMap((one) => leavesIn(one))
+        .some((one) => one.field.startsWith('driver'))
+    )
+      return { answer: { columns, rows: [], totals: null, ranAt, credits }, total: 0 };
+    const scope = {
       onDemand: (onDemand?.[spec.source as S] ?? []).filter((field) => read.has(field)),
       units: found,
       ids: found.map((unit) => unit.id),
@@ -141,8 +170,8 @@ export function createReports<C = undefined, S extends string = string>(
       end: daySpan(to.day, zone).end,
       zone,
     };
-    const data = await dataFor(spec.source, scope, ctx as C, memo);
-    const kept = data.filter((row) => matches(row, spec.filter));
+    const data = await dataFor(spec, scope, ctx as C, memo);
+    const kept = data;
 
     /// The metrics decide this as much as the grouping does: a spec that asks for sums and names no
     /// dimension means the whole window in one row, and answering it with the raw rows instead
@@ -188,6 +217,16 @@ export function createReports<C = undefined, S extends string = string>(
     runSpecCounted,
     newMemo,
   };
+}
+
+function matched(
+  rows: Raw[],
+  spec: ReportSpec,
+  selected: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+): Raw[] {
+  return rows.filter(
+    (row) => (!selected || matchesDriverSelection(row, selected)) && matches(row, spec.filter),
+  );
 }
 
 export type Reports<C = undefined> = ReturnType<typeof createReports<C, string>>;

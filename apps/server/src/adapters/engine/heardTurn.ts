@@ -28,6 +28,7 @@ export type Turn = {
   run: RunSettings;
   covering: Map<string, AlertRow[]>;
   heard: AlertRow[];
+  drivers?: Feeder;
 };
 
 export const planHeardTurn = (turn: Turn, row: Pending, at: Date): Promise<HeardPlan> =>
@@ -114,7 +115,7 @@ export async function feedHeardChunk(
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
   const { cuts } = heard;
-  const base = dry ?? feederIn(run);
+  const base = dry ?? turn.drivers ?? feederIn(run);
   const feederOf = (slugs: Set<string>): Feeder => {
     const own = threadFeeder(base, (_id, slug) => slugs.has(slug), true);
     return cuts ? writingFrom(own, cuts) : own;

@@ -95,7 +95,10 @@ export async function feedPlaced(
     : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
   const slugs = slugsOf(turn);
-  const thread = threadFeeder(dry ?? feederIn(run), (_id, slug) => !slugs.has(slug));
+  const thread = threadFeeder(
+    dry ?? turn.drivers ?? feederIn(run),
+    (_id, slug) => !slugs.has(slug),
+  );
   const row: Pending = {
     ...pending,
     next: cursor,

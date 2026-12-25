@@ -13,6 +13,10 @@ const { deps } = await import('../ports/index.js');
 const {
   event,
   interval,
+  driver,
+  driverAssignment,
+  driverGroup,
+  driverGroupMember,
   media,
   savedReport,
   telemetry,
@@ -139,7 +143,7 @@ type Result = {
 
 async function run(body: unknown, target = app): Promise<Result> {
   const res = await post('/reports/run', body, target);
-  expect(res.status).toBe(200);
+  if (!res.ok) throw new Error(`Report ${res.status}: ${await res.text()}`);
   return (await res.json()) as Result;
 }
 
@@ -275,6 +279,83 @@ it('renames a template or replaces its question, and refuses what would not run'
   expect((await patch(`/reports/saved/${made.id}`, { name: ' ' })).status).toBe(400);
   expect((await patch('/reports/saved/nope', { name: 'x' })).status).toBe(404);
   expect((await patch(`/reports/saved/${made.id}`, { name: 'x' }, asViewer)).status).toBe(403);
+});
+
+it('reruns a saved group question against new membership without editing it', async () => {
+  const { eq } = await import('drizzle-orm');
+  await addVehicle('current-group-unit', 'Current group unit');
+  await db.insert(driver).values([
+    { id: 'current-initial', name: 'Initial member' },
+    { id: 'current-added', name: 'Added member' },
+  ]);
+  await db.insert(driverGroup).values({ id: 'current-group', name: 'Current group' });
+  await db.insert(driverGroupMember).values({
+    groupId: 'current-group',
+    driverId: 'current-initial',
+  });
+  await db.insert(driverAssignment).values([
+    {
+      id: 'current-initial-assignment',
+      vehicleId: 'current-group-unit',
+      driverId: 'current-initial',
+      source: 'app',
+      beganAt: new Date('2026-01-05T10:00:00Z'),
+      endedAt: new Date('2026-01-05T10:30:00Z'),
+    },
+    {
+      id: 'current-added-assignment',
+      vehicleId: 'current-group-unit',
+      driverId: 'current-added',
+      source: 'app',
+      beganAt: new Date('2026-01-05T11:00:00Z'),
+      endedAt: new Date('2026-01-05T11:30:00Z'),
+    },
+  ]);
+  await addInterval(
+    'current-group-unit',
+    'trip',
+    '2026-01-05T09:00:00Z',
+    '2026-01-05T12:00:00Z',
+    20,
+    80,
+  );
+
+  const question = {
+    source: 'trips',
+    columns: ['driverId', 'durationMin'],
+    groupBy: ['driverId'],
+    metrics: [{ field: 'durationMin', agg: 'sum' }],
+    driverGroupIds: ['current-group'],
+    sort: [{ by: 'driverId' }],
+  };
+  const created = await post('/reports/saved', { name: 'Current membership', spec: question });
+  expect(created.status).toBe(201);
+  const made = (await created.json()) as { id: string; spec: Record<string, unknown> };
+  const ask = { reportId: made.id, from: '2026-01-05', to: '2026-01-05' };
+  const storedSpec = async () =>
+    (
+      (await (await app.request('/reports/saved')).json()) as {
+        reports: { id: string; spec: unknown }[];
+      }
+    ).reports.find((one) => one.id === made.id)?.spec;
+  const persisted = await storedSpec();
+  expect(persisted).toEqual(made.spec);
+  expect((await run(ask)).rows).toEqual([{ driverId: 'current-initial', durationMin: 30 }]);
+  await db.insert(driverGroupMember).values({
+    groupId: 'current-group',
+    driverId: 'current-added',
+  });
+  expect(await storedSpec()).toEqual(persisted);
+  expect((await run(ask)).rows).toEqual([
+    { driverId: 'current-added', durationMin: 30 },
+    { driverId: 'current-initial', durationMin: 30 },
+  ]);
+  await db
+    .update(driverGroup)
+    .set({ deletedAt: new Date() })
+    .where(eq(driverGroup.id, 'current-group'));
+  expect(await storedSpec()).toEqual(persisted);
+  expect((await run(ask)).rows).toEqual([]);
 });
 
 it('reads rows kept before templates as the templates they ask, and leaves the rows as they were', async () => {

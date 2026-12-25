@@ -1,7 +1,7 @@
 import type { Catalog } from '../catalog.js';
-import type { Granularity } from '../spec.js';
+import type { Granularity, Source } from '../spec.js';
 
-export type Raw = Record<string, unknown>;
+export type Raw = { [key: string]: unknown; [key: symbol]: unknown };
 
 /// A unit as the reports know it: an id, the name a person reads, and whatever else the install
 /// says about it. Every source's attribute fields are read from here, not from the source's rows.
@@ -32,6 +32,13 @@ export type ReportsOptions<C, S extends string> = {
   /// Fields a source fills in only for a question that reads them, because filling them in costs
   /// something outside the database: an address is asked of a geocoder.
   onDemand?: Partial<Record<S, string[]>>;
+  /** Personal dimensions are an install-supplied port; the report engine stays storage-free. */
+  driverRows?: (
+    rows: Raw[],
+    source: Source,
+    selected: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+    ctx: C,
+  ) => Promise<Raw[]>;
   units: UnitDirectory<C>;
   /// How many levels a grouping may have.
   groupLevels: number;

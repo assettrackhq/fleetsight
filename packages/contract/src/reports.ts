@@ -131,6 +131,13 @@ export type SpecMetric = z.infer<typeof specMetric>;
 
 const specShape = {
   source: z.string(),
+  driverIds: z.array(z.string()).optional().describe('Temporal drivers at each record timestamp.'),
+  driverGroupIds: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Current live group members, resolved on every run; combined drivers and groups are a union.',
+    ),
   filter: z
     .array(specFilter)
     .optional()
@@ -218,12 +225,18 @@ export const savedReports = answer({ reports: z.array(savedReport) }).meta({ id:
 export type SavedReports = z.infer<typeof savedReports>;
 
 export const newSavedReport = z
-  .object({ name: z.string().min(1), spec: reportTemplate })
+  .object({
+    name: z.string().min(1),
+    spec: reportTemplate,
+  })
   .meta({ id: 'NewSavedReport' });
 export type NewSavedReport = z.infer<typeof newSavedReport>;
 
 export const savedReportPatch = z
-  .object({ name: z.string().min(1).optional(), spec: reportTemplate.optional() })
+  .object({
+    name: z.string().min(1).optional(),
+    spec: reportTemplate.optional(),
+  })
   .meta({ id: 'SavedReportPatch' });
 export type SavedReportPatch = z.infer<typeof savedReportPatch>;
 

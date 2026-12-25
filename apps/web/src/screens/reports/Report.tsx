@@ -310,6 +310,7 @@ function ReportBody({
                   onSpec={setSpec}
                   catalog={catalog}
                   labels={Object.fromEntries(result?.columns.map((c) => [c.key, c.label]) ?? [])}
+                  mayScope={can(me, 'drivers.read')}
                   {...(fresh
                     ? {}
                     : { onDuplicate: () => void duplicate(), onDelete: () => setDropping(true) })}

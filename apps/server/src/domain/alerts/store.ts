@@ -3,7 +3,7 @@
 
 import './trash.js';
 import { isDeepStrictEqual } from 'node:util';
-import type { Alert, AlertFiring } from '@routly/contract';
+import type { Alert, AlertFiring, Role } from '@routly/contract';
 import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
 import { ALL, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
@@ -12,6 +12,7 @@ import { newLowerId } from '../../infra/id.js';
 import type { Actor } from '../core/index.js';
 import { putInTrash } from '../trash/index.js';
 import { cancelOwed } from './act.js';
+import { requireDriverPermission } from './drivers.js';
 import { endpointOf } from './endpoints.js';
 import { dropEngine, firingIdsOf } from './engine.js';
 import { draftOf, type Refusal } from './validate.js';
@@ -105,7 +106,10 @@ export async function saveAlert(
   body: unknown,
   by: Actor,
   id?: string,
+  role?: Role,
 ): Promise<Alert | Refusal | undefined> {
+  const permission = requireDriverPermission(body, role);
+  if (permission) return permission;
   const before = id && (await db.select(columns(alert)).from(alert).where(eq(alert.id, id)))[0];
   if (id && !before) return undefined;
   const draft = await draftOf(body);

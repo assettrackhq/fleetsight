@@ -7,6 +7,7 @@ import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug, isHeard } from './alerts.js';
 import { type HeardAsk, requestReplay } from './ask.js';
 import { tripsOf } from './context.js';
+import { driverFeeder } from './driverEvidence.js';
 import {
   feederIn,
   feedVehicle,
@@ -188,7 +189,7 @@ export async function feed(
   sweptEnds?: Map<string, Map<string, Date>>,
   run?: RunSettings,
 ): Promise<Transition[]> {
-  const base = feederIn(run);
+  const base = await driverFeeder(feederIn(run), covering);
   const heardRowsById = new Map<string, HeardRow[]>();
   for (const [vehicleId, rows] of covering) {
     const heardRows = rows.filter(isHeard);

@@ -78,7 +78,8 @@ export function threadFeeder(feeder: Feeder, keep: KeepSlug, heard = false): Fee
     };
   }
   return {
-    context,
+    ...feeder,
+    ...context,
     async dropPending(vehicleId) {
       await feeder.dropPending(vehicleId, await namesOf(vehicleId));
     },

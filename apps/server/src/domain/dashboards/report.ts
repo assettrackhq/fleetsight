@@ -1,7 +1,7 @@
 // This install's reports: the fleet catalog and its SQL loaders handed to the compiler, and the
 // report templates it keeps. Everything a report can be asked about is in reports/fleet/catalog.ts.
 import { fileURLToPath } from 'node:url';
-import { namesTown, type ReportTemplate, reportTemplate } from '@routly/contract';
+import { namesTown, type ReportTemplate, type Role } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, rawQuery } from '../../db/client.js';
@@ -9,18 +9,21 @@ import type { Row } from '../../db/schema/shared.js';
 import { savedReport } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { VIEWS } from '../../reports/dashboard.js';
-import { createReports, type Raw } from '../../reports/engine/index.js';
+import { createReports, DRIVER_SELECTION, type Raw } from '../../reports/engine/index.js';
 import { FLEET_CATALOG } from '../../reports/fleet/catalog.js';
-import { normalize, specOf } from '../../reports/fleet/presets.js';
 import { fleetLoaders, fleetUnits, type Query as Sql } from '../../reports/fleet/sql.js';
 import { AGGS, type Answer, GRANULARITIES, OPS } from '../../reports/spec.js';
 import { type Actor, addressesAt } from '../core/index.js';
+import { annotateFleetDrivers, temporalDrivers } from '../drivers/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { putInTrash } from '../trash/index.js';
+import { expandStoredDriverSpec, hasDriverScope } from './driverScopes.js';
+import { asObject, templateOf } from './template.js';
 import './trash.js';
 
 export type { Memo } from '../../reports/engine/index.js';
 export type { Column, ReportSpec, Row } from '../../reports/spec.js';
+export { hasDriverScope } from './driverScopes.js';
 export { AGGS, GRANULARITIES, OPS };
 export type ReportResult = Answer;
 
@@ -29,6 +32,9 @@ const query: Sql = async (text, params) => (await rawQuery(text, params)).rows a
 const engine = createReports({
   catalog: FLEET_CATALOG,
   loaders: fleetLoaders(query, addressesAt, limits.hotspots.resolution),
+  driverRows: async (rows, from, selected) =>
+    annotateFleetDrivers(rows, from, temporalDrivers, selected),
+
   onDemand: { events: ['place', 'temperatureC', 'precipitationMm', 'iceRisk'] },
   units: fleetUnits(query),
   groupLevels: limits.dashboards.groupLevels,
@@ -98,56 +104,25 @@ export const mockFields = () => {
   return `${JSON.stringify({ ...fieldCatalog(), columns }, null, 2)}\n`;
 };
 
-const asObject = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : [];
-
-const KEPT = ['source', 'filter', 'groupBy', 'metrics', 'columns', 'sort', 'limit', 'dense'];
-
-/**
- * Whatever a saved row holds, as the template it asks; null for a row that asks nothing. A row kept
- * as one of the three canned questions is that question's spec, and a spec kept with a window loses
- * it: a template takes its window and its units from wherever it is shown, so the dates and units a
- * row was saved with are dropped (a `unitId` condition somebody wrote into the filter stays). The
- * stored row is never rewritten; every read comes through here.
- */
-export function templateOf(stored: unknown): ReportTemplate | null {
-  const canned = normalize(stored);
-  const body = canned
-    ? asObject({ ...specOf({ ...canned, unitIds: [] }), totals: true })
-    : asObject(stored);
-  if (typeof body.source !== 'string') return null;
-  /// An empty list says what leaving the key out says, so it is left out.
-  const template: Record<string, unknown> = Object.fromEntries(
-    KEPT.filter((key) => {
-      const value = body[key];
-      return value !== undefined && !(Array.isArray(value) && value.length === 0);
-    }).map((key) => [key, body[key]]),
-  );
-  /// The short names a grouping may use, as the fields they stand for: `'unit'` is `unitId`.
-  if (Array.isArray(template.groupBy)) {
-    const dims: Record<string, string> = FLEET_CATALOG.dimensions;
-    template.groupBy = template.groupBy.map((one) =>
-      typeof one === 'string' ? { field: dims[one] ?? one } : one,
-    );
-  }
-  if (body.totals !== undefined && body.totals !== false) template.totals = true;
-  /// A row stored before the filter tree or another field was checked may no longer parse; the
-  /// contract is what decides, so what it refuses is no template at all.
-  const parsed = reportTemplate.safeParse(template);
-  return parsed.success ? parsed.data : null;
-}
 
 /// A template is checked over a day nobody asked about, because it has no window of its own.
 const PROBE = { from: '2000-01-01', to: '2000-01-01' };
 
-function checked(value: unknown): { template: ReportTemplate } | { error: string } {
+async function checked(
+  value: unknown,
+  role: Role | undefined,
+): Promise<{ template: ReportTemplate } | { error: string; forbidden?: true }> {
   const template = templateOf(value);
   if (!template) return { error: `a spec with a source: ${SOURCES.join(', ')}` };
   const parsed = parseSpec({ ...template, window: PROBE });
-  return 'error' in parsed ? parsed : { template };
+  if ('error' in parsed) return parsed;
+  if (hasDriverScope(template)) {
+    const expanded = await expandStoredDriverSpec(template, role);
+    if ('error' in expanded) return expanded;
+  }
+  return { template };
 }
 
 /// A template read out of its row. A row that asks nothing is left where it is and not listed.
@@ -195,10 +170,11 @@ export async function saveReport(
   name: unknown,
   spec: unknown,
   actor: Actor,
-): Promise<SavedTemplate | { error: string }> {
+  role?: Role,
+): Promise<SavedTemplate | { error: string; forbidden?: true }> {
   const title = named(name);
   if (typeof title !== 'string') return title;
-  const ok = checked(spec);
+  const ok = await checked(spec, role);
   if ('error' in ok) return ok;
   const row = (
     await db
@@ -219,8 +195,14 @@ export async function saveReport(
 export async function updateReport(
   id: string,
   patch: { name?: unknown; spec?: unknown },
-): Promise<SavedTemplate | { error: string; missing?: true }> {
-  if (!(await getSavedReport(id))) return { error: 'no such report', missing: true };
+  role?: Role,
+): Promise<SavedTemplate | { error: string; missing?: true; forbidden?: true }> {
+  const kept = await getSavedReport(id);
+  if (!kept) return { error: 'no such report', missing: true };
+  if (hasDriverScope(kept.spec)) {
+    const allowed = await expandStoredDriverSpec(kept.spec, role);
+    if ('error' in allowed) return allowed;
+  }
   const values: Partial<typeof savedReport.$inferInsert> = {};
   if (patch.name !== undefined) {
     const title = named(patch.name);
@@ -228,7 +210,7 @@ export async function updateReport(
     values.name = title;
   }
   if (patch.spec !== undefined) {
-    const ok = checked(patch.spec);
+    const ok = await checked(patch.spec, role);
     if ('error' in ok) return ok;
     values.query = ok.template;
   }
@@ -289,7 +271,8 @@ export function specFor(
 async function perform(
   input: unknown,
   zone: string,
-): Promise<{ result: ReportResult; total: number } | { error: string }> {
+  role?: Role,
+): Promise<{ result: ReportResult; total: number } | { error: string; forbidden?: true }> {
   const body = asObject(input);
   const id = typeof body.reportId === 'string' ? body.reportId : null;
   const saved = id ? await getSavedReport(id) : undefined;
@@ -300,7 +283,23 @@ async function perform(
   const was = asObject(asObject(asked).window);
   const window = { from: body.from ?? was.from, to: body.to ?? was.to };
   const units = await scopeIds(strings(body.unitIds), strings(body.groupIds));
-  const parsed = parseSpec(specFor(template, window, units));
+  let expanded: { template: ReportTemplate; selection?: Map<string, Set<string>> };
+  if (hasDriverScope(template)) {
+    const next = await expandStoredDriverSpec(template, role);
+    if ('error' in next) return next;
+    expanded = {
+      template: next.template,
+      selection: (
+        next.template as ReportTemplate & { [DRIVER_SELECTION]: Map<string, Set<string>> }
+      )[DRIVER_SELECTION],
+    };
+  } else {
+    const { driverIds: _ids, driverGroupIds: _groups, ...rest } = template;
+    expanded = { template: rest };
+  }
+  const scoped = specFor(expanded.template, window, units);
+  Object.assign(scoped as object, { [DRIVER_SELECTION]: expanded.selection });
+  const parsed = parseSpec(scoped);
   /// The window is the run's `from` and `to`, so a refusal names them as the caller sent them.
   if ('error' in parsed) return { error: parsed.error.replaceAll('window.', '') };
   const { answer, total } = await runSpecCounted(parsed.spec, zone);
@@ -311,8 +310,9 @@ async function perform(
 export async function runReport(
   input: unknown,
   zone: string,
-): Promise<ReportResult | { error: string }> {
-  const done = await perform(input, zone);
+  role?: Role,
+): Promise<ReportResult | { error: string; forbidden?: true }> {
+  const done = await perform(input, zone, role);
   return 'error' in done ? done : done.result;
 }
 
@@ -320,7 +320,8 @@ export async function runReport(
 export async function runReportCounted(
   input: unknown,
   zone: string,
-): Promise<(ReportResult & { total: number }) | { error: string }> {
-  const done = await perform(input, zone);
+  role?: Role,
+): Promise<(ReportResult & { total: number }) | { error: string; forbidden?: true }> {
+  const done = await perform(input, zone, role);
   return 'error' in done ? done : { ...done.result, total: done.total };
 }

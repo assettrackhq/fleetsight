@@ -47,5 +47,10 @@
       }
     }
   ],
+  "reports_panel_driver_scope": "Drivers and current groups",
+  "reports_field_driver_groups": "Driver groups",
+  "reports_badge_deleted_driver_group": "deleted",
+  "reports_tip_driver_group_current": "Driver groups use their live membership when the report runs, including a historical period or a shared re-run. Ungrouped and unknown driver records do not match.",
+  "reports_warning_deleted_driver_group": "Deleted or unavailable driver groups: {groups}. They do not select current drivers. Remove them or choose an active group before expecting matches.",
   "reports_tip_running": "Running the report"
 }

@@ -1,3 +1,6 @@
+export const DRIVER_SELECTION = Symbol('current temporal driver selection');
+export type DriverSelection = Map<string, Set<string>>;
+
 // One report spec — source, window, filter, grouping, metrics, columns — and the shape of a field.
 // Which sources and fields exist is the install's catalog, handed to the engine, not written here.
 import { type DataCredit, MINUTE_MS } from '@routly/contract';
@@ -124,6 +127,10 @@ export interface ReportSpec {
    */
   dense?: boolean;
   totals?: { on: string; label: string; of: string[] };
+  driverIds?: string[];
+  driverGroupIds?: string[];
+  /** Run-time evidence only; never serialized into a stored report. */
+  [DRIVER_SELECTION]?: DriverSelection;
 }
 
 export const stamp = (when: Date) => when.toISOString().slice(0, 16).replace('T', ' ');
