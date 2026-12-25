@@ -123,6 +123,7 @@ const owner: User = {
   totpBackupHashes: null,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: null,
   createdAt: new Date(0),
   lastSeenAt: null,

@@ -42,6 +42,17 @@ export const notifyLimits = {
     /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
     /// the console, and seconds late is still now; ingest never waits on it either way.
     every: num('FS_FIRINGS_EVERY_SECONDS', 10) * SECOND_MS,
+    /// Fixed time-only alerts use a separate clock, never telematics or unit evaluation.
+    timeEvery: num('FS_TIME_ALERT_EVERY_SECONDS', 5) * SECOND_MS,
+    /// Missed walls and provider refusals remain history; only an explicit retry may send late.
+    latestMs: num('FS_TIME_ALERT_LATEST_MS', 5 * MINUTE_MS),
+    /// A crashed sender has a recoverable lease, not a second immediate send from restart.
+    leaseMs: num('FS_TIME_ALERT_LEASE_MS', 5 * MINUTE_MS),
+    /// Every page has an explicit next key, so history reaches all retained occurrences.
+    history: {
+      size: num('FS_TIME_ALERT_PAGE_SIZE', 50),
+      most: num('FS_TIME_ALERT_PAGE_MOST', 200),
+    },
     /// Firings whose actions one run works on at once. Each firing keeps its own actions in order,
     /// and a slow action holds a slot only until its own deadline (a webhook's is
     /// `FS_WEBHOOK_DEADLINE_SECONDS`), so it cannot stall every other alert behind it. Four keeps

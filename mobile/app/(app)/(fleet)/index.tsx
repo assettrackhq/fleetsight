@@ -20,6 +20,7 @@ import { go } from '@/flows/go';
 import { usePull } from '@/lib/pull';
 import { FleetMap } from '@/map';
 import { UnitTile } from '@/media';
+import { to } from '@/navigation/routes';
 import { GUTTER, LIFT, RADIUS, SPACE, useTheme } from '@/theme';
 import {
   Busy,
@@ -158,6 +159,9 @@ export default function Fleet() {
           headerLargeTitle: true,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: SPACE.lg }}>
+              <Tap onPress={go(to('unitSearch'))} label="Search units">
+                <Icon name="magnifyingglass" size={21} tone="accent" />
+              </Tap>
               <Tap onPress={go('/drivers')} label="Drivers">
                 <Icon name="person.2" size={22} tone="accent" />
               </Tap>

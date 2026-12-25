@@ -4,15 +4,23 @@ import { useMemo } from 'react';
 import type { TrackPoint } from '@/api/schema';
 import { useTheme } from '@/theme';
 import { Frame } from './frame';
+import type { ReplayCursor, RouteLine } from './port';
 
 export interface TrackMapProps {
   points: TrackPoint[];
   /** One moment of the stretch, such as the message a list has open. */
   pin?: { lat: number; lon: number } | null;
+  /** An exact returned track point; replay owns its clock and gap handling. */
+  cursor?: ReplayCursor | null;
   fitLabel?: string;
 }
 
-export function TrackMap({ points, pin = null, fitLabel = 'Fit the track' }: TrackMapProps) {
+export function TrackMap({
+  points,
+  pin = null,
+  cursor = null,
+  fitLabel = 'Fit the track',
+}: TrackMapProps) {
   const { c } = useTheme();
   const path = useMemo<LngLat[]>(
     () => points.map((p) => [p.position.longitude, p.position.latitude]),
@@ -21,11 +29,11 @@ export function TrackMap({ points, pin = null, fitLabel = 'Fit the track' }: Tra
   // The pin is part of what the camera must hold: a card with a place but no track is still
   // somewhere, and a fit with nothing in it leaves the map at its starting view.
   const seats = useMemo<LngLat[]>(
-    () => (pin ? [...path, [pin.lon, pin.lat] as LngLat] : path),
+    () => [...path, ...(pin ? [[pin.lon, pin.lat] as LngLat] : [])],
     [path, pin],
   );
 
-  const line = useMemo<GeoJSON.FeatureCollection>(
+  const line = useMemo<RouteLine>(
     () => ({
       type: 'FeatureCollection',
       features:
@@ -58,8 +66,10 @@ export function TrackMap({ points, pin = null, fitLabel = 'Fit the track' }: Tra
       if (last !== first) marks.push(mark(last, c.danger));
     }
     if (pin) marks.push(mark([pin.lon, pin.lat], c.accent));
+    // The cursor follows the observed point, not the camera: replay may choose a separate follow mode.
+    if (cursor) marks.push(mark(cursor.coordinate, c.accent));
     return { type: 'FeatureCollection', features: marks };
-  }, [path, pin, c]);
+  }, [path, pin, cursor, c]);
 
   return (
     <Frame seats={seats} refit fitLabel={fitLabel}>

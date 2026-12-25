@@ -31,6 +31,8 @@ export const user = pgTable(
     /// The units this person reads speeds, distances, volumes and temperatures in; null until they
     /// save a choice, which reads as the plain metric set. Missing fields read as their defaults.
     measurement: jsonb('measurement').$type<Partial<Measurement>>(),
+    /// This person's own IANA zone. Null inherits the organization, then the browser, then UTC.
+    timezone: text('timezone'),
     /// Where this person's alarms reach them; null until they saved a choice, which reads as
     /// the plain set.
     notifying: jsonb('notifying').$type<Partial<Notifying>>(),

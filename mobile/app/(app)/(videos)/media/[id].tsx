@@ -1,13 +1,19 @@
 // One item from the library: watch it, name the story it tells, share it, or delete it.
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useAccess } from '@/api/access';
+import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
 import type { MediaItem, MediaRow } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { Clip, useShareLink } from '@/media';
+import { useBack } from '@/navigation/back';
+import { RecordMissing } from '@/navigation/RecordMissing';
+import { to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import {
   ask,
@@ -18,7 +24,6 @@ import {
   Group,
   Inset,
   ListRow,
-  Missing,
   Page,
   Refusal,
   Segments,
@@ -44,7 +49,10 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
   const rename = useSend('patch', '/v1/media/{id}');
   const drop = useSend('delete', '/v1/media/{id}');
   const link = useShareLink();
+  const access = useAccess();
+  const { readerTimezone } = useSession();
   const title = mediaTitle(item);
+  const back = useBack('/videos');
 
   const save = async () => {
     const went = await rename.send({ params: { id }, body: { title: name.trim() || null } });
@@ -61,7 +69,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
         if (pick !== 0) return;
         if ((await drop.send({ params: { id } })) === null) return feel.refused();
         feel.done();
-        router.back();
+        back();
       },
       'It is gone for everyone on the install, and links to it stop working.',
     );
@@ -86,25 +94,31 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
           />
         ) : null}
       </Inset>
-      <Inset gap={SPACE.md}>
-        <Field
-          label="Name"
-          value={name}
-          onChangeText={setName}
-          placeholder="What this shows"
-          autoCapitalize="sentences"
-        />
-        <Button
-          label="Save name"
-          kind="tinted"
-          busy={rename.busy}
-          disabled={name.trim() === saved.trim()}
-          onPress={() => void save()}
-        />
-      </Inset>
+      {access.can('card.write') ? (
+        <Inset gap={SPACE.md}>
+          <Field
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            placeholder="What this shows"
+            autoCapitalize="sentences"
+          />
+          <Button
+            label="Save name"
+            kind="tinted"
+            busy={rename.busy}
+            disabled={name.trim() === saved.trim()}
+            onPress={() => void save()}
+          />
+        </Inset>
+      ) : null}
       <Group>
-        <ListRow title="Recorded" value={dateTime(item.startedAt)} chevron={false} />
-        {shareable.length > 0 ? (
+        <ListRow
+          title="Recorded"
+          value={dateTime(item.startedAt, readerTimezone ?? undefined)}
+          chevron={false}
+        />
+        {shareable.length > 0 && access.can('media.share') ? (
           <ListRow
             title="Share a link"
             icon="link"
@@ -117,16 +131,18 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
             }
           />
         ) : null}
-        <ListRow
-          title="Delete"
-          icon="trash"
-          iconTone="danger"
-          tone="danger"
-          chevron={false}
-          onPress={remove}
-        />
+        {access.can('media.delete') ? (
+          <ListRow
+            title="Delete"
+            icon="trash"
+            iconTone="danger"
+            tone="danger"
+            chevron={false}
+            onPress={remove}
+          />
+        ) : null}
       </Group>
-      <Refusal inset>{rename.error ?? drop.error ?? link.error}</Refusal>
+      <Refusal inset>{rename.error ?? drop.error ?? link.error ?? access.error}</Refusal>
     </Page>
   );
 }
@@ -140,5 +156,7 @@ export default function MediaScreen() {
   });
   if (item.data) return <Item id={id} item={item.data} />;
   if (!item.error) return <Busy label="Finding the video…" />;
-  return <Missing>{item.error}</Missing>;
+  return (
+    <RecordMissing fallback={to('videos')}>{readFailure(item.error, item.cause)}</RecordMissing>
+  );
 }
