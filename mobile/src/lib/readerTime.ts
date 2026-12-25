@@ -25,7 +25,10 @@ const formatIn = (pattern: Pattern, zone?: string): Intl.DateTimeFormat | null =
   const key = `${pattern}:${zone ?? ''}`;
   if (formats.has(key)) return formats.get(key) ?? null;
   try {
-    const made = new Intl.DateTimeFormat(undefined, { ...OPTIONS[pattern], timeZone: zone });
+    const made = new Intl.DateTimeFormat(
+      pattern === 'parts' ? 'en-US-u-ca-gregory-nu-latn' : undefined,
+      { ...OPTIONS[pattern], timeZone: zone },
+    );
     formats.set(key, made);
     return made;
   } catch {

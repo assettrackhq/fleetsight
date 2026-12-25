@@ -226,7 +226,7 @@ export const FLEET_CATALOG = defineCatalog({
         entered: { label: 'Entered', kind: 'measure', shape: 'stamp' },
         left: { label: 'Left', kind: 'measure', shape: 'stamp' },
         dwellMin: { label: 'Dwell', kind: 'measure', shape: 'min', align: 'right' },
-        visits: { label: 'Visits', kind: 'measure', shape: 'int', align: 'right' },
+        visits: { label: 'Visits', kind: 'measure', shape: 'int', align: 'right', whole: true },
       },
     },
     stops: {

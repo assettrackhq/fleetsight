@@ -1,6 +1,6 @@
 import type { TimeAlert, TimeOccurrence } from '@routly/contract';
 import { wallAt } from '@routly/contract/plain';
-import { and, eq, gt, isNull, ne, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, ne, or } from 'drizzle-orm';
 import { DAY_MS } from '../../config/time.js';
 import { type Db, db, type Tx } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
@@ -149,8 +149,8 @@ export async function insertBoundary(
     .onConflictDoNothing()
     .returning({ id: timeOccurrence.id });
   let kept = inserted[0];
-  // A nonexistent future wall has no instant to compare. Check its calendar wall in
-  // the occurrence zone instead; no replacement may rewrite submitted or historical work.
+  // A nonexistent wall has no instant to compare, so use its calendar wall. A missed reconstruction
+  // may replace an elapsed recipient cancellation; a pending replacement still must be future.
   const localNow = new Date(wallAt(at.getTime(), zone)).toISOString().slice(0, 16);
   const replacement = {
     alertName: row.name,
@@ -166,7 +166,7 @@ export async function insertBoundary(
     processingToken: null,
     updatedAt: at,
   };
-  if (!kept && replaceCancelled && wall > localNow) {
+  if (!kept && replaceCancelled) {
     [kept] = await tx
       .update(timeOccurrence)
       .set(replacement)
@@ -175,7 +175,17 @@ export async function insertBoundary(
           eq(timeOccurrence.alertId, row.id),
           eq(timeOccurrence.wall, wall),
           eq(timeOccurrence.status, 'cancelled'),
-          or(gt(timeOccurrence.scheduledAt, at), isNull(timeOccurrence.scheduledAt)),
+          or(
+            status === 'missed'
+              ? lte(timeOccurrence.scheduledAt, at)
+              : gt(timeOccurrence.scheduledAt, at),
+            and(
+              isNull(timeOccurrence.scheduledAt),
+              status === 'missed'
+                ? lte(timeOccurrence.wall, localNow)
+                : gt(timeOccurrence.wall, localNow),
+            ),
+          ),
         ),
       )
       .returning({ id: timeOccurrence.id });

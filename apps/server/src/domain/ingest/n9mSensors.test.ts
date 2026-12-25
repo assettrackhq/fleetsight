@@ -225,6 +225,57 @@ it('replays the evidence of a positionless GPS alarm without inventing its other
   expect(await readingOf('n9m-event', 'storage')).toMatchObject({ raw: 0, state: 'OK' });
 });
 
+it.each([
+  { slug: 'ignition', sensor: 'Ignition', parameter: 'engine.ignition.status' },
+  { slug: 'din', sensor: 'Digital one', parameter: 'din.1' },
+  { slug: 'alarm', sensor: 'GPS failure', parameter: 'gnss.failure.alarm' },
+])('reads the last $parameter before a captured event for an alert filter', async (one) => {
+  const ident = `n9m-filter-${one.slug}`;
+  await n9m(ident);
+  if (one.parameter === 'din.1')
+    await sensors.createSensor(ident, {
+      name: one.sensor,
+      type: 'customDigital',
+      formula: one.parameter,
+    });
+  const alertId = await made(
+    {
+      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+      filters: [{ kind: 'sensor', sensor: one.sensor, test: 'on' }],
+    },
+    ident,
+  );
+  await send({ positions: [position(ident, 10, { [one.parameter]: true })] }, 10);
+  await send({ positions: [position(ident, 20)], events: [alarm(ident, 20, {})] }, 20);
+  expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
+});
+
+it('does not take a captured filter from either a later position or another unit', async () => {
+  await n9m('n9m-filter-cutoff');
+  await n9m('n9m-filter-other');
+  await made(body({ kind: 'sensor', sensor: 'Ignition', test: 'on' }), 'n9m-filter-other');
+  await send({ positions: [position('n9m-filter-other', 5, { 'engine.ignition.status': 1 })] }, 5);
+  const alertId = await made(
+    {
+      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+      filters: [{ kind: 'sensor', sensor: 'Ignition', test: 'on' }],
+    },
+    'n9m-filter-cutoff',
+  );
+  await send(
+    { positions: [position('n9m-filter-cutoff', 30, { 'engine.ignition.status': 1 })] },
+    30,
+  );
+  await send(
+    {
+      positions: [position('n9m-filter-cutoff', 20)],
+      events: [alarm('n9m-filter-cutoff', 20, {})],
+    },
+    35,
+  );
+  expect(await seen(alertId)).toEqual([]);
+});
+
 it('returns the PostgreSQL event receipt time through the real messages read', async () => {
   await n9m('n9m-received');
   await send({ events: [alarm('n9m-received', 20, { 'gnss.failure.alarm': true })] }, 30);
