@@ -1,6 +1,7 @@
 // One item from the library: watch it, name the story it tells, share it, or delete it.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useAccess } from '@/api/access';
 import { useLoad, useSend } from '@/api/hooks';
 import type { MediaItem, MediaRow } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
@@ -44,6 +45,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
   const rename = useSend('patch', '/v1/media/{id}');
   const drop = useSend('delete', '/v1/media/{id}');
   const link = useShareLink();
+  const access = useAccess();
   const title = mediaTitle(item);
 
   const save = async () => {
@@ -86,25 +88,27 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
           />
         ) : null}
       </Inset>
-      <Inset gap={SPACE.md}>
-        <Field
-          label="Name"
-          value={name}
-          onChangeText={setName}
-          placeholder="What this shows"
-          autoCapitalize="sentences"
-        />
-        <Button
-          label="Save name"
-          kind="tinted"
-          busy={rename.busy}
-          disabled={name.trim() === saved.trim()}
-          onPress={() => void save()}
-        />
-      </Inset>
+      {access.can('card.write') ? (
+        <Inset gap={SPACE.md}>
+          <Field
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            placeholder="What this shows"
+            autoCapitalize="sentences"
+          />
+          <Button
+            label="Save name"
+            kind="tinted"
+            busy={rename.busy}
+            disabled={name.trim() === saved.trim()}
+            onPress={() => void save()}
+          />
+        </Inset>
+      ) : null}
       <Group>
         <ListRow title="Recorded" value={dateTime(item.startedAt)} chevron={false} />
-        {shareable.length > 0 ? (
+        {shareable.length > 0 && access.can('media.share') ? (
           <ListRow
             title="Share a link"
             icon="link"
@@ -117,16 +121,18 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
             }
           />
         ) : null}
-        <ListRow
-          title="Delete"
-          icon="trash"
-          iconTone="danger"
-          tone="danger"
-          chevron={false}
-          onPress={remove}
-        />
+        {access.can('media.delete') ? (
+          <ListRow
+            title="Delete"
+            icon="trash"
+            iconTone="danger"
+            tone="danger"
+            chevron={false}
+            onPress={remove}
+          />
+        ) : null}
       </Group>
-      <Refusal inset>{rename.error ?? drop.error ?? link.error}</Refusal>
+      <Refusal inset>{rename.error ?? drop.error ?? link.error ?? access.error}</Refusal>
     </Page>
   );
 }
