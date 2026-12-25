@@ -34,20 +34,20 @@ it does not run iOS/Android or imply that pending work has completed.
 
 ## Evidence identity and responsibilities
 
-| ID | What is missing | Who supplies / must do | Rows it unblocks |
-| --- | --- | --- | --- |
-| R01 | One unmodified physical iPhone model, exact iOS build and source/app build identifier | Mobile/device operator: provision the device and identify the build | MAP through RAW |
-| R02 | One unmodified physical Android model, exact Android/OS build and source/app build identifier | Mobile/device operator and Android build owner | MAP through RAW |
-| R03 | Exact app/backend versions, fixture identifiers, independent video/screenshot and native logs | #655 runner, then #458 evidence owner | Every gate; keep commit/build with each receipt |
-| R04 | H264/H265 camera/batch samples, codec/profile details, PiP/background/Range protocols | Camera operator, #483, #484 and #465 owners | FILE, LIVE, CLIP, PIP |
-| R05 | File and document-provider test account/content paths, valid and invalid samples | #465/#494 owners and the relevant platform operator | FILE, DDD, RAW |
-| R06 | Public HTTPS install, app/site association hostnames, Android package/certificate details | Server/site operator and #487 owner | PASSKEY |
-| R07 | Physical iOS/Android authenticator and a test account whose password stays out of native UI | Device operator and account owner; no credential in this report | PASSKEY |
-| R08 | Untethered APNs/FCM/Expo lifecycle, exact provider build tokens held privately, locale fixtures | Backend/build and device owners of #498 | PUSH; no credentials requested here |
-| R09 | Company-card source executable/service, documented transport/messages, reader, card and PC/SC path | TachoSync/vendor integration owner and company's operator | COMPANY |
-| R10 | Company-card trace (valid/invalid commands/disconnect), file handoff and retention evidence | #497 owner with service/hardware operator | COMPANY |
-| R11 | Source-only fixture unit tests and explicit desktop-browser/list/paste fallbacks | #475/#476/#486/#487 component owners | Allows work, never device acceptance |
-| R12 | Code review of this source report, hosted probe route and frozen passing evidence | Native maintainers, #655/#458 in order | Gate, no assumed duration |
+| ID  | What is missing                                                                                    | Who supplies / must do                                              | Rows it unblocks                                |
+| --- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------- |
+| R01 | One unmodified physical iPhone model, exact iOS build and source/app build identifier              | Mobile/device operator: provision the device and identify the build | MAP through RAW                                 |
+| R02 | One unmodified physical Android model, exact Android/OS build and source/app build identifier      | Mobile/device operator and Android build owner                      | MAP through RAW                                 |
+| R03 | Exact app/backend versions, fixture identifiers, independent video/screenshot and native logs      | #655 runner, then #458 evidence owner                               | Every gate; keep commit/build with each receipt |
+| R04 | H264/H265 camera/batch samples, codec/profile details, PiP/background/Range protocols              | Camera operator, #483, #484 and #465 owners                         | FILE, LIVE, CLIP, PIP                           |
+| R05 | File and document-provider test account/content paths, valid and invalid samples                   | #465/#494 owners and the relevant platform operator                 | FILE, DDD, RAW                                  |
+| R06 | Public HTTPS install, app/site association hostnames, Android package/certificate details          | Server/site operator and #487 owner                                 | PASSKEY                                         |
+| R07 | Physical iOS/Android authenticator and a test account whose password stays out of native UI        | Device operator and account owner; no credential in this report     | PASSKEY                                         |
+| R08 | Untethered APNs/FCM/Expo lifecycle, exact provider build tokens held privately, locale fixtures    | Backend/build and device owners of #498                             | PUSH; no credentials requested here             |
+| R09 | Company-card source executable/service, documented transport/messages, reader, card and PC/SC path | TachoSync/vendor integration owner and company's operator           | COMPANY                                         |
+| R10 | Company-card trace (valid/invalid commands/disconnect), file handoff and retention evidence        | #497 owner with service/hardware operator                           | COMPANY                                         |
+| R11 | Source-only fixture unit tests and explicit desktop-browser/list/paste fallbacks                   | #475/#476/#486/#487 component owners                                | Allows work, never device acceptance            |
+| R12 | Code review of this source report, hosted probe route and frozen passing evidence                  | Native maintainers, #655/#458 in order                              | Gate, no assumed duration                       |
 
 Device input is not generic "someone with a phone": every row records model, OS build and app commit.
 For a blocked source build, #655 supplies the hosted runtime and unrelated provider sign-ins are not
@@ -73,32 +73,32 @@ changing implementation solely from a simulator.
 Every result below was inspected at source above. Every "missing/provider" column is required to
 change that particular row from blocked. These are repeatable test assignments, not observed results.
 
-| Row | Platform | Status | Verified source fact | Missing / must supply |
-| --- | --- | --- | --- | --- |
-| MAP | iOS | BLOCKED | #463: MapLibre layer/cluster/tap/render source; § maps | R01,R03: pan/zoom/rotate, cold/warm load, physical FPS/viewport/contrast/cluster evidence |
-| MAP | Android | BLOCKED | Same current MapLibre native surface; § maps | R02,R03: equivalent cold/warm map, viewport continuity, elevation and pin/cluster evidence |
-| FILE | iOS | BLOCKED | #465/#483/#494/#497/#500: no system file/document/save adapter; § file | R01,R03,R04,R05,R10: picker, byte inventory, Range, resume/cancel, exact cancel/reopen/protocol receipts |
-| FILE | Android | BLOCKED | Existing byte routes are HTTP responses, not phone persistence | R02,R03,R04,R05,R10: native picker/save access, exact file sizes/hash/lifecycle and media-player handoff |
-| LIVE | iOS | BLOCKED | #483/#484: manual open/stop/keepalive code; § live | R01,R03,R04: actual recording/offline/slow card, background stop/wait/reconnect and chunk completion |
-| LIVE | Android | BLOCKED | Current `useLive` switches with foreground and focus, but real stop latency is untested | R02,R03,R04: camera batches, playlist ranges, stopped channel response and policy for screen off |
-| CLIP | iOS | BLOCKED | #484: expo-video player wired; § playback | R01,R03,R04: H264/H265 sample identities, autoplay/error/idle/switch and transport-bar receipts |
-| CLIP | Android | BLOCKED | Same installed player, with sample files but no device decode log | R02,R03,R04: dedicated H264/H265 playback, rotation and refusal receipts; generic MP4 is not proof |
-| PIP | iOS | BLOCKED | #484: clips allow PiP only for non-audio; live allows it only with controls; § PiP | R01,R03,R04: native configuration, automatic/manual transition, containment and native pause/error logs |
-| PIP | Android | BLOCKED | No Android manifest/evidence is committed under current ignored native build output | R02,R03,R04: generated manifest, SDK/runtime hooks, toggling/background evidence and maintainers' OS policy |
-| PASSKEY | iOS | BLOCKED | #487: browser WebAuthn options/verify and mobile session exist; no native passkey client | R01,R03,R06,R07: RP origin/app association, credential conversion, registered credential and relogin |
-| PASSKEY | Android | BLOCKED | Server uses browser RP ID/origin; user verification stays a server-checked input | R02,R03,R06,R07: application ID association, origin adapter, physical authenticator and challenge replay tests |
-| ALERT_MSG | iOS | BLOCKED | #475/#476/#498: shared protocol decoding and virtual messages can proceed | R01,R03,R05 plus #475 fixtures: exact messages, two distinct raw id forms and card/export content evidence |
-| ALERT_MSG | Android | BLOCKED | No proof that real decoders ran on a physical phone | R02,R03,R05 plus #475/#476 fixtures: raw/canonical IDs, message text and private-frame evidence |
-| COMPANY | iOS | BLOCKED | #497: `/v1/tacho/sync` links/imports services; § company card | R01,R03,R09,R10: external company-card reader/service hardware bridge and traces, never an APDU guess |
-| COMPANY | Android | BLOCKED | No PC/SC/WebUSB/APDU/reader bridge found in the checked-out mobile source | R02,R03,R09,R10: vendor/driver/device inventory, attached card/reader, protocol transcript and failure cases |
-| DDD | iOS | BLOCKED | #494: typed list/upload/original APIs; § DDD | R01,R03,R05: system document access, original bytes, unit/card assignment, SHA-256 and exception/partial states |
-| DDD | Android | BLOCKED | An original download URL alone neither chooses a document nor persists bytes | R02,R03,R05: document provider identity/version, file destination, bytes/metadata and permission lifecycle |
-| DASH | iOS | BLOCKED | #474/#476: presets/aggregation/desktop UI sources may proceed; § dashboard | R01,R03,R04: physical chart/search/start-up/preset/wall-clock workloads and missing-cell states |
-| DASH | Android | BLOCKED | A browser desktop duration cannot prove an Android chart or energy load | R02,R03,R04: device FCP/aggregation grade, filtering, zoom, scan and off-screen/memory receipts |
-| PUSH | iOS | BLOCKED | #498: browser Web Push VAPID subscription, no native client; § push | R01,R03,R08: APNs/Expo build/permission token, foreground/background/terminated tap and localised content |
-| PUSH | Android | BLOCKED | Current web subscription is not an FCM device installation and carries no alarm text | R02,R03,R08: token/notification/access guards, cold-start/tap, revoked token, channel and localisation receipts |
-| EXPORT_DATA | iOS | BLOCKED | #500: raw message API is not an arbitrary complete selected-range export; § raw | R01,R03,R05: real scope/pagination/export URL, native id mapping, byte stream, disk/share and content checks |
-| EXPORT_DATA | Android | BLOCKED | No complete multi-page range/diff proof, native file writer or declared export schema | R02,R03,R05: two-unit fixture, message cardinality/timezone/duplicates, source/export comparison and file receipt |
+| Row         | Platform | Status  | Verified source fact                                                                     | Missing / must supply                                                                                             |
+| ----------- | -------- | ------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| MAP         | iOS      | BLOCKED | #463: MapLibre layer/cluster/tap/render source; § maps                                   | R01,R03: pan/zoom/rotate, cold/warm load, physical FPS/viewport/contrast/cluster evidence                         |
+| MAP         | Android  | BLOCKED | Same current MapLibre native surface; § maps                                             | R02,R03: equivalent cold/warm map, viewport continuity, elevation and pin/cluster evidence                        |
+| FILE        | iOS      | BLOCKED | #465/#483/#494/#497/#500: no system file/document/save adapter; § file                   | R01,R03,R04,R05,R10: picker, byte inventory, Range, resume/cancel, exact cancel/reopen/protocol receipts          |
+| FILE        | Android  | BLOCKED | Existing byte routes are HTTP responses, not phone persistence                           | R02,R03,R04,R05,R10: native picker/save access, exact file sizes/hash/lifecycle and media-player handoff          |
+| LIVE        | iOS      | BLOCKED | #483/#484: manual open/stop/keepalive code; § live                                       | R01,R03,R04: actual recording/offline/slow card, background stop/wait/reconnect and chunk completion              |
+| LIVE        | Android  | BLOCKED | Current `useLive` switches with foreground and focus, but real stop latency is untested  | R02,R03,R04: camera batches, playlist ranges, stopped channel response and policy for screen off                  |
+| CLIP        | iOS      | BLOCKED | #484: expo-video player wired; § playback                                                | R01,R03,R04: H264/H265 sample identities, autoplay/error/idle/switch and transport-bar receipts                   |
+| CLIP        | Android  | BLOCKED | Same installed player, with sample files but no device decode log                        | R02,R03,R04: dedicated H264/H265 playback, rotation and refusal receipts; generic MP4 is not proof                |
+| PIP         | iOS      | BLOCKED | #484: clips allow PiP only for non-audio; live allows it only with controls; § PiP       | R01,R03,R04: native configuration, automatic/manual transition, containment and native pause/error logs           |
+| PIP         | Android  | BLOCKED | No Android manifest/evidence is committed under current ignored native build output      | R02,R03,R04: generated manifest, SDK/runtime hooks, toggling/background evidence and maintainers' OS policy       |
+| PASSKEY     | iOS      | BLOCKED | #487: browser WebAuthn options/verify and mobile session exist; no native passkey client | R01,R03,R06,R07: RP origin/app association, credential conversion, registered credential and relogin              |
+| PASSKEY     | Android  | BLOCKED | Server uses browser RP ID/origin; user verification stays a server-checked input         | R02,R03,R06,R07: application ID association, origin adapter, physical authenticator and challenge replay tests    |
+| ALERT_MSG   | iOS      | BLOCKED | #475/#476/#498: shared protocol decoding and virtual messages can proceed                | R01,R03,R05 plus #475 fixtures: exact messages, two distinct raw id forms and card/export content evidence        |
+| ALERT_MSG   | Android  | BLOCKED | No proof that real decoders ran on a physical phone                                      | R02,R03,R05 plus #475/#476 fixtures: raw/canonical IDs, message text and private-frame evidence                   |
+| COMPANY     | iOS      | BLOCKED | #497: `/v1/tacho/sync` links/imports services; § company card                            | R01,R03,R09,R10: external company-card reader/service hardware bridge and traces, never an APDU guess             |
+| COMPANY     | Android  | BLOCKED | No PC/SC/WebUSB/APDU/reader bridge found in the checked-out mobile source                | R02,R03,R09,R10: vendor/driver/device inventory, attached card/reader, protocol transcript and failure cases      |
+| DDD         | iOS      | BLOCKED | #494: typed list/upload/original APIs; § DDD                                             | R01,R03,R05: system document access, original bytes, unit/card assignment, SHA-256 and exception/partial states   |
+| DDD         | Android  | BLOCKED | An original download URL alone neither chooses a document nor persists bytes             | R02,R03,R05: document provider identity/version, file destination, bytes/metadata and permission lifecycle        |
+| DASH        | iOS      | BLOCKED | #474/#476: presets/aggregation/desktop UI sources may proceed; § dashboard               | R01,R03,R04: physical chart/search/start-up/preset/wall-clock workloads and missing-cell states                   |
+| DASH        | Android  | BLOCKED | A browser desktop duration cannot prove an Android chart or energy load                  | R02,R03,R04: device FCP/aggregation grade, filtering, zoom, scan and off-screen/memory receipts                   |
+| PUSH        | iOS      | BLOCKED | #498: browser Web Push VAPID subscription, no native client; § push                      | R01,R03,R08: APNs/Expo build/permission token, foreground/background/terminated tap and localised content         |
+| PUSH        | Android  | BLOCKED | Current web subscription is not an FCM device installation and carries no alarm text     | R02,R03,R08: token/notification/access guards, cold-start/tap, revoked token, channel and localisation receipts   |
+| EXPORT_DATA | iOS      | BLOCKED | #500: raw message API is not an arbitrary complete selected-range export; § raw          | R01,R03,R05: real scope/pagination/export URL, native id mapping, byte stream, disk/share and content checks      |
+| EXPORT_DATA | Android  | BLOCKED | No complete multi-page range/diff proof, native file writer or declared export schema    | R02,R03,R05: two-unit fixture, message cardinality/timezone/duplicates, source/export comparison and file receipt |
 
 The table is not a list of "the code should work": it is the complete iOS/Android blocking inventory.
 All rows share the pending #655/#458 device-evidence route. Their suppliers and protocols cannot be
@@ -270,7 +270,7 @@ were read at the base commit. No need to introduce another map provider was esta
 ### Company card — #497: NO mobile company-card reader bridge found
 
 - Issue body directs me to the server's company-card route. The current [`/v1/tacho/sync`
-  route](../../../../apps/server/src/routes/tachoSync.ts) provides link/unlink/run/company discovery;
+route](../../../../apps/server/src/routes/tachoSync.ts) provides link/unlink/run/company discovery;
   [sync domain](../../../../apps/server/src/domain/tacho/sync.ts) imports existing remote driver/vehicle
   downloads as an archive. These are HTTP integration flows, not a PC/SC reader in the reviewer app.
 - Searches of current mobile/server/server-contract source found no PC/SC, WebUSB, APDU,
@@ -385,15 +385,15 @@ These names are evaluation candidates for their component owners, not acquired d
 of working native integrations. Versions are locked in base for existing libraries, Expo SDK 58 bundled
 versions for Expo candidates, or read-only NPM metadata for `react-native-passkeys@0.4.2`.
 
-| Candidate | Version / licence | Existing code it replaces or missing code it would supply | Disposition |
-| --- | --- | --- | --- |
-| `@maplibre/maplibre-react-native` | 11.5.2, MIT | Existing layer render/hit testing/camera, including palette sources | Retain for #463 probes; app-vs-library viewport/render phases still need measurement |
-| `expo-video` | 58.0.14, MIT; actual locked base version | Existing player/player props; not a file store or SD-range implementation | Retain; investigate #484 automatic PiP/insets/native support with #655, no replacement claim |
-| `expo-file-system` | SDK 58 bundled 58.0.16, MIT | No local file-storage abstraction currently; replacing opaque callers would add typed file adapter | Candidate for #465/#494/#497/#500; downloaded bytes/URI/hashes/permission must be tested |
-| `expo-sharing` | SDK 58 bundled 58.0.24, MIT | No local-byte share; existing `Share.share` URL flow stays distinct | Candidate for #465/#494/#500, not server share-link/permission validation replacement |
-| `expo-document-picker` | SDK 58 bundled 58.0.5, MIT | No file picker current; paste is #486's explicit text fallback | Candidate for #465-#494: test document provider identity, cancellation, copy/security scope |
-| `expo-notifications` | SDK 58 bundled 58.1.11, MIT | No native permission/token/channel/handler in current mobile | Candidate for #498 frontend only; native backend/provider contract R08 remains separate |
-| `react-native-passkeys` | Registry 0.4.2, MIT; Expo >=53/RN >=0.71 peers metadata | No mobile native passkey adapter currently; replaces hypothetical hand-built JSON/native bridge | Evaluate for #487 only after actual Android/iOS origin/association codebase contract is designed |
+| Candidate                         | Version / licence                                       | Existing code it replaces or missing code it would supply                                          | Disposition                                                                                      |
+| --------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `@maplibre/maplibre-react-native` | 11.5.2, MIT                                             | Existing layer render/hit testing/camera, including palette sources                                | Retain for #463 probes; app-vs-library viewport/render phases still need measurement             |
+| `expo-video`                      | 58.0.14, MIT; actual locked base version                | Existing player/player props; not a file store or SD-range implementation                          | Retain; investigate #484 automatic PiP/insets/native support with #655, no replacement claim     |
+| `expo-file-system`                | SDK 58 bundled 58.0.16, MIT                             | No local file-storage abstraction currently; replacing opaque callers would add typed file adapter | Candidate for #465/#494/#497/#500; downloaded bytes/URI/hashes/permission must be tested         |
+| `expo-sharing`                    | SDK 58 bundled 58.0.24, MIT                             | No local-byte share; existing `Share.share` URL flow stays distinct                                | Candidate for #465/#494/#500, not server share-link/permission validation replacement            |
+| `expo-document-picker`            | SDK 58 bundled 58.0.5, MIT                              | No file picker current; paste is #486's explicit text fallback                                     | Candidate for #465-#494: test document provider identity, cancellation, copy/security scope      |
+| `expo-notifications`              | SDK 58 bundled 58.1.11, MIT                             | No native permission/token/channel/handler in current mobile                                       | Candidate for #498 frontend only; native backend/provider contract R08 remains separate          |
+| `react-native-passkeys`           | Registry 0.4.2, MIT; Expo >=53/RN >=0.71 peers metadata | No mobile native passkey adapter currently; replaces hypothetical hand-built JSON/native bridge    | Evaluate for #487 only after actual Android/iOS origin/association codebase contract is designed |
 
 Pin and compatibility require frozen-lockfile diff plus native configuration review under #655, then
 target-device version receipt. A package with MIT licence is recommended for **consideration**, not
@@ -405,15 +405,15 @@ silently authorized to insert here. Keep the repository's composition/library re
 
 At source `af3916408f5d3fa4de641c688e9e30d660ba73fd`, using `~/.agents/bin/heavy-run` for validation:
 
-| Command | Result | What it can support |
-| --- | --- | --- |
-| `npm run contract:types` in `mobile` | PASS; generated typed schema | Current typed contract reading |
-| `npm run contract:check` in `mobile` | PASS; unchanged schema | No claimed future routes are baked into this report |
-| `npm run type-check` in `mobile` | PASS; clean | Current base compilation, unchanged by report |
-| `npm run lint` in `mobile` | PASS; 143 files, 0 errors/warnings | Static format/style/some types only |
-| `npm test -- --maxWorkers=2` | PASS after local locked Vite resolver workaround; 5 files/28 tests | Processor/API/pagination/map-style/session conditions only |
-| `node scripts/doc-paths.mjs` | PASS; documented paths exist | Document hygiene, not platform evidence |
-| `git diff --check` + tracked-blob audit | PASS on final evidence-only diff | Only scoped report, no mobile/server/gateway code change |
+| Command                                 | Result                                                             | What it can support                                        |
+| --------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `npm run contract:types` in `mobile`    | PASS; generated typed schema                                       | Current typed contract reading                             |
+| `npm run contract:check` in `mobile`    | PASS; unchanged schema                                             | No claimed future routes are baked into this report        |
+| `npm run type-check` in `mobile`        | PASS; clean                                                        | Current base compilation, unchanged by report              |
+| `npm run lint` in `mobile`              | PASS; 143 files, 0 errors/warnings                                 | Static format/style/some types only                        |
+| `npm test -- --maxWorkers=2`            | PASS after local locked Vite resolver workaround; 5 files/28 tests | Processor/API/pagination/map-style/session conditions only |
+| `node scripts/doc-paths.mjs`            | PASS; documented paths exist                                       | Document hygiene, not platform evidence                    |
+| `git diff --check` + tracked-blob audit | PASS on final evidence-only diff                                   | Only scoped report, no mobile/server/gateway code change   |
 
 The locked `vitest@5.1.2` package declared a Vite peer absent from `mobile/package.json`. Initial
 `npm test -- --maxWorkers=2` failed because `vite` was absent; a `NODE_PATH` retry failed ESM import.
@@ -426,12 +426,12 @@ actual fixture SHA-256 are stated. No full web/server/e2e run was needed for thi
 
 ### Platform evidence actually executed
 
-| Platform | Build record | Simulator | Device | Result |
-| --- | --- | --- | --- | --- |
-| iOS | No native build/device ID/runner | Not run; excluded from capability evidence | No physical device, OS build or logs | BLOCKED, R01/R03 |
-| Android | No native build/device ID/runner | Not run; excluded from capability evidence | No physical device, OS build or logs | BLOCKED, R02/R03 |
-| Chrome browser | Not run; relevant only to #467/#487 fallback | N/A | N/A | Unmeasured separate browser lane |
-| Company card | No named reader/service build | None allowed as proof | No reader/card/PCSC trace supplied | BLOCKED, R09/R10 |
+| Platform       | Build record                                 | Simulator                                  | Device                               | Result                           |
+| -------------- | -------------------------------------------- | ------------------------------------------ | ------------------------------------ | -------------------------------- |
+| iOS            | No native build/device ID/runner             | Not run; excluded from capability evidence | No physical device, OS build or logs | BLOCKED, R01/R03                 |
+| Android        | No native build/device ID/runner             | Not run; excluded from capability evidence | No physical device, OS build or logs | BLOCKED, R02/R03                 |
+| Chrome browser | Not run; relevant only to #467/#487 fallback | N/A                                        | N/A                                  | Unmeasured separate browser lane |
+| Company card   | No named reader/service build                | None allowed as proof                      | No reader/card/PCSC trace supplied   | BLOCKED, R09/R10                 |
 
 A source check passes source acceptance only. The logged 28 unit tests are unmodified baseline tests
 and were not rerun as evidence on a phone. Source-independent native hardware rows remain explicitly
