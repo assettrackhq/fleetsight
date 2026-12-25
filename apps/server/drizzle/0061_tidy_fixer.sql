@@ -1,0 +1,1 @@
+CREATE INDEX "event_n9m_sensor_read" ON "event" USING btree ("org_id","ident","occurred_at","id" collate "C") WHERE "event"."source" = 'n9m/105' and "event"."detail" ->> 'alarm.type' = '105';

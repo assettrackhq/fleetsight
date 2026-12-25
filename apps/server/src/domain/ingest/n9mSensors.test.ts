@@ -3,8 +3,10 @@
 import type { AlertBody, IngestBatch, IngestPosition } from '@routly/contract';
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { MomentBound } from './along.js';
 
 const { db } = await import('../../db/client.js');
+const { sensor, sensorChange } = await import('../../db/schema.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
 const { alert, alertFiring, event, organization, paramKeys, telemetry, vehicle, zone } =
   await import('../../db/schema.js');
@@ -18,7 +20,8 @@ const { HANDLERS } = await import('../../mcp/handlers.js');
 const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await import(
   '../../adapters/engine/index.js'
 );
-const { capturedWindow } = await import('./capturedPage.js');
+const { capturedWindow, capturedPage } = await import('./capturedPage.js');
+const { capturedInputs, lastCaptured } = await import('./capturedInputs.js');
 const { forwardMoments, readMoments, momentReader } = await import('./momentPages.js');
 const { compareMoments, momentCursor } = await import('./along.js');
 
@@ -1464,4 +1467,139 @@ it('keeps an arbitrarily numbered input live and during event-only replay', asyn
   await requestReplay('n9m-input-event', new Date(0));
   await drained('n9m-input-event', 35);
   expect(await readingOf('n9m-input-event', input.id)).toMatchObject({ raw: 1, state: 'On' });
+});
+
+it('keeps late alarms, falsy values and unknown details identical in latest and full history', async () => {
+  const ident = 'n9m-late-reading';
+  await n9m(ident);
+  await db.insert(sensor).values([
+    {
+      vehicleId: ident,
+      id: 'din1',
+      position: 100,
+      name: 'Digital one',
+      type: 'customDigital',
+      formula: 'din.1',
+      icon: 'dot',
+      shown: true,
+    },
+  ]);
+  const stored = (key: string, second: number, detail: unknown, received: number) =>
+    apply({
+      gateway: 'n9m-test',
+      sentAt: iso(received),
+      events: [{ ...alarm(ident, second, {}, key), receivedAt: iso(received), detail }],
+    } as IngestBatch);
+  await stored(
+    'first',
+    10,
+    {
+      'alarm.type': '105',
+      'din.1': false,
+      'ain.1': 0,
+      probe: 'captured',
+    },
+    10,
+  );
+  await stored('last', 50, { 'alarm.type': '105', 'din.1': 1, 'ain.1': 1 }, 50);
+  await stored('late', 30, { 'alarm.type': '105', 'din.1': 0, 'ain.1': 0, probe: 'late' }, 70);
+  await db.insert(sensorChange).values({
+    orgId: 'routly-core',
+    ident,
+    key: 'probe',
+    at: at(35),
+    value: false,
+  });
+  for (const [key, source, detail] of [
+    ['wrong-type', 'n9m/105', { 'alarm.type': true, 'din.1': true }],
+    ['null', 'n9m/105', null],
+    ['text', 'n9m/105', 'not an object'],
+    ['other-protocol', 'jt808/0200', { 'alarm.type': '105', 'din.1': true }],
+    ['wrong-source', 'n9m/106', { 'alarm.type': '105', 'din.1': true }],
+  ] as const)
+    await apply({
+      gateway: 'n9m-test',
+      sentAt: iso(60),
+      events: [{ ...alarm(ident, 60, {}, key), source, detail }],
+    } as IngestBatch);
+
+  const latest = (await capturedPage([{ ident, before: at(80) }], 2)).get(ident);
+  const selected = await db
+    .select({ key: event.key, id: event.id })
+    .from(event)
+    .where(eq(event.ident, ident));
+  const storedIds = new Map(selected.map((row) => [row.key.split(':').at(-1), row.id]));
+  const id = (key: string) => storedIds.get(key);
+  expect(latest?.map((row) => ({ id: row.id, at: row.at }))).toEqual([
+    { id: id('late'), at: at(30) },
+    { id: id('last'), at: at(50) },
+  ]);
+  const readEvents = (before: MomentBound | null = null) =>
+    capturedInputs([
+      {
+        ident,
+        from: new Date(0),
+        to: at(80),
+        before,
+        forward: true,
+        receivedBefore: at(80),
+        limit: 2,
+      },
+    ]);
+  const opening = await readEvents();
+  expect(opening.get(ident)?.map((row) => row.id)).toEqual([id('first'), id('late')]);
+  const cursorRow = opening.get(ident)?.[1];
+  if (!cursorRow) throw new Error('missing event page cursor');
+  const cursor = momentCursor(cursorRow);
+  expect((await readEvents(cursor)).get(ident)?.map((row) => row.id)).toEqual([id('last')]);
+  const snapshot = (await capturedWindow(ident, new Date(0), at(80), 20, at(60))).get(ident);
+  expect(snapshot?.map((row) => row.id)).toEqual([id('first'), id('last')]);
+  expect(await readingOf(ident, 'din1')).toMatchObject({ raw: 1, at: iso(50) });
+  // A calibrated sensor's number and an explicit historical zero are evidence, not null.
+  expect(
+    Object.fromEntries(await lastCaptured(ident, ['din.1', 'ain.1', 'unknown'], at(60))),
+  ).toEqual({ 'din.1': 1, 'ain.1': 1 });
+  expect(Object.fromEntries(await lastCaptured(ident, ['probe'], at(20)))).toEqual({
+    probe: 'captured',
+  });
+  expect(await lastCaptured(ident, ['probe'], at(40))).toEqual(new Map());
+});
+
+it('pages both telemetry bound shapes together through every coincident event', async () => {
+  const idents = ['n9m-mixed-paginate', 'n9m-deep-bound'];
+  const atTimes = [0, 10, 10, 30];
+  for (const ident of idents) {
+    await n9m(ident);
+    await send({ events: atTimes.map((second, n) => alarm(ident, second, {}, `${n}`)) }, 40);
+    await send({ positions: [position(ident, 10)] }, 50);
+  }
+  const read = momentReader((await import('./lookBack.js')).readPage);
+  const out = [] as [string, string | null, string][];
+  for (const [n, ident] of idents.entries()) {
+    let cursor: MomentBound | null = n === 0 ? null : at(40);
+    for (let page = 0; page < 6; page += 1) {
+      const rows = (await read([{ ident, before: cursor, captured: true }], 1)).get(ident) ?? [];
+      out.push(
+        ...rows.map((row): [string, string | null, string] => [
+          ident,
+          'captured' in row ? row.captured : null,
+          row.at.toISOString(),
+        ]),
+      );
+      const first = rows[0];
+      if (!first) break;
+      cursor = momentCursor(first);
+    }
+  }
+  expect(out).toEqual(
+    idents.flatMap((ident) => [
+      [ident, 'n9m/105', iso(30)],
+      [ident, 'n9m/105', iso(10)],
+      [ident, 'n9m/105', iso(10)],
+      [ident, null, iso(10)],
+      [ident, 'n9m/105', iso(0)],
+    ]),
+  );
+  const all = await readMoments([{ ident: idents[0]!, before: null }], 20);
+  expect(all.get(idents[0]!)?.length).toBe(5);
 });
