@@ -23,9 +23,12 @@ function useRoom(map: GlMap | null, covered: number): boolean {
     if (!map) return;
     const read = () => {
       const canvas = map.getCanvas();
+      // What --map-foot lifts the buttons by, in pixels.
+      const corner = map.getContainer().querySelector('.maplibregl-ctrl-bottom-right');
+      const foot = corner ? Number.parseFloat(getComputedStyle(corner).paddingBottom) : 0;
       setRoom(
         canvas.clientWidth >= SMALLEST &&
-          canvas.clientHeight >= SMALLEST &&
+          canvas.clientHeight - foot >= SMALLEST &&
           canvas.clientWidth - covered >= SMALLEST_FREE,
       );
     };

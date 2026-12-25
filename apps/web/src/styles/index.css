@@ -365,7 +365,7 @@
   height: 22px;
   color: var(--muted-foreground);
   background: none;
-  opacity: 0.6;
+  opacity: 0.8;
   transition: opacity 150ms;
 }
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:is(:hover, :focus-visible),
