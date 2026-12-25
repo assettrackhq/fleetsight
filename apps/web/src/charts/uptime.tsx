@@ -19,7 +19,7 @@ import { m } from '@/paraglide/messages.js';
 import { Nothing } from './parts';
 import { pivoted } from './pivot';
 import { type ChartStyle, hatchCss, useStyle } from './style';
-import { type Camera, type Cell as CellOf, cameras, type Health } from './uptime-model';
+import { type Camera, type Cell as CellOf, cameras, filmed, type Health } from './uptime-model';
 
 const CELL = {
   ok: 'var(--success)',
@@ -60,14 +60,15 @@ const GRID =
   'grid grid-cols-[minmax(9rem,12.5rem)_4.5rem_8rem_minmax(8rem,1fr)_4.5rem_8rem_7rem] items-center gap-x-3 px-3';
 
 export function Uptime({ result, field }: { result: ReportResult; field?: string }) {
-  const pivot = pivoted(result, field);
   const { data: fleet, error: fleetError } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
+  const units = fleet?.vehicles ?? [];
+  const pivot = pivoted(filmed(result, units), field);
   const [filter, setFilter] = useState<Filter>('all');
   if (!pivot || pivot.labels.length === 0)
     return <Nothing note={m.dashboards_empty_no_camera_days()} />;
   const rows = cameras(pivot);
+  const byName = new Map(units.map((one) => [one.name, one]));
   const count = (one: Health) => rows.filter((row) => row.health === one).length;
-  const byName = new Map((fleet?.vehicles ?? []).map((one) => [one.name, one]));
   const shown = ORDER.filter((one) => filter === 'all' || filter === one);
   const lastDay = pivot.bands.at(-1);
 

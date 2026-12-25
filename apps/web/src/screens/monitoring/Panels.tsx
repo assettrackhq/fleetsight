@@ -2,7 +2,6 @@ import type { Me, Media, SensorSeries, TrackPoint, Trip, Unit } from '@/api';
 import type { EventClock } from '@/components/domain/event';
 import type { Mark } from '@/components/domain/maps';
 import { toggled, usePicked } from '@/components/domain/timeline';
-import { hasCamera } from '@/domain/camera';
 import type { When } from '@/domain/period';
 import { DetailWindow } from './DetailWindow';
 import { type Dock, DockPane } from './dock';
@@ -132,7 +131,6 @@ export function UnitPanels({
                 id={eventId}
                 me={me}
                 narrow
-                camera={hasCamera(unit)}
                 onTrip={(ref) => {
                   onCursor(null);
                   set({ trip: ref.begin, event: null });

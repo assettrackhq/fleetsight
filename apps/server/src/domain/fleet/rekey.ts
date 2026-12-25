@@ -13,6 +13,7 @@ import {
   recording,
   sensorChange,
   telemetry,
+  type Vehicle,
   vehicle,
 } from '../../db/schema.js';
 import { lockKey } from '../core/index.js';
@@ -21,6 +22,37 @@ import type { UnitPatch } from './vehicles.js';
 /// What the patch sets once its ID is read for its protocol; or why it cannot; or that the ID is
 /// another unit's; or nothing when there is no such unit.
 export type Rekeyed = { set: UnitPatch } | { error: string } | 'taken' | undefined;
+
+/// What a new camera is given when nobody counts its channels.
+const NEW_CAMERA = 2;
+const isTracker = (protocol: string | null | undefined) =>
+  isDeviceProtocol(protocol) && !DEVICE_KINDS[protocol].camera;
+
+/// The cameras of a unit being added: none on a tracker, whatever was asked.
+export const camerasOfNew = (
+  protocol: string | null | undefined,
+  asked: number | null | undefined,
+): number | null => (isTracker(protocol) ? null : asked === undefined ? NEW_CAMERA : asked);
+
+/**
+ * The cameras a unit has once a patch is applied. A tracker has none, whatever the patch counts, and
+ * a unit whose device was heard to be one stays without until its type changes. A tracker made a
+ * camera gets what a new camera gets; a camera somebody set to none keeps none.
+ */
+export function camerasAfter(
+  unit: Pick<Vehicle, 'protocol' | 'expectedProtocol' | 'cameraChannels'>,
+  patch: Pick<UnitPatch, 'expectedProtocol' | 'cameraChannels'>,
+): number | null {
+  const { cameraChannels: had, protocol: heard, expectedProtocol: typed } = unit;
+  const to = patch.expectedProtocol;
+  const changes = to !== undefined && to !== typed;
+  const tracker = changes
+    ? isTracker(to)
+    : isTracker(typed ?? heard) || (isTracker(heard) && had === null);
+  if (tracker) return null;
+  if (patch.cameraChannels !== undefined) return patch.cameraChannels;
+  return changes && had === null && (isTracker(typed) || isTracker(heard)) ? NEW_CAMERA : had;
+}
 
 const identFor = (protocol: DeviceProtocol | null, typed: string) =>
   protocol ? deviceIdOf(protocol, typed) : { ident: typed.trim() };
@@ -119,16 +151,6 @@ export async function rekeyed(tx: Tx, id: string, patch: UnitPatch): Promise<Rek
   if ('error' in read) return { error: read.error };
   if (!read.ident) return { error: 'a unit needs a device number' };
   const set: UnitPatch = { ...patch, ident: read.ident };
-  // A tracker carries no camera, whatever the patch said; a device made a camera gets the two
-  // channels a new camera gets, unless the patch counts them.
-  if (isDeviceProtocol(patch.expectedProtocol) && !DEVICE_KINDS[patch.expectedProtocol].camera)
-    set.cameraChannels = null;
-  else if (
-    patch.expectedProtocol &&
-    patch.cameraChannels === undefined &&
-    unit.cameraChannels === null
-  )
-    set.cameraChannels = 2;
   if (read.ident === unit.ident) return { set };
 
   await lockKey(`unit-ident:${read.ident}`);

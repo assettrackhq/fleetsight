@@ -42,6 +42,26 @@ export function reasonsText(unit: Unit): string | null {
 /** A unit with a camera, online or not: one without it is offered no video. */
 export const hasCamera = (unit: Pick<Unit, 'cameraChannels'>) => unit.cameraChannels !== null;
 
+const OF_CAMERA: readonly string[] = ['storage', 'lensCovered'];
+
+/** A sensor of the camera itself, its card or its lens: nothing a unit without one has. */
+export const isCameraSensor = (sensor: { type: string }) => OF_CAMERA.includes(sensor.type);
+
+/** The unit's sensors as they are shown: without a camera, none of its card or lens. */
+export const sensorsOf = <S extends { type: string }>(
+  unit: Pick<Unit, 'cameraChannels'> | undefined,
+  sensors: S[],
+): S[] => (unit && !hasCamera(unit) ? sensors.filter((s) => !isCameraSensor(s)) : sensors);
+
+/** A unit's readings with the sensors that are shown of it; the same answer for a unit with a camera. */
+export const seriesOf = <T extends { sensors: { type: string }[] } | null | undefined>(
+  unit: Pick<Unit, 'cameraChannels'> | undefined,
+  series: T,
+): T =>
+  series && unit && !hasCamera(unit)
+    ? { ...series, sensors: sensorsOf(unit, series.sensors) }
+    : series;
+
 /** The state filter's value for the units whose camera needs looking at. */
 export const CAMERAS = 'cameras';
 

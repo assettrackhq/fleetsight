@@ -9,7 +9,8 @@ import {
   type TripNumber,
   type TripPatch,
 } from '@routly/contract';
-import { CHANNELS_MAX, parseChannels } from './channels.js';
+import { COUNT_REFUSED, cameraCount, parseChannels } from './channels.js';
+import { camerasOfNew } from './rekey.js';
 import {
   isUnitColor,
   isUnitIcon,
@@ -47,29 +48,17 @@ export function newUnitOf(raw: {
   const read = protocol ? deviceIdOf(protocol, ident) : deviceIdOfUnknownProtocol(ident);
   if ('error' in read) return { error: read.error, field: 'ident' };
   ident = read.ident;
-  const asked = raw.cameraChannels === undefined ? 2 : raw.cameraChannels;
-  const channels = protocol && !DEVICE_KINDS[protocol].camera ? null : asked;
-  const refused = channelsRefusal(channels);
-  if (refused) return refused;
+  const asked = raw.cameraChannels === undefined ? undefined : cameraCount(raw.cameraChannels);
+  if (asked === undefined && raw.cameraChannels !== undefined)
+    return { error: COUNT_REFUSED, field: 'channels' };
   return {
     name,
     ident,
     plate: text(raw.plate),
     model: text(raw.model),
-    cameraChannels: channels as number | null,
+    cameraChannels: camerasOfNew(protocol, asked),
     ...(protocol ? { expectedProtocol: protocol } : {}),
   };
-}
-
-function channelsRefusal(channels: unknown): UnitRefusal | null {
-  if (
-    channels === null ||
-    (Number.isInteger(channels) &&
-      (channels as number) >= 1 &&
-      (channels as number) <= CHANNELS_MAX)
-  )
-    return null;
-  return { error: `channels must be a whole number from 1 to ${CHANNELS_MAX}`, field: 'channels' };
 }
 
 export function unitPatchOf(raw: {
@@ -100,9 +89,9 @@ export function unitPatchOf(raw: {
   }
   if (typeof raw.model === 'string') patch.model = raw.model.trim();
   if (raw.cameraChannels !== undefined) {
-    const refused = channelsRefusal(raw.cameraChannels);
-    if (refused) return refused;
-    patch.cameraChannels = raw.cameraChannels as number | null;
+    const count = cameraCount(raw.cameraChannels);
+    if (count === undefined) return { error: COUNT_REFUSED, field: 'channels' };
+    patch.cameraChannels = count;
   }
   if (typeof raw.name === 'string') patch.name = raw.name;
   if (typeof raw.plate === 'string') patch.plate = raw.plate;

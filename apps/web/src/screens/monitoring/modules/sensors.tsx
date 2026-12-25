@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { type Sensors, type Unit, useLoad, type VinInfo } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { Loading } from '@/components/domain/modules/parts.js';
@@ -5,19 +6,19 @@ import { SensorValue } from '@/components/domain/sensors/look';
 import { Fact } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
+import { sensorsOf } from '@/domain/camera';
 import { sensorText } from '@/domain/measure';
 import { dist, hours } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
-export function SensorsModule({
+/** The unit's latest readings, with what stands in for them while they load, fail or are none. */
+function Readings({
   unit,
-  picked,
-  onSensor,
+  children,
 }: {
   unit: Unit;
-  picked: string[];
-  onSensor: (key: string) => void;
+  children: (sensors: Sensors['sensors']) => ReactNode;
 }) {
   const { data, error } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, POLL_MS.steady);
   if (!data)
@@ -28,7 +29,8 @@ export function SensorsModule({
     ) : (
       <Loading n={5} />
     );
-  if (data.sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
+  const sensors = sensorsOf(unit, data.sensors);
+  if (sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
   return (
     <>
       {error ? (
@@ -36,71 +38,76 @@ export function SensorsModule({
           <Problem error={error} />
         </div>
       ) : null}
-      <ul className="text-body">
-        {data.sensors.map((sensor) => (
-          <li
-            key={sensor.key}
-            className={cn(
-              'flex items-center border-b border-border/60 transition-colors last:border-b-0',
-              picked.includes(sensor.key) ? 'bg-accent/10' : 'hover:bg-muted',
-            )}
-          >
-            {/* A click charts it; picked reads as a tint, with no mark that pushes the name along. */}
-            <button
-              type="button"
-              onClick={() => onSensor(sensor.key)}
-              aria-pressed={picked.includes(sensor.key)}
-              className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-2 text-left"
-            >
-              <span
-                className={cn(
-                  'shrink-0',
-                  picked.includes(sensor.key)
-                    ? 'font-medium text-foreground'
-                    : 'text-muted-foreground',
-                )}
-              >
-                {sensor.label}
-              </span>
-              <SensorValue reading={sensor} />
-            </button>
-          </li>
-        ))}
-      </ul>
+      {children(sensors)}
     </>
+  );
+}
+
+export function SensorsModule({
+  unit,
+  picked,
+  onSensor,
+}: {
+  unit: Unit;
+  picked: string[];
+  onSensor: (key: string) => void;
+}) {
+  return (
+    <Readings unit={unit}>
+      {(sensors) => (
+        <ul className="text-body">
+          {sensors.map((sensor) => (
+            <li
+              key={sensor.key}
+              className={cn(
+                'flex items-center border-b border-border/60 transition-colors last:border-b-0',
+                picked.includes(sensor.key) ? 'bg-accent/10' : 'hover:bg-muted',
+              )}
+            >
+              {/* A click charts it; picked reads as a tint, with no mark that pushes the name along. */}
+              <button
+                type="button"
+                onClick={() => onSensor(sensor.key)}
+                aria-pressed={picked.includes(sensor.key)}
+                className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-2 text-left"
+              >
+                <span
+                  className={cn(
+                    'shrink-0',
+                    picked.includes(sensor.key)
+                      ? 'font-medium text-foreground'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {sensor.label}
+                </span>
+                <SensorValue reading={sensor} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Readings>
   );
 }
 
 /** Every reading as a plain row, each value copying as it reads. */
 export function SensorFacts({ unit }: { unit: Unit }) {
-  const { data, error } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, POLL_MS.steady);
-  if (!data)
-    return error ? (
-      <div className="px-4 py-2">
-        <Problem error={error} />
-      </div>
-    ) : (
-      <Loading n={5} />
-    );
-  if (data.sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
   return (
-    <>
-      {error ? (
-        <div className="px-4 py-2">
-          <Problem error={error} />
-        </div>
-      ) : null}
-      <dl className="text-body">
-        {data.sensors.map((sensor) => (
-          <Fact
-            key={sensor.key}
-            label={sensor.label}
-            value={<SensorValue reading={sensor} />}
-            copy={sensor.state ?? sensorText(sensor.raw, sensor.unit, sensor.value, sensor.type)}
-          />
-        ))}
-      </dl>
-    </>
+    <Readings unit={unit}>
+      {(sensors) => (
+        <dl className="text-body">
+          {sensors.map((sensor) => (
+            <Fact
+              key={sensor.key}
+              label={sensor.label}
+              value={<SensorValue reading={sensor} />}
+              copy={sensor.state ?? sensorText(sensor.raw, sensor.unit, sensor.value, sensor.type)}
+            />
+          ))}
+        </dl>
+      )}
+    </Readings>
   );
 }
 

@@ -109,3 +109,12 @@ describe('a unit that speaks a protocol it was not added as', () => {
     expect(protocolMismatch({ expectedProtocol: 'jt808', protocol: 'howen' })).toContain('Howen');
   });
 });
+
+it('offers 0 cameras and shows it as chosen, not as two', () => {
+  const chosen = (cameraChannels: number) =>
+    panel({ ...BLANK, protocol: 'jt808', cameraChannels }).match(
+      /aria-(?:pressed|checked|selected)="true"[^>]*>(?:<[^>]*>)*(\d)</,
+    )?.[1];
+  expect(chosen(0)).toBe('0');
+  expect(chosen(2)).toBe('2');
+});

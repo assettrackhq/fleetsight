@@ -1,7 +1,7 @@
 // A unit without a camera in Monitoring: never offered for video, whatever the address asks, while
 // a unit with one keeps all of it. The demo fleet is all cameras, so its answer is changed here.
 import { expect, type Page, test } from '@playwright/test';
-import type { Units } from '@routly/contract';
+import type { EventDetails, EventPage, Units } from '@routly/contract';
 import { read } from './read.ts';
 
 type Fleet = Record<'tracker' | 'camera' | 'quiet', Units['vehicles'][number]>;
@@ -98,4 +98,30 @@ test('rows arranged on a card without video keep it for the other units', async 
 
   await page.goto(`/?unit=${camera.id}`);
   await expect(rows).toHaveText([/^Timeline/, /^Video/]);
+});
+
+test("a unit without a camera says nothing of one on its page and on its task's", async ({
+  page,
+}) => {
+  const { tracker, camera } = await fleet(page);
+  for (const one of [tracker, camera])
+    await page.route(`**/v1/vehicles/${one.id}`, (route) => route.fulfill({ json: one }));
+  const link = page.getByRole('heading', { level: 1 }).getByRole('img', { name: 'Connected' });
+  await page.goto(`/units/${camera.id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(camera.name);
+  await expect(link).toBeVisible();
+  await page.goto(`/units/${tracker.id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(tracker.name);
+  await expect(link).toHaveCount(0);
+
+  // Its task keeps the map of where it happened.
+  const { events } = await read<EventPage>(page, `/v1/events?unit=${tracker.id}`);
+  const id = events[0]?.event.id;
+  const task = await read<EventDetails>(page, `/v1/events/${id}`);
+  await page.route(`**/v1/events/${id}`, (route) =>
+    route.fulfill({ json: { ...task, media: [] } }),
+  );
+  await page.goto(`/events/${id}`);
+  await expect(page.getByRole('region', { name: 'Map' }).first()).toBeVisible();
+  await expect(page.getByText('No footage for this event.')).toHaveCount(0);
 });

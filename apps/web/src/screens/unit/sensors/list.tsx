@@ -24,6 +24,7 @@ import { FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { MoreMenu } from '@/components/ui/menu';
 import { RowSection } from '@/components/ui/setting-rows';
 import { useRowClass } from '@/components/ui/setting-rows/base';
+import { hasCamera, sensorsOf } from '@/domain/camera';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { type AddChoice, addChoices, choiceName, draftOf } from './add';
@@ -126,6 +127,7 @@ export function SensorsSection({
     others: (defs ?? []).filter((s) => s.id !== shown?.id),
     parameters,
     channels: unit.channels,
+    camera: hasCamera(unit),
     mayWrite,
   };
   const panel = shown ? (
@@ -159,6 +161,7 @@ export function SensorsSection({
     mayWrite && defs && !failed ? (
       <AddSensorMenu
         have={defs.map((s) => s.type)}
+        camera={hasCamera(unit)}
         onPick={(c) => setOpen({ draft: draftOf(c), n: Date.now() })}
       />
     ) : null;
@@ -182,7 +185,7 @@ export function SensorsSection({
                   onFollow={(id) => void follow(id)}
                 />
               ) : null}
-              {(defs ?? []).map((s) => (
+              {sensorsOf(unit, defs ?? []).map((s) => (
                 <SensorRow
                   key={s.id}
                   sensor={s}
@@ -208,10 +211,13 @@ export function SensorsSection({
 /** Every type and preset, a type a unit holds one of greyed once `have` holds it. */
 export function AddSensorMenu({
   have,
+  camera = true,
   onPick,
   defaultOpen = false,
 }: {
   have: SensorKind[];
+  /** False for a unit without one: no type that reads its card or lens. */
+  camera?: boolean;
   onPick: (choice: AddChoice) => void;
   defaultOpen?: boolean;
 }) {
@@ -224,7 +230,7 @@ export function AddSensorMenu({
           {m.unit_button_add_sensor()}
         </Button>
       }
-      items={addChoices(have).map((c) => {
+      items={addChoices(have, camera).map((c) => {
         const Glyph = sensorGlyph(c.icon);
         return {
           label: choiceName(c),

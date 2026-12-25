@@ -16,13 +16,14 @@ import { Button } from '@/components/ui/button';
 import { CopyField, CopyHint } from '@/components/ui/copy';
 import { Marquee } from '@/components/ui/marquee';
 import { Problem } from '@/components/ui/notice';
+import { hasCamera, isCameraSensor } from '@/domain/camera';
 import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { ghostStyle, useDrag } from '../events/drag';
 import { ChipPicker } from './ChipPicker';
-import { type Chip, chipsOf, dropChip, isSeparator, shiftChip, tidy } from './chips';
+import { type Chip, chipOfSensor, chipsOf, dropChip, isSeparator, shiftChip, tidy } from './chips';
 
 const CELL = 'flex min-w-0 items-center gap-1 rounded-md bg-muted/60 px-2 py-1 text-label';
 // An icon keeps its size and its value gives way; a sensor's name gives way to its value.
@@ -67,7 +68,11 @@ export function CardChips({
     POLL_MS.steady,
   );
   const known = sensors?.sensors ?? [];
-  const picked = chipsOf(chips, known);
+  // The chips are one set for every unit: editing keeps them all, or a move would lose its place.
+  const ofCamera = new Set(
+    hasCamera(unit) || editing ? [] : known.filter(isCameraSensor).map((s) => chipOfSensor(s.key)),
+  );
+  const picked = chipsOf(chips, known).filter((c) => !ofCamera.has(c.key));
   // One read of today's trips for every trip chip, and none while no trip chip is picked.
   const today = ofDay(todayYmd());
   const { data: day, error: dayError } = useLoad<Trips>(

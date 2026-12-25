@@ -15,12 +15,13 @@ export type Draft = {
   name: string;
   plate: string;
   ident: string;
-  cameraChannels: number | null;
+  /// 0 for no camera; a tracker has none whatever stands here.
+  cameraChannels: number;
   /// Unpicked while the first step is up.
   protocol?: UnitProtocol;
 };
 
-const CHANNELS = [1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }));
+const CHANNELS = [0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }));
 
 export function NewUnitPanel({
   draft,
@@ -72,15 +73,7 @@ export function NewUnitPanel({
       }
     >
       {!draft.protocol || !kind ? (
-        <ProtocolStep
-          onPick={(protocol) =>
-            onDraft({
-              ...draft,
-              protocol,
-              cameraChannels: DEVICE_KINDS[protocol].camera ? (draft.cameraChannels ?? 2) : null,
-            })
-          }
-        />
+        <ProtocolStep onPick={(protocol) => onDraft({ ...draft, protocol })} />
       ) : (
         <>
           <RowGroup title={m.common_term_unit()}>
@@ -119,7 +112,7 @@ export function NewUnitPanel({
                 icon={Video}
                 label={m.common_term_channels()}
                 options={CHANNELS}
-                value={String(draft.cameraChannels ?? 2)}
+                value={String(draft.cameraChannels)}
                 onChange={(n) => onDraft({ ...draft, cameraChannels: Number(n) })}
               />
             ) : null}

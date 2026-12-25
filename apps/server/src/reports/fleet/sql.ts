@@ -273,7 +273,7 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
       const only = ids.length > 0 ? `where id in (${marks(ids)})` : '';
       const [rows, groups] = await Promise.all([
         query(
-          `select id, name, plate, model, camera_sd, camera_obstructed, camera_online, speed_kmh,
+          `select id, name, plate, model, camera_channels, camera_sd, camera_obstructed, camera_online, speed_kmh,
               coalesce(mileage_km, odometer_km) as odometer_km, ${ms('last_seen_at')} as last_seen_at, camera_lost_channels,
               ${ms('camera_last_active_at')} as last_active_at, ${ms('camera_sd_since')} as sd_since,
               ${ms('camera_obstructed_since')} as obstructed_since, camera_lost_since,
@@ -319,14 +319,19 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
           attrs: {
             plate: row.plate,
             type: row.model,
-            sd: sensed.cameraSd,
-            obstructed: sensed.cameraObstructed ? 'yes' : 'no',
-            online: row.camera_online ? 'yes' : 'no',
+            /// Left blank for a unit without a camera.
+            ...(row.camera_channels == null
+              ? {}
+              : {
+                  sd: sensed.cameraSd,
+                  obstructed: sensed.cameraObstructed ? 'yes' : 'no',
+                  online: row.camera_online ? 'yes' : 'no',
+                  cameraStatus: camera.status,
+                  cameraReason: camera.reasons[0]?.code ?? '',
+                }),
             speedKmh: row.speed_kmh,
             odometerKm: row.odometer_km,
             ...(row.last_seen_at == null ? {} : { lastSeen: Number(row.last_seen_at) }),
-            cameraStatus: camera.status,
-            cameraReason: camera.reasons[0]?.code ?? '',
             unitGroup: groupsOf.get(String(row.id)) ?? [],
           },
         };

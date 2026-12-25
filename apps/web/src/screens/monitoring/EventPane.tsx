@@ -7,7 +7,6 @@ import {
   EVENT_REFRESH_MS,
   EventBody,
   EventTitle,
-  hasFootage,
   SectionsMenu,
   useEventSections,
 } from '@/components/domain/event';
@@ -16,7 +15,6 @@ import { buttonStyles } from '@/components/ui/button';
 import { FailedState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
-import { mergeShown } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 
 export function EventPane({
@@ -25,7 +23,6 @@ export function EventPane({
   onClose,
   onTrip,
   narrow = false,
-  camera = true,
   className,
 }: {
   id: string;
@@ -37,16 +34,13 @@ export function EventPane({
    * happened; at full screen it covers that map, so the card shows its own.
    */
   narrow?: boolean;
-  /** False for a unit without a camera: no video part, unless footage was kept with the event. */
-  camera?: boolean;
   className?: string;
 }) {
   const { data, error, reload } = useLoad<EventDetails>(`/events/${id}`, EVENT_REFRESH_MS);
   const download = data && can(me, 'media.download') ? `/v1/events/${data.event.id}/package` : null;
-  const [stored, setStored] = useEventSections();
-  const filmed = camera || (data !== null && hasFootage(data.media));
-  const sections = filmed ? stored : stored.filter((s) => s.key !== 'video');
   const full = useSearchParams()[0].get('full') === 'card';
+  const mapBeside = narrow && !full;
+  const sections = useEventSections(data, mapBeside);
   return (
     <Panel
       title={data ? <EventTitle data={data} /> : m.common_term_event()}
@@ -68,8 +62,7 @@ export function EventPane({
       }
       menu={
         <SectionsMenu
-          sections={sections}
-          onChange={(next) => setStored(mergeShown(stored, next))}
+          {...sections}
           items={
             download && narrow
               ? [
@@ -98,8 +91,8 @@ export function EventPane({
               me={me}
               reload={reload}
               onTrip={onTrip}
-              mapBeside={narrow && !full}
-              sections={sections}
+              mapBeside={mapBeside}
+              sections={sections.sections}
             />
           </div>
         </>

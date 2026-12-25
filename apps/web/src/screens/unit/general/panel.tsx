@@ -12,7 +12,7 @@ import { fresh, sized, titleOf, useTemplateNames } from './cards';
 import { configOf, sourceOf, sourcesIn } from './data';
 import { charted } from './data/custom-panel';
 import { type Config, picked, type Scope, SHOW_LABEL, type Show, showsIn } from './data/model';
-import { FieldsPicker } from './fields';
+import { FieldsPicker, keptFields } from './fields';
 import { fits, pin, type Spot } from './layout';
 import { SHOW_ICON } from './shows';
 import type { Card } from './views';
@@ -31,7 +31,8 @@ function Rows({
   onChange: (config: Config) => void;
 }) {
   const source = sourceOf(config.data);
-  const fields = source.useFields(scope);
+  const every = source.useFields(scope);
+  const fields = every.filter((f) => !f.hidden);
   const onlys = source.useOnly?.(scope) ?? [];
   const set = (patch: Partial<Config>) => onChange({ ...config, ...patch });
   // A chart the report engine answers is shown only to a role that may ask it; sensors answer here.
@@ -104,7 +105,7 @@ function Rows({
               <FieldsPicker
                 all={fields}
                 picked={config.fields}
-                onChange={(f) => set({ fields: f })}
+                onChange={(f) => set({ fields: keptFields(every, config.fields, f) })}
               />
             )}
           </MenuRow>

@@ -315,3 +315,81 @@ describe('an import that names each device’s protocol', () => {
     expect(recorder).toMatchObject({ expectedProtocol: 'n9m', cameraChannels: 2 });
   });
 });
+
+describe('the number of cameras', () => {
+  const add = async (body: Record<string, unknown>) =>
+    (await (await send('POST', '/vehicles', body)).json()) as Made;
+  const change = async (id: string, body: Record<string, unknown>) =>
+    (await (await send('PATCH', `/vehicles/${id}`, body)).json()) as Made;
+  const row = async (id: string) =>
+    (await db.select().from(vehicle).where(eq(vehicle.id, id)))[0]?.cameraChannels;
+
+  it('stores 0 as no camera, for a new unit and a changed one', async () => {
+    const made = await add({ name: 'C1', ident: '77000001', protocol: 'jt808', cameraChannels: 0 });
+    expect(made.cameraChannels).toBeNull();
+    expect(await row(made.id)).toBeNull();
+
+    expect((await change(made.id, { cameraChannels: 3 })).cameraChannels).toBe(3);
+    expect((await change(made.id, { cameraChannels: 0 })).cameraChannels).toBeNull();
+    expect(await row(made.id)).toBeNull();
+  });
+
+  it('refuses a count it cannot hold, naming 0 to 16', async () => {
+    for (const cameraChannels of [-1, 17, 1.5, '2']) {
+      const res = await send('POST', '/vehicles', {
+        name: 'C2',
+        ident: '77000002',
+        cameraChannels,
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        'channels must be a whole number from 0 to 16',
+      );
+    }
+  });
+
+  it('keeps 0 through a change that names the type the unit already has', async () => {
+    const made = await add({ name: 'C3', ident: '77000003', protocol: 'jt808', cameraChannels: 0 });
+    expect((await change(made.id, { protocol: 'jt808' })).cameraChannels).toBeNull();
+    expect(
+      (await change(made.id, { protocol: 'jt808', ident: '77000033' })).cameraChannels,
+    ).toBeNull();
+  });
+
+  it('keeps 0 when one camera is swapped for another', async () => {
+    const made = await add({ name: 'C4', ident: '77000004', protocol: 'jt808', cameraChannels: 0 });
+    const swapped = await change(made.id, { protocol: 'n9m', ident: '00D204C777' });
+    expect(swapped).toMatchObject({ expectedProtocol: 'n9m', cameraChannels: null });
+  });
+
+  it('gives a tracker no camera, whatever count is sent', async () => {
+    const ident = '356789012340777';
+    const made = await add({ name: 'C5', ident, protocol: 'teltonika', cameraChannels: 4 });
+    expect(made.cameraChannels).toBeNull();
+    expect((await change(made.id, { cameraChannels: 4 })).cameraChannels).toBeNull();
+    const again = await change(made.id, { ident: '356789012340778', cameraChannels: 4 });
+    expect(again.cameraChannels).toBeNull();
+  });
+
+  it('gives none to a unit whose device was heard speaking Teltonika', async () => {
+    await db
+      .insert(vehicle)
+      .values({ id: 'heard', ident: '77000006', name: 'C6', protocol: 'teltonika' });
+    await db.update(vehicle).set({ cameraChannels: null }).where(eq(vehicle.id, 'heard'));
+    expect((await change('heard', { cameraChannels: 2 })).cameraChannels).toBeNull();
+  });
+
+  it('takes a count for the camera that replaces a tracker, before it dials in', async () => {
+    await db.insert(vehicle).values({
+      id: 'swapped',
+      ident: '356789012340779',
+      name: 'C7',
+      protocol: 'teltonika',
+      expectedProtocol: 'teltonika',
+      cameraChannels: null,
+    });
+    const camera = await change('swapped', { protocol: 'jt808', ident: '77000007' });
+    expect(camera.cameraChannels).toBe(2);
+    expect((await change('swapped', { cameraChannels: 4 })).cameraChannels).toBe(4);
+  });
+});

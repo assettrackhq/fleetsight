@@ -16,7 +16,11 @@ export const unitImportRow = z
     name: z.string().optional().describe('The plate, then the ident, when absent.'),
     plate: z.string().optional(),
     model: z.string().optional(),
-    cameraChannels: z.number().int().optional().describe('1 to 16; 2 for a new unit when absent.'),
+    cameraChannels: z
+      .number()
+      .int()
+      .optional()
+      .describe('0 to 16; 0 for no camera; 2 for a new unit when absent.'),
     group: z.string().optional().describe('A group by name, made when there is none yet.'),
   })
   .meta({ id: 'UnitImportRow' });

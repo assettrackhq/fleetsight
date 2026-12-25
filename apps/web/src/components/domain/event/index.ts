@@ -5,7 +5,7 @@
 export { Footage } from './footage';
 export { TripPurpose } from './purpose';
 export { SectionsMenu, useEventSections } from './sections';
-export { EventActions, EventBody, EventTitle, hasFootage } from './view';
+export { EventActions, EventBody, EventTitle } from './view';
 export {
   EVENT_REFRESH_MS,
   type EventClock,

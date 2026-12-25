@@ -44,3 +44,9 @@ describe('parseList', () => {
     });
   });
 });
+
+it('reads 0 cameras as a count, and an empty cell as none given', () => {
+  expect(parseList('ident,channels\ncam-1,0\ncam-2,\ncam-3,  ')).toEqual({
+    rows: [{ ident: 'cam-1', cameraChannels: 0 }, { ident: 'cam-2' }, { ident: 'cam-3' }],
+  });
+});

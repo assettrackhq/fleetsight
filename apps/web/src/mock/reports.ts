@@ -38,11 +38,15 @@ const labelOf = (template: ReportTemplate, key: string) =>
 /// Blank, as on an install that asks no weather service.
 const WEATHER = new Set(['temperatureC', 'precipitationMm', 'iceRisk']);
 
+/// Blank for a unit without a camera.
+const CAMERA = new Set(['sd', 'cameraStatus', 'cameraReason', 'obstructed', 'online']);
+
 /** A cell the grouped answer did not fill: the unit's own facts, a share, a time, or a number. */
 function cell(template: ReportTemplate, key: string, row: Row, seed: string): string | number {
   const unit = fleet.find((one) => one.name === row.unit || one.name === row.unitId);
   if (key === 'unit') return String(row.unitId ?? unit?.name ?? fleet[0]?.name ?? '');
   if (key === 'plate') return unit?.plate ?? '';
+  if (unit?.cameraChannels === null && CAMERA.has(key)) return '';
   if (key === 'sd') return unit?.cameraSd ?? 'ok';
   if (key === 'cameraStatus') return unit?.cameraHealth.status ?? 'working';
   if (key === 'cameraReason') return unit?.cameraHealth.reasons[0]?.code ?? '';

@@ -752,6 +752,26 @@ it('camera health: clips, bytes, card state and the quiet hours', async () => {
   expect(row.lastSeen).toBe('2026-05-01 09:30');
 });
 
+it('leaves the camera of a unit without one blank', async () => {
+  await addVehicle('v-bare', 'Bare Van', {
+    cameraChannels: null,
+    cameraSd: 'failing',
+    cameraObstructed: true,
+    lastSeenAt: new Date('2026-05-01T09:30:00.000Z'),
+  });
+  const result = await run({
+    ...base,
+    template: 'camera_health',
+    from: '2026-05-01',
+    to: '2026-05-01',
+    unitIds: ['v-bare'],
+  });
+  const row = result.rows[0]!;
+  for (const key of ['sd', 'obstructed', 'cameraStatus', 'cameraReason'])
+    expect(row[key] ?? '', key).toBe('');
+  expect(row.lastSeen).toBe('2026-05-01 09:30');
+});
+
 it('utilization by day: a day column and one row per unit per day', async () => {
   await addVehicle('v-day-a', 'Day A');
   await addVehicle('v-day-b', 'Day B');

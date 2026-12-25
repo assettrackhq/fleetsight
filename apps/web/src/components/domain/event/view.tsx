@@ -29,6 +29,7 @@ import {
   MapPin,
   Radio,
   Route,
+  Satellite,
   Video,
 } from '@/components/icons';
 import { useGo } from '@/components/nav';
@@ -45,7 +46,7 @@ import { m } from '@/paraglide/messages.js';
 import { Assignee } from './assignee';
 import { EventFootage } from './footage';
 import { PlaceChip } from './place';
-import { SectionLayout, type Shown } from './sections';
+import { hasFootage, isBare, SectionLayout, type Shown } from './sections';
 import { CardTabs, mark, rich } from './tabs';
 import { WeatherLine } from './weather';
 import { endedAtOf, useEventClock } from './window';
@@ -106,6 +107,7 @@ export function EventBody({
   const clock = useEventClock();
   const unit = units?.vehicles.find((u) => u.id === data.event.vehicleId) ?? null;
   const filmed = hasFootage(data.media);
+  const bare = isBare(unit, data.media);
   const [map, setMap] = useState(
     () => !data.media.some((media) => media.kind === 'clip' && media.status === 'ready'),
   );
@@ -137,9 +139,10 @@ export function EventBody({
               onChange={reload}
               onMap={mapBeside ? undefined : () => setMap(true)}
               onTrip={toTrip}
-              names={cameras(data, unit)}
+              names={bare ? [] : cameras(data, unit)}
             />
           }
+          bare={bare}
           sections={sections
             .filter((s) => s.on)
             .map(({ key }) => ({
@@ -147,7 +150,7 @@ export function EventBody({
               node:
                 key === 'video' ? (
                   <>
-                    {filmed ? null : (
+                    {filmed || bare ? null : (
                       <p className="mb-2 text-body text-muted-foreground">
                         {m.events_text_no_footage()}
                       </p>
@@ -157,7 +160,7 @@ export function EventBody({
                 ) : key === 'activity' ? (
                   <CardTabs
                     thread={data.thread}
-                    origin={<Origin data={data} />}
+                    origin={<Origin data={data} bare={bare} />}
                     me={me}
                     post={(body) => api.post(`/events/${event.id}/comments`, { body })}
                     onChange={reload}
@@ -173,15 +176,6 @@ export function EventBody({
   );
 }
 
-/** A ready clip or photo, or a clip still arriving, is footage; a pending photo is not shown. */
-export function hasFootage(media: Pick<EventDetails['media'][number], 'kind' | 'status'>[]) {
-  return media.some(
-    ({ kind, status }) =>
-      (kind === 'clip' || kind === 'photo') &&
-      (status === 'ready' || (kind === 'clip' && status === 'pending')),
-  );
-}
-
 /** Who or what made the event: the person for a live recording or footage request, or the camera. */
 export function originOf(
   event: { type: string; detail?: unknown },
@@ -194,9 +188,10 @@ export function originOf(
   return { kind: 'reported', name: vehicleName ?? m.events_text_the_camera() };
 }
 
-function Origin({ data }: { data: EventDetails }) {
+function Origin({ data, bare }: { data: EventDetails; bare: boolean }) {
   const { kind, name } = originOf(data.event, data.vehicleName);
-  const icon = kind === 'live' ? Video : kind === 'requested' ? ClipboardList : Camera;
+  const icon =
+    kind === 'live' ? Video : kind === 'requested' ? ClipboardList : bare ? Satellite : Camera;
   const text = {
     live: m.events_text_activity_recorded,
     requested: m.events_text_activity_requested,
