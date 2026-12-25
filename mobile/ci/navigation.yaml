@@ -34,6 +34,14 @@ appId: app.routly.mobile
 # Password's Go action submits and replaces this form. The new screen must follow next.
 - takeScreenshot: 01-filled-sign-in
 - pressKey: Enter
+# iOS can offer to store the submitted password above the Fleet screen. Its arrival is asynchronous;
+# require and dismiss that native sheet, never skip the wait and leave the original assertions behind it.
+- extendedWaitUntil:
+    visible:
+      text: Not Now
+    timeout: 30000
+- tapOn:
+    text: Not Now
 - extendedWaitUntil:
     visible:
       id: Fleet

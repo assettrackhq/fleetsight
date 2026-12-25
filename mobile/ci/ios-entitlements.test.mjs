@@ -15,21 +15,31 @@ const valid = (prefix = 'V86687CW7Z') => `<?xml version="1.0" encoding="UTF-8"?>
 const dump = (xml, arm64 = false) => {
   const bytes = [...Buffer.from(xml, 'utf8')];
   const words = arm64
-    ? Array.from({ length: Math.ceil(bytes.length / 4) }, (_, offset) =>
-        Buffer.from(bytes.slice(offset * 4, offset * 4 + 4))
-          .reverse()
-          .toString('hex'),
-      )
+    ? Array.from({ length: Math.ceil(bytes.length / 4) }, (_, offset) => {
+        const chunk = Buffer.from(bytes.slice(offset * 4, offset * 4 + 4));
+        return chunk.length === 4
+          ? [chunk.reverse().toString('hex')]
+          : [...chunk].map((byte) => byte.toString(16).padStart(2, '0'));
+      }).flat()
     : bytes.map((byte) => byte.toString(16).padStart(2, '0'));
-  const prefix = arm64 ? '0000000100012000' : '0000000000001000';
-  return `Contents of (__TEXT,__entitlements) section\n${prefix} ${words.slice(0, 4).join(' ')}\n${words.slice(4).join(' ')}`;
+  const columns = arm64 ? 4 : 16;
+  const address = BigInt(`0x${arm64 ? '100012000' : '1000'}`);
+  const rows = Array.from({ length: Math.ceil(words.length / columns) }, (_, offset) =>
+    [
+      (address + BigInt(offset * columns)).toString(16).padStart(16, '0'),
+      ...words.slice(offset * columns, (offset + 1) * columns),
+    ].join(' '),
+  );
+  return `Contents of (__TEXT,__entitlements) section\n${rows.join('\n')}`;
 };
 
 test('decodes native byte tokens, ARM64 words, addresses and NUL padding', () => {
-  const unaligned = valid().padEnd(valid().length + (4 - (valid().length % 4)) + 1, ' ');
-  assert.ok(Buffer.byteLength(unaligned) % 4 !== 0);
-  assert.equal(decodeOtoolSection(dump(unaligned)), unaligned);
-  assert.equal(decodeOtoolSection(dump(unaligned, true)), unaligned);
+  for (const tail of [1, 2, 3]) {
+    const unaligned = valid().padEnd(valid().length + (4 + tail - (valid().length % 4)), ' ');
+    assert.equal(Buffer.byteLength(unaligned) % 4, tail);
+    assert.equal(decodeOtoolSection(dump(unaligned)), unaligned);
+    assert.equal(decodeOtoolSection(dump(unaligned, true)), unaligned);
+  }
   assert.equal(decodeOtoolSection(dump(`${valid()}\0`)), valid());
   assert.equal(decodeOtoolSection(dump(valid()).replace(/^Contents.*\n/, '')), valid());
 });
