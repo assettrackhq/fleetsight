@@ -4,6 +4,7 @@ import { type AnyColumn, and, asc, eq, gt, gte, isNull, lt, lte, or, sql } from 
 import {
   alertHears,
   alertSlug,
+  gapMs,
   heardRows,
   isHeard,
   type Judged,
@@ -11,7 +12,9 @@ import {
   type Partitioned,
   placedFix,
   stampedInTime,
+  stillMs,
   toRow,
+  tripSettingsOf,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -57,7 +60,7 @@ export async function judgedLive(
   const [unit] =
     f.edge === 'start'
       ? await db
-          .select({ ident: vehicle.ident })
+          .select({ ident: vehicle.ident, trip: vehicle.trip })
           .from(vehicle)
           .where(eq(vehicle.id, f.t.vehicleId))
           .limit(1)
@@ -115,7 +118,14 @@ export async function judgedLive(
       if (ended.some(({ end }) => end >= f.t.timestamp)) return true;
       if (ended.length === 0 && (await openAt(row, f, one.at))) return true;
       /// Only a genuinely vanished episode is gone; the same start also stays open under a new key.
+      /// A replacement is the same trip only before its still allowance and without a placed gap.
+      const sameTrip =
+        row.trigger.kind === 'trip' &&
+        unit !== undefined &&
+        f.t.timestamp.getTime() - one.at.getTime() <= stillMs(tripSettingsOf(unit)) &&
+        !(await gapSplits(unitIdent, one.at, f.t.timestamp, gapMs(tripSettingsOf(unit))));
       const gone =
+        !sameTrip &&
         ended.length === 0 &&
         one.at < f.t.timestamp &&
         (await allArrived(row, unitIdent, one.at, f.t.timestamp, ownReceived));
@@ -174,6 +184,39 @@ async function openAt(row: AlertRow, f: Firing, told: Date): Promise<boolean> {
   const part = (held?.state as Partitioned | undefined)?.[f.place?.zoneId ?? ''];
   const opened = Date.parse(part?.openedAt ?? '');
   return !Number.isNaN(opened) && opened <= told.getTime();
+}
+
+/// Whether two successive placed fixes are far enough apart to make the placed feed split a trip.
+/// The candidate belongs to the window: it may be the first fix after the gap.
+async function gapSplits(
+  unitIdent: string,
+  told: Date,
+  candidate: Date,
+  gap: number,
+): Promise<boolean> {
+  const fixes = db
+    .select({
+      at: telemetry.at,
+      previous: sql<Date | null>`lag(${telemetry.at}) over (order by ${telemetry.at})`.as(
+        'previous',
+      ),
+    })
+    .from(telemetry)
+    .where(
+      and(
+        eq(telemetry.ident, unitIdent),
+        gte(telemetry.at, told),
+        lte(telemetry.at, candidate),
+        placedFix,
+      ),
+    )
+    .as('fixes');
+  const [cut] = await db
+    .select({ at: fixes.at })
+    .from(fixes)
+    .where(sql`${fixes.at} - ${fixes.previous} >= make_interval(secs => ${gap / 1000})`)
+    .limit(1);
+  return cut !== undefined;
 }
 
 /// Whether every message the alert's thread reads between two moments arrived no later than
