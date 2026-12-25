@@ -19,15 +19,20 @@ printf '%s\\n' "$*" >> calls
 case "$*" in *"$FAILS"*) exit 1 ;; esac
 case "$*" in
 *'count(*)'*) ls dbs | grep -cx routly_before_rollback || true ;;
-*'SELECT datname'*) ls dbs ;;
+*'SELECT datname'*)
+	for db in $(ls dbs); do
+		[ "$db" = routly_before_rollback ] && echo "$db|$(cat stamp)" || echo "$db|"
+	done
+	;;
 *dropdb*) for name; do :; done; rm -f "dbs/$name" ;;
 *createdb*) : > dbs/routly_rollback ;;
 *pg_restore*) echo older > dbs/routly_rollback ;;
 *RENAME*)
 	printf '%s\\n' "$*" | grep -o 'ALTER DATABASE [a-z_]* RENAME TO [a-z_]*' |
 		while read -r _ _ from _ _ to; do
-			[ ! -e "dbs/$to" ] && mv "dbs/$from" "dbs/$to" && echo 'ALTER DATABASE' || exit 1
+			[ ! -e "dbs/$to" ] && mv "dbs/$from" "dbs/$to" || exit 1
 		done
+	printf '%s\\n' "$*" | sed -n "s/.*IS '\\(swapped [^']*\\)'.*/\\1/p" > stamp
 	;;
 'compose up -d') echo "$TAG on $(cat dbs/routly)" > started ;;
 esac
@@ -51,7 +56,8 @@ function install() {
     started: () => readFileSync(join(dir, 'started'), 'utf8').trim(),
     has: (name: string) => existsSync(join(dir, 'dbs', name)),
     upgradeAgain: () => writeFileSync(join(dir, 'dbs/routly'), 'written since\n'),
-    swapped: () => run(list, 'older').stdout.split('\n').includes('routly_before_rollback'),
+    /// What the list says of the copy a swap keeps, or nothing when there is none.
+    kept: () => /^routly_before_rollback\|.*$/m.exec(run(list, 'older').stdout)?.[0],
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
@@ -67,6 +73,7 @@ function rollBack(fails: string) {
 }
 
 const RENAME = 'ALTER DATABASE routly RENAME';
+const SWAPPED = /^routly_before_rollback\|swapped \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const at = (calls: string[], what: string) => calls.findIndex((call) => call.includes(what));
 
 it.each(['pull', 'createdb', 'pg_restore'])(
@@ -105,7 +112,7 @@ it.each(BEFORE_SWAP)('returns to the newer version on its data after a failed %s
   const box = install();
   try {
     expect(box.run(block, 'older', step).status).not.toBe(0);
-    expect(box.swapped()).toBe(false);
+    expect(box.kept()).toBeUndefined();
     expect(box.run(restart, 'newer').status).toBe(0);
     expect(box.started()).toBe('newer on newer');
     expect(box.has('routly_rollback')).toBe(false);
@@ -121,14 +128,14 @@ it.each(AFTER_SWAP)('goes either way after a failed %s', (step) => {
     try {
       const script = step === 'up -d' ? block.replace(/up -d\n\)/, 'up -d --broken\n)') : block;
       expect(box.run(script, 'older', step === 'up -d' ? '--broken' : step).status).not.toBe(0);
-      expect(box.swapped()).toBe(true);
+      expect(box.kept()).toMatch(SWAPPED);
       if (way === 'finish') {
         expect(box.run(finish, 'older').status).toBe(0);
         expect(box.started()).toBe('older on older');
         expect(box.has('routly_before_rollback')).toBe(true);
       } else {
         expect(box.run(swapBack, 'older').status).toBe(0);
-        expect(box.swapped()).toBe(false);
+        expect(box.kept()).toBeUndefined();
         expect(box.run(restart, 'newer').status).toBe(0);
         expect(box.started()).toBe('newer on newer');
         expect(box.has('routly_rollback')).toBe(false);
@@ -139,19 +146,17 @@ it.each(AFTER_SWAP)('goes either way after a failed %s', (step) => {
   }
 });
 
-/// What the guide tells a swap by: psql prints the line once for each rename.
-const renames = (out: string) => out.split('\n').filter((line) => line === 'ALTER DATABASE').length;
-
 it.each(['--wait postgres', 'count(*)', 'no such command'])(
   'returns to the newer version beside the copy of an earlier rollback after a failed %s',
   (step) => {
     const box = install();
     try {
-      expect(renames(box.run(block, 'older').stdout)).toBe(2);
+      expect(box.run(block, 'older').status).toBe(0);
+      const earlier = box.kept();
+      expect(earlier).toMatch(SWAPPED);
       box.upgradeAgain();
-      const again = box.run(block, 'older', step);
-      expect(again.status).not.toBe(0);
-      expect(renames(again.stdout)).toBe(0);
+      expect(box.run(block, 'older', step).status).not.toBe(0);
+      expect(box.kept()).toBe(earlier);
       expect(box.run(restart, 'newer').status).toBe(0);
       expect(box.started()).toBe('newer on written since');
       expect(box.has('routly_before_rollback')).toBe(true);
