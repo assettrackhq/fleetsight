@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { FLEET_CATALOG } from '../fleet/catalog.js';
 import { splitDriverIntervals } from './drivers.js';
-import { createReports } from './index.js';
+import { createReports, DRIVER_SELECTION } from './index.js';
 import type { Raw } from './types.js';
 
 const row: Raw = {
@@ -89,6 +89,132 @@ it('splits assignment durations once and leaves event points whole', () => {
   expect(atHandover).toHaveLength(1);
   expect(atHandover[0]?.driverId).toBe('two');
   expect(atHandover[0]?.events).toBe(1);
+});
+
+it('assigns each trip event to the driver on duty when it happened', () => {
+  const split = splitDriverIntervals(
+    [
+      {
+        ...row,
+        eventTimes: [Date.parse('2026-01-01T10:05:00Z')],
+        driverSpans: [
+          {
+            id: 'one',
+            name: 'One',
+            from: row.begin,
+            to: Date.parse('2026-01-01T10:15:00Z'),
+            groupIds: ['g1'],
+          },
+          {
+            id: 'two',
+            name: 'Two',
+            from: Date.parse('2026-01-01T10:15:00Z'),
+            to: row.end,
+            groupIds: ['g1'],
+          },
+        ],
+      },
+    ],
+    spec([{ field: 'driverId' }]) as never,
+    [{ field: 'driverId' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(split.map((one) => [one.driverName, one.events])).toEqual([
+    ['One', 1],
+    ['Two', 0],
+  ]);
+});
+
+it('keeps a range occurrence whole for the driver on duty at its start', () => {
+  const split = splitDriverIntervals(
+    [
+      {
+        begin: row.begin,
+        end: row.end,
+        unitId: 'u',
+        zone: 'Depot',
+        dwellMin: 60 * 60_000,
+        visits: 1,
+        driverSpans: [
+          {
+            id: 'one',
+            name: 'One',
+            from: row.begin,
+            to: Date.parse('2026-01-01T10:15:00Z'),
+            groupIds: ['g1'],
+          },
+          {
+            id: 'two',
+            name: 'Two',
+            from: Date.parse('2026-01-01T10:15:00Z'),
+            to: row.end,
+            groupIds: ['g1'],
+          },
+        ],
+      },
+    ],
+    { ...spec([{ field: 'driverId' }]), source: 'zoneVisits' } as never,
+    [{ field: 'driverId' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(split.map((one) => [one.driverName, one.visits, one.dwellMin])).toEqual([
+    ['One', 1, 15 * 60_000],
+    ['Two', 0, 45 * 60_000],
+  ]);
+});
+
+it('counts a handover trip once in a unit aggregate that selects both drivers', async () => {
+  const handover: Raw = {
+    ...row,
+    kind: 'trip',
+    began: row.begin,
+    ended: row.end,
+    eventTimes: [Date.parse('2026-01-01T10:05:00Z')],
+    driverSpans: [
+      {
+        id: 'one',
+        name: 'One',
+        from: row.begin,
+        to: Date.parse('2026-01-01T10:15:00Z'),
+        groupIds: ['g1'],
+      },
+      {
+        id: 'two',
+        name: 'Two',
+        from: Date.parse('2026-01-01T10:15:00Z'),
+        to: row.end,
+        groupIds: ['g1'],
+      },
+    ],
+  };
+  const reports = createReports({
+    catalog: FLEET_CATALOG,
+    loaders: Object.fromEntries(
+      Object.keys(FLEET_CATALOG.sources).map((source) => [source, async () => [handover]]),
+    ) as never,
+    driverRows: async (rows) => rows,
+    units: { list: async () => [{ id: 'u', name: 'Unit', attrs: {} }] },
+    groupLevels: 2,
+    mostBuckets: 100,
+    mostDays: 100,
+  });
+  const parsed = reports.parseSpec({
+    source: 'trips',
+    window: { from: '2026-01-01', to: '2026-01-02' },
+    groupBy: ['unit'],
+    metrics: [
+      { field: 'began', agg: 'count', as: 'trips' },
+      { field: 'durationMin', agg: 'sum', as: 'drivingMin' },
+      { field: 'events', agg: 'sum' },
+    ],
+  });
+  if ('error' in parsed) throw new Error(parsed.error);
+  parsed.spec[DRIVER_SELECTION] = new Map([
+    ['one', new Set(['*'])],
+    ['two', new Set(['*'])],
+  ]);
+  const answer = await reports.runSpec(parsed.spec, 'UTC');
+  expect(answer.rows).toEqual([{ unit: 'Unit', trips: 1, drivingMin: 60, events: 1 }]);
 });
 
 it('keeps the loader day for events, trips and every health row when splitting', () => {

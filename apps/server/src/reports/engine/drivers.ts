@@ -2,6 +2,9 @@ import type { Catalog, Field } from '../catalog.js';
 import { DRIVER_SELECTION, type GroupLevel, type Op, type ReportSpec } from '../spec.js';
 import type { Raw } from './types.js';
 
+/** All fragments of one source row, for counts after temporal attribution. */
+export const DRIVER_ORIGINAL = Symbol('driver-attributed source row');
+
 export type DriverSpan = {
   id: string;
   name: string;
@@ -72,6 +75,7 @@ export function splitDriverIntervals(
   );
   return rows.flatMap((row): Raw[] => {
     const spans = (Array.isArray(row.driverSpans) ? row.driverSpans : []) as DriverSpan[];
+    const eventTimes = Array.isArray(row.eventTimes) ? row.eventTimes.map(Number) : undefined;
     const from = Number(row.begin);
     const to = Number(row.end);
     if (!Number.isFinite(from) || !Number.isFinite(to)) return [{ ...row, driverSpans: undefined }];
@@ -81,13 +85,19 @@ export function splitDriverIntervals(
       : [...new Set([from, to, ...spans.flatMap((span) => [span.from, span.to])])]
           .filter((instant) => instant >= from && instant <= to)
           .sort((a, b) => a - b);
-    const segments: { span?: DriverSpan; part: number; whole: number }[] = [];
+    const segments: {
+      span?: DriverSpan;
+      start: number;
+      end: number;
+      part: number;
+      whole: number;
+    }[] = [];
     if (point) {
       for (const span of spans.filter(
         (one) => one.from <= from && (from < one.to || (one.from === from && one.to === from)),
       ))
-        segments.push({ span, part: 1, whole: 1 });
-      if (segments.length === 0) segments.push({ part: 1, whole: 1 });
+        segments.push({ span, start: from, end: to, part: 1, whole: 1 });
+      if (segments.length === 0) segments.push({ start: from, end: to, part: 1, whole: 1 });
     } else {
       for (let index = 0; index < cuts.length - 1; index++) {
         const start = cuts[index]!;
@@ -96,20 +106,34 @@ export function splitDriverIntervals(
         const active = spans.filter((span) => span.from < end && span.to > start);
         const part = end - start;
         const whole = to - from;
-        if (active.length === 0) segments.push({ part, whole });
-        else for (const span of active) segments.push({ span, part, whole });
+        if (active.length === 0) segments.push({ start, end, part, whole });
+        else for (const span of active) segments.push({ span, start, end, part, whole });
       }
     }
-    return segments.map(({ span, part, whole }) => {
-      const out: Raw = {};
+    return segments.map(({ span, start, end, part, whole }) => {
+      const out: Raw = { [DRIVER_ORIGINAL]: row };
       for (const [key, value] of Object.entries(row)) {
-        if (key === 'driverSpans' || key.startsWith('driver') || key === 'driverGroupNames')
+        if (
+          key === 'eventTimes' ||
+          key === 'driverSpans' ||
+          key.startsWith('driver') ||
+          key === 'driverGroupNames'
+        )
           continue;
-        const additive = fields.get(key)?.kind === 'measure' && fields.get(key)?.additive !== false;
-        out[key] =
-          !point && additive && typeof value === 'number' && whole > 0
-            ? value * (part / whole)
-            : value;
+        const field = fields.get(key);
+        const additive = field?.kind === 'measure' && field.additive !== false;
+        if (!point && key === 'events' && eventTimes) {
+          // A trip carries its event instants so each event belongs to one assignment, not a time share.
+          out[key] = eventTimes.filter((at) => at >= start && at < end).length;
+        } else if (!point && field?.whole && typeof value === 'number') {
+          // A range count, such as a visit, belongs to the assignment under which the range began.
+          out[key] = start === from ? value : 0;
+        } else {
+          out[key] =
+            !point && additive && typeof value === 'number' && whole > 0
+              ? value * (part / whole)
+              : value;
+        }
       }
       if (span) {
         out.driverId = span.id;
