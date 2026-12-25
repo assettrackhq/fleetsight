@@ -340,23 +340,14 @@
   margin-left: var(--covered, 0px);
   max-width: calc(100% - 100px - var(--covered, 0px));
 }
-/* A map among the player's tiles has the controls over its foot, so its credits go to the top:
-   under the tile's name, or beside it where the tile is wide enough. */
-.map-tile {
-  container-type: inline-size;
-}
+/* A map among the player's tiles has the controls over its foot, so its credits go to the top,
+   beside the tile's name: several cameras leave the tile no room under it. */
 .map-tile .maplibregl-ctrl-bottom-left {
-  top: 20px;
+  top: 0;
   bottom: auto;
-  max-width: 100%;
+  left: 40px;
+  max-width: calc(100% - 40px);
   line-height: 1rem;
-}
-@container (min-width: 20rem) {
-  .map-tile .maplibregl-ctrl-bottom-left {
-    top: 0;
-    left: 40px;
-    max-width: calc(100% - 40px);
-  }
 }
 .maplibregl-marker,
 .maplibregl-popup {

@@ -128,9 +128,15 @@ export function FleetMap({
   cover.current = covered;
   // The credits stand in the map left clear; a strip too narrow for them leaves them under the panes.
   useEffect(() => {
-    const el = map?.getContainer();
-    const clear = el && el.clientWidth - covered >= SMALLEST ? covered : 0;
-    el?.style.setProperty('--covered', `${clear}px`);
+    if (!map) return;
+    const place = () => {
+      const el = map.getContainer();
+      const clear = el.clientWidth - covered >= SMALLEST ? covered : 0;
+      el.style.setProperty('--covered', `${clear}px`);
+    };
+    place();
+    map.on('resize', place);
+    return () => void map.off('resize', place);
   }, [map, covered]);
 
   // Coming back to the map (Back from a unit page) finds it where it was left, not refitted.
