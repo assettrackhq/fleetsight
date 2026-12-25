@@ -22,7 +22,11 @@ const probe = vi.hoisted(() => ({
   rows: [] as Row[],
   maps: [] as Array<{ points: unknown[] }>,
   keyed: {} as Record<string, Record<string, Reading>>,
-  chips: [] as Array<{ chosen: string | null; onChoose: (value: string | null) => void }>,
+  chips: [] as Array<{
+    chosen: string | null;
+    onChoose: (value: string | null) => void;
+    choices: unknown[];
+  }>,
   push: vi.fn(),
   setParams: vi.fn(),
 }));
