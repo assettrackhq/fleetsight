@@ -38,7 +38,7 @@ it('drops audit rows and receipts past their age and keeps the rest', async () =
   expect((await db.select().from(toolCall)).map((r) => r.id)).toEqual(['r-kept']);
 });
 
-it('drops old positions across several bites and keeps the last sensor change before the cut', async () => {
+it('drops old positions across bites, keeping the last position and sensor change before the cut', async () => {
   const cut = new Date('2026-03-01T00:00:00Z');
   const t = (minutes: number) => new Date(cut.getTime() + minutes * 60_000);
   const count = limits.retention.batch * 2 + 7;
@@ -54,8 +54,11 @@ it('drops old positions across several bites and keeps the last sensor change be
     { ident: 'ret-1', key: 'door', at: t(-50), value: true },
   ]);
 
-  expect(await dropPositionsBefore(cut)).toBe(count);
-  expect((await db.select().from(telemetry)).map((r) => r.at.getTime())).toEqual([t(5).getTime()]);
+  expect(await dropPositionsBefore(cut)).toBe(count - 1);
+  expect((await db.select().from(telemetry)).map((r) => r.at.getTime())).toEqual([
+    t(-1).getTime(),
+    t(5).getTime(),
+  ]);
   const left = (await db.select().from(sensorChange))
     .map((r) => [r.key, r.value])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])) || Number(a[1]) - Number(b[1]));
@@ -157,7 +160,7 @@ it('takes the tracks past a shorter retention and leaves the trips, through a re
   expect(before.fixes).toBeGreaterThan(0);
 
   await db.insert(setting).values({ key: 'retentionDays', value: 7 });
-  expect((await sweep(now)).positions).toBe(positions.length);
+  expect((await sweep(now)).positions).toBe(positions.length - 1);
   expect(await read()).toEqual({ ...before, fixes: 0 });
 
   await requestReplay('ret-t', new Date(began));
