@@ -396,8 +396,9 @@ jobs:
           xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
           app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
-          codesign -d --entitlements :- "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
-          node mobile/ci/ios-entitlements.mjs "$RUNNER_TEMP/ios-evidence/entitlements.plist"
+          codesign --verify --strict --verbose=2 "$app" >> "$RUNNER_TEMP/ios-evidence/build.log" 2>&1
+          otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
+          node mobile/ci/ios-entitlements.mjs "$app"
           xcrun simctl install "$SIMULATOR" "$app"
       - if: steps.scope.outputs.mobile == 'true'
         name: Install the pinned UI driver

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const suffix = '.app.routly.mobile';
@@ -21,7 +21,23 @@ export function assertKeychainEntitlements(plist) {
   assert.ok(group?.endsWith(suffix), 'The signed app needs its own keychain-access-group.');
 }
 
+/**
+ * Simulator signing leaves the outer code-signature entitlement dictionary empty.
+ * The linked executable carries the substituted runtime dictionary instead.
+ */
+export function assertSimulatorEntitlements(app, run = execFileSync) {
+  const output = run('otool', ['-X', '-s', '__TEXT', '__entitlements', `${app}/Routly`], {
+    encoding: 'utf8',
+  });
+  const plist = output.toString();
+  assert.ok(
+    /^<\?xml[\s\S]*<plist[ >]/.test(plist.trim()),
+    'The executable has no XML entitlements.',
+  );
+  return assertKeychainEntitlements(plist);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  assert.ok(process.argv[2], 'Provide the entitlements plist emitted by codesign.');
-  assertKeychainEntitlements(readFileSync(process.argv[2], 'utf8'));
+  assert.ok(process.argv[2], 'Provide the Routly.app built for the simulator.');
+  assertSimulatorEntitlements(process.argv[2]);
 }
