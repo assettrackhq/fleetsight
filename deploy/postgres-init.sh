@@ -11,8 +11,12 @@
 # The superuser stays for administration and for pg_dump, which has to read past the policies.
 : "${FS_DB_APP_PASSWORD:?set the password of the role the server connects as}"
 
-psql -v ON_ERROR_STOP=1 -v app_password="$FS_DB_APP_PASSWORD" \
+psql -v ON_ERROR_STOP=1 \
 	--username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+\getenv app_password FS_DB_APP_PASSWORD
+-- The statements below are not logged.
+SET log_statement = 'none'; SET log_min_error_statement = 'panic'; SET log_min_duration_statement = -1;
+SET log_min_duration_sample = -1; SET log_transaction_sample_rate = 0; SET track_activities = off;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'routly_app') THEN
