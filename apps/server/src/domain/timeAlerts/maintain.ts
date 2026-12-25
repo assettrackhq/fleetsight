@@ -126,7 +126,7 @@ async function restoreMissedWalls(now: Date) {
       continue;
     }
     const changed = await db
-      .select({ wall: timeOccurrence.wall })
+      .select({ wall: timeOccurrence.wall, updatedAt: timeOccurrence.updatedAt })
       .from(timeOccurrence)
       .where(
         and(
@@ -136,6 +136,9 @@ async function restoreMissedWalls(now: Date) {
         ),
       );
     for (const row of changed) {
+      // Recipient removal timestamps its alert update and cancellations together. A later save,
+      // including one that enables an automatically paused alert, supersedes that reconstruction.
+      if (row.updatedAt < alert.updatedAt) continue;
       // A recipient cancellation is reconstructable only while the saved wall still matches the
       // alert's current clock and weekdays; a later schedule edit keeps that old wall cancelled.
       if (!isScheduledWall(alert, row.wall)) continue;
