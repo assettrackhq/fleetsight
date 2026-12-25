@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"time"
 )
@@ -124,6 +125,14 @@ func (s *Server) EndPull(ident string, channel int, requestID string) {
 // ErrNothingToRecord is a record order with nothing under it: no stream on the channel, or a
 // stop for a channel nobody is recording. Any other error from Record is a fault.
 var ErrNothingToRecord = errors.New("nothing to record")
+
+// ErrStillWriting answers a stop order that was carried out while the file is not finished yet:
+// it is handed over once it is, and a later stop order may still ask what became of it.
+var ErrStillWriting = errors.New("the recording has stopped and its file is still being written")
+
+// stopAnswer bounds how long a stop order waits for the file. The server gives up on the gateway
+// after ten seconds by default, and what it is told has to reach it before that.
+const stopAnswer = 8 * time.Second
 
 func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) {
 	key := chanKey(ident, channel)
@@ -242,9 +251,8 @@ func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) (*recor
 	if w.rec != nil {
 		return nil, nil // Pressing record twice is one recording, not two.
 	}
-	// One stopped recording at a time may still hold a queue: that bounds the channel's memory.
-	if w.ended != nil && !w.ended.drained() {
-		return nil, errors.New("the recording before this one is still being written")
+	if len(w.draining()) >= mostDraining {
+		return nil, errors.New("the recordings before this one are still being written")
 	}
 	started := time.Now().UTC()
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
@@ -274,6 +282,17 @@ func (w *writer) keep(rec *recorder, fps int) {
 	}
 }
 
+// mostDraining is how many stopped recordings of a stream may still hold frames when a new one
+// begins. It bounds the stream's memory, and two let a person pause and resume behind a slow disk.
+const mostDraining = 2
+
+// draining forgets the stopped recordings whose queue is empty and returns the others. Called
+// with w.mu held.
+func (w *writer) draining() []*recorder {
+	w.ended = slices.DeleteFunc(w.ended, func(rec *recorder) bool { return rec.drained() })
+	return w.ended
+}
+
 func (w *writer) stopRecording() (*Recording, error) {
 	return w.finishRecording(nil)
 }
@@ -286,8 +305,8 @@ func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
 // finishRecording answers a stop order with what became of the recording it is about, whether
 // the order ends it or it ended on its own. Only one order can claim that outcome; it claims
 // it before waiting, so a simultaneous order says there is nothing to record instead of waiting
-// for and returning the same recording. The wait is for the recording's own ffmpeg alone: to take
-// the frames accepted before the order, for as long as it takes any, and then recorderWait.
+// for and returning the same recording. The wait is for the recording's own ffmpeg alone, and for
+// at most stopAnswer: past that the order gives the claim back and answers ErrStillWriting.
 func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
 	w.mu.Lock()
 	if w.rec != nil && (match == nil || match(w.rec)) {
@@ -304,8 +323,13 @@ func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error)
 	if rec == nil || (match != nil && !match(rec)) || !rec.answered.CompareAndSwap(false, true) {
 		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
 	}
-	<-rec.finished
-	return rec.result, rec.err
+	select {
+	case <-rec.finished:
+		return rec.result, rec.err
+	case <-time.After(stopAnswer):
+		rec.answered.Store(false)
+		return nil, ErrStillWriting
+	}
 }
 
 // endRecording takes the running recording off the stream and finishes it off the caller's
@@ -315,13 +339,14 @@ func (w *writer) endRecording() {
 	if rec == nil {
 		return
 	}
-	w.rec, w.ended = nil, rec
+	w.rec, w.ended = nil, append(w.draining(), rec)
 	rec.close()
 	w.kept.Add(1)
 	go func() {
 		defer w.kept.Done()
 		defer close(rec.finished)
-		rec.drain()
+		// Nobody is held up by this wait, so a slow ffmpeg gets all of feedWait for each frame.
+		<-rec.done
 		rec.result, rec.err = rec.finish(w.log, w.onRecorded)
 	}()
 }

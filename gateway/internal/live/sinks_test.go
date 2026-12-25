@@ -2,6 +2,7 @@ package live
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -175,26 +176,80 @@ func TestARecordingKeepsItsFramesWhateverTheSegmenterDoes(t *testing.T) {
 	})
 }
 
-// One stopped recording at a time may still hold frames: a start order before its queue is
-// empty is refused, and the next one after that is not.
-func TestARecordingIsRefusedWhileTheOneBeforeItIsWritten(t *testing.T) {
+// A stopped recording whose ffmpeg pauses or is slow still gets every frame accepted for it,
+// and its order is told that the file is unfinished when that takes longer than the server waits.
+func TestAStoppedRecordingOutlastsAPauseOfItsFFmpeg(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, recording string
+		frames          int
+		want            outcome
+	}{
+		{"it pauses once", `head -c 200000 > "$last"; sleep 2.5; cat >> "$last"`, 40, delivered},
+		{"it starts late in the first second", `sleep 2.5; cat > "$last"`, 10, delivered},
+		{"it is slow for longer than the server waits", `while dd bs=65536 count=1 iflag=fullblock of="$last.part" 2>/dev/null && ` +
+			`[ -s "$last.part" ]; do cat "$last.part" >> "$last"; sleep 1.5; done; rm -f "$last.part"`, 10, unfinished},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := newOrderBench(t, tc.recording, keeps)
+			b.ArmRecord("cam", 1)
+			sent := b.feedNumbered(tc.frames, 60<<10)
+			started := time.Now()
+			rec, err := b.Record("cam", 1, false)
+			if took := time.Since(started); took > stopAnswer+time.Second {
+				t.Errorf("the order was answered after %s", took)
+			}
+			if tc.want == delivered && (rec == nil || err != nil) {
+				t.Fatalf("answered %+v, %v, want the recording", rec, err)
+			}
+			if tc.want == unfinished && (rec != nil || !errors.Is(err, ErrStillWriting)) {
+				t.Fatalf("answered %+v, %v, want a file still being written", rec, err)
+			}
+			b.handsOver(sent, 20*time.Second)
+		})
+	}
+}
+
+// A person can pause and resume while the stopped recording still holds frames. Two that do are
+// the most a stream keeps, so a third start is refused until one has let go.
+func TestARecordingIsRefusedOnlyBehindTwoStillWritten(t *testing.T) {
 	t.Parallel()
 	gate, open := newGate(t)
 	b := newOrderBench(t, steady(gate, true), keeps)
 	t.Cleanup(open)
-	b.ArmRecord("cam", 1)
-	sent := b.feedNumbered(30, 60<<10)
-	go func() { _, _ = b.Record("cam", 1, false) }()
-	for deadline := time.Now().Add(promptly); b.Recording("cam", 1); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the order did not take the recording off the stream")
+	stop := func() {
+		t.Helper()
+		go func() { _, _ = b.Record("cam", 1, false) }()
+		for deadline := time.Now().Add(promptly); b.Recording("cam", 1); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the order did not take the recording off the stream")
+			}
 		}
 	}
+	b.ArmRecord("cam", 1)
+	b.feedNumbered(30, 60<<10)
+	stop()
+	time.Sleep(time.Second) // The file is named after the second it starts in.
+	if _, err := b.Record("cam", 1, true); err != nil {
+		t.Fatalf("a resumed recording was refused: %v", err)
+	}
+	b.feedNumbered(30, 60<<10)
+	stop()
 	if _, err := b.Record("cam", 1, true); err == nil || b.Recording("cam", 1) {
-		t.Fatalf("a second recording began beside the queue of the first: %v", err)
+		t.Fatalf("a third recording began beside two queues: %v", err)
 	}
 	open()
-	b.handsOver(sent, 15*time.Second)
+	for range 2 {
+		select {
+		case rec := <-b.kept:
+			if want := int64(30 * 60 << 10); rec.SizeBytes != want {
+				t.Errorf("%s holds %d of %d bytes", rec.Path, rec.SizeBytes, want)
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("a stopped recording was not handed over")
+		}
+	}
 	if _, err := b.Record("cam", 1, true); err != nil {
 		t.Fatal(err)
 	}

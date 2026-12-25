@@ -27,7 +27,7 @@ const queueWait = time.Second
 // last one: a stalled sink would otherwise write a line for every frame the camera sends.
 const dropLogEvery = 5 * time.Second
 
-// stopDrain is how often a closed sink is checked for ffmpeg still taking its frames, piece by
+// stopDrain is how often the segmenter's closed sink is checked for ffmpeg still taking its frames, piece by
 // piece. A check that finds no progress since the last one closes the pipe, so a stalled ffmpeg
 // holds the end of its sink for less than two of these. It is as long as queueWait, since ffmpeg
 // may still be starting.
@@ -162,7 +162,7 @@ func (k *sink) close() {
 	k.cond.Broadcast()
 }
 
-// drain waits for a closed sink to give ffmpeg its queued frames, for as long as ffmpeg takes
+// drain is for a caller that must not be held up: it waits for a closed sink to give ffmpeg its queued frames, for as long as ffmpeg takes
 // them. The pipe of one that has stalled is closed instead of waiting for feedWait.
 func (k *sink) drain() {
 	tick := time.NewTicker(stopDrain)

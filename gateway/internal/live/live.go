@@ -483,8 +483,8 @@ type writer struct {
 	mu   sync.Mutex
 	done bool
 	rec  *recorder
-	// ended is the last recording taken off this stream, whose queue may still be going out.
-	ended *recorder
+	// ended are the recordings taken off this stream whose queues may still be going out.
+	ended []*recorder
 	// latest is the recording a stop order is about when rec is nil: the last one begun here, or
 	// on the channel's writer before this one.
 	latest atomic.Pointer[recorder]
