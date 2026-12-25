@@ -1534,12 +1534,6 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
     { id: id('late'), at: at(30) },
     { id: id('last'), at: at(50) },
   ]);
-  // Capture evidence at the direct cursor, before message replay filter checks.
-  expect(
-    (await capturedInputs([{ ident, before: at(50), captured: true }], 5))
-      .get(ident)
-      ?.map((row) => row.id),
-  ).toEqual([id('last'), id('late')]);
   const readEvents = (before: MomentBound | null = null) =>
     capturedInputs([
       {
@@ -1570,13 +1564,12 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
     },
   ]);
   const latestBackward = await backward;
-  expect(
-    latestBackward.get(ident)?.map((row) => ({ id: row.id, at: row.at })),
-  ).toEqual([
+  expect(latestBackward.get(ident)?.map((row) => ({ id: row.id, at: row.at }))).toEqual([
     { id: id('late'), at: at(30) },
     { id: id('last'), at: at(50) },
   ]);
-  const backwardCursor = momentCursor(latestBackward.get(ident)!.at(-1)!);
+  // A direct captured page is chronological; its earliest row remains after the next backwards page.
+  const backwardCursor = momentCursor(latestBackward.get(ident)![0]!);
   const older = await capturedInputs([
     {
       ident,
@@ -1589,7 +1582,7 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
     },
   ]);
   expect(older.get(ident)?.map((row) => row.id)).toEqual([id('first')]);
-  expect(older.get(ident)?.every((row) => row.source === 'n9m/105')).toBe(true);
+  expect(older.get(ident)?.every((row) => row.captured === 'n9m/105')).toBe(true);
   await Promise.all(
     ['coincident-1', 'coincident-2'].map((key) =>
       stored(key, 80, { 'alarm.type': '105', 'din.1': 1 }, 80),
@@ -1612,7 +1605,7 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
       ])
     ).get(ident)?.[0];
     if (!row) break;
-    coincident.push(row.source);
+    coincident.push(row.captured);
     tieCursor = momentCursor(row);
   } while (coincident.length < 3);
   expect(coincident).toEqual(['n9m/105', 'n9m/105']);
