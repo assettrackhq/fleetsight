@@ -245,6 +245,78 @@ it('expands current groups, skips dormant people and deduplicates a direct union
   );
 });
 
+it('uses one global current assignment across vehicles and sources', async () => {
+  await db.insert(driver).values({ id: 'driver-precedence', name: 'Precedence Driver' });
+  await db.insert(vehicle).values([
+    {
+      id: 'vehicle-tacho-unsupported',
+      ident: 'message-terminal-tacho-unsupported',
+      name: 'Tacho Unsupported',
+      protocol: 'teltonika',
+    },
+    {
+      id: 'vehicle-manual-current',
+      ident: 'message-terminal-manual-current',
+      name: 'Current Manual',
+      protocol: 'jt808',
+    },
+    {
+      id: 'vehicle-manual-older',
+      ident: 'message-terminal-manual-older',
+      name: 'Older Manual',
+      protocol: 'jt808',
+    },
+    {
+      id: 'vehicle-manual-ended',
+      ident: 'message-terminal-manual-ended',
+      name: 'Ended Manual',
+      protocol: 'jt808',
+    },
+  ]);
+  const now = Date.now();
+  await db.insert(driverAssignment).values([
+    {
+      id: 'precedence-tacho',
+      driverId: 'driver-precedence',
+      vehicleId: 'vehicle-tacho-unsupported',
+      beganAt: new Date(now - 10_000),
+      source: 'tacho',
+    },
+    {
+      id: 'precedence-current',
+      driverId: 'driver-precedence',
+      vehicleId: 'vehicle-manual-current',
+      beganAt: new Date(now - 20_000),
+      source: 'manual',
+    },
+    {
+      id: 'precedence-older',
+      driverId: 'driver-precedence',
+      vehicleId: 'vehicle-manual-older',
+      beganAt: new Date(now - 30_000),
+      source: 'manual',
+    },
+    {
+      id: 'precedence-ended',
+      driverId: 'driver-precedence',
+      vehicleId: 'vehicle-manual-ended',
+      beganAt: new Date(now - 5_000),
+      endedAt: new Date(now - 1_000),
+      source: 'manual',
+    },
+  ]);
+  const before = calls.length;
+  const response = await send('/v1/drivers/driver-precedence/message', 'Precedence');
+  expect(response.status).toBe(200);
+  expect('results' in response.body && response.body.results[0]).toMatchObject({
+    outcome: 'accepted',
+    current: { vehicleId: 'vehicle-manual-current', ident: 'message-terminal-manual-current' },
+  });
+  expect(calls.slice(before).map((one) => one.url)).toEqual([
+    '/v1/devices/message-terminal-manual-current/message',
+  ]);
+});
+
 it('refuses viewer and keys and never resolves another organisation into a target', async () => {
   expect((await send('/v1/drivers/driver-ok/message', 'Viewer', asViewer)).status).toBe(403);
   expect((await send('/v1/driver-groups/message-group/message', 'Viewer', asViewer)).status).toBe(
