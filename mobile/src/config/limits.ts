@@ -20,6 +20,12 @@ export const LIMITS = {
   /** A call that has not answered by now has failed as far as a person walking is concerned. */
   timeoutMs: num(process.env.EXPO_PUBLIC_FS_TIMEOUT_MS, 20_000),
 
+  /** Total attempts for an idempotent JSON read. Writes are never repeated by the transport. */
+  readAttempts: num(process.env.EXPO_PUBLIC_FS_READ_ATTEMPTS, 3),
+
+  /** The pause before a read is tried again when the install gave no Retry-After. */
+  retryPauseMs: num(process.env.EXPO_PUBLIC_FS_RETRY_PAUSE_MS, 250),
+
   /** A search waits for a pause in typing before it asks the install, so a name is one request
    *  and not one per letter. */
   searchPauseMs: num(process.env.EXPO_PUBLIC_FS_SEARCH_PAUSE_MS, 300),

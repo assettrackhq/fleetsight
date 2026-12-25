@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
-import { ApiError, call, holdCookie, send } from './client';
+import { ApiError, call, cancelRequests, holdCookie, send } from './client';
 import { same } from './same';
 import type { Me, Measurement } from './schema';
 
@@ -133,6 +133,21 @@ const retryPending = async (): Promise<void> => {
   await Store.deleteItemAsync(PENDING).catch(() => {});
 };
 
+export const closeSession = async (
+  at: string,
+  cookie: string | null,
+  forget: () => Promise<void>,
+): Promise<void> => {
+  // The install is told first, so the session dies on the server even if this phone is wiped
+  // straight after. One that cannot be told still signs the phone out, and is told on a later launch.
+  if (cookie && !(await revoke(at, cookie))) {
+    await Store.setItemAsync(PENDING, JSON.stringify({ base: at, cookie }), {
+      keychainAccessible: Store.WHEN_UNLOCKED,
+    }).catch(() => {});
+  }
+  await forget();
+};
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('starting');
   const [base, setBase] = useState('');
@@ -141,6 +156,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [trouble, setTrouble] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
   // A refresh carries the session and amendment it started under; any change drops its answer.
+  const sequence = useRef(0);
   const epoch = useRef(0);
   const amended = useRef(0);
   const refreshing = useRef<AbortController | null>(null);
@@ -157,7 +173,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: turn is what retry() bumps
   useEffect(() => {
     let alive = true;
+    let outstanding: AbortController | null = null;
     (async () => {
+      const mine = new AbortController();
+      outstanding = mine;
       await retryPending();
       const saved = await lastInstall();
       const held = await Store.getItemAsync(COOKIE).catch(() => null);
@@ -167,7 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setTrouble(null);
       if (!saved) return setPhase('out');
       try {
-        const who = await call(saved, 'get', '/v1/auth/me');
+        const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
         if (!alive) return;
         setMe(who);
         setPhase('in');
@@ -179,6 +198,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })();
     return () => {
       alive = false;
+      outstanding?.abort();
     };
   }, [keep, turn]);
 
@@ -187,6 +207,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (url: string, email: string, password: string, code?: string) => {
       const at = addressOf(url);
+      // A sign-in attempt selects the install and person whose late answers may now arrive.
+      const loginSequence = ++sequence.current;
+      cancelRequests();
       const answer = await send(at, 'post', '/v1/auth/sign-in', {
         cookie: null,
         body: { email, password, ...(code ? { code } : {}) },
@@ -196,6 +219,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         throw new ApiError(answer.status, read.error ?? 'That did not sign you in.');
       }
       const read = (await answer.json()) as Me | { twoFactor: true };
+      if (loginSequence !== sequence.current) return 'in' as const;
       if (!('id' in read)) return 'code' as const;
       const fresh = cookieOf(answer);
       if (!fresh) throw new ApiError(0, 'The install signed you in but sent no session.');
@@ -218,6 +242,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const forget = useCallback(async () => {
     epoch.current += 1;
+    cancelRequests();
     refreshing.current?.abort();
     refreshing.current = null;
     setMe(null);
@@ -226,16 +251,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await Store.deleteItemAsync(COOKIE).catch(() => {});
   }, [keep]);
 
-  const signOut = useCallback(async () => {
-    // The install is told first, so the session dies on the server even if this phone is wiped
-    // straight after. One that cannot be told still signs the phone out, and is told on a later launch.
-    if (cookie && !(await revoke(base, cookie))) {
-      await Store.setItemAsync(PENDING, JSON.stringify({ base, cookie }), {
-        keychainAccessible: Store.WHEN_UNLOCKED,
-      }).catch(() => {});
-    }
-    await forget();
-  }, [base, cookie, forget]);
+  const signOut = useCallback(
+    async () => closeSession(base, cookie, forget),
+    [base, cookie, forget],
+  );
 
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;

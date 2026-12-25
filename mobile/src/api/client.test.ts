@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
-import { ApiError, call, endpoint, holdCookie, refusal } from './client';
+import { ApiError, call, cancelRequests, endpoint, holdCookie, refusal } from './client';
 import { TIME_ZONE_HEADER } from './schema';
 
 const BASE = 'https://fleet.example.com/';
@@ -14,6 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
   fetched.mockReset();
   holdCookie(null);
+  cancelRequests();
 });
 
 /** A server that never answers and gives up only when the request is aborted. */
@@ -74,15 +75,18 @@ describe('call', () => {
     });
   });
 
-  it('gives up after the timeout', async () => {
+  it('gives up after the timeout and bounded retries', async () => {
     vi.useFakeTimers();
     fetched.mockImplementation(silent);
     const failure = call(BASE, 'get', '/v1/auth/me').catch((reason: unknown) => reason);
-    await vi.advanceTimersByTimeAsync(LIMITS.timeoutMs);
+    await vi.advanceTimersByTimeAsync(
+      LIMITS.timeoutMs * LIMITS.readAttempts + LIMITS.retryPauseMs * (LIMITS.readAttempts - 1),
+    );
     expect(await failure).toMatchObject({
       status: 0,
       message: 'The install did not answer in time.',
     });
+    expect(fetched).toHaveBeenCalledTimes(LIMITS.readAttempts);
   });
 
   it('stops when the caller does and takes its listener off again', async () => {
@@ -95,6 +99,61 @@ describe('call', () => {
     caller.abort();
     expect(await failure).toBeInstanceOf(ApiError);
     expect(removed).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
+
+  it('accepts a contract success status other than 200', async () => {
+    fetched.mockResolvedValue(Response.json({ status: 'pending' }, { status: 202 }));
+    await expect(
+      call(BASE, 'post', '/v1/device/token', { body: { deviceCode: 'ABCD' } }),
+    ).resolves.toEqual({ status: 'pending' });
+  });
+
+  it('retries only reads and waits for Retry-After', async () => {
+    vi.useFakeTimers();
+    holdCookie('fs_session=one');
+    fetched
+      .mockResolvedValueOnce(
+        Response.json({ error: 'try later' }, { status: 503, headers: { 'Retry-After': '2' } }),
+      )
+      .mockResolvedValueOnce(Response.json({ user: null }));
+    const pending = call(BASE, 'get', '/v1/auth/me');
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(fetched).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toEqual({ user: null });
+    expect(fetched).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetched.mock.calls) {
+      expect(init?.headers).toMatchObject({
+        Cookie: 'fs_session=one',
+        [TIME_ZONE_HEADER]: 'Europe/Berlin',
+      });
+    }
+  });
+
+  it('bounds failed read attempts but sends a failed write once', async () => {
+    vi.useFakeTimers();
+    fetched.mockResolvedValue(Response.json({ error: 'unavailable' }, { status: 503 }));
+    const reading = call(BASE, 'get', '/v1/auth/me');
+    const refused = expect(reading).rejects.toMatchObject({ status: 503 });
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(fetched).toHaveBeenCalledTimes(LIMITS.readAttempts);
+
+    fetched.mockClear();
+    await expect(
+      call(BASE, 'post', '/v1/events/{id}/review', {
+        params: { id: 'event-1' },
+        body: { status: 'new' },
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
+  it('abandons work from a session that has ended', async () => {
+    fetched.mockImplementation(silent);
+    const pending = call(BASE, 'get', '/v1/auth/me');
+    cancelRequests();
+    await expect(pending).rejects.toMatchObject({ status: 0, cancelled: true });
   });
 });
 
