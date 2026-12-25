@@ -82,11 +82,8 @@ export function searchReader(
       const answer = await fetchHit(group, query, request.signal, page);
       if (request.signal.aborted || turns[group] !== turn) return;
       const previous = page === 1 ? [] : state[group].rows;
-      const rows = appended(
-        previous,
-        page,
-        answer.rows as Hit<SearchGroup>[],
-        (hit) => hitId(group, hit),
+      const rows = appended(previous, page, answer.rows as Hit<SearchGroup>[], (hit) =>
+        hitId(group, hit),
       );
       pages[group] = page;
       publish(group, { rows, answered: true, more: answer.more });
