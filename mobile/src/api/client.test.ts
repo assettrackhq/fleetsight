@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
-import { ApiError, call, cancelRequests, endpoint, holdCookie, refusal } from './client';
+import { ApiError, call, cancelRequests, endpoint, holdCookie, refusal, send } from './client';
 import { TIME_ZONE_HEADER } from './schema';
 
 const BASE = 'https://fleet.example.com/';
@@ -108,6 +108,42 @@ describe('call', () => {
     ).resolves.toEqual({ state: 'pending', interval: 5 });
   });
 
+  it('clears a raw send timeout after a failed write', async () => {
+    vi.useFakeTimers();
+    fetched.mockRejectedValue(new Error('offline'));
+    await expect(
+      send(BASE, 'post', '/v1/live/{vehicleId}', {
+        params: { vehicleId: 'unit-1' },
+        body: { channel: 1 },
+      }),
+    ).rejects.toThrow();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('retries a JSON-body deadline as a timeout, not owner cancellation', async () => {
+    vi.useFakeTimers();
+    fetched.mockImplementation((_url, init) => {
+      const answer = Response.json({ user: null });
+      vi.spyOn(answer, 'json').mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            // A runtime reader may translate the abort into its own cancellation ApiError.
+            init?.signal?.addEventListener('abort', () => reject(new ApiError(0, 'aborted', true)));
+          }),
+      );
+      return Promise.resolve(answer);
+    });
+    const read = call(BASE, 'get', '/v1/auth/me').catch((reason: unknown) => reason);
+    await vi.runAllTimersAsync();
+    expect(await read).toMatchObject({
+      status: 0,
+      cancelled: false,
+      message: 'The install did not answer in time.',
+    });
+    expect(fetched).toHaveBeenCalledTimes(LIMITS.readAttempts);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('cancels JSON consumption after headers for either cancellation lifetime', async () => {
     for (const cancel of ['caller', 'session'] as const) {
       const body = Promise.withResolvers<unknown>();
@@ -123,8 +159,9 @@ describe('call', () => {
       await waiting.promise;
       if (cancel === 'caller') mine.abort();
       else cancelRequests();
+      await expect(read).rejects.toMatchObject({ status: 0, cancelled: true });
       body.resolve({ id: 'old-session' });
-      await expect(read).rejects.toMatchObject({ cancelled: true });
+      expect(fetched).toHaveBeenCalledOnce();
       fetched.mockClear();
     }
   });

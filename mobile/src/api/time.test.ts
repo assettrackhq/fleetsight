@@ -22,6 +22,19 @@ describe('local day windows', () => {
     });
   });
 
+  it('does not include the next day when a local midnight DST jump normalizes to 01:00', () => {
+    const previous = process.env.TZ;
+    process.env.TZ = 'America/Santiago';
+    try {
+      expect(dayWindow('2026-09-06')).toEqual({
+        from: '2026-09-06T04:00:00.000Z',
+        to: '2026-09-07T02:59:59.999Z',
+      });
+    } finally {
+      process.env.TZ = previous;
+    }
+  });
+
   it('crosses the UTC date boundary at both ends of a summer day', () => {
     expect(dayWindow('2026-07-01')).toEqual({
       from: '2026-06-30T22:00:00.000Z',

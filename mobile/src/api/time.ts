@@ -10,8 +10,8 @@ export const dayWindow = (day: string): { from: string; to: string } => {
   ) {
     throw new Error('A day must be YYYY-MM-DD.');
   }
-  // Calendar arithmetic, not 24 hours: local midnight moves across both clock changes.
-  const next = new Date(start);
-  next.setDate(next.getDate() + 1);
-  return { from: start.toISOString(), to: new Date(next.getTime() - 1).toISOString() };
+  // Calendar arithmetic, not 24 hours: build the next calendar midnight rather than retaining a
+  // normalized 01:00 time from a previous midnight that did not exist.
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+  return { from: start.toISOString(), to: new Date(end.getTime() - 1).toISOString() };
 };

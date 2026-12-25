@@ -36,6 +36,8 @@ export interface Options<P extends Route, M extends Verb<P>> {
   signal?: AbortSignal;
   /** A `Cookie` header value to send instead of the held one: revoking a session the phone has left. */
   cookie?: string | null;
+  /** The named, explicitly cookied revocation write outlives the session it is ending. */
+  independent?: true;
 }
 
 // Requests carry the session by hand and never through the platform's cookie jar: the jar cannot be
@@ -92,7 +94,7 @@ async function request<T, P extends Route, M extends Verb<P>>(
   consume: ((answer: Response) => Promise<T>) | null,
 ): Promise<T> {
   const give = new AbortController();
-  const lifetime = sessionRequests;
+  const lifetime = options.independent ? new AbortController() : sessionRequests;
   // Left running once the headers arrive for send(), so a JSON body that stalls is cut off too.
   const timer = timed ? setTimeout(() => give.abort(), LIMITS.timeoutMs) : null;
   const relay = () => give.abort();
@@ -134,9 +136,10 @@ async function request<T, P extends Route, M extends Verb<P>>(
     if (give.signal.aborted) throw stopped();
     return result;
   } catch (reason) {
-    if (reason instanceof ApiError) throw reason;
+    // Owner cancellation wins over the private deadline, including when a reader throws stopped().
     if (options.signal?.aborted || lifetime.signal.aborted) throw stopped();
     if (give.signal.aborted) throw new ApiError(0, 'The install did not answer in time.');
+    if (reason instanceof ApiError) throw reason;
     // A destination or progress callback is not a network failure; let its own error surface.
     if (consuming) throw reason;
     // A refused connection and a wrong URL arrive the same way, and both mean the same thing to
@@ -145,9 +148,7 @@ async function request<T, P extends Route, M extends Verb<P>>(
   } finally {
     // receive() consumes the body before releasing the caller's cancellation relay and its timer.
     give.signal.removeEventListener('abort', stopReading);
-    if (consume || give.signal.aborted) {
-      if (timer) clearTimeout(timer);
-    }
+    if (timer !== null) clearTimeout(timer);
     options.signal?.removeEventListener('abort', relay);
     lifetime.signal.removeEventListener('abort', relay);
   }
@@ -231,7 +232,7 @@ export async function call<P extends Route, M extends Verb<P>>(
 ): Promise<Answer<P, M>> {
   const read = String(method).toUpperCase() === 'GET';
   const attempts = read ? Math.max(1, Math.floor(LIMITS.readAttempts)) : 1;
-  const lifetime = sessionRequests;
+  const lifetime = options.independent ? new AbortController() : sessionRequests;
   for (let attempt = 1; ; attempt += 1) {
     let consumed: { answer: Response; read?: Answer<P, M>; failure?: string };
     try {

@@ -131,7 +131,7 @@ describe('native session transport', () => {
     await waiting.promise;
     const exited = held.signOut();
     body.resolve({ id: 'old-person', measurement: {} });
-    await expect(login).rejects.toMatchObject({ cancelled: true });
+    await expect(login).resolves.toBe('code');
     await expect(exited).resolves.toBeUndefined();
     expect(store.set).not.toHaveBeenCalledWith('routly.install', BASE);
     expect(store.set).not.toHaveBeenCalledWith(
@@ -140,6 +140,79 @@ describe('native session transport', () => {
       expect.anything(),
     );
     expect(cookieMirror).toHaveBeenLastCalledWith(null);
+  });
+
+  it('invalidates a successful sign-in before its install write finishes', async () => {
+    const writing = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
+    store.set.mockImplementation((key: string) => {
+      if (key !== 'routly.install') return Promise.resolve();
+      waiting.resolve();
+      return writing.promise;
+    });
+    fetched
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            id: 'old-person',
+            measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
+          },
+          { headers: { 'Set-Cookie': 'fs_session=never-stored; HttpOnly; Secure' } },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    const held = session();
+    const login = held.signIn(BASE, 'person@example.com', 'secret', '123456');
+    await waiting.promise;
+    const exited = held.signOut();
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+    writing.resolve();
+    await expect(login).resolves.toBe('code');
+    await expect(exited).resolves.toBeUndefined();
+    expect(store.set).not.toHaveBeenCalledWith(
+      'routly.cookie',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('keeps a newer code step when an older sign-in finishes', async () => {
+    const body = Promise.withResolvers<unknown>();
+    const waiting = Promise.withResolvers<void>();
+    const old = Response.json({ id: 'old-person' });
+    vi.spyOn(old, 'json').mockImplementation(() => {
+      waiting.resolve();
+      return body.promise;
+    });
+    fetched.mockResolvedValueOnce(old).mockResolvedValueOnce(Response.json({ twoFactor: true }));
+    const held = session();
+    const older = held.signIn(BASE, 'old@example.com', 'secret');
+    await waiting.promise;
+    await expect(held.signIn(BASE, 'new@example.com', 'secret')).resolves.toBe('code');
+    expect(fetched).toHaveBeenCalledTimes(2);
+    body.resolve({ id: 'old-person' });
+    await expect(older).resolves.toBe('code');
+    expect(store.set).not.toHaveBeenCalled();
+    expect(cookieMirror).not.toHaveBeenCalledWith(expect.stringMatching('fs_session='));
+  });
+
+  it('cancels old requests immediately but lets the one revocation write finish', async () => {
+    const revocation = Promise.withResolvers<Response>();
+    fetched.mockImplementation((url, init) => {
+      if (String(url).endsWith('/v1/auth/sign-out')) return revocation.promise;
+      return new Promise((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    });
+    const old = call(BASE, 'get', '/v1/auth/me', { cookie: 'fs_session=session-secret' });
+    const forget = vi.fn().mockResolvedValue(undefined);
+    const exited = closeSession(BASE, 'session-secret', forget);
+    await expect(old).rejects.toMatchObject({ cancelled: true });
+    expect(fetched.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    revocation.resolve(Response.json({ ok: true }));
+    await expect(exited).resolves.toBeUndefined();
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(forget).toHaveBeenCalledOnce();
   });
 
   it('sends sign-out once and securely keeps a failed revocation pending', async () => {

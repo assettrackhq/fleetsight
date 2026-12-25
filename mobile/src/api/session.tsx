@@ -114,7 +114,10 @@ const cookieHeader = (cookie: string | null): string | null =>
  */
 const revoke = async (at: string, cookie: string): Promise<boolean> => {
   try {
-    await call(at, 'post', '/v1/auth/sign-out', { cookie: cookieHeader(cookie) });
+    await call(at, 'post', '/v1/auth/sign-out', {
+      cookie: cookieHeader(cookie),
+      independent: true,
+    });
     return true;
   } catch (reason) {
     return reason instanceof ApiError && reason.status === 401;
@@ -138,9 +141,11 @@ export const closeSession = async (
   cookie: string | null,
   forget: () => Promise<void>,
 ): Promise<void> => {
-  // The install is told first, so the session dies on the server even if this phone is wiped
-  // straight after. One that cannot be told still signs the phone out, and is told on a later launch.
-  if (cookie && !(await revoke(at, cookie))) {
+  // Start the one explicitly cookied, independent write before cancelling the ending session's
+  // other requests. Its caller timeout still applies, but the next session does not inherit it.
+  const revocation = cookie ? revoke(at, cookie) : null;
+  cancelRequests();
+  if (revocation !== null && !(await revocation)) {
     await Store.setItemAsync(PENDING, JSON.stringify({ base: at, cookie }), {
       keychainAccessible: Store.WHEN_UNLOCKED,
     }).catch(() => {});
@@ -210,59 +215,78 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // A sign-in attempt selects the install and person whose late answers may now arrive.
       const loginSequence = ++sequence.current;
       cancelRequests();
-      const { answer, read } = await receive(
-        at,
-        'post',
-        '/v1/auth/sign-in',
-        {
-          cookie: null,
-          body: { email, password, ...(code ? { code } : {}) },
-        },
-        async (answer) => {
-          if (!answer.ok) {
-            const read = (await answer.json().catch(() => ({}))) as { error?: string };
-            throw new ApiError(answer.status, read.error ?? 'That did not sign you in.');
-          }
-          return { answer, read: (await answer.json()) as Me | { twoFactor: true } };
-        },
-        true,
-      );
-      if (loginSequence !== sequence.current) return 'in' as const;
-      if (!('id' in read)) return 'code' as const;
-      const fresh = cookieOf(answer);
-      if (!fresh) throw new ApiError(0, 'The install signed you in but sent no session.');
-      epoch.current += 1;
-      refreshing.current?.abort();
-      refreshing.current = null;
-      setBase(at);
-      setMe(read);
-      keep(fresh);
-      setPhase('in');
-      await Store.setItemAsync(INSTALL, at).catch(() => {});
-      // The cookie is a bearer of the whole session: it stays out of reach while the phone is locked.
-      await Store.setItemAsync(COOKIE, fresh, {
-        keychainAccessible: Store.WHEN_UNLOCKED,
-      }).catch(() => {});
-      return 'in' as const;
+      try {
+        const { answer, read } = await receive(
+          at,
+          'post',
+          '/v1/auth/sign-in',
+          {
+            cookie: null,
+            body: { email, password, ...(code ? { code } : {}) },
+          },
+          async (answer) => {
+            if (!answer.ok) {
+              const read = (await answer.json().catch(() => ({}))) as { error?: string };
+              throw new ApiError(answer.status, read.error ?? 'That did not sign you in.');
+            }
+            return { answer, read: (await answer.json()) as Me | { twoFactor: true } };
+          },
+          true,
+        );
+        if (loginSequence !== sequence.current) return 'code' as const;
+        if (!('id' in read)) return 'code' as const;
+        const fresh = cookieOf(answer);
+        if (!fresh) throw new ApiError(0, 'The install signed you in but sent no session.');
+        await Store.setItemAsync(INSTALL, at).catch(() => {});
+        if (loginSequence !== sequence.current) return 'code' as const;
+        // The cookie is a bearer of the whole session: it stays out of reach while the phone is locked.
+        await Store.setItemAsync(COOKIE, fresh, {
+          keychainAccessible: Store.WHEN_UNLOCKED,
+        }).catch(() => {});
+        if (loginSequence !== sequence.current) {
+          // This write started before sign-out; it must not survive that sign-out's deletion.
+          await Store.deleteItemAsync(COOKIE).catch(() => {});
+          return 'code' as const;
+        }
+        epoch.current += 1;
+        refreshing.current?.abort();
+        refreshing.current = null;
+        setBase(at);
+        setMe(read);
+        keep(fresh);
+        setPhase('in');
+        return 'in' as const;
+      } catch (reason) {
+        if (loginSequence !== sequence.current) return 'code' as const;
+        throw reason;
+      }
     },
     [keep],
   );
-
-  const forget = useCallback(async () => {
+  // This runs synchronously at the start of forget/sign-out, never after a remote round trip.
+  const invalidate = useCallback(() => {
     epoch.current += 1;
+    sequence.current += 1;
     cancelRequests();
     refreshing.current?.abort();
     refreshing.current = null;
     setMe(null);
     keep(null);
     setPhase('out');
-    await Store.deleteItemAsync(COOKIE).catch(() => {});
   }, [keep]);
+  const forget = useCallback(async () => {
+    invalidate();
+    await Store.deleteItemAsync(COOKIE).catch(() => {});
+  }, [invalidate]);
 
-  const signOut = useCallback(
-    async () => closeSession(base, cookie, forget),
-    [base, cookie, forget],
-  );
+  const signOut = useCallback(async () => {
+    const closing = sequence.current;
+    invalidate();
+    await closeSession(base, cookie, async () => {
+      // A newer sign-in owns its own session; a late revocation may not clear or cancel it again.
+      if (closing === sequence.current) await forget();
+    });
+  }, [base, cookie, forget, invalidate]);
 
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;
