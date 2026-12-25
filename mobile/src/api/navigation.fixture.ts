@@ -8,7 +8,8 @@ import {
   fixtureTransport,
   read,
 } from './fixtures';
-import type { Answer, Me, Query, Readable, Units } from './schema';
+import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
+import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
 const COOKIE = 'fs_session=fixture-session; Path=/; HttpOnly; Secure; SameSite=Lax';
@@ -42,7 +43,6 @@ const PERSON: Me = {
   },
 };
 const EVENTS = { events: [], total: 0, page: 1, pageSize: LIMITS.pageSize };
-
 export function fixtureUnit(index: number): Units['vehicles'][number] {
   const when = new Date(NOW).toISOString();
   return {
@@ -116,6 +116,19 @@ function listed<P extends Readable>(fixture: {
 }): FixtureRead {
   return fixture;
 }
+
+function bound<P extends Readable>(fixture: {
+  path: P;
+  params: Params<P, 'get'>;
+  query?: readonly (readonly [keyof Query<P, 'get'> & string, string])[];
+  answer: Answer<P, 'get'>;
+}): FixtureRead {
+  const path = fixture.path.replace(/\{([^}]+)\}/g, (whole, key: string) => {
+    const value = (fixture.params as Record<string, string>)[key];
+    return value ?? whole;
+  });
+  return { path, query: fixture.query, answer: fixture.answer };
+}
 export const navigationReads: readonly FixtureRead[] = [
   listed({ path: '/v1/auth/me', answer: PERSON }),
   // Fleet reads its controls from the server; this is the viewer's ALLOW answer for PERSON.
@@ -124,7 +137,44 @@ export const navigationReads: readonly FixtureRead[] = [
     answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read']),
   }),
   listed({ path: '/v1/vehicles', answer: <Units>{ vehicles: [1, 2, 3].map(fixtureUnit) } }),
-  listed({ path: '/v1/zones', answer: { zones: [] } }),
+  listed({ path: '/v1/zones', answer: { zones: ZONES } }),
+  bound({ path: '/v1/zones/{id}', params: { id: 'fixture-yard' }, answer: ZONES[0] as Zone }),
+  bound({ path: '/v1/zones/{id}', params: { id: 'fixture-road' }, answer: ZONES[1] as Zone }),
+  bound({ path: '/v1/zones/{id}', params: { id: 'fixture-port' }, answer: ZONES[2] as Zone }),
+  listed({ path: '/v1/unit-groups', answer: { groups: UNIT_GROUPS } }),
+  listed({ path: '/v1/zone-groups', answer: { groups: ZONE_GROUPS } }),
+  bound({
+    path: '/v1/zones/{id}/visits',
+    params: { id: 'fixture-yard' },
+    query: [
+      ['page', '1'],
+      ['pageSize', String(LIMITS.pageSize)],
+    ],
+    answer: <ZoneVisits>{
+      visits: VISITS,
+      total: VISITS.length,
+      page: 1,
+      pageSize: LIMITS.pageSize,
+    },
+  }),
+  bound({
+    path: '/v1/zones/{id}/visits',
+    params: { id: 'fixture-road' },
+    query: [
+      ['page', '1'],
+      ['pageSize', String(LIMITS.pageSize)],
+    ],
+    answer: <ZoneVisits>{ visits: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
+  }),
+  bound({
+    path: '/v1/zones/{id}/visits',
+    params: { id: 'fixture-port' },
+    query: [
+      ['page', '1'],
+      ['pageSize', String(LIMITS.pageSize)],
+    ],
+    answer: <ZoneVisits>{ visits: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
+  }),
   listed({
     path: '/v1/events/counts',
     answer: { new: 0, in_review: 0, action_needed: 0, done: 0, mine: 0 },

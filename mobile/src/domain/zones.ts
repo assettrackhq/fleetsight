@@ -1,6 +1,6 @@
 // A zone's shape as map geometry: a circle as a ring of points, a polygon's parts with their holes,
 // a line as its route with a band its width across, and the point its name sits on.
-import type { Zone } from '@/api/schema';
+import type { UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api/schema';
 
 type Shape = Zone['shape'];
 type Point = { lat: number; lon: number };
@@ -95,4 +95,99 @@ export function zoneNames(zones: Zone[]): GeoJSON.FeatureCollection {
       };
     }),
   };
+}
+
+/** What a zone's shape is, for the text equivalent beside its map. */
+export interface ZoneShapeFacts {
+  kind: Shape['kind'];
+  /** Circle only, in metres. */
+  radiusM?: number;
+  /** Line only, in metres. */
+  widthM?: number;
+  /** Points across every ring the shape is drawn from; zero for a circle. */
+  points: number;
+  /** Polygon only. */
+  areas?: number;
+  holes?: number;
+}
+
+export function zoneShapeFacts(shape: Shape): ZoneShapeFacts {
+  if (shape.kind === 'circle') return { kind: 'circle', radiusM: shape.radiusM, points: 0 };
+  if (shape.kind === 'line') {
+    return { kind: 'line', widthM: shape.widthM, points: shape.points.length };
+  }
+  const holes = shape.parts.reduce((sum, part) => sum + part.holes.length, 0);
+  const points = shape.parts.reduce(
+    (sum, part) =>
+      sum + part.points.length + part.holes.reduce((total, hole) => total + hole.length, 0),
+    0,
+  );
+  return { kind: 'polygon', points, areas: shape.parts.length, holes };
+}
+
+/** Every corner a zone is drawn from, for fitting the camera around it. */
+export function zoneSeats(zone: Pick<Zone, 'shape'>): [number, number][] {
+  const shape = zone.shape;
+  if (shape.kind === 'circle') {
+    return [0, 90, 180, 270].map((bearing) => {
+      const point = offset(shape, shape.radiusM, bearing);
+      return [point.lon, point.lat];
+    });
+  }
+  if (shape.kind === 'line') return shape.points.map((p) => [p.lon, p.lat]);
+  return shape.parts.flatMap((part) => part.points.map((p) => [p.lon, p.lat]));
+}
+
+export const UNITS_EVERY: readonly string[] = ['Every unit'];
+
+/**
+ * What a zone applies to: its unit groups by name, or every unit when it names none. A group id
+ * the install no longer lists is named as unknown rather than silently dropped.
+ */
+export function zoneUnitApplications(
+  zone: Pick<Zone, 'unitGroups'>,
+  groups: readonly Pick<UnitGroup, 'id' | 'name'>[],
+): string[] {
+  if (zone.unitGroups.length === 0) return [...UNITS_EVERY];
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  return zone.unitGroups.map((id) => byId.get(id)?.name ?? `Unknown unit group ${id}`);
+}
+
+/** The zone groups this zone belongs to, from its own ids and each group's member list. */
+export function zoneGroupMemberships(
+  zone: Pick<Zone, 'id' | 'zoneGroups'>,
+  groups: readonly Pick<ZoneGroup, 'id' | 'name' | 'zoneIds'>[],
+): string[] {
+  const ids = new Set(zone.zoneGroups);
+  for (const group of groups) if (group.zoneIds.includes(zone.id)) ids.add(group.id);
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  return [...ids].map((id) => byId.get(id)?.name ?? `Unknown zone group ${id}`);
+}
+
+/** A visit's span so far: leftAt when the engine closed it, otherwise now. */
+export const visitDurationMs = (
+  visit: Pick<ZoneVisit, 'enteredAt' | 'leftAt'>,
+  nowMs: number,
+): number => {
+  const entered = Date.parse(visit.enteredAt);
+  const end = visit.leftAt === null ? nowMs : Date.parse(visit.leftAt);
+  return Number.isFinite(entered) && Number.isFinite(end) ? Math.max(0, end - entered) : 0;
+};
+
+export const visitIsOpen = (visit: Pick<ZoneVisit, 'leftAt'>): boolean => visit.leftAt === null;
+
+/** The route takes ISO instants that visits overlap; this sentence says so on screen. */
+export const VISITS_OVERLAP_NOTE =
+  'Visits overlapping the chosen period are included, even when they started earlier; one still inside shows its time so far.';
+
+/** Zones narrowed to one zone group; null keeps every zone. Either side naming the other counts. */
+export function zonesInGroup(
+  zones: Zone[],
+  groupId: string | null,
+  groups: readonly Pick<ZoneGroup, 'id' | 'zoneIds'>[] = [],
+): Zone[] {
+  if (groupId === null) return zones;
+  const group = groups.find((entry) => entry.id === groupId);
+  const members = new Set(group?.zoneIds ?? []);
+  return zones.filter((zone) => zone.zoneGroups.includes(groupId) || members.has(zone.id));
 }

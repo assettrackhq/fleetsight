@@ -9,7 +9,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
 import { LIMITS } from '@/config/limits';
-import { LIFT, SPACE, TOUCH, useTheme } from '@/theme';
+import { LIFT, type Mode, SPACE, TOUCH, useTheme } from '@/theme';
 import { Glass, Icon, Tap } from '@/ui';
 import { createFitGate, mapBounds } from './port';
 import { mapStyle } from './style';
@@ -29,10 +29,20 @@ export interface FrameProps {
   mapRef?: React.Ref<MapRef>;
   /** For a caller that moves the camera itself, as the fleet does to open a cluster. */
   cameraRef?: React.RefObject<CameraRef | null>;
+  /** Shown in the frame when the native map reports it could not load; callers keep their text. */
+  fallback?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Frame({
+export function Frame(props: FrameProps) {
+  const { mode } = useTheme();
+  // Keying the map keeps its loading and failure state with one basemap: a mode switch starts a
+  // fresh instance rather than resetting state after the new map has already reported.
+  return <ModeFrame key={mode} mode={mode} {...props} />;
+}
+
+function ModeFrame({
+  mode,
   children,
   seats = [],
   refit = false,
@@ -40,14 +50,15 @@ export function Frame({
   onPress,
   mapRef,
   cameraRef,
+  fallback,
   style,
-}: FrameProps) {
-  const { mode } = useTheme();
+}: FrameProps & { mode: Mode }) {
   const own = useRef<CameraRef>(null);
   const camera = cameraRef ?? own;
   // A camera command sent before the map has finished loading is dropped, not queued, so the
   // first fit waits for the map to say it is up.
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [fitGate] = useState(createFitGate);
 
   const fit = (duration = 0) => {
@@ -77,18 +88,17 @@ export function Frame({
     if (command) fit(command === 'refit' ? 400 : 0);
   }, [seats, refit, ready]);
 
-  // A basemap swapped under a loaded map is not picked up, and the layers drawn on the old one
-  // would be lost with it: the view is rebuilt for the other mode instead, and fits again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the mode is what this effect reacts to
-  useEffect(() => {
-    fitGate.reset();
-    setReady(false);
-  }, [mode]);
+  if (failed && fallback) {
+    return (
+      <View accessibilityRole="text" style={[{ flex: 1, justifyContent: 'center' }, style]}>
+        {fallback}
+      </View>
+    );
+  }
 
   return (
     <View style={[{ flex: 1 }, style]}>
       <MapLibre
-        key={mode}
         ref={mapRef}
         mapStyle={mapStyle(mode)}
         logo={false}
@@ -98,6 +108,7 @@ export function Frame({
         // because the one it starts in is where this frame puts its own.
         attributionPosition={{ bottom: SPACE.md, left: SPACE.md }}
         onDidFinishLoadingMap={() => setReady(true)}
+        onDidFailLoadingMap={() => setFailed(true)}
         onPress={(event) => onPress?.(event.nativeEvent)}
         style={{ flex: 1 }}
       >

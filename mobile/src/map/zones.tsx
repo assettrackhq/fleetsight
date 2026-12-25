@@ -1,10 +1,11 @@
 // Zones under the fleet: each filled faintly and outlined in its own colour, a line zone as its route
 // over a band its width across, and its name in that colour on the map's own halo.
 import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import type { Zone } from '@/api/schema';
-import { zoneNames, zoneOutlines } from '@/domain/zones';
+import { zoneNames, zoneOutlines, zoneSeats } from '@/domain/zones';
 import { useTheme } from '@/theme';
+import { Frame } from './frame';
 import type { ZoneShapes } from './port';
 
 /** The deepest zoom a band is scaled to; MapLibre interpolates its width between 0 and this. */
@@ -70,5 +71,28 @@ export function ZoneLayer({ zones }: { zones: Zone[] }) {
         />
       </GeoJSONSource>
     </>
+  );
+}
+
+/** One zone's shape on a framed map; a failed map leaves the caller's text equivalent standing. */
+export function ZoneMap({
+  zone,
+  fallback,
+  height = 230,
+}: {
+  zone: Zone;
+  fallback?: ReactNode;
+  height?: number;
+}) {
+  return (
+    <Frame
+      seats={zoneSeats(zone)}
+      refit
+      fitLabel="Fit the zone"
+      fallback={fallback}
+      style={{ height }}
+    >
+      <ZoneLayer zones={[zone]} />
+    </Frame>
   );
 }
