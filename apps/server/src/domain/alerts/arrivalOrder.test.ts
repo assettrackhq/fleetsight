@@ -261,6 +261,44 @@ it.each(MOVED_LATER)(
   },
 );
 
+it.each([{ kind: 'speed' }, { kind: 'sensor' }] as const)(
+  'a $kind alert tells the end when a late fix moves its told start later',
+  async ({ kind }) => {
+    const id = `arrival-${kind}-moved-later-end`;
+    const ident = await unit(id, kind);
+    const alertId = await made(id, kind, ['start', 'end']);
+    await db
+      .update(alert)
+      .set({ timing: { forAtLeastS: 15, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null } })
+      .where(eq(alert.id, alertId));
+    await requestReplay(id, new Date(0));
+    await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+    await ingest([fix(ident, 20, true, 20), fix(ident, 30, true, 30)], 31);
+    await ingest(
+      [15, 40, 50, 60, 70, 80].map((second) =>
+        fix(ident, second, second >= 40 && second <= 60, 81),
+      ),
+      81,
+    );
+    await finish(id, 81);
+    const rows = await firings(alertId);
+    const actual = [];
+    for (const row of rows) {
+      actual.push([
+        row.edge,
+        (row.at.getTime() - START) / S,
+        row.status,
+        (await actionsOf(row.id)).length,
+      ]);
+    }
+    expect(actual).toEqual([
+      ['start', 30, 'fired', 1],
+      ['start', 40, 'late', 0],
+      ['end', 60, 'fired', 1],
+    ]);
+  },
+);
+
 it('a trip start is told after a told trip that was dropped as too short', async () => {
   const id = 'arrival-dropped-trip';
   const ident = `ident-${id}`;
