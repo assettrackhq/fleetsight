@@ -303,7 +303,7 @@ export function EventPlayer({
         {beside ? (
           <div
             style={spread('map')}
-            className={cn('relative min-h-0 min-w-0', hidden('map') && 'hidden')}
+            className={cn('map-tile relative min-h-0 min-w-0', hidden('map') && 'hidden')}
           >
             {beside}
             <TileName

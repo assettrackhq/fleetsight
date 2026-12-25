@@ -168,15 +168,12 @@ export async function writeFirings(
   run?: RunSettings,
   sweep?: SweepEvidence,
 ): Promise<number> {
-  const sorted = (await scopedFirings(firings)).sort(
-    (a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime(),
-  );
-  if (sorted.length === 0) return 0;
+  if (firings.length === 0) return 0;
   const [alerts, units] = await Promise.all([
     db
       .select(columns(alert))
       .from(alert)
-      .where(inArray(alert.id, [...new Set(sorted.map((f) => f.alertId))])),
+      .where(inArray(alert.id, [...new Set(firings.map((f) => f.alertId))])),
     db
       .select({
         id: vehicle.id,
@@ -185,8 +182,12 @@ export async function writeFirings(
         trip: vehicle.trip,
       })
       .from(vehicle)
-      .where(inArray(vehicle.id, [...new Set(sorted.map((f) => f.t.vehicleId))])),
+      .where(inArray(vehicle.id, [...new Set(firings.map((f) => f.t.vehicleId))])),
   ]);
+  const sorted = (await scopedFirings(firings, alerts)).sort(
+    (a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime(),
+  );
+  if (sorted.length === 0) return 0;
   const mine = await placeFirings(sorted, alerts);
   const byId = new Map(alerts.map((row) => [row.id, row]));
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));

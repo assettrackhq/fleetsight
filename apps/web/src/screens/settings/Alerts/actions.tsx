@@ -17,12 +17,14 @@ export function AlertActions({
   mayWrite,
   onChange,
   onOpen,
+  onAdd,
 }: Pick<import('./panel').AlertPanelProps, 'people'> & {
   edit: Draft;
   off: boolean;
   mayWrite: boolean;
   onChange: (patch: Partial<Draft>) => void;
   onOpen: (index: number) => void;
+  onAdd: (action: Draft['actions'][number]) => void;
 }) {
   return (
     <PaneSection title={m.settings_panel_alert_then()}>
@@ -54,7 +56,7 @@ export function AlertActions({
             return {
               label: ACTION_NAME[k](),
               icon: <I />,
-              onSelect: () => onChange({ actions: [...edit.actions, actionOf(k)] }),
+              onSelect: () => onAdd(actionOf(k)),
             };
           })}
         />

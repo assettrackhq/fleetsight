@@ -295,6 +295,7 @@ export function AlertPanel({
         mayWrite={mayWrite}
         onChange={onChange}
         onOpen={(index: number) => setOpen({ list: 'actions', index })}
+        onAdd={(action) => add('actions', action)}
       />
       {need}
       <Confirm
