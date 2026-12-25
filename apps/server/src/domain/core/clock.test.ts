@@ -322,8 +322,9 @@ it('keeps a newer learned offset when an old batch is delivered again', async ()
     ident: 'cam-learned-retry',
     params: { 'position.valid': false },
   });
+  const initial = [0, 1, 2].map((minute) => blind(minute, 1));
   const old = [10, 11, 12].map((minute) => blind(minute, 1));
-  for (const positions of [[0, 1, 2].map((minute) => blind(minute, 1)), old]) {
+  for (const positions of [initial, old]) {
     await toUtc({ gateway: 'gw', sentAt: positions[2]?.receivedAt ?? '', positions });
   }
   expect(await offsetOf('veh-learned-retry')).toBe(hour);
@@ -333,8 +334,10 @@ it('keeps a newer learned offset when an old batch is delivered again', async ()
   }
   expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
 
-  await toUtc({ gateway: 'gw', sentAt: old[2]?.receivedAt ?? '', positions: old });
-  expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
+  for (const replayed of [initial, old]) {
+    await toUtc({ gateway: 'gw', sentAt: replayed[2]?.receivedAt ?? '', positions: replayed });
+    expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
+  }
   const following = blind(30, 2);
   const out = await toUtc({ gateway: 'gw', sentAt: following.receivedAt, positions: [following] });
   expect(out.positions?.[0]?.timestamp).toBe('2026-12-06T09:30:00.000Z');
