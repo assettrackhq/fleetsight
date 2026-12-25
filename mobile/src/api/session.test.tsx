@@ -114,6 +114,18 @@ describe('native session transport', () => {
     });
   });
 
+  it('rejects sign-in when the cookie could not be saved securely', async () => {
+    fetched.mockResolvedValueOnce(signedIn('person', 'session-secret'));
+    store.set.mockImplementation(async (key: string) => {
+      if (key === 'routly.cookie') throw new Error('Keychain write failed');
+    });
+    const held = session();
+    await expect(held.signIn(BASE, 'person@example.com', 'secret')).rejects.toThrow(
+      'Keychain write failed',
+    );
+    expect(cookieMirror).not.toHaveBeenCalledWith('fs_session=session-secret');
+  });
+
   it('refuses non-TLS installs before sending a password', async () => {
     await expect(session().signIn('http://fleet.example.com', 'a@b.co', 'secret')).rejects.toThrow(
       'must start with https://',

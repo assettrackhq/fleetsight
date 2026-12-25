@@ -93,13 +93,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       outstanding = mine;
       await retryPending();
       const saved = await lastInstall();
-      const held = await Store.getItemAsync(COOKIE).catch(() => null);
       if (!alive) return;
       setBase(saved);
-      keep(held);
+      keep(null);
       setTrouble(null);
       if (!saved) return setPhase('out');
       try {
+        // A Keychain refusal is not an absent session. Keep the credential error visible and
+        // retryable instead of replacing it with an anonymous request that must answer 401.
+        const held = await Store.getItemAsync(COOKIE);
+        if (!alive) return;
+        keep(held);
         const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
         if (!alive) return;
         setMe(who);
@@ -161,10 +165,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (loginSequence !== sequence.current) return 'code' as const;
           await Store.setItemAsync(INSTALL, at).catch(() => {});
           if (loginSequence !== sequence.current) return 'code' as const;
-          // The cookie is a bearer of the whole session: keep it inaccessible while the phone is locked.
+          // The cookie is a bearer of the whole session: keep it inaccessible while the phone is
+          // locked, and never enter Fleet before this write has actually succeeded.
           await Store.setItemAsync(COOKIE, fresh, {
             keychainAccessible: Store.WHEN_UNLOCKED,
-          }).catch(() => {});
+          });
           if (loginSequence !== sequence.current) {
             // An unfinished successor must not leave this obsolete cookie behind. The queue keeps
             // this deletion before a later successful commit, so that cookie cannot be removed.
