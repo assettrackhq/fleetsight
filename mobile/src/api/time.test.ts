@@ -35,6 +35,13 @@ describe('local day windows', () => {
     }
   });
 
+  it('retains the validated year for a day between 0000 and 0099', () => {
+    expect(dayWindow('0050-01-01')).toEqual({
+      from: '0049-12-31T23:06:32.000Z',
+      to: '0050-01-01T23:06:31.999Z',
+    });
+  });
+
   it('crosses the UTC date boundary at both ends of a summer day', () => {
     expect(dayWindow('2026-07-01')).toEqual({
       from: '2026-06-30T22:00:00.000Z',

@@ -27,7 +27,29 @@ vi.mock('./client', async (importOriginal) => {
 });
 
 const BASE = 'https://fleet.example.com';
+const NEXT = 'https://next.example.com';
 const fetched = vi.fn<typeof fetch>();
+
+const memoryStore = () => {
+  const disk = new Map<string, string>();
+  store.get.mockImplementation(async (key: string) => disk.get(key) ?? null);
+  store.set.mockImplementation(async (key: string, value: string) => {
+    disk.set(key, value);
+  });
+  store.remove.mockImplementation(async (key: string) => {
+    disk.delete(key);
+  });
+  return disk;
+};
+
+const signedIn = (person: string, cookie: string) =>
+  Response.json(
+    { id: person, measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' } },
+    { headers: { 'Set-Cookie': `fs_session=${cookie}; HttpOnly; Secure` } },
+  );
+
+// Let the queued operation finish its network/body microtasks before releasing an older write.
+const settledTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 let held: Session | null = null;
 const Capture = () => {
   held = useSession();
@@ -213,6 +235,115 @@ describe('native session transport', () => {
     await expect(exited).resolves.toBeUndefined();
     expect(fetched).toHaveBeenCalledTimes(2);
     expect(forget).toHaveBeenCalledOnce();
+  });
+
+  it('deletes a persisted provider cookie when sign-out closes', async () => {
+    const disk = memoryStore();
+    fetched.mockResolvedValueOnce(signedIn('person', 'stored-secret'));
+    const held = session();
+    await expect(held.signIn(BASE, 'person@example.com', 'secret', '123456')).resolves.toBe('in');
+    expect(disk.get('routly.cookie')).toBe('stored-secret');
+    expect(cookieMirror).toHaveBeenLastCalledWith('fs_session=stored-secret');
+
+    await held.signOut();
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+  });
+
+  it.each(['routly.install', 'routly.cookie'])(
+    'keeps a newer persisted pair when an older %s write finishes late',
+    async (lateKey) => {
+      const disk = memoryStore();
+      const writing = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const ordinary = store.set.getMockImplementation()!;
+      store.set.mockImplementation(async (key: string, value: string, options: unknown) => {
+        if (key === lateKey && value === (lateKey === 'routly.install' ? BASE : 'old-secret')) {
+          started.resolve();
+          await writing.promise;
+        }
+        return ordinary(key, value, options);
+      });
+      fetched
+        .mockResolvedValueOnce(signedIn('old-person', 'old-secret'))
+        .mockResolvedValueOnce(signedIn('new-person', 'new-secret'));
+      const held = session();
+      const older = held.signIn(BASE, 'old@example.com', 'secret', '123456');
+      await started.promise;
+      const newer = held.signIn(NEXT, 'new@example.com', 'secret', '654321');
+      await settledTurn();
+
+      writing.resolve();
+      await expect(older).resolves.toBe('code');
+      await expect(newer).resolves.toBe('in');
+      expect(disk.get('routly.install')).toBe(NEXT);
+      expect(disk.get('routly.cookie')).toBe('new-secret');
+      expect(cookieMirror).toHaveBeenLastCalledWith('fs_session=new-secret');
+    },
+  );
+
+  it('keeps storage signed out when old cookie and removal writes finish late', async () => {
+    const disk = memoryStore();
+    const writing = Promise.withResolvers<void>();
+    const removing = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const deletion = Promise.withResolvers<void>();
+    const ordinary = store.set.getMockImplementation()!;
+    store.set.mockImplementation(async (key: string, value: string, options: unknown) => {
+      if (key === 'routly.cookie') {
+        started.resolve();
+        await writing.promise;
+      }
+      return ordinary(key, value, options);
+    });
+    store.remove.mockImplementation(async () => {
+      deletion.resolve();
+      await removing.promise;
+      disk.delete('routly.cookie');
+    });
+    fetched.mockResolvedValueOnce(signedIn('old-person', 'old-secret'));
+    const held = session();
+    const older = held.signIn(BASE, 'old@example.com', 'secret', '123456');
+    await started.promise;
+    const exited = held.signOut();
+    await settledTurn();
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+
+    writing.resolve();
+    await deletion.promise;
+    removing.resolve();
+    await expect(older).resolves.toBe('code');
+    await expect(exited).resolves.toBeUndefined();
+    expect(disk.get('routly.install')).toBe(BASE);
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+  });
+
+  it('keeps a newer persisted pair when an older deletion was already pending', async () => {
+    const disk = memoryStore();
+    disk.set('routly.install', BASE);
+    disk.set('routly.cookie', 'old-secret');
+    const removing = Promise.withResolvers<void>();
+    const deletion = Promise.withResolvers<void>();
+    store.remove.mockImplementation(async () => {
+      deletion.resolve();
+      await removing.promise;
+      disk.delete('routly.cookie');
+    });
+    fetched.mockResolvedValueOnce(signedIn('new-person', 'new-secret'));
+    const held = session();
+    const exited = held.signOut();
+    await deletion.promise;
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+
+    const newer = held.signIn(NEXT, 'new@example.com', 'secret', '654321');
+    await settledTurn();
+    removing.resolve();
+    await expect(exited).resolves.toBeUndefined();
+    await expect(newer).resolves.toBe('in');
+    expect(disk.get('routly.install')).toBe(NEXT);
+    expect(disk.get('routly.cookie')).toBe('new-secret');
+    expect(cookieMirror).toHaveBeenLastCalledWith('fs_session=new-secret');
   });
 
   it('sends sign-out once and securely keeps a failed revocation pending', async () => {
