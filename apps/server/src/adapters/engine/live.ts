@@ -173,7 +173,7 @@ export async function feed(
   heldHeard?: Map<string, [Date, Date]>,
   sweptEnds?: Map<string, Map<string, Date>>,
   run?: RunSettings,
-  sweptPlacedEnds?: PlacedSweep['ends'],
+  sweptPlaced?: Omit<PlacedSweep, 'rows'>,
 ): Promise<Transition[]> {
   const base = feederIn(run);
   const heardRowsById = new Map<string, HeardRow[]>();
@@ -181,10 +181,8 @@ export async function feed(
   for (const [vehicleId, rows] of covering) {
     const heardRows = rows.filter(isHeard);
     if (heardRows.length > 0) heardRowsById.set(vehicleId, heardRows);
-    placedRowsById.set(
-      vehicleId,
-      rows.filter((row) => !isHeard(row)),
-    );
+    const placedRows = rows.filter((row) => !isHeard(row));
+    if (placedRows.length > 0) placedRowsById.set(vehicleId, placedRows);
   }
   const heardSlugs = new Map<string, Set<string>>();
   for (const [vehicleId, rows] of heardRowsById)
@@ -204,17 +202,21 @@ export async function feed(
       ),
     ),
   ];
+  const lastSweepRead =
+    sweptPlaced === undefined && (anyHeard || placedRowsById.size > 0)
+      ? lastSweepAt()
+      : Promise.resolve(sweptPlaced?.lastSweep);
   const [{ waiting, jumps, heardHoles }, trips, lastSweep, heardStates] = await Promise.all([
     liveProgress(ids),
     tripsOf(ids),
-    anyHeard || placedRowsById.size > 0 ? lastSweepAt() : Promise.resolve(undefined),
+    lastSweepRead,
     stateNames.length > 0
       ? base.context.states.getBatch<unknown>(stateNames, stateIds)
       : Promise.resolve(new Map<string, Map<string, unknown>>()),
   ]);
   const ends = sweptEnds ?? (await sweptAlertEnds(ids, heardById, heardRowsById, trips, lastSweep));
   const placedEnds =
-    sweptPlacedEnds ??
+    sweptPlaced?.ends ??
     (await sweptAlertEnds(ids, placedById, placedRowsById, trips, lastSweep, true));
   const askable = await holesToAsk(heardHoles, covering, trips, TRIP_DEFAULTS);
   /// Units whose messages run without a silence go through the engine together: it reads and writes

@@ -241,7 +241,7 @@ export async function feedEngine(
           heldHeard,
           sweptEnds,
           run,
-          sweptPlacedEnds,
+          { lastSweep, ends: sweptPlacedEnds },
         ),
         undefined,
         undefined,
