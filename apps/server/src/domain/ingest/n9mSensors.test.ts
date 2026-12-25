@@ -1609,9 +1609,12 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
     tieCursor = momentCursor(row);
   } while (coincident.length < 3);
   expect(coincident).toEqual(['n9m/105', 'n9m/105']);
+  // Leave a final, distinct, valid digital reading after the equal-time paging rows above.
+  await stored('after-pagination-0', 100, { 'alarm.type': '105', 'din.1': 0 }, 80);
+  await stored('after-pagination-1', 100, { 'alarm.type': '105', 'din.1': 1 }, 80);
   const snapshot = (await capturedWindow(ident, new Date(0), at(80), 20, at(60))).get(ident);
   expect(snapshot?.map((row) => row.id)).toEqual([id('first'), id('last')]);
-  expect(await readingOf(ident, 'din1')).toMatchObject({ raw: 1, at: iso(50) });
+  expect(await readingOf(ident, 'din1')).toMatchObject({ raw: 1, at: iso(100) });
   // A calibrated sensor's number and an explicit historical zero are evidence, not null.
   expect(
     Object.fromEntries(await lastCaptured(ident, ['din.1', 'ain.1', 'unknown'], at(60))),
