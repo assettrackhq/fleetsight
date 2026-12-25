@@ -115,7 +115,8 @@ export function SheetHost() {
           <ScrollView style={{ flexGrow: 0 }}>
             <Group title={request.title} note={request.message}>
               {request.picks.map((pick, at) => (
-                <ListRow key={pick.key}
+                <ListRow
+                  key={pick.key}
                   title={pick.label}
                   tone={pick.destructive ? 'danger' : undefined}
                   onPress={() => answer(at)}
