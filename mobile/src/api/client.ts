@@ -3,6 +3,19 @@ import { LIMITS } from '@/config/limits';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
 
+// Only the explicitly named unsigned evidence mode overrides ordinary transport.
+if (
+  typeof __DEV__ !== 'undefined' &&
+  __DEV__ &&
+  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation'
+) {
+  // Static Metro dependencies stay entirely inside the named development evidence branch, so a
+  // release does not even hold their temporary origin, credentials or observation hook.
+  require('./fixtures').installFixtureTransport(
+    require('./navigation.fixture').createFixtureTransport,
+  );
+}
+
 /** The server's one error shape, carried as an exception a screen can print. */
 export class ApiError extends Error {
   readonly status: number;
