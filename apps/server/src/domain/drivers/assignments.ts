@@ -14,8 +14,9 @@ import { putInTrash } from '../trash/index.js';
 import { instantField, type Refusal, refused } from './input.js';
 import './trash.js';
 
-/// The live driver's single current assignment is this vehicle, by the same precedence the
-/// driver-message target uses. A stale queued display message must not reach the next driver.
+/// The live driver's single current assignment is still this vehicle, and the vehicle's current
+/// assignment still names that driver by the same precedence. A stale queued display message must
+/// not reach the next driver.
 export async function driverOwnsVehicle(
   driverId: string,
   vehicleId: string,
@@ -36,7 +37,23 @@ export async function driverOwnsVehicle(
     )
     .orderBy(sourceRank, desc(driverAssignment.beganAt), asc(driverAssignment.id))
     .limit(1);
-  return row?.vehicleId === vehicleId;
+  if (row?.vehicleId !== vehicleId) return false;
+  const [current] = await db
+    .select({ driverId: driverAssignment.driverId })
+    .from(driverAssignment)
+    .innerJoin(driver, eq(driver.id, driverAssignment.driverId))
+    .where(
+      and(
+        eq(driverAssignment.vehicleId, vehicleId),
+        eq(driver.status, 'active'),
+        isNull(driver.erasedAt),
+        lte(driverAssignment.beganAt, at),
+        or(isNull(driverAssignment.endedAt), gt(driverAssignment.endedAt, at)),
+      ),
+    )
+    .orderBy(sourceRank, desc(driverAssignment.beganAt), asc(driverAssignment.id))
+    .limit(1);
+  return current?.driverId === driverId;
 }
 
 /// Rank of an assignment's source in the order of trust, lowest first.
