@@ -291,11 +291,156 @@ jobs:
           jq -r '"npm test: \(.numPassedTests) of \(.numTotalTests) tests passed"' "$results" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -e '.success and .numPassedTests > 0' "$results"
 
+  mobile-ios:
+    name: Mobile / iOS
+    if: github.event.pull_request.draft != true
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      NODE_VERSION: 26.15.1
+      NPM_VERSION: 11.21.3
+      XCODE_VERSION: 26.5
+      IOS_RUNTIME_VERSION: 26.5
+      SIMULATOR_MODEL: iPhone 17 Pro
+      MAESTRO_CLI_NO_ANALYTICS: "true"
+      MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+      # No remote tiles in the hosted evidence lane; the real GeoJSON and camera are still exercised.
+      EXPO_PUBLIC_HOSTED_MAP_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scope
+        uses: ./.github/actions/scope
+      - if: steps.scope.outputs.mobile == 'true'
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+      - if: steps.scope.outputs.mobile == 'true'
+        uses: ./.github/actions/node
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - if: steps.scope.outputs.mobile == 'true'
+        run: |
+          echo "Node $(node -v), npm $(npm -v)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(node -v)" = "v$NODE_VERSION"
+          # The image may revise npm through a non-overridable runner variable.
+          test -n "$(npm -v)"
+          test "$(plutil -extract CFBundleShortVersionString raw "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Info.plist")" = "$XCODE_VERSION"
+          mkdir -p "$RUNNER_TEMP/ios-evidence" "$RUNNER_TEMP/ios-evidence/takeScreenshot"
+          xcodebuild -version > "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          sw_vers >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          xcrun simctl list runtimes available > "$RUNNER_TEMP/ios-evidence/simulators.txt"
+          xcrun simctl list devicetypes >> "$RUNNER_TEMP/ios-evidence/simulators.txt"
+      - if: steps.scope.outputs.mobile == 'true'
+        run: npm ci
+        working-directory: mobile
+      - if: steps.scope.outputs.mobile == 'true'
+        env:
+          EXPO_PUBLIC_ROUTLY_URL: http://localhost:5189
+        run: |
+          set -euo pipefail
+          cd mobile
+          npx expo prebuild --platform ios --no-install > "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
+          npx pod-install ios --non-interactive >> "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
+      - if: steps.scope.outputs.mobile == 'true'
+        id: simulator
+        run: |
+          set -euo pipefail
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS_RUNTIME_VERSION//./-}"
+          xcrun simctl list runtimes available -j | jq -e --arg runtime "$runtime" 'any(.runtimes[]; .identifier == $runtime)'
+          [[ "$runtime" =~ ^com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9]+-[0-9]+$ ]]
+          type=$(xcrun simctl list devicetypes -j | jq -r --arg model "$SIMULATOR_MODEL" '[.devicetypes[] | select(.name == $model) | .identifier] | first // empty')
+          [[ "$type" =~ ^com\.apple\.CoreSimulator\.SimDeviceType\..+ ]]
+          udid=$(xcrun simctl create "M23b navigation" "$type" "$runtime")
+          [[ "$udid" =~ ^[[:xdigit:]-]{36}$ ]]
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl list devices "$udid" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.mobile == 'true'
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
+          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          xcrun simctl install "$SIMULATOR" "$app"
+      - if: steps.scope.outputs.mobile == 'true'
+        name: Install the pinned UI driver
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl --fail --location --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o "$archive"
+          echo "$MAESTRO_SHA256  $archive" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/maestro-driver"
+          unzip -q "$archive" -d "$RUNNER_TEMP/maestro-driver"
+          driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          test -n "$driver"
+          chmod +x "$driver"
+          "$driver" --version
+      - if: steps.scope.outputs.mobile == 'true'
+        timeout-minutes: 18
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.udid }}
+          E2E_PORT: 5189
+          E2E_EMAIL: e2e@example.com
+          E2E_PASSWORD: e2e smoke password
+        run: |
+          set -euo pipefail
+          trap 'kill ${stand:-} ${metro:-} 2>/dev/null || true' EXIT
+          sh apps/web/e2e/stand.sh > "$RUNNER_TEMP/ios-evidence/mobile-demo.log" 2>&1 &
+          stand=$!
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent http://localhost:5189/health; then break; fi
+            kill -0 "$stand"
+            sleep 2
+          done
+          curl --fail --silent http://localhost:5189/health
+          (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/ios-evidence/metro.log" 2>&1) &
+          metro=$!
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8081/status; then break; fi
+            kill -0 "$metro"
+            sleep 2
+          done
+          curl --fail --silent http://localhost:8081/status
+          # A cold package launch cannot display sign-in before Metro's first (minutes-long) bundle.
+          curl --fail --silent --show-error --max-time 600 'http://localhost:8081/node_modules/expo-router/entry.bundle?platform=ios&dev=true&minify=false' -o "$RUNNER_TEMP/entry.bundle"
+          driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          set +e
+          "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/ios-evidence/final-screen.png"
+          xcrun simctl spawn "$SIMULATOR" log show --last 5m --style compact --info --debug --predicate 'process == "Routly"' > "$RUNNER_TEMP/ios-evidence/simulator.log" 2>&1 || true
+          test "$status" -eq 0
+          node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          # Maestro writes named screenshots under its flow's takeScreenshot directory.
+          for name in 00-sign-in 01-filled-sign-in 02-fleet 03-events 04-find 05-videos; do
+            found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/navigation/takeScreenshot/$name.png" -type f -print -quit)
+            test -s "$found"
+          done
+      - if: failure() && steps.scope.outputs.mobile == 'true'
+        run: |
+          for log in prebuild build navigation mobile-demo metro; do
+            file="$RUNNER_TEMP/ios-evidence/$log.log"
+            if test -f "$file"; then tail -200 "$file"; fi
+          done
+      - if: always() && steps.scope.outputs.mobile == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-ios-navigation
+          path: ${{ runner.temp }}/ios-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
   # One name for every mobile job. It runs whatever became of them, because a job skipped over a
   # failed need counts as passed, and only "success" from each one is a pass.
   mobile:
     name: Mobile
-    needs: [mobile-linux]
+    needs: [mobile-linux, mobile-ios]
     if: always() && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5

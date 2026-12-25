@@ -1,0 +1,81 @@
+---
+# Hosted navigation only. The Debug simulator app uses the loopback demo; no signing or device.
+appId: app.routly.mobile
+---
+- launchApp:
+    clearState: true
+# Cold Expo routing can lag the completed bundle; the tagline is not reliably in the AX tree.
+- waitForAnimationToEnd:
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: Install address
+    timeout: 180000
+- takeScreenshot: 00-sign-in
+- tapOn:
+    id: Install address
+- inputText: http://localhost:5189
+- assertVisible:
+    id: Install address
+    text: http://localhost:5189
+- tapOn:
+    id: Email
+- inputText: e2e@example.com
+- pressKey: Enter
+- assertVisible:
+    id: Email
+    text: e2e@example.com
+- tapOn:
+    id: Password
+- inputText: e2e smoke password
+- assertVisible:
+    id: Sign in
+    enabled: true
+# Password's Go action submits and replaces this form. The new screen must follow next.
+- takeScreenshot: 01-filled-sign-in
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: Fleet
+    timeout: 90000
+- extendedWaitUntil:
+    notVisible: "Asking the install for the fleet…"
+    timeout: 90000
+- takeScreenshot: 02-fleet
+# The native tab bar exposes its labels as accessibility text, not resource IDs.
+- extendedWaitUntil:
+    visible:
+      text: Events
+    timeout: 10000
+- tapOn:
+    text: Events
+# A tab's label is shared by its button and header. Wait for this screen's own content instead.
+- extendedWaitUntil:
+    visible: "Review state"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Asking the install for the queue…"
+    timeout: 30000
+- takeScreenshot: 03-events
+- extendedWaitUntil:
+    visible:
+      text: Find
+    timeout: 10000
+- tapOn:
+    text: Find
+- extendedWaitUntil:
+    visible: "Find who passed"
+    timeout: 30000
+- takeScreenshot: 04-find
+- extendedWaitUntil:
+    visible:
+      text: Videos
+    timeout: 10000
+- tapOn:
+    text: Videos
+- extendedWaitUntil:
+    visible:
+      text: "Name of a story"
+      index: 0
+    timeout: 30000
+- takeScreenshot: 05-videos
