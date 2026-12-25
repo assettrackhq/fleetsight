@@ -385,6 +385,13 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 	if held {
 		delete(s.writers, key)
 		delete(s.refused, key)
+		// HLS and recording have separate ffmpeg processes. Preserve the request for the next
+		// keyed stream; w.stop still drains and finishes the current file in its own time.
+		w.mu.Lock()
+		if w.rec != nil {
+			s.pending[key] = w.rec.arm
+		}
+		w.mu.Unlock()
 	}
 	s.mu.Unlock()
 	if held {

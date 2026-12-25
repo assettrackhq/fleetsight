@@ -205,9 +205,24 @@ function arm(unitId: string, channel: number) {
   let ordered = false;
   // Released since: an order now would leave the camera writing with nothing to stop it.
   const order = async () => {
-    if (ordered || beats.get(k) !== beat) return;
-    await api.post(`/live/${unitId}/record`, { channel });
-    ordered = true;
+    if (beats.get(k) !== beat) return;
+    if (ordered) {
+      const answer = await api.post<{ recording?: boolean }>(`/live/${unitId}/record`, {
+        channel,
+        stop: false,
+      });
+      if (beats.get(k) !== beat) return;
+      if (answer.recording === false) {
+        const rec = runningFor(unitId);
+        if (rec) {
+          stop(rec.key);
+          say(m.parts_receipt_recording_ended());
+        }
+      }
+    } else {
+      await api.post(`/live/${unitId}/record`, { channel });
+      ordered = true;
+    }
   };
   const beat = window.setInterval(
     () =>
