@@ -39,8 +39,6 @@ test('the map credits its basemap and GeoNames, also after a change of style', a
     });
   });
   await page.goto('/');
-  // The list floats over the map's corner that holds the credits.
-  await page.getByRole('button', { name: 'Fold', exact: true }).click();
 
   const credits = page.locator('.maplibregl-ctrl-attrib');
   const shown = async (basemap: string) => {
