@@ -174,17 +174,17 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 			s.mu.Unlock()
 			return nil, nil
 		}
-		// Stopping what never opened is the pending intent going away, not a fault:
-		// the person changed their mind while the camera was still dialling.
-		if armed {
-			if arm.RequestID != "" {
-				s.mu.Unlock()
-				return nil, nil
-			}
-			delete(s.pending, key)
-		}
 		// The stream has ended, and its recording may still be on its way to a file.
 		w = s.latest[key]
+		// Stopping what never opened removes the pending plain arm. A request-ID arm
+		// still belongs to EndPull, but this order has no file outcome of its own.
+		if armed && w == nil {
+			if arm.RequestID == "" {
+				delete(s.pending, key)
+			}
+			s.mu.Unlock()
+			return nil, nil
+		}
 	}
 	if w == nil {
 		s.mu.Unlock()
