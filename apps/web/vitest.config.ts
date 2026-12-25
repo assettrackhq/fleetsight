@@ -36,6 +36,7 @@ const OWN_GRAPH = [
   'screens/monitoring/EventPane.test.tsx',
   'screens/monitoring/UnitCard.test.tsx',
   'screens/monitoring/live/index.test.tsx',
+  'screens/monitoring/noCamera.test.tsx',
   'screens/monitoring/replay/lane.test.tsx',
   'screens/monitoring/replay/still.test.ts',
   'screens/monitoring/replay/tools.test.tsx',

@@ -6,7 +6,7 @@ import { usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { SearchField } from '../field';
 import { MenuCheck } from '../menu';
-import { CHOICE, chose, chosenOf } from './choice';
+import { CHOICE, chose, chosenOf, withAbsent } from './choice';
 import type { Column } from './table';
 
 const BULK =
@@ -21,6 +21,8 @@ export function useShownColumns<T>(
   key: string,
   columns: Column<T>[],
   defaults: string[] | ((column: Column<T>) => boolean),
+  /** Columns this table has nothing for: neither shown nor offered, and kept in the choice. */
+  absent: string[] = [],
 ) {
   // Unsaved, the choice is the defaults; a rule rather than a list covers columns that only
   // exist once the data is in, such as a unit's sensors.
@@ -31,9 +33,10 @@ export function useShownColumns<T>(
       ? columns.some((c) => c.key === k && defaults(c))
       : defaults.includes(k);
   const chosen = chosenOf(saved ?? { shown: [], seen: [] }, keys, on);
-  const shown = columns.filter((c) => c.fixed || chosen.includes(c.key));
-  const choose = (next: string[]) => save(chose(saved, next, keys));
-  return { shown, chosen, choose };
+  const offered = columns.filter((c) => !absent.includes(c.key));
+  const shown = offered.filter((c) => c.fixed || chosen.includes(c.key));
+  const choose = (next: string[]) => save(chose(saved, withAbsent(next, chosen, absent), keys));
+  return { shown, offered, chosen, choose };
 }
 
 /**

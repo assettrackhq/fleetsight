@@ -34,7 +34,7 @@ import { Worklist } from '../Worklist';
 import { LayoutBar } from './layout-bar';
 import { type Box, FIRST, fitBox, nextBox, SNAP } from './place';
 import { SaveLayoutDialog } from './save-layout-dialog';
-import { ASK_AFTER_MS, type Cam } from './wall';
+import { ASK_AFTER_MS, type Cam, onWallOf } from './wall';
 import { UnitWindow } from './window';
 
 export function LiveView({
@@ -104,7 +104,7 @@ export function LiveView({
     setOrder((all) => [...all.filter((x) => x !== id), id]);
   }
 
-  const onWall = Object.keys(boxes);
+  const onWall = onWallOf(boxes, units);
   // A camera that is not online cannot be asked for a picture, so it is not offered; one that was
   // being watched stays in the list, marked Offline, until it is taken down.
   const live = units?.filter((u) => u.connected || boxes[u.id]) ?? null;

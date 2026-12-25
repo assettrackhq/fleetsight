@@ -33,6 +33,8 @@ function Rows({
   const source = sourceOf(config.data);
   const every = source.useFields(scope);
   const fields = every.filter((f) => !f.hidden);
+  // The card's own source stays named, also where it is not offered.
+  const sources = [...new Set([...sourcesIn(scope), source])];
   const onlys = source.useOnly?.(scope) ?? [];
   const set = (patch: Partial<Config>) => onChange({ ...config, ...patch });
   // A chart the report engine answers is shown only to a role that may ask it; sensors answer here.
@@ -64,7 +66,7 @@ function Rows({
           icon={source.icon}
           label={m.common_term_source()}
           value={config.data}
-          options={sourcesIn(scope).map((s) => ({ value: s.key, label: s.label }))}
+          options={sources.map((s) => ({ value: s.key, label: s.label }))}
           onChange={(data) => onChange(configOf(data, { title: config.title }, scope))}
         />
         {(chart ? [] : onlys).map((only) => (
@@ -124,7 +126,7 @@ export function AddList({
   scope,
 }: {
   /** A scope of many units starts each card on a show that reads them all. */
-  scope?: Scope;
+  scope: Scope;
   cards: Card[];
   onChange: (cards: Card[]) => void;
   onPick: (key: string) => void;

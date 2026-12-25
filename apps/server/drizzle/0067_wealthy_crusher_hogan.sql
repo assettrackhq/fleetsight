@@ -1,2 +1,2 @@
-DROP INDEX "event_review_vehicle";--> statement-breakpoint
-CREATE INDEX "event_open_vehicle" ON "event" USING btree ("org_id","vehicle_id") WHERE "event"."on_board" and "event"."review_status" <> 'done';
+CREATE INDEX "event_open_vehicle" ON "event" USING btree ("org_id","vehicle_id") WHERE "event"."on_board" and "event"."review_status" <> 'done';--> statement-breakpoint
+DROP INDEX "event_review_vehicle";

@@ -52,6 +52,11 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
     const count = tracker(known.expectedProtocol ?? known.protocol) ? null : ch || null;
     if (ch !== undefined && count !== known.cameraChannels) changes.push('cameraChannels');
     if (group && !g?.unitIds.includes(known.id)) changes.push('group');
+    if (!dryRun) {
+      for (const f of ['name', 'plate', 'model'] as const) if (row[f]) known[f] = row[f];
+      if (ch !== undefined) known.cameraChannels = count;
+      if (g && !g.unitIds.includes(known.id)) g.unitIds.push(known.id);
+    }
     return { ...line, outcome: changes.length ? 'update' : 'same', changes };
   });
   return { lines, newGroups: [...newGroups], applied: !dryRun };

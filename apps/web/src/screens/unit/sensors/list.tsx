@@ -109,9 +109,10 @@ export function SensorsSection({
     [store],
   );
 
+  const shownDefs = sensorsOf(unit, defs ?? []);
   const move = (id: string, step: -1 | 1) => {
     if (!defs) return;
-    const next = movedBy(defs, id, step);
+    const next = movedBy(defs, id, step, (s) => shownDefs.includes(s));
     if (!next) return;
     refocus.current = id;
     void store.arrange(next);
@@ -185,7 +186,7 @@ export function SensorsSection({
                   onFollow={(id) => void follow(id)}
                 />
               ) : null}
-              {sensorsOf(unit, defs ?? []).map((s) => (
+              {shownDefs.map((s) => (
                 <SensorRow
                   key={s.id}
                   sensor={s}

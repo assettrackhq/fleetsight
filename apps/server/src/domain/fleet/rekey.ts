@@ -35,23 +35,19 @@ export const camerasOfNew = (
 ): number | null => (isTracker(protocol) ? null : asked === undefined ? NEW_CAMERA : asked);
 
 /**
- * The cameras a unit has once a patch is applied. A tracker has none, whatever the patch counts, and
- * a unit whose device was heard to be one stays without until its type changes. A tracker made a
- * camera gets what a new camera gets; a camera somebody set to none keeps none.
+ * The cameras a unit has once a patch is applied. The type it was given says what the unit is, and
+ * until it has one the protocol its device spoke does. A tracker has none, whatever the patch
+ * counts; a tracker made a camera gets what a new camera gets; a camera set to none keeps none.
  */
 export function camerasAfter(
   unit: Pick<Vehicle, 'protocol' | 'expectedProtocol' | 'cameraChannels'>,
   patch: Pick<UnitPatch, 'expectedProtocol' | 'cameraChannels'>,
 ): number | null {
   const { cameraChannels: had, protocol: heard, expectedProtocol: typed } = unit;
-  const to = patch.expectedProtocol;
-  const changes = to !== undefined && to !== typed;
-  const tracker = changes
-    ? isTracker(to)
-    : isTracker(typed ?? heard) || (isTracker(heard) && had === null);
-  if (tracker) return null;
+  const was = typed ?? heard;
+  if (isTracker(patch.expectedProtocol ?? was)) return null;
   if (patch.cameraChannels !== undefined) return patch.cameraChannels;
-  return changes && had === null && (isTracker(typed) || isTracker(heard)) ? NEW_CAMERA : had;
+  return isTracker(was) ? NEW_CAMERA : had;
 }
 
 const identFor = (protocol: DeviceProtocol | null, typed: string) =>

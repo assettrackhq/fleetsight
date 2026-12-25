@@ -62,11 +62,11 @@ function useFields(scope: Scope): Field[] {
     unit ? null : `/sensors?${unitsQuery(scope)}`,
     POLL_MS.steady,
   ).data;
-  return one
-    ? fieldsOf([{ sensors: sensorsOf(unit, one.sensors) }])
-    : many
-      ? fieldsOf(many.units)
-      : NO_FIELDS;
+  if (one) {
+    const shown = new Set(sensorsOf(unit, one.sensors).map((s) => s.key));
+    return fieldsOf([one]).map((f) => (shown.has(f.key) ? f : { ...f, hidden: true }));
+  }
+  return many ? fieldsOf(many.units) : NO_FIELDS;
 }
 
 const bucketOf = (at: string, time: string) => {
@@ -189,7 +189,7 @@ const useSensorRun: Run = (widget, scope, period) => {
 
 /** Which sensor, and what of its readings. */
 function SensorRows({ scope, config, onChange }: ExtraProps) {
-  const sensors = useFields(scope);
+  const sensors = useFields(scope).filter((s) => !s.hidden);
   const widget = config.widget ?? CHART;
   const metric = widget.query?.metrics?.[0];
   const set = (patch: { field?: string; agg?: string }) => {
