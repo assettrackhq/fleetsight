@@ -49,6 +49,7 @@ await db.insert(user).values([person('one'), person('two')]);
 
 afterEach(async () => {
   relay.onSend = null;
+  relay.letters.length = 0;
   await mark(null);
 });
 
@@ -124,4 +125,14 @@ it('spends none of an address on letters a deletion holds back', async () => {
   for (let n = 0; n <= limits.mail.perAddress; n += 1) expect(await sendMail(letter)).toBe(false);
   await mark(null);
   expect(await sendMail(letter)).toBe(true);
+});
+
+it('does not count a letter that failed before the relay as an attempt', async () => {
+  const { state } = await import('../ports/index.js');
+  const { sendMailDetailed } = await import('../infra/mail.js');
+  const count = vi.spyOn(state(), 'count').mockRejectedValueOnce(new Error('no counter'));
+  const letter = { to: 'one@example.test', subject: 'x', text: 'x' };
+  expect(await sendMailDetailed(letter)).toMatchObject({ sent: false, attempted: false });
+  expect(relay.letters).toEqual([]);
+  count.mockRestore();
 });

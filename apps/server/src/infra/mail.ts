@@ -68,6 +68,7 @@ export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutc
       attempted: false,
       detail: 'Mail is not configured. Set the relay and sender settings.',
     };
+  let attempted = false;
   try {
     if (await organizationDeleted())
       return {
@@ -86,6 +87,7 @@ export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutc
           'The existing mail rate limit suppressed this delivery. Retry after the limit window.',
       };
     const { subject, text, html } = letter;
+    attempted = true;
     await transport().sendMail({
       from: env.mailFrom,
       to,
@@ -98,8 +100,10 @@ export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutc
     failed('mail failed', err, { subject: letter.subject });
     return {
       sent: false,
-      attempted: true,
-      detail: 'The mail provider refused delivery. Retry this recipient.',
+      attempted,
+      detail: attempted
+        ? 'The mail provider refused delivery. Retry this recipient.'
+        : 'The delivery failed before the mail provider was asked. Retry this recipient.',
     };
   }
 }
