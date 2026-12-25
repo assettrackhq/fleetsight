@@ -2,7 +2,9 @@
 // These calls go through the real app, so the route, the session guard and the answer drift check
 // all see the same preference the report and event readers see.
 import { eq } from 'drizzle-orm';
+import type { Context } from 'hono';
 import { expect, it } from 'vitest';
+import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
 const { audit, organization, setting, user } = await import('../db/schema.js');
@@ -151,7 +153,7 @@ it('resolves personal, explicit organisation, valid browser and legacy fallbacks
     await readerZone({
       get: (key: string) => (key === 'user' ? { timezone: '-05:30' } : undefined),
       req: { header: () => 'Europe/London' },
-    } as Parameters<typeof readerZone>[0]),
+    } as unknown as Context<Vars>),
   ).toBe('Europe/London');
 });
 
