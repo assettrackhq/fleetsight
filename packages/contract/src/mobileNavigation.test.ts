@@ -3,6 +3,7 @@ const source = process.env.MOBILE_FIXTURE_MODULE;
 if (!source) throw new Error('Run this test through scripts/mobile-navigation-test.mjs.');
 interface ReadFixture {
   path: string;
+  params?: Readonly<Record<string, string>>;
   query?: readonly (readonly [string, string])[];
 }
 interface Journal {
@@ -14,6 +15,7 @@ interface Journal {
 // The process boundary is typed here without duplicating any OpenAPI answer declaration.
 interface FixtureModule {
   navigationReads: readonly ReadFixture[];
+  screenReads: readonly ReadFixture[];
   createFixtureTransport(): {
     fetch(
       input: URL,
@@ -27,16 +29,21 @@ interface FixtureModule {
   };
   FIXTURE_ORIGIN: string;
 }
-const { navigationReads, createFixtureTransport, FIXTURE_ORIGIN }: FixtureModule = await import(
-  source
-);
+const { navigationReads, screenReads, createFixtureTransport, FIXTURE_ORIGIN }: FixtureModule =
+  await import(source);
+const reads = [...navigationReads, ...screenReads];
 
 import { describe, expect, test } from 'vitest';
 import { ROUTES } from './index.js';
 
 const blank = () => createFixtureTransport();
+const concrete = (read: ReadFixture) =>
+  read.path.replace(/\{([^}]+)\}/g, (whole, key: string) => {
+    const value = read.params?.[key];
+    return value === undefined ? whole : encodeURIComponent(value);
+  });
 const address = (read: ReadFixture) => {
-  const url = new URL(read.path, FIXTURE_ORIGIN);
+  const url = new URL(concrete(read), FIXTURE_ORIGIN);
   for (const [name, value] of read.query ?? []) url.searchParams.set(name, value);
   return url;
 };
@@ -62,7 +69,7 @@ describe('the typed offline navigation fixture', () => {
     expect(answer.headers.get('Set-Cookie')).toContain('fs_session=');
     contract('post', '/v1/auth/sign-in', 200, await answer.json());
     const headers = { Cookie: 'fs_session=fixture-session' };
-    for (const read of navigationReads) {
+    for (const read of reads) {
       const reply = await fixture.fetch(address(read), { headers });
       expect(reply.status).toBe(200);
       contract('get', read.path, 200, await reply.json());
@@ -75,13 +82,22 @@ describe('the typed offline navigation fixture', () => {
         status,
       })),
     ).toEqual(
-      navigationReads.map((read) => ({
+      reads.map((read) => ({
         method: 'GET',
-        path: read.path,
+        path: address(read).pathname,
         query: [...(read.query ?? [])].map(([key, value]) => [key, value]).sort(),
         status: 200,
       })),
     );
+  });
+
+  test('screen-only read templates never join the hosted navigation expected list', () => {
+    // mobile-fixtures.mjs writes navigationReads into expected.json. A screen-only read there
+    // would be required of a hosted flow that never opens More -> Zones or a zone detail.
+    expect(screenReads.length).toBeGreaterThan(0);
+    for (const read of screenReads) {
+      expect(navigationReads.some((hosted) => hosted.path === read.path)).toBe(false);
+    }
   });
 
   test('fixture sign-in succeeds only for the named evidence values and records no secrets', async () => {

@@ -47,6 +47,12 @@ export const ROUTES = {
     file: '(app)/(videos)/media/[id].tsx',
     parameters: ['id'],
   },
+  zones: { pathname: '/more/zones', file: '(app)/(more)/more/zones.tsx', parameters: [] },
+  zone: {
+    pathname: '/more/zone/[id]',
+    file: '(app)/(more)/more/zone/[id].tsx',
+    parameters: ['id'],
+  },
   drivers: { pathname: '/more/drivers', file: '(app)/(more)/more/drivers.tsx', parameters: [] },
   alertRules: {
     pathname: '/more/alert-rules',
@@ -123,6 +129,8 @@ export interface RouteParams {
   event: { id: string };
   firings: None;
   media: { id: string };
+  zones: None;
+  zone: { id: string };
   drivers: None;
   alertRules: None;
   alertRule: { id: string };

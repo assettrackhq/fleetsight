@@ -29,7 +29,7 @@ await build({
   platform: 'node',
   logLevel: 'warning',
 });
-const { navigationReads } = await import(pathToFileURL(outfile));
+const { navigationReads, requestPath } = await import(pathToFileURL(outfile));
 const request = (method, path, query = [], status = 200) => ({
   method,
   path,
@@ -40,7 +40,9 @@ const expected = [
   // A cold native launch must ask for credentials; its successful session is a separate proof.
   request('GET', '/v1/auth/me', [], 401),
   request('POST', '/v1/auth/sign-in'),
-  ...navigationReads.map((read) => request('GET', read.path, read.query)),
+  // Only the reads the hosted navigation flow performs. Screen-only reads answer in fixture mode
+  // but stay out of this journal, or the evidence run fails on reads it never makes.
+  ...navigationReads.map((read) => request('GET', requestPath(read), read.query)),
 ];
 writeFileSync(
   resolve(process.argv[2] ?? join(out, 'expected.json')),

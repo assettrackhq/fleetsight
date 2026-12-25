@@ -3,7 +3,10 @@
 export const FIXTURE_ORIGIN = 'http://routly-fixture.invalid';
 
 export interface FixtureRead {
+  /** The contract's route template, kept so the contract test can narrow the real route row. */
   readonly path: string;
+  /** Values filling the template's parameters to make the concrete request path. */
+  readonly params?: Readonly<Record<string, string>>;
   readonly query?: readonly (readonly [string, string])[];
   readonly answer: unknown;
 }
@@ -66,10 +69,18 @@ export function fixtureTransport(reply: FixtureReply, report?: FixtureReport): F
   return { fetch: respond, reply, requests };
 }
 
+/** The concrete request path a fixture's contract template and parameters describe. */
+export function requestPath(route: FixtureRead): string {
+  return route.path.replace(/\{([^}]+)\}/g, (whole, key: string) => {
+    const value = route.params?.[key];
+    return value === undefined ? whole : encodeURIComponent(value);
+  });
+}
+
 /** Exact queries are part of fixture provenance; a path alone is not sufficient. */
 export function read(url: URL, route: FixtureRead): FixtureResponse | null {
   const query = [...url.searchParams.entries()].sort();
-  if (url.pathname !== route.path || url.searchParams.size !== (route.query?.length ?? 0)) {
+  if (url.pathname !== requestPath(route) || url.searchParams.size !== (route.query?.length ?? 0)) {
     return null;
   }
   if (JSON.stringify(query) !== JSON.stringify([...(route.query ?? [])].sort())) return null;

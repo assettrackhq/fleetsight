@@ -18,6 +18,21 @@ test('bounds cover every supplied position and no position stays empty', () => {
   ).toEqual([11.9, 57.6, 12.2, 58]);
 });
 
+test('bounds keep seats on the short side of the antimeridian whatever their order', () => {
+  expect(
+    mapBounds([
+      [179, 1],
+      [-179, 2],
+    ]),
+  ).toEqual([179, 1, 181, 2]);
+  expect(
+    mapBounds([
+      [-179, 1],
+      [179, 2],
+    ]),
+  ).toEqual([-181, 1, -179, 2]);
+});
+
 test('a fake cluster hit expands as a cluster, not as a member marker', async () => {
   const expansionZoom = vi.fn(async (_clusterId: number) => 12);
   const press = await resolveMarkerPress(

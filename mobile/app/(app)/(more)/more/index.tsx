@@ -36,6 +36,13 @@ const ENTRIES: {
     href: to('recordSearch'),
   },
   {
+    name: 'zones',
+    title: 'Zones',
+    subtitle: 'Geofences, what they cover and who visited',
+    icon: 'mappin.and.ellipse',
+    href: to('zones'),
+  },
+  {
     name: 'drivers',
     title: 'Drivers',
     subtitle: 'People and the vehicles assigned to them',

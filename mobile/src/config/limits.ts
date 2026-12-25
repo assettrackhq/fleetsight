@@ -17,6 +17,10 @@ export const LIMITS = {
    *  mobile connection is the case this is tuned for; an install watching more can raise it. */
   pollMs: num(process.env.EXPO_PUBLIC_FS_POLL_MS, 15_000),
 
+  /** How often an open visit's elapsed time redraws while the zone screen is watched; the answer
+   *  itself stays on the install's poll, so this only moves the displayed duration. */
+  openVisitTickMs: num(process.env.EXPO_PUBLIC_FS_OPEN_VISIT_TICK_MS, 1_000),
+
   /** A call that has not answered by now has failed as far as a person walking is concerned. */
   timeoutMs: num(process.env.EXPO_PUBLIC_FS_TIMEOUT_MS, 20_000),
 
