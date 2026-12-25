@@ -129,6 +129,29 @@ describe('call', () => {
     }
   });
 
+  it('cancels a pending terminal error body for either cancellation lifetime', async () => {
+    for (const cancel of ['caller', 'session'] as const) {
+      const body = Promise.withResolvers<unknown>();
+      const waiting = Promise.withResolvers<void>();
+      const answer = Response.json({ error: 'old refusal' }, { status: 401 });
+      vi.spyOn(answer, 'json').mockImplementation(() => {
+        waiting.resolve();
+        return body.promise;
+      });
+      fetched.mockResolvedValueOnce(answer);
+      const mine = new AbortController();
+      const read = call(BASE, 'get', '/v1/auth/me', { signal: mine.signal });
+      // Wait until refusal JSON is actually pending, not merely until headers resolve.
+      await waiting.promise;
+      if (cancel === 'caller') mine.abort();
+      else cancelRequests();
+      await expect(read).rejects.toMatchObject({ status: 0, cancelled: true });
+      body.resolve({ error: 'old refusal' });
+      expect(fetched).toHaveBeenCalledOnce();
+      fetched.mockClear();
+    }
+  });
+
   it('retries only reads and waits for Retry-After', async () => {
     vi.useFakeTimers();
     holdCookie('fs_session=one');

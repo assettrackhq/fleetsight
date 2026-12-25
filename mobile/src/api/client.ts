@@ -104,6 +104,8 @@ async function request<T, P extends Route, M extends Verb<P>>(
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   let consuming = false;
+  // JSON readers are also raced with cancellation: a stalled error body cannot outlive the owner.
+  let stopReading = () => {};
   try {
     const answer = await fetch(
       endpoint(base, path, options.params as Record<string, unknown> | undefined, options.query),
@@ -117,7 +119,17 @@ async function request<T, P extends Route, M extends Verb<P>>(
     );
     if (give.signal.aborted) throw stopped();
     consuming = consume !== null;
-    const result = consume ? await consume(answer) : (answer as T);
+    const interrupted = consume
+      ? new Promise<never>((_, reject) => {
+          stopReading = () => reject(stopped());
+          give.signal.addEventListener('abort', stopReading, { once: true });
+          if (give.signal.aborted) stopReading();
+        })
+      : null;
+    const result =
+      consume && interrupted !== null
+        ? await Promise.race([consume(answer), interrupted])
+        : (answer as T);
     // A runtime response reader may settle despite abort; a late answer never crosses the guard.
     if (give.signal.aborted) throw stopped();
     return result;
@@ -132,6 +144,7 @@ async function request<T, P extends Route, M extends Verb<P>>(
     throw new ApiError(0, `Cannot reach ${bare(base)}. ${String(reason)}`);
   } finally {
     // receive() consumes the body before releasing the caller's cancellation relay and its timer.
+    give.signal.removeEventListener('abort', stopReading);
     if (consume || give.signal.aborted) {
       if (timer) clearTimeout(timer);
     }
@@ -220,14 +233,16 @@ export async function call<P extends Route, M extends Verb<P>>(
   const attempts = read ? Math.max(1, Math.floor(LIMITS.readAttempts)) : 1;
   const lifetime = sessionRequests;
   for (let attempt = 1; ; attempt += 1) {
-    let consumed: { answer: Response; read?: Answer<P, M> };
+    let consumed: { answer: Response; read?: Answer<P, M>; failure?: string };
     try {
-      consumed = await request(base, method, path, options, true, async (answer) => ({
-        answer,
-        // The response reader shares fetch's caller/session cancellation scope.
-        read:
-          answer.ok && answer.status !== 204 ? ((await answer.json()) as Answer<P, M>) : undefined,
-      }));
+      consumed = await request(base, method, path, options, true, async (answer) => {
+        const terminal = !read || !AGAIN.has(answer.status) || attempt === attempts;
+        // Both success and final refusal bodies share fetch's caller/session cancellation scope.
+        if (answer.ok && answer.status !== 204) {
+          return { answer, read: (await answer.json()) as Answer<P, M> };
+        }
+        return { answer, failure: terminal ? await refusal(answer) : undefined };
+      });
     } catch (reason) {
       const more = reason instanceof ApiError && reason.status === 0 && !reason.cancelled;
       if (!read || !more || attempt === attempts) throw reason;
@@ -236,9 +251,7 @@ export async function call<P extends Route, M extends Verb<P>>(
     }
     const { answer, read: parsed } = consumed;
     if (answer.ok) return parsed as Answer<P, M>;
-    if (!read || !AGAIN.has(answer.status) || attempt === attempts) {
-      throw new ApiError(answer.status, await refusal(answer));
-    }
+    if (consumed.failure !== undefined) throw new ApiError(answer.status, consumed.failure);
     await pause(retryAfter(answer, attempt), options.signal, lifetime.signal);
   }
 }
