@@ -4,30 +4,19 @@ import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { ApiError } from '@/api/client';
+import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
 import type { ReportResult } from '@/api/schema';
 import { useSession } from '@/api/session';
-import { readFailure } from '@/api/failure';
 import { feel } from '@/lib/feel';
 import { bytes } from '@/lib/format';
 import { RecordMissing } from '@/navigation/RecordMissing';
-import { reportsHref } from './nav';
 import { GUTTER, SPACE } from '@/theme';
-import {
-  Busy,
-  Button,
-  Group,
-  Inset,
-  ListRow,
-  Page,
-  Refusal,
-  Segments,
-  Txt,
-  unitTitle,
-} from '@/ui';
-import { EMPTY_PICK, runBody, toggleId, type ReportPick } from './body';
-import { exportFailure, exportReport, type ExportFormat } from './export';
-import { DEFAULT_PERIOD, PERIOD_PRESETS, periodRange, type PeriodKey } from './period';
+import { Busy, Button, Group, Inset, ListRow, Page, Refusal, Segments, Txt, unitTitle } from '@/ui';
+import { EMPTY_PICK, type ReportPick, runBody, toggleId } from './body';
+import { type ExportFormat, exportFailure, exportReport } from './export';
+import { reportsHref } from './nav';
+import { DEFAULT_PERIOD, PERIOD_PRESETS, type PeriodKey, periodRange } from './period';
 import { ResultView } from './render';
 
 const PERIOD_CHOICES = PERIOD_PRESETS.map((preset) => ({
@@ -129,12 +118,8 @@ export function ReportDetail({ id }: { id: string }) {
     <Page>
       <Stack.Screen options={{ title: report.name }} />
       {!runnable && decision.message ? <Refusal inset>{decision.message}</Refusal> : null}
-      {fleet.error ? (
-        <Refusal inset>{readFailure(fleet.error, fleet.cause)}</Refusal>
-      ) : null}
-      {groups.error ? (
-        <Refusal inset>{readFailure(groups.error, groups.cause)}</Refusal>
-      ) : null}
+      {fleet.error ? <Refusal inset>{readFailure(fleet.error, fleet.cause)}</Refusal> : null}
+      {groups.error ? <Refusal inset>{readFailure(groups.error, groups.cause)}</Refusal> : null}
       <Group title="Period" note="Both days are local calendar days and both are included.">
         <ListRow title={`${range.from} to ${range.to}`} subtitle={report.name} chevron={false} />
       </Group>
@@ -230,4 +215,3 @@ export function ReportDetail({ id }: { id: string }) {
     </Page>
   );
 }
-

@@ -1,10 +1,5 @@
-// The screen destinations within the More stack. They move into the route registry when the shared
-// More navigation slice lands; keeping the paths here until then avoids racing its owner.
-import type { Href } from 'expo-router';
+import { type RouteHref, to } from '@/navigation/routes';
 
-export const reportsHref: Href = { pathname: '/more/reports' };
+export const reportsHref = to('reports');
 
-export const reportHref = (id: string): Href => ({
-  pathname: '/more/report/[id]',
-  params: { id },
-});
+export const reportHref = (id: string): RouteHref<'report'> => to('report', { id });

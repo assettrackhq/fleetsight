@@ -72,8 +72,6 @@ export const aligned = (column: Column): 'right' | 'left' =>
 
 /** The columns whose figures are not plain text, in the order the answer named them. */
 export const numericColumns = (columns: Column[]): Column[] =>
-  columns.filter((column) => column.align === 'right' || Boolean(column.shape && column.shape !== 'text'));
-
-export const isNumericCell = (column: Column, value: Cell | undefined): boolean =>
-  typeof value === 'number' ||
-  (column.align === 'right' && value !== undefined && Number.isFinite(Number(value)));
+  columns.filter(
+    (column) => column.align === 'right' || Boolean(column.shape && column.shape !== 'text'),
+  );

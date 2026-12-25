@@ -50,6 +50,12 @@ const ENTRIES: {
     href: to('tachograph'),
   },
   {
+    name: 'reports',
+    title: 'Reports',
+    subtitle: 'Saved reports, periods and exports',
+    icon: 'doc.text',
+  },
+  {
     name: 'account',
     title: 'Account',
     subtitle: 'Identity, alarm preference and sign-out',

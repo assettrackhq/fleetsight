@@ -7,14 +7,51 @@ import { ApiError } from '@/api/client';
 import type { Measurement, ReportResult, ResultColumn, ViewKind } from '@/api/schema';
 import { EMPTY_PICK, runBody, toggleId } from './body';
 import { cellText } from './cells';
-import { exportFailure, exportFilename, exportReport, fetchExport } from './export';
+import { exportFailure, exportFilename, exportReport, fetchExport, saveExportFile } from './export';
 import { PERIOD_PRESETS, periodRange } from './period';
 import { ResultTable, ResultView, VIEW_RENDER } from './render';
 
-vi.mock('expo-file-system', () => ({
-  File: class {},
-  Paths: { cache: 'file:///cache' },
+const fsProbe = vi.hoisted(() => ({
+  failWrite: false,
+  files: [] as Array<{ uri: string; exists: boolean }>,
 }));
+vi.mock('expo-file-system', () => {
+  const path = (parent: string | { uri: string }, name?: string) => {
+    const base = typeof parent === 'string' ? parent : parent.uri;
+    return name ? `${base}/${name}` : base;
+  };
+  return {
+    Directory: class {
+      uri: string;
+      exists = false;
+      constructor(parent: string | { uri: string }, name?: string) {
+        this.uri = path(parent, name);
+      }
+      create() {
+        this.exists = true;
+      }
+    },
+    File: class {
+      uri: string;
+      exists = false;
+      constructor(parent: string | { uri: string }, name?: string) {
+        this.uri = path(parent, name);
+        fsProbe.files.push(this);
+      }
+      create() {
+        this.exists = true;
+      }
+      delete() {
+        this.exists = false;
+      }
+      async write() {
+        this.exists = true;
+        if (fsProbe.failWrite) throw new Error('disk full');
+      }
+    },
+    Paths: { cache: 'file:///cache' },
+  };
+});
 vi.mock('react-native', () => ({ Share: { share: vi.fn() }, View: 'div', ScrollView: 'div' }));
 vi.mock('@/theme', () => ({
   GUTTER: 16,
@@ -37,10 +74,13 @@ vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
 beforeEach(() => vi.stubGlobal('fetch', fetched));
 afterEach(() => {
   fetched.mockReset();
+  fsProbe.failWrite = false;
+  fsProbe.files.length = 0;
   vi.unstubAllGlobals();
 });
 
-const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const source = (path: string) =>
+  readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
 const result = (over: Partial<ReportResult> = {}): ReportResult => ({
   columns: [
@@ -144,7 +184,9 @@ describe('one renderer covers every generated view kind', () => {
   it('draws every kind and keeps a readable table alternative beside every chart', () => {
     const kinds = Object.keys(VIEW_RENDER) as ViewKind[];
     for (const kind of kinds) {
-      const markup = renderToStaticMarkup(<ResultView result={result()} kind={kind} units={METRIC} />);
+      const markup = renderToStaticMarkup(
+        <ResultView result={result()} kind={kind} units={METRIC} />,
+      );
       for (const column of result().columns) expect(markup).toContain(column.label);
       expect(markup).toContain('Van 1');
       expect(markup).toContain('Totals');
@@ -175,7 +217,7 @@ describe('one renderer covers every generated view kind', () => {
 describe('report native export', () => {
   const exact = new TextEncoder().encode('unit,km\nVan 1,4.3\n');
 
-  it('keeps the exact server bytes and filename, saving before sharing and cleaning up', async () => {
+  it('keeps exact bytes and filename, saving before sharing and cleaning up', async () => {
     fetched.mockResolvedValue(
       new Response(exact, {
         status: 200,
@@ -207,7 +249,8 @@ describe('report native export', () => {
     expect(init?.method).toBe('POST');
     expect(JSON.parse(String(init?.body))).toEqual(body);
     expect(JSON.parse(String(init?.body))).not.toHaveProperty('spec');
-    expect(String((init?.headers as Record<string, string>)['Content-Type'])).toBe('application/json');
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/json');
   });
 
   it('keeps markdown bytes and the server attachment name', async () => {
@@ -223,7 +266,12 @@ describe('report native export', () => {
       return { uri: 'file:///cache/report.md', remove: vi.fn() };
     });
     const share = vi.fn(async () => {});
-    const file = await exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'md', { save, share });
+    const file = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-01-01', '2026-01-01'),
+      'md',
+      { save, share },
+    );
     expect(file.filename).toBe('report.md');
     expect(save).toHaveBeenCalledOnce();
     expect(share).toHaveBeenCalledOnce();
@@ -241,7 +289,10 @@ describe('report native export', () => {
     const save = vi.fn();
     const share = vi.fn();
     await expect(
-      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv', { save, share }),
+      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv', {
+        save,
+        share,
+      }),
     ).rejects.toMatchObject({ status: 400, message: 'Bad day' });
     expect(save).not.toHaveBeenCalled();
     expect(share).not.toHaveBeenCalled();
@@ -251,10 +302,18 @@ describe('report native export', () => {
     fetched.mockResolvedValue(
       new Response('short', { status: 200, headers: { 'content-length': '10' } }),
     );
-    await expect(fetchExport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv')).rejects.toThrow(
-      'The connection ended before the whole file arrived.',
-    );
+    await expect(
+      fetchExport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv'),
+    ).rejects.toThrow('The connection ended before the whole file arrived.');
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('removes a partial file when writing the export fails', async () => {
+    fsProbe.failWrite = true;
+    await expect(saveExportFile(exact, 'report.csv')).rejects.toThrow('disk full');
+    const file = fsProbe.files.find((one) => one.uri.endsWith('/report.csv'));
+    expect(file).toBeDefined();
+    expect(file?.exists).toBe(false);
   });
 
   it('does not share when saving fails and removes the file when sharing fails', async () => {

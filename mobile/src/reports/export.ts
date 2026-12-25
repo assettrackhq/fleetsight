@@ -1,7 +1,7 @@
 // A report run as a file: the same route and body with format=csv or format=md. The server's bytes
 // and attachment name are kept exactly; the system share sheet is opened only after the whole
 // answer has arrived and been written.
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { Share } from 'react-native';
 import { ApiError, receive, refusal } from '@/api/client';
 import { readFailure } from '@/api/failure';
@@ -118,7 +118,7 @@ export async function saveExportFile(
   bytes: Uint8Array,
   filename: string,
 ): Promise<{ uri: string; remove: () => void }> {
-  const directory = new File(Paths.cache, REPORT_DIR);
+  const directory = new Directory(Paths.cache, REPORT_DIR);
   if (!directory.exists) directory.create({ intermediates: true });
   const file = new File(directory, filename);
   if (file.exists) file.delete();

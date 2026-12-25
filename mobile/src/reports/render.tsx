@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import type { Measurement, ReportResult, ResultColumn, ViewKind } from '@/api/schema';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import { Bars, Card, Txt } from '@/ui';
-import { aligned, cellText } from './cells';
+import { aligned, cellText, numericColumns } from './cells';
 
 export type KindRender = 'chart' | 'table';
 
@@ -47,11 +47,10 @@ const SERIES_KINDS = new Set<ViewKind>([
   'uptime',
 ]);
 
-const numeric = (column: ResultColumn): boolean =>
-  column.align === 'right' || Boolean(column.shape && column.shape !== 'text');
-
-const valueOf = (row: Record<string, string | number>, column: ResultColumn | undefined): number =>
-  column ? Number(row[column.key]) : Number.NaN;
+const numberAt = (
+  row: Record<string, string | number>,
+  column: ResultColumn | undefined,
+): number => (column ? Number(row[column.key]) : Number.NaN);
 
 function TableHead({ columns }: { columns: ResultColumn[] }) {
   const { c } = useTheme();
@@ -151,8 +150,14 @@ export function ResultTable({
               <TableHead columns={result.columns} />
               {result.rows.map((row, at) => (
                 // Rows have no id in the answer; their position is the stable identity on screen.
-                // biome-ignore lint/suspicious/noArrayIndexKey: the answer is an ordered row list
-                <TableLine key={at} columns={result.columns} cells={row} units={units} zone={zone} />
+                <TableLine
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the answer is an ordered row list
+                  key={at}
+                  columns={result.columns}
+                  cells={row}
+                  units={units}
+                  zone={zone}
+                />
               ))}
               {result.totals ? (
                 <TableLine
@@ -199,9 +204,10 @@ function ChartSummary({
   units: Measurement;
   zone?: string;
 }) {
-  const labelColumn = result.columns.find((column) => !numeric(column));
-  const valueColumn = result.columns.find(numeric);
-  const values = result.rows.map((row) => valueOf(row, valueColumn));
+  const numeric = new Set(numericColumns(result.columns).map((column) => column.key));
+  const labelColumn = result.columns.find((column) => !numeric.has(column.key));
+  const valueColumn = result.columns.find((column) => numeric.has(column.key));
+  const values = result.rows.map((row) => numberAt(row, valueColumn));
   const finite = values.filter((value) => Number.isFinite(value));
   const first = result.rows[0];
   const headline = first
@@ -262,7 +268,6 @@ function ChartSummary({
     </View>
   );
 }
-
 
 /** A saved report runs as a table. A dashboard card may ask for a chart; it keeps a table too. */
 export function ResultView({

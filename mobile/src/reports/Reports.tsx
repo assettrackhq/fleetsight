@@ -7,8 +7,8 @@ import type { SavedReport } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { go } from '@/flows/go';
 import { dateTime } from '@/lib/format';
-import { reportHref } from './nav';
 import { Busy, Button, Empty, Group, Inset, ListRow, Page, Refusal } from '@/ui';
+import { reportHref } from './nav';
 
 function ReportRow({ report, zone }: { report: SavedReport; zone?: string }) {
   return (
@@ -44,12 +44,7 @@ export default function Reports() {
       )}
       {load.error ? (
         <Inset>
-          <Button
-            label="Try again"
-            icon="arrow.clockwise"
-            kind="tinted"
-            onPress={load.reload}
-          />
+          <Button label="Try again" icon="arrow.clockwise" kind="tinted" onPress={load.reload} />
         </Inset>
       ) : null}
     </Page>
