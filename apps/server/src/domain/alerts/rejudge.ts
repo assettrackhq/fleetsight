@@ -39,7 +39,7 @@ import { beganAt, type Firing } from './fire.js';
  *   open calculator state and is over once every message between the two arrived by this start's own.
  *
  * An end is passed over when:
- * - its start was late and pulled nothing;
+ * - its start was late and pulled nothing, unless a fired start inside the same episode told it;
  * - an end firing for the same alert, unit and zone already exists at or after the start.
  */
 export async function judgedLive(
@@ -130,7 +130,24 @@ export async function judgedLive(
     }
     return false;
   }
-  if (start?.status === 'late' && !start.pulled) return true;
+  if (start?.status === 'late' && !start.pulled) {
+    const began = beganAt(f);
+    const [told] = await db
+      .select({ id: alertFiring.id })
+      .from(alertFiring)
+      .where(
+        and(
+          mine(alertFiring),
+          eq(alertFiring.edge, 'start'),
+          eq(alertFiring.status, 'fired'),
+          began ? gte(alertFiring.at, began) : undefined,
+          lte(alertFiring.at, start.at),
+        ),
+      )
+      .limit(1);
+    /// A moved start repeats a told episode; its end still pairs with that earlier told start.
+    if (!told) return true;
+  }
   const since = start?.at ?? beganAt(f) ?? f.t.timestamp;
   const [ended] = await db
     .select({ id: alertFiring.id })
