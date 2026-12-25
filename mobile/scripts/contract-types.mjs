@@ -147,6 +147,15 @@ function schemas(spec) {
   return out.join('\n\n');
 }
 
+/** The few enums screens compare against are generated values too, never a second hand-written list. */
+function values(spec, name, exported) {
+  const schema = spec.components.schemas[name];
+  if (!schema?.enum?.every((one) => typeof one === 'string')) {
+    throw new Error(`${name} is not the string enum this generator emits`);
+  }
+  return `export const ${exported} = [${schema.enum.map(lit).join(', ')}] as const satisfies readonly ${name}[];`;
+}
+
 const bodyOf = (op) => {
   const schema = op.requestBody?.content?.['application/json']?.schema;
   return schema ? render(schema, 6) : 'never';
@@ -236,18 +245,19 @@ export type Verb<P extends Route> = keyof Paths[P];
 
 type At<P extends Route, M extends Verb<P>> = Paths[P][M] extends Op ? Paths[P][M] : never;
 
-/** What a route answers when it answers at all; the error shapes are read off \`answers\`. */
-export type Answer<P extends Route, M extends Verb<P> = Verb<P>> = At<P, M>['answers'] extends {
-  200: infer Ok;
-}
-  ? Ok
-  : At<P, M>['answers'] extends { 201: infer Made }
-    ? Made
-    : never;
-
-export type Body<P extends Route, M extends Verb<P>> = At<P, M>['body'];
+/** Request and response projections for one route and method. */
+export type Body<P extends Route, M extends Verb<P> = Verb<P>> = At<P, M>['body'];
 export type Query<P extends Route, M extends Verb<P> = Verb<P>> = At<P, M>['query'];
 export type Params<P extends Route, M extends Verb<P> = Verb<P>> = At<P, M>['params'];
+export type Status<P extends Route, M extends Verb<P> = Verb<P>> = keyof At<P, M>['answers'];
+
+type Successful<A> = A extends { 200: unknown } ? 200 : A extends { 201: unknown } ? 201 : never;
+
+export type Answer<
+  P extends Route,
+  M extends Verb<P> = Verb<P>,
+  S extends Status<P, M> = Successful<At<P, M>['answers']> & Status<P, M>,
+> = At<P, M>['answers'][S];
 
 /** Every route that answers to a GET, which is every route the app reads from. */
 export type Readable = { [P in Route]: 'get' extends Verb<P> ? P : never }[Route];
@@ -264,6 +274,9 @@ function build() {
     `/** The request header the contract's reader-zone routes take. */\nexport const TIME_ZONE_HEADER = ${lit(header)};`,
     '',
     schemas(spec),
+    '',
+    values(spec, 'Role', 'ROLES'),
+    values(spec, 'Action', 'ACTIONS'),
     '',
     paths(spec),
     HELPERS,
