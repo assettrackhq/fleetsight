@@ -5,7 +5,7 @@
   "layers": [
     [457],
     [458],
-    [459, 460, 461],
+    [459, 460, 461, 660],
     [462, 463],
     [464, 465, 466, 467, 468, 469, 470, 471],
     [472, 473, 474, 475, 476, 477, 478, 479, 480],
@@ -77,6 +77,17 @@
         "permission and shared typed value adapters"
       ],
       "documentation": "Document generated schemas and owner/operator/viewer plus allowed action use; no runtime Zod startup import."
+    },
+    {
+      "issue": 660,
+      "title": "Complete hosted mobile route and check evidence",
+      "kind": "infrastructure",
+      "dependsOn": [458],
+      "owns": [
+        "full hosted route/theme/orientation evidence",
+        "hosted negative-proof records and check-event aggregation"
+      ],
+      "documentation": "This is the deferred #458 evidence matrix, not a prerequisite for feature issues; #505 consumes its final CI records."
     },
     {
       "issue": 462,
@@ -425,7 +436,7 @@
       "issue": 505,
       "title": "Prove final scoped-check topology and retained artifacts",
       "kind": "epic-acceptance",
-      "dependsOn": [457, 458, 504],
+      "dependsOn": [457, 458, 504, 660],
       "owns": ["final CI conformance fixtures/evidence only"],
       "documentation": "Publish official required contexts/ruleset and PR/push/merge-group negative-scope/artifact outputs."
     },

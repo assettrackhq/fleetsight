@@ -3,6 +3,8 @@
 // search narrows as it is typed, so the header's tick adds or removes every match at once.
 
 import { type ReactNode, useState } from 'react';
+import { FindBar } from '@/components/domain/FindBar';
+import { RotateCcw } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
@@ -15,6 +17,28 @@ import type { Icon } from '@/components/ui/setting-rows/base';
 import { type Column, DataTable } from '@/components/ui/table';
 import { m } from '@/paraglide/messages.js';
 
+export function GroupFind({
+  q,
+  onText,
+  mayWrite,
+  onCreate,
+}: {
+  q: string | undefined;
+  onText: (text: string | null) => void;
+  mayWrite: boolean;
+  onCreate: () => void;
+}) {
+  return (
+    <FindBar
+      placeholder={m.objects_field_search_groups()}
+      chips={q ? [{ key: 'q', label: q, onRemove: () => onText(null) }] : []}
+      picks={[]}
+      onText={onText}
+      {...(mayWrite ? { create: { label: m.objects_button_new_group(), onSelect: onCreate } } : {})}
+    />
+  );
+}
+
 export function GroupPanel({
   name: saved,
   count,
@@ -22,12 +46,14 @@ export function GroupPanel({
   countLabel,
   placeholder,
   dropBody,
+  deletedWarning,
   mayWrite,
   busy = false,
   onClose,
   onRename,
   onDelete,
   onCreate,
+  onRestore,
 }: {
   name: string;
   count: number;
@@ -37,6 +63,8 @@ export function GroupPanel({
   placeholder: string;
   /** What else a delete takes with it, said in the confirmation. */
   dropBody?: string;
+  /** Why this deleted saved group cannot be edited until it is restored. */
+  deletedWarning?: string;
   mayWrite: boolean;
   /** A write is in flight: Add waits for it, or a second click would make a second group. */
   busy?: boolean;
@@ -45,6 +73,8 @@ export function GroupPanel({
   onDelete: () => Promise<void>;
   /** Given for a group not made yet: nothing is kept until Add. */
   onCreate?: (name: string) => void;
+  /** Given for a soft-deleted group that may come back. */
+  onRestore?: () => Promise<void>;
 }) {
   const fresh = onCreate !== undefined;
   const [name, setName] = useState(saved);
@@ -93,8 +123,29 @@ export function GroupPanel({
           </div>
         ) : null
       }
-      menu={mayWrite && !fresh ? <MoreMenu items={[deleteItem(() => setDropping(true))]} /> : null}
+      menu={
+        !fresh && (onRestore || mayWrite) ? (
+          <MoreMenu
+            items={
+              onRestore
+                ? [
+                    {
+                      label: m.common_button_restore(),
+                      icon: <RotateCcw />,
+                      onSelect: () => void onRestore(),
+                    },
+                  ]
+                : [deleteItem(() => setDropping(true))]
+            }
+          />
+        ) : null
+      }
     >
+      {deletedWarning ? (
+        <p role="status" className="border-b border-border px-4 py-2 text-body text-warning">
+          {deletedWarning}
+        </p>
+      ) : null}
       <RowGroup title={m.objects_panel_members()}>
         <ValueRow icon={icon} label={countLabel} value={count} />
       </RowGroup>

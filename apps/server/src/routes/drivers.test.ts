@@ -1,13 +1,18 @@
 // The driver routes through buildApp(), so the drift check holds every answer to the contract: who
 // may keep drivers, the idents and assignments, erasure, and who drove a trip on read.
+import { ACTIONS, ALLOW, KEY_ACTIONS, MCP_TOOLS } from '@routly/contract';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { audit, interval, user, vehicle } = await import('../db/schema.js');
+const { audit, apiKey, driverGroupMember, interval, user, vehicle } = await import(
+  '../db/schema.js'
+);
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
+const { createApiKey } = await import('../access/apikey.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -24,6 +29,7 @@ const person = (id: string, role: User['role']): User => ({
   signInVersion: 1,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: null,
   createdAt: new Date(0),
   lastSeenAt: null,
@@ -89,6 +95,173 @@ it('keeps drivers for an owner or operator and none for a viewer', async () => {
     .filter((row) => row.target === anna.id)
     .map((row) => row.action);
   expect(actions).toEqual(['drivers.create', 'drivers.update', 'drivers.open']);
+});
+
+it('keeps driver groups current, revisioned and restorable without exposing them to agents', async () => {
+  const one = await newDriver('Group one');
+  const two = await newDriver('Group two');
+  const left = await newDriver('Group later left');
+  const made = await call('POST', '/v1/driver-groups', asOperator, {
+    name: 'Road crew',
+    driverIds: [two.id, one.id, left.id],
+  });
+  expect(made.status).toBe(201);
+  const group = (await made.json()) as {
+    id: string;
+    revision: number;
+    driverIds: string[];
+    deletedAt: string | null;
+  };
+  expect(group.revision).toBe(1);
+  expect(group.driverIds).toHaveLength(3);
+  expect(group.driverIds).toEqual(expect.arrayContaining([one.id, left.id, two.id]));
+  expect((await call('GET', '/v1/driver-groups', asViewer)).status).toBe(403);
+  expect(
+    (
+      await call('PATCH', `/v1/driver-groups/${group.id}`, asViewer, {
+        revision: 1,
+        name: 'No',
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call('POST', '/v1/driver-groups', asOwner, {
+        name: ' road CREW ',
+      })
+    ).status,
+  ).toBe(409);
+
+  await call('PATCH', `/v1/drivers/${left.id}`, asOwner, { status: 'left' });
+  const afterLeftGroup = await json<{ groups: (typeof group)[] }>(
+    call('GET', '/v1/driver-groups', asOwner),
+  );
+  const afterLeft = afterLeftGroup.groups.find((one) => one.id === group.id) as typeof group;
+  expect(afterLeft.driverIds).toEqual([one.id, two.id]);
+
+  const updated = await call('PATCH', `/v1/driver-groups/${group.id}`, asOwner, {
+    revision: 1,
+    driverIds: [one.id],
+  });
+  expect(updated.status).toBe(200);
+  expect((await json<{ revision: number }>(updated)).revision).toBe(2);
+  const renamed = await call('PATCH', `/v1/driver-groups/${group.id}`, asOwner, {
+    revision: 2,
+    name: ' Late Shift ',
+    driverIds: [one.id, two.id],
+  });
+  expect(renamed.status).toBe(200);
+  expect((await json<{ revision: number }>(renamed)).revision).toBe(3);
+  expect(
+    (
+      await call('PATCH', `/v1/driver-groups/${group.id}`, asOwner, {
+        revision: 2,
+        name: 'Stale',
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await call('PATCH', `/v1/driver-groups/${group.id}`, asOwner, {
+        revision: 3,
+        driverIds: [left.id],
+      })
+    ).status,
+  ).toBe(400);
+
+  await call('POST', `/v1/drivers/${two.id}/erase`, asOwner);
+  const filtered = await json<{
+    total: number;
+    drivers: { driver: { id: string }; groups: { id: string; deletedAt: string | null }[] }[];
+  }>(call('GET', `/v1/drivers?groupId=${group.id}`, asOwner));
+  expect(filtered.total).toBe(1);
+  expect(filtered.drivers[0]).toMatchObject({
+    driver: { id: one.id },
+    groups: [{ id: group.id, deletedAt: null }],
+  });
+  expect((await call('GET', '/v1/drivers?groupId=missing', asOwner)).status).toBe(400);
+
+  const deleted = await call('DELETE', `/v1/driver-groups/${group.id}`, asOwner, { revision: 3 });
+  expect(deleted.status).toBe(200);
+  const gone = (await deleted.json()) as typeof group;
+  expect(gone.revision).toBe(4);
+  expect(gone.deletedAt).not.toBeNull();
+  const afterDeleted = await json<typeof filtered>(
+    call('GET', `/v1/drivers?groupId=${group.id}`, asOwner),
+  );
+  expect(afterDeleted.drivers[0]?.groups[0]?.deletedAt).not.toBeNull();
+  expect(
+    (
+      await call('PATCH', `/v1/driver-groups/${group.id}`, asOwner, {
+        revision: 4,
+        name: 'Still deleted',
+      })
+    ).status,
+  ).toBe(409);
+
+  const freed = await json<{ id: string }>(
+    call('POST', '/v1/driver-groups', asOwner, { name: 'late shift' }),
+  );
+  expect(
+    (await call('POST', `/v1/driver-groups/${group.id}/restore`, asOwner, { revision: 4 })).status,
+  ).toBe(409);
+  expect(
+    (await call('DELETE', `/v1/driver-groups/${freed.id}`, asOwner, { revision: 1 })).status,
+  ).toBe(200);
+  const restored = await call('POST', `/v1/driver-groups/${group.id}/restore`, asOwner, {
+    revision: 4,
+  });
+  expect(restored.status).toBe(200);
+  expect(await restored.json()).toMatchObject({
+    revision: 5,
+    deletedAt: null,
+    driverIds: [one.id],
+  });
+  const rows = await db
+    .select({ driverId: driverGroupMember.driverId })
+    .from(driverGroupMember)
+    .where(eq(driverGroupMember.groupId, group.id));
+  expect(rows.map((row) => row.driverId).sort()).toEqual([one.id, two.id, left.id].sort());
+
+  const actions = (await db.select({ action: audit.action, target: audit.target }).from(audit))
+    .filter((row) => [group.id, freed.id].includes(row.target))
+    .map((row) => row.action);
+  expect(actions).toEqual([
+    'driver-groups.create',
+    'driver-groups.update',
+    'driver-groups.update',
+    'driver-groups.delete',
+    'driver-groups.create',
+    'driver-groups.delete',
+    'driver-groups.restore',
+  ]);
+});
+
+it('leaves every agent table without a driver-group surface and refuses live or revoked keys', async () => {
+  expect(ACTIONS.filter((action) => action.startsWith('drivers.'))).toEqual([
+    'drivers.read',
+    'drivers.write',
+  ]);
+  expect(ALLOW['drivers.read']).toEqual(['owner', 'operator']);
+  expect(ALLOW['drivers.write']).toEqual(['owner', 'operator']);
+  expect(KEY_ACTIONS).not.toContain('drivers.read');
+  expect(KEY_ACTIONS).not.toContain('drivers.write');
+  expect(MCP_TOOLS.some((tool) => tool.name.toLowerCase().includes('driver'))).toBe(false);
+  expect(MCP_TOOLS.some((tool) => tool.action?.startsWith('drivers.'))).toBe(false);
+
+  for (const revoked of [false, true]) {
+    const key = await createApiKey({
+      name: revoked ? 'Revoked drivers' : 'Live drivers',
+      owner: { id: 'owner', name: 'Owner', role: 'owner' },
+    });
+    if (revoked)
+      await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, key.row.id));
+    const answer = await app.request('/v1/driver-groups', {
+      headers: { authorization: `Bearer ${key.token}` },
+    });
+    expect(answer.status).toBe(401);
+    expect(await answer.json()).toMatchObject({ error: expect.stringContaining('MCP at /v1/mcp') });
+  }
 });
 
 it('lets one card name one driver at a time and keeps the ended one', async () => {

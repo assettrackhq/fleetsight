@@ -13,10 +13,12 @@ const SCREENS = {
   dashboard: '/dashboards/d1',
   settings: '/settings/general',
   'sensor-template': '/settings/templates/sensors/eh26',
+  'time-alert-editor': '/settings/time-alerts/weekly-note',
+  'time-alert-history': '/settings/time-alerts?history=1',
 };
 
 // What only shows after a click: a picture of the screen as it opens says nothing about these.
-const STATES: Record<string, { path: string; open: (page: Page) => Promise<void> }> = {
+const STATES: Record<string, { path: string; open?: (page: Page) => Promise<void> }> = {
   'sensor-template-group': {
     path: '/settings/templates/sensors/eh26',
     open: async (page) => {
@@ -46,6 +48,13 @@ const STATES: Record<string, { path: string; open: (page: Page) => Promise<void>
       await page.getByTitle('Settings', { exact: true }).click();
       await page.getByRole('button', { name: 'Deleted views', exact: true }).click();
     },
+  },
+  'time-alert-letter': {
+    path: '/settings/time-alerts/weekly-note',
+  },
+  'time-alert-empty-recipients': {
+    path: '/settings/time-alerts/new',
+    open: (page) => page.getByRole('button', { name: 'Save', exact: true }).click(),
   },
 };
 
@@ -106,7 +115,36 @@ for (const theme of ['light', 'dark']) {
             await settle(2);
           }
           await expect(page.getByText('Loading map')).toHaveCount(0);
+          if (name === 'time-alert-editor' && viewport.width === 375) {
+            // A setting's qualifier must wrap, not continue off the narrow viewport.
+            const heading = page.getByRole('heading', {
+              name: 'Active console recipients with email addresses',
+              exact: true,
+            });
+            const text = await heading.evaluate((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const bounds = range.getBoundingClientRect();
+              return { left: bounds.left, right: bounds.right, width: window.innerWidth };
+            });
+            expect(text.left).toBeGreaterThanOrEqual(0);
+            expect(text.right).toBeLessThanOrEqual(text.width);
+          }
           await page.evaluate(() => document.fonts.ready);
+          if (name === 'time-alert-letter') {
+            await page
+              .getByText(
+                'Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.',
+                { exact: true },
+              )
+              .scrollIntoViewIfNeeded();
+            for (const text of [
+              'The exact subject and body are sent as written. There are no unit fields, measurements or substitutions.',
+              'Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.',
+            ]) {
+              await expect(page.getByText(text, { exact: true })).toBeInViewport();
+            }
+          }
           const shot = `${name}-${theme}-${viewport.width}`;
           // Where no baseline may be written, Playwright takes no picture of a screen that has
           // none, and the picture is what the next baseline is made from.

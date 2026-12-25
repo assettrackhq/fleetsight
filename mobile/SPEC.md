@@ -24,6 +24,8 @@ answering a question somebody asks while walking.
 A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
 way a long press does everywhere on iOS.
 
+A track link may carry a local `YYYY-MM-DD` day and a live link its camera channel. Both screens restore those parameters, write later choices back to the URL, and safely fall back to today or the first available channel. `/drivers`, `/tacho` and `/account` remain valid aliases of the canonical More destinations; they do not expose extra tabs.
+
 ## 2. Not in this app
 
 Deliberately absent, and not a first milestone:
@@ -61,14 +63,16 @@ works and why it is hand-written rather than `openapi-typescript` or Hey API.
 ## 5. Auth as the server actually does it
 
 The server has no bearer-token route. `POST /v1/auth/sign-in` answers either `{ twoFactor: true }`
-or the signed-in user, and sets an HttpOnly cookie `fs_session`. React Native's networking keeps
-cookies per origin, so every JSON read works with no header of the app's own.
+or the signed-in user, and sets an HttpOnly cookie `fs_session`. The cookie value is kept in
+`expo-secure-store` with `WHEN_UNLOCKED`, not in React Native's cookie jar. Every request uses
+`credentials: 'omit'` and carries the cookie as an explicit `Cookie` header, so signing out can
+really remove it on every platform. The install address must use HTTPS outside a development build.
 
-Clip bytes are the one place that is not automatic: `expo-video` plays through AVPlayer and
-NSURLSession, which share the cookie store with `fetch` on iOS but not on Android. The video source
-therefore carries the cookie as an explicit header, read from the sign-in response's `Set-Cookie`.
-If a platform refuses that, the gap is reported — `POST /v1/auth/token` is the server's work and the
-server is outside this directory.
+`expo-video` likewise receives that explicit header rather than relying on AVPlayer, NSURLSession
+or Android to share a cookie store with `fetch`. Signing out first asks `POST /v1/auth/sign-out`;
+if that request cannot complete, its install and cookie stay in secure storage for a later attempt.
+A later 401 ends the local session, while other refusals do not. No `POST /v1/auth/token`, bearer
+token, API-key sign-in or CSRF mechanism is invented here.
 
 ## 6. Build order
 

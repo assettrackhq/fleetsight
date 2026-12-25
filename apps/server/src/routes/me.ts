@@ -7,6 +7,7 @@ import {
   measurementOf,
   notifyingOf,
   PLAIN_APPEARANCE,
+  zoneNamed,
 } from '@routly/contract';
 import type { Context } from 'hono';
 import { setCookie } from 'hono/cookie';
@@ -43,7 +44,8 @@ export const asMe = async (c: Context<Vars>, row: User) => ({
   appearance: row.appearance ? lookOf(row.appearance) : null,
   measurement: measurementOf(row.measurement),
   notifying: row.notifying ? notifyingOf(row.notifying) : null,
-  ...(await readerZones(c)),
+  ...(await readerZones(c, row.timezone)),
+  timezone: zoneNamed(row.timezone),
   limits: {
     shareDefaultDays: limits.shares.defaultDays,
     shareMostDays: limits.shares.mostDays,

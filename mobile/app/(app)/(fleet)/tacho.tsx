@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import type { TachoDue } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { TACHO_DUE } from '@/domain/meta';
 import { go } from '@/flows/go';
@@ -20,14 +21,16 @@ const SUBJECTS: { value: Subject; label: string }[] = [
   { value: 'driver', label: 'Driver cards' },
 ];
 
-function DueRow({ due }: { due: TachoDue }) {
+function DueRow({ due, zone }: { due: TachoDue; zone?: string }) {
   const state = TACHO_DUE[due.state];
   const notes = [
-    due.coveredThrough ? `Covered through ${dayLabel(due.coveredThrough)}` : 'No download yet',
+    due.coveredThrough
+      ? `Covered through ${dayLabel(due.coveredThrough, zone)}`
+      : 'No download yet',
     due.cardExpired
       ? 'card expired'
       : due.cardExpiresOn
-        ? `card expires ${dayLabel(due.cardExpiresOn)}`
+        ? `card expires ${dayLabel(due.cardExpiresOn, zone)}`
         : null,
     due.lockGaps.length > 0 ? `${due.lockGaps.length} foreign lock` : null,
   ];
@@ -38,7 +41,7 @@ function DueRow({ due }: { due: TachoDue }) {
       subtitleTone={due.cardExpired || due.lockGaps.length > 0 ? 'warning' : undefined}
       icon={due.subject === 'vehicle' ? 'truck.box.fill' : 'person.text.rectangle.fill'}
       iconTone={state.tone}
-      trailing={<Pill label={`${state.label} ${dayLabel(due.dueOn)}`} tone={state.tone} />}
+      trailing={<Pill label={`${state.label} ${dayLabel(due.dueOn, zone)}`} tone={state.tone} />}
       onPress={
         due.subject === 'vehicle'
           ? go({ pathname: '/unit/[id]', params: { id: due.id } })
@@ -51,6 +54,7 @@ function DueRow({ due }: { due: TachoDue }) {
 
 export default function Tacho() {
   const { c } = useTheme();
+  const { organizationTimezone } = useSession();
   const [subject, setSubject] = useState<Subject | null>(null);
   const paging = usePaging(subject ?? '');
   const load = usePoll('/v1/tacho/due', {
@@ -101,7 +105,7 @@ export default function Tacho() {
           onEndReached={next}
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>
-              <DueRow due={item} />
+              <DueRow due={item} zone={organizationTimezone} />
             </View>
           )}
         />

@@ -30,6 +30,7 @@ drivers.get('/', may('drivers.read'), async (c) => {
   const found = await listDrivers({
     q: c.req.query('q'),
     status: c.req.query('status'),
+    groupId: c.req.query('groupId'),
     offset: (page - 1) * pageSize,
     limit: pageSize,
   });

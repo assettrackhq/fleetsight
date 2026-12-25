@@ -1,0 +1,133 @@
+// One ownership list for the files expo-router serves and the inputs each destination accepts.
+// A future screen becomes visible only by adding its real route file and its row here together.
+export const ROUTES = {
+  signIn: { pathname: '/sign-in', file: 'sign-in.tsx', parameters: [] },
+  fleet: { pathname: '/', file: '(app)/(fleet)/index.tsx', parameters: [] },
+  events: { pathname: '/events', file: '(app)/(queue)/events.tsx', parameters: [] },
+  find: {
+    pathname: '/find',
+    file: '(app)/(find)/find.tsx',
+    parameters: ['unit'],
+  },
+  videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: [] },
+  more: { pathname: '/more', file: '(app)/(more)/more/index.tsx', parameters: [] },
+  unit: {
+    pathname: '/unit/[id]',
+    file: '(app)/(fleet)/unit/[id]/index.tsx',
+    parameters: ['id'],
+  },
+  track: {
+    pathname: '/unit/[id]/track',
+    file: '(app)/(fleet)/unit/[id]/track.tsx',
+    parameters: ['id', 'day'],
+  },
+  live: {
+    pathname: '/unit/[id]/live',
+    file: '(app)/(fleet)/unit/[id]/live.tsx',
+    parameters: ['id', 'channel'],
+  },
+  unitSettings: {
+    pathname: '/unit/[id]/settings',
+    file: '(app)/(fleet)/unit/[id]/settings.tsx',
+    parameters: ['id'],
+  },
+  event: {
+    pathname: '/event/[id]',
+    file: '(app)/(queue)/event/[id].tsx',
+    parameters: ['id'],
+  },
+  firings: { pathname: '/firings', file: '(app)/(queue)/firings.tsx', parameters: [] },
+  media: {
+    pathname: '/media/[id]',
+    file: '(app)/(videos)/media/[id].tsx',
+    parameters: ['id'],
+  },
+  drivers: { pathname: '/more/drivers', file: '(app)/(more)/more/drivers.tsx', parameters: [] },
+  driver: {
+    pathname: '/more/driver/[id]',
+    file: '(app)/(more)/more/driver/[id].tsx',
+    parameters: ['id'],
+  },
+  unitSearch: { pathname: '/search/units', file: '(app)/(fleet)/search/units.tsx', parameters: [] },
+  eventSearch: {
+    pathname: '/search/events',
+    file: '(app)/(queue)/search/events.tsx',
+    parameters: [],
+  },
+  mediaSearch: {
+    pathname: '/search/media',
+    file: '(app)/(videos)/search/media.tsx',
+    parameters: [],
+  },
+  recordSearch: {
+    pathname: '/more/finding',
+    file: '(app)/(more)/more/finding.tsx',
+    parameters: [],
+  },
+  help: { pathname: '/more/help', file: '(app)/(more)/more/help.tsx', parameters: [] },
+  about: { pathname: '/more/about', file: '(app)/(more)/more/about.tsx', parameters: [] },
+  tachograph: {
+    pathname: '/more/tacho',
+    file: '(app)/(more)/more/tacho.tsx',
+    parameters: [],
+  },
+  account: { pathname: '/more/account', file: '(app)/(more)/more/account.tsx', parameters: [] },
+  fleetDrivers: { pathname: '/drivers', file: '(app)/(fleet)/drivers.tsx', parameters: [] },
+  fleetTachograph: { pathname: '/tacho', file: '(app)/(fleet)/tacho.tsx', parameters: [] },
+  fleetAccount: { pathname: '/account', file: '(app)/(fleet)/account.tsx', parameters: [] },
+} as const;
+
+export const goTrack = (id: string, day: string) => to('track', { id, day });
+
+export const goLive = (id: string, channel?: number) =>
+  to('live', { id, channel: String(channel ?? 1) });
+
+type None = Record<never, never>;
+export interface RouteParams {
+  signIn: None;
+  fleet: None;
+  events: None;
+  find: { unit?: string };
+  videos: None;
+  more: None;
+  unit: { id: string };
+  track: { id: string; day: string };
+  live: { id: string; channel: string };
+  unitSettings: { id: string };
+  event: { id: string };
+  firings: None;
+  media: { id: string };
+  drivers: None;
+  driver: { id: string };
+  unitSearch: None;
+  eventSearch: None;
+  mediaSearch: None;
+  recordSearch: None;
+  help: None;
+  about: None;
+  tachograph: None;
+  account: None;
+  fleetDrivers: None;
+  fleetTachograph: None;
+  fleetAccount: None;
+}
+
+export type RouteName = keyof RouteParams;
+export type RouteHref<K extends RouteName> = {
+  pathname: (typeof ROUTES)[K]['pathname'];
+} & (keyof RouteParams[K] extends never ? { params?: never } : { params: RouteParams[K] });
+
+/** Builds the object form of an expo-router href while retaining this destination's exact path. */
+export function to<K extends RouteName>(
+  name: K,
+  ...args: keyof RouteParams[K] extends never ? [] : [params: RouteParams[K]]
+): RouteHref<K> {
+  const params = args[0];
+  return (
+    params ? { pathname: ROUTES[name].pathname, params } : { pathname: ROUTES[name].pathname }
+  ) as RouteHref<K>;
+}
+
+/** A cold link has no pushed route to pop, so Back replaces it with the owning tab instead. */
+export const backChoice = <T>(canGoBack: boolean, href: T) =>
+  canGoBack ? ({ action: 'pop' } as const) : ({ action: 'replace', href } as const);
