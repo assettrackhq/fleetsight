@@ -78,6 +78,9 @@ type Server struct {
 	// complaint was about, so a camera sending a codec this deployment cannot cut does not
 	// write a line per frame and the entry leaves with the connection.
 	refused map[string]any
+	// beforeRecordOrder lets the lock-ordering tests pause an order after it owns the writer
+	// decision and before it changes that writer. It is nil outside those tests.
+	beforeRecordOrder func()
 	// pending remembers the channels somebody asked to keep before the camera
 	// dialled: a record flag on the start command arrives before the stream it
 	// applies to, so the first key frame is what acts on it.

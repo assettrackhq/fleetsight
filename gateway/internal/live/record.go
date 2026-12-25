@@ -138,54 +138,67 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 	key := chanKey(ident, channel)
 	s.mu.Lock()
 	w := s.writers[key]
-	if w != nil {
+	awaitStream := false
+	if s.beforeRecordOrder != nil {
+		s.beforeRecordOrder()
+	}
+	if w != nil && on {
+		rec, err := w.beginRecording(s.opts.recordDir(), ident, channel, Arm{})
+		if !errors.Is(err, ErrNothingToRecord) {
+			s.mu.Unlock()
+			return nil, recordingStarted(rec, err)
+		}
+		w = nil
+		awaitStream = true
+	}
+	if w != nil && !on {
 		w.mu.Lock()
 		failed := w.liveFailed
 		w.mu.Unlock()
 		if failed {
 			w = nil
-			if on {
-				// A failed writer cannot accept a recorder. The start belongs to the next
-				// keyed stream instead, just as one left waiting by writerFailed does.
-				if _, armed := s.pending[key]; !armed {
-					s.pending[key] = Arm{}
-				}
-				s.mu.Unlock()
-				return nil, nil
-			}
 		}
 	}
 	arm, armed := s.pending[key]
 	if w == nil {
+		if on {
+			if !awaitStream {
+				s.mu.Unlock()
+				return nil, fmt.Errorf("%w: no live stream for %s channel %d", ErrNothingToRecord, ident, channel)
+			}
+			// A failed writer cannot accept a recorder. The start belongs to the next
+			// keyed stream instead, just as one left waiting by writerFailed does.
+			if !armed {
+				s.pending[key] = Arm{}
+			}
+			s.mu.Unlock()
+			return nil, nil
+		}
 		// Stopping what never opened is the pending intent going away, not a fault:
 		// the person changed their mind while the camera was still dialling.
-		if !on && armed {
+		if armed {
 			if arm.RequestID != "" {
 				s.mu.Unlock()
 				return nil, nil
 			}
 			delete(s.pending, key)
-			// Continuing after a live failure may still leave a previous file to finish.
-			w = s.latest[key]
-			s.mu.Unlock()
-			if w == nil {
-				return nil, nil
-			}
-			return w.stopRecording()
 		}
 		// The stream has ended, and its recording may still be on its way to a file.
-		if !on {
-			w = s.latest[key]
-		}
+		w = s.latest[key]
 	}
-	s.mu.Unlock()
 	if w == nil {
+		s.mu.Unlock()
 		return nil, fmt.Errorf("%w: no live stream for %s channel %d", ErrNothingToRecord, ident, channel)
 	}
-	if on {
-		return nil, w.startRecording(s.opts.recordDir(), ident, channel, Arm{})
+	// Claim the outcome and any pending arm in one ownership decision. writerFailed
+	// cannot inherit a recording this order stopped, or discard this order's start.
+	// Only the recording's own result is waited for after the server lock is released.
+	rec, err := w.takeRecording(nil)
+	if err == nil && s.pending[key].RequestID == "" {
+		delete(s.pending, key)
 	}
-	return w.stopRecording()
+	s.mu.Unlock()
+	return w.answerRecording(rec, err)
 }
 
 // Recording says whether this channel is being kept, for a screen that has to show it.
@@ -253,7 +266,10 @@ type recorder struct {
 // startRecording keeps the frames that arrive from here on. Once the frame rate is known it
 // answers whether ffmpeg started; before that the recording waits with the stream.
 func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
-	rec, err := w.beginRecording(dir, ident, channel, arm)
+	return recordingStarted(w.beginRecording(dir, ident, channel, arm))
+}
+
+func recordingStarted(rec *recorder, err error) error {
 	if err != nil || rec == nil {
 		return err
 	}
@@ -318,21 +334,19 @@ func (w *writer) draining() []*recorder {
 }
 
 func (w *writer) stopRecording() (*Recording, error) {
-	return w.finishRecording(nil)
+	return w.answerRecording(w.takeRecording(nil))
 }
 
 // stopRecordingOf finishes only the recording that answers requestID.
 func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
-	return w.finishRecording(func(rec *recorder) bool { return rec.arm.RequestID == requestID })
+	return w.answerRecording(w.takeRecording(func(rec *recorder) bool { return rec.arm.RequestID == requestID }))
 }
 
-// finishRecording answers a stop order with what became of the recording it is about, whether
-// the order ends it or it ended on its own. Only one order can claim that outcome; it claims
-// it before waiting, so a simultaneous order says there is nothing to record instead of waiting
-// for and returning the same recording. The wait is for the recording's own ffmpeg alone, and for
-// at most stopAnswer: past that the order gives the claim back and answers ErrStillWriting.
-func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
+// takeRecording claims the recording a stop order is about without waiting for its file.
+// Only one order can claim an outcome; the next press of stop has nothing under it.
+func (w *writer) takeRecording(match func(*recorder) bool) (*recorder, error) {
 	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.rec != nil && (match == nil || match(w.rec)) {
 		// Stopped inside the stream's first second: what was recorded is written out now, at the
 		// best rate the frames so far give.
@@ -343,9 +357,18 @@ func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error)
 		w.endRecording()
 	}
 	rec := w.latest.Load()
-	w.mu.Unlock()
 	if rec == nil || (match != nil && !match(rec)) || !rec.answered.CompareAndSwap(false, true) {
 		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
+	}
+	return rec, nil
+}
+
+// answerRecording waits for the recording's own ffmpeg alone, for at most stopAnswer. Past
+// that the order gives the claim back and answers ErrStillWriting: the file is handed over
+// when it is finished, and a later stop order may still ask what became of it.
+func (w *writer) answerRecording(rec *recorder, err error) (*Recording, error) {
+	if err != nil {
+		return nil, err
 	}
 	select {
 	case <-rec.finished:

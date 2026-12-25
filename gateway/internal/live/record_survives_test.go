@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 )
@@ -154,4 +155,86 @@ func TestRecordingOrdersBeforeAndAfterLiveFailure(t *testing.T) {
 			t.Fatal("the failed writer owns a recorder with no next frame source")
 		}
 	})
+}
+
+type orderAnswer struct {
+	rec *Recording
+	err error
+}
+
+func TestRecordOrderOwnsTheWriterDecisionAcrossLiveFailure(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		name := "start is not lost"
+		if !on {
+			name = "stop cannot be rearmed"
+		}
+		t.Run(name, func(t *testing.T) {
+			b := newOrderBench(t, keeps, keeps)
+			if !on {
+				b.ArmRecord("cam", 1)
+			}
+			b.feed(30, true)
+			first := b.writers[chanKey("cam", 1)]
+			entered, answered, unblock := pauseOrderBeforeWriterDecision(t, b, on)
+			<-entered
+			failure := startLiveFailure(first)
+			unblock()
+			answer := receive(t, answered)
+			<-failure
+			b.beforeRecordOrder = nil
+			if answer.err != nil || !on && answer.rec == nil {
+				t.Fatalf("the ordered recording decision failed: %+v", answer)
+			}
+			if on && !b.Recording("cam", 1) {
+				t.Fatal("the failed live stream did not inherit the ordered start")
+			}
+			if !on && b.Recording("cam", 1) {
+				t.Fatal("the live failure rearmed the ordered stop")
+			}
+			b.feed(30, true)
+			if on {
+				b.answers(delivered)
+			} else if b.Recording("cam", 1) {
+				t.Fatal("the keyed replacement stream restarted the stopped recording")
+			}
+		})
+	}
+}
+
+func pauseOrderBeforeWriterDecision(t *testing.T, b *orderBench, on bool) (<-chan struct{}, <-chan orderAnswer, func()) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+	b.beforeRecordOrder = func() {
+		close(entered)
+		<-release
+	}
+	answered := make(chan orderAnswer, 1)
+	go func() {
+		rec, err := b.Record("cam", 1, on)
+		answered <- orderAnswer{rec: rec, err: err}
+	}()
+	return entered, answered, unblock
+}
+
+func startLiveFailure(w *writer) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		w.onError(errors.New("live segmenter exited"))
+		close(done)
+	}()
+	return done
+}
+
+func receive(t *testing.T, answered <-chan orderAnswer) orderAnswer {
+	t.Helper()
+	select {
+	case answer := <-answered:
+		return answer
+	case <-time.After(promptly):
+		t.Fatal("the record order did not answer")
+		return orderAnswer{}
+	}
 }
