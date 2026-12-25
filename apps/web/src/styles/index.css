@@ -335,6 +335,10 @@
 .maplibregl-ctrl-bottom-right {
   z-index: 0;
 }
+/* On a narrow map the credits wrap beside the scale (88px, 10px off the edge), not over it. */
+.maplibregl-ctrl-bottom-left {
+  max-width: calc(100% - 100px);
+}
 .maplibregl-marker,
 .maplibregl-popup {
   z-index: 1;

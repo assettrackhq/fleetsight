@@ -19,3 +19,50 @@ test('monitoring lists the fleet and opens a unit', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toContainText(first.name);
   await expect(page.getByText('Trips and stops')).toBeVisible();
 });
+
+test('the map credits its basemap and GeoNames, also after a change of style', async ({ page }) => {
+  await page.route('**/style.json', (route) =>
+    route.fulfill({
+      json: {
+        version: 8,
+        sources: {
+          base: {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+            attribution: '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+          },
+        },
+        layers: [{ id: 'base', type: 'fill', source: 'base' }],
+      },
+    }),
+  );
+  await page.goto('/');
+  // The list floats over the map's corner that holds the credits.
+  await page.getByRole('button', { name: 'Fold', exact: true }).click();
+
+  const credits = page.locator('.maplibregl-ctrl-attrib');
+  const shown = async () => {
+    for (const [name, href] of [
+      ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+      ['Place names by GeoNames', 'https://www.geonames.org'],
+      ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+    ]) {
+      const link = credits.getByRole('link', { name, exact: true });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', href);
+    }
+  };
+  await shown();
+
+  await page.getByRole('button', { name: 'Map view' }).click();
+  const restyled = page.waitForRequest(/voyager.*style\.json/);
+  await page.getByText('Roads', { exact: true }).click();
+  await restyled;
+  await shown();
+
+  const info = credits.locator('summary');
+  await info.click();
+  await expect(credits.getByRole('link').first()).toBeHidden();
+  await info.click();
+  await shown();
+});

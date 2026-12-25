@@ -127,6 +127,8 @@
   "parts_text_not_answering": "Not answering, trying again…",
   "parts_text_stops_working": "Stops working {day}, {time}.",
   "parts_text_time_of": "{at} of {total}",
+  "parts_text_towns_credit": "Place names by GeoNames",
+  "parts_text_towns_licence": "CC BY 4.0",
   "parts_text_units": [
     {
       "declarations": [
