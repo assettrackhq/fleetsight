@@ -17,6 +17,7 @@ const { insertBoundary, saveTimeAlert } = await import('./config.js');
 const { attemptTimeOccurrence } = await import('./deliver.js');
 const { maintainTimeAlerts } = await import('./maintain.js');
 const { readTimeAlert, readTimeAlerts } = await import('./read.js');
+const { changeSettings } = await import('../settings/index.js');
 
 const person = (id: string) => ({
   id,
@@ -515,6 +516,39 @@ it('reports the persisted pending boundary instead of recalculating it after a z
   expect((await readTimeAlert(made.id, new Date('2026-06-16T06:00:00Z')))?.nextAt).toBe(
     pending.scheduledAt?.toISOString(),
   );
+});
+
+it('reschedules a pending boundary to the new organisation zone before it fires', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const before = (await rows(made.id))[0]!;
+  expect(before).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-03T08:00:00Z'),
+    status: 'pending',
+  });
+  expect(await changeSettings({ timezone: 'America/New_York' })).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect(await rows(made.id)).toEqual([
+    expect.objectContaining({
+      id: before.id,
+      wall: '2026-01-03T09:00',
+      zone: 'America/New_York',
+      scheduledAt: new Date('2026-01-03T14:00:00Z'),
+      status: 'pending',
+    }),
+  ]);
+  expect((await readTimeAlert(made.id, new Date('2026-01-03T08:00:00Z')))?.nextAt).toBe(
+    '2026-01-03T14:00:00.000Z',
+  );
+  await maintainTimeAlerts(new Date('2026-01-03T14:00:00Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect((await rows(made.id)).find((row) => row.id === before.id)).toMatchObject({
+    zone: 'America/New_York',
+    scheduledAt: new Date('2026-01-03T14:00:00Z'),
+    status: 'sent',
+  });
 });
 
 it('refuses a stale pending claim after its parent schedule is paused', async () => {
