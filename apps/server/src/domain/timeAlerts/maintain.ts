@@ -4,7 +4,7 @@ import { notifyLimits as limits } from '../../config/notifyLimits.js';
 import { db } from '../../db/client.js';
 import { timeAlert, timeOccurrence } from '../../db/schema.js';
 import { installZone } from '../settings/index.js';
-import { nextSlot, type Slot, slotsBetween } from './calendar.js';
+import { isScheduledWall, nextSlot, type Slot, slotsBetween } from './calendar.js';
 import { insertCurrentBoundary } from './config.js';
 import { attemptTimeOccurrence } from './deliver.js';
 import { RECIPIENTS_CHANGED_RESULT } from './forget.js';
@@ -136,6 +136,9 @@ async function restoreMissedWalls(now: Date) {
         ),
       );
     for (const row of changed) {
+      // A recipient cancellation is reconstructable only while the saved wall still matches the
+      // alert's current clock and weekdays; a later schedule edit keeps that old wall cancelled.
+      if (!isScheduledWall(alert, row.wall)) continue;
       // Re-evaluate the saved wall in the current zone: a zone edit can move an old elapsed wall
       // into the future or a former future wall into the past before recipients were restored.
       const slot = slotInZone(row.wall, zone);

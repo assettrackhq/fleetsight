@@ -804,6 +804,76 @@ it('misses a near-due recipient cancellation at the current zone hour instead of
   expect(mail.send.mock.calls[0]?.[0]).toMatchObject({ to: 'deliver-a@example.com' });
 });
 
+it('leaves a future recipient cancellation cancelled after the alert wall time changes', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const cancelled = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-02T08:05:00Z'));
+  });
+  expect((await rows(made.id))[0]).toMatchObject({
+    id: cancelled.id,
+    wall: '2026-01-03T09:00',
+    status: 'cancelled',
+  });
+  const edited = await saveTimeAlert(
+    { ...input, wallTime: '10:00', recipientIds: ['deliver-a'] },
+    { id: 'deliver-a', name: 'owner' },
+    made.id,
+    new Date('2026-01-02T08:10:00Z'),
+  );
+  expect(edited).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-02T08:15:00Z'));
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === cancelled.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    status: 'cancelled',
+  });
+  expect(after.filter((row) => row.status === 'pending').map((row) => row.wall)).toEqual([
+    '2026-01-02T10:00',
+  ]);
+  await maintainTimeAlerts(new Date('2026-01-02T09:00:01Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  await maintainTimeAlerts(new Date('2026-01-03T09:00:01Z'));
+  expect(mail.send).toHaveBeenCalledTimes(2);
+  expect((await rows(made.id)).find((row) => row.id === cancelled.id)?.status).toBe('cancelled');
+});
+
+it('leaves a future recipient cancellation cancelled after its weekday is removed', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const cancelled = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-02T08:05:00Z'));
+  });
+  const edited = await saveTimeAlert(
+    { ...input, days: [1, 2, 3, 4, 5, 7], recipientIds: ['deliver-a'] },
+    { id: 'deliver-a', name: 'owner' },
+    made.id,
+    new Date('2026-01-02T08:10:00Z'),
+  );
+  expect(edited).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-02T08:15:00Z'));
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === cancelled.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    status: 'cancelled',
+  });
+  expect(after.filter((row) => row.status === 'pending').map((row) => row.wall)).toEqual([
+    '2026-01-04T09:00',
+  ]);
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:01Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  await maintainTimeAlerts(new Date('2026-01-04T08:00:01Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+});
+
 it('rebuilds a future DST gap for a healthy recipient, then records a missed retryable wall', async () => {
   const made = await make(new Date('2026-03-28T02:00:00Z'), {
     wallTime: '02:30',

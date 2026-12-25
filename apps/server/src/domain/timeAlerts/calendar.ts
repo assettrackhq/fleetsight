@@ -4,11 +4,19 @@ import { DAY_MS } from '../../config/time.js';
 export type Clock = { wallTime: string; days: number[]; zone: string };
 export type Slot = { wall: string; instants: number[] };
 
-function forDay(day: string, clock: Clock): Slot | null {
+/** Whether a saved wall still belongs to the alert's current clock and selected weekdays. */
+export function isScheduledWall(clock: Pick<Clock, 'wallTime' | 'days'>, wall: string): boolean {
+  const day = wall.slice(0, 10);
+  if (wall.slice(11) !== clock.wallTime) return false;
   const weekday = new Date(`${day}T00:00:00.000Z`).getUTCDay() || 7;
-  if (!clock.days.includes(weekday)) return null;
-  const wall = Date.parse(`${day}T${clock.wallTime}:00.000Z`);
-  return { wall: `${day}T${clock.wallTime}`, instants: instantsOf(wall, clock.zone) };
+  return clock.days.includes(weekday);
+}
+
+function forDay(day: string, clock: Clock): Slot | null {
+  const wall = `${day}T${clock.wallTime}`;
+  if (!isScheduledWall(clock, wall)) return null;
+  const instant = Date.parse(`${wall}:00.000Z`);
+  return { wall, instants: instantsOf(instant, clock.zone) };
 }
 /** A recurring ambiguous wall selects its first instant, with the same local wall never repeated. */
 export function nextSlot(clock: Clock, from: number, until = from + 9 * DAY_MS): Slot | null {
