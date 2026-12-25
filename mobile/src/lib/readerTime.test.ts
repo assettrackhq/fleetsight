@@ -5,14 +5,19 @@ const PHONE_ZONE = 'America/Los_Angeles';
 const READER_ZONE = 'Europe/Berlin';
 const UTC = 'UTC';
 const TODAY = new Date('2026-06-15T23:30:00Z');
+let phoneLocale: string | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(TODAY);
+  phoneLocale = undefined;
   const original = Intl.DateTimeFormat;
   const onPhone = class extends original {
     constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
-      super(locales, options?.timeZone ? options : { ...options, timeZone: PHONE_ZONE });
+      super(
+        locales ?? phoneLocale,
+        options?.timeZone ? options : { ...options, timeZone: PHONE_ZONE },
+      );
     }
   };
   vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: onPhone });
@@ -97,6 +102,37 @@ describe('reader-zone calendar helpers', () => {
     });
     expect(dayWindow('2025-03-30', 'Asia/Beirut').from).toBe('2025-03-29T22:00:00.000Z');
   });
+
+  it.each(['th-TH', 'en-TH', 'ar-EG', 'fa-IR'])(
+    'keeps day arithmetic Gregorian with Latin digits under %s',
+    async (locale) => {
+      phoneLocale = locale;
+      vi.resetModules();
+      const fresh = await import('./format');
+      expect(fresh.dayOf(TODAY, READER_ZONE)).toBe('2026-06-16');
+      expect(fresh.dayStamp(0, READER_ZONE)).toBe('2026-06-16');
+      expect(fresh.dayChoices(2, READER_ZONE).map(({ value }) => value)).toEqual([
+        '2026-06-16',
+        '2026-06-15',
+      ]);
+      expect(fresh.dayWindow('2026-06-16', READER_ZONE)).toEqual({
+        from: '2026-06-15T22:00:00.000Z',
+        to: '2026-06-16T21:59:59.999Z',
+      });
+      expect(new Date(fresh.instantAt('2026-06-16', '02', READER_ZONE)).toISOString()).toBe(
+        '2026-06-16T00:00:00.000Z',
+      );
+      expect(fresh.hourOf(TODAY, READER_ZONE)).toBe('01');
+      expect(fresh.dayLabel('2026-06-14', READER_ZONE)).toBe(
+        new Intl.DateTimeFormat(locale, {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          timeZone: 'UTC',
+        }).format(new Date('2026-06-14T12:00:00Z')),
+      );
+    },
+  );
 
   it('retains explicit organization and UTC day behaviour', () => {
     const organization = 'Europe/London';
