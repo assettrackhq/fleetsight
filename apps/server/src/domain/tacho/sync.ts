@@ -186,12 +186,14 @@ async function lockCurrentLink(tx: Tx, link: Link, org: string): Promise<boolean
 export async function startSync(
   now = new Date(),
 ): Promise<TachoSyncState | { skipped: 'offline' | 'unlinked' }> {
+  // Read before the pass starts so a pass that finishes quickly still answers with the previous
+  // result, and the console polls for the new lastRunAt instead of mistaking it for the start. Read
+  // before `asked` too: a result saved between the two is new to the console, while the other way
+  // round it would count as this start's and the console would wait for another that never comes.
+  const before = await syncState();
   const asked = await lastPass();
   if (!asked) return { skipped: 'unlinked' };
   if (offline()) return { skipped: 'offline' };
-  // Read before the pass starts so a pass that finishes quickly still answers with the previous
-  // result, and the console polls for the new lastRunAt instead of mistaking it for the start.
-  const before = await syncState();
   const org = currentOrg();
   const inOrg = (work: () => Promise<unknown>) => () => detached(() => withOrg(org, work));
   jobs().background(

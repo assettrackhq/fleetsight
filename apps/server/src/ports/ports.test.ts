@@ -116,7 +116,11 @@ it('runs what was left behind background work once, after it, and waits for it o
   const ran: string[] = [];
   let release = () => {};
   const jobs = timerJobs(() => {});
-  const work = (name: string) => async () => void ran.push(name);
+  let finish = () => {};
+  const work = (name: string) => () => {
+    ran.push(name);
+    return new Promise<void>((done) => (finish = done));
+  };
   jobs.background('sweep', () => new Promise<void>((done) => (release = done)));
   await new Promise((done) => setImmediate(done));
   expect(jobs.background('sweep', work('no'), work('first behind'))).toBe(false);
@@ -124,7 +128,13 @@ it('runs what was left behind background work once, after it, and waits for it o
   expect(ran).toEqual([]);
   release();
   await vi.waitFor(() => expect(ran).toEqual(['first behind']));
-  expect(await jobs.stop(1_000)).toBe(true);
+  let stopped: boolean | undefined;
+  const stopping = jobs.stop(1_000).then((ended) => (stopped = ended));
+  await new Promise((done) => setImmediate(done));
+  expect(stopped).toBeUndefined();
+  finish();
+  await stopping;
+  expect(stopped).toBe(true);
   expect(ran).toEqual(['first behind']);
 });
 
