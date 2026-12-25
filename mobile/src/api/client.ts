@@ -117,7 +117,10 @@ async function request<T, P extends Route, M extends Verb<P>>(
     );
     if (give.signal.aborted) throw stopped();
     consuming = consume !== null;
-    return consume ? await consume(answer) : (answer as T);
+    const result = consume ? await consume(answer) : (answer as T);
+    // A runtime response reader may settle despite abort; a late answer never crosses the guard.
+    if (give.signal.aborted) throw stopped();
+    return result;
   } catch (reason) {
     if (reason instanceof ApiError) throw reason;
     if (options.signal?.aborted || lifetime.signal.aborted) throw stopped();
@@ -155,7 +158,8 @@ export const receive = <T, P extends Route, M extends Verb<P>>(
   path: P,
   options: Options<P, M>,
   consume: (answer: Response) => Promise<T>,
-): Promise<T> => request(base, method, path, options, false, consume);
+  timed = false,
+): Promise<T> => request(base, method, path, options, timed, consume);
 
 export const refusal = async (answer: Response): Promise<string> => {
   try {
@@ -216,19 +220,22 @@ export async function call<P extends Route, M extends Verb<P>>(
   const attempts = read ? Math.max(1, Math.floor(LIMITS.readAttempts)) : 1;
   const lifetime = sessionRequests;
   for (let attempt = 1; ; attempt += 1) {
-    let answer: Response;
+    let consumed: { answer: Response; read?: Answer<P, M> };
     try {
-      answer = await send(base, method, path, options);
+      consumed = await request(base, method, path, options, true, async (answer) => ({
+        answer,
+        // The response reader shares fetch's caller/session cancellation scope.
+        read:
+          answer.ok && answer.status !== 204 ? ((await answer.json()) as Answer<P, M>) : undefined,
+      }));
     } catch (reason) {
       const more = reason instanceof ApiError && reason.status === 0 && !reason.cancelled;
       if (!read || !more || attempt === attempts) throw reason;
       await pause(LIMITS.retryPauseMs, options.signal, lifetime.signal);
       continue;
     }
-    if (answer.ok) {
-      if (answer.status === 204) return undefined as Answer<P, M>;
-      return (await answer.json()) as Answer<P, M>;
-    }
+    const { answer, read: parsed } = consumed;
+    if (answer.ok) return parsed as Answer<P, M>;
     if (!read || !AGAIN.has(answer.status) || attempt === attempts) {
       throw new ApiError(answer.status, await refusal(answer));
     }

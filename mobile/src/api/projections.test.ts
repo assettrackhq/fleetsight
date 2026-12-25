@@ -1,5 +1,16 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { Allowed, Answer, ApiError, Body, Params, Query, Status } from './schema';
+import { call } from './client';
+import type {
+  Allowed,
+  Answer,
+  ApiError,
+  Body,
+  DevicePending,
+  KeyMade,
+  Params,
+  Query,
+  Status,
+} from './schema';
 
 describe('generated client projections', () => {
   it('pins the permission answer and each error status', () => {
@@ -13,6 +24,18 @@ describe('generated client projections', () => {
     const refusal: Answer<'/v1/users/allowed', 'get', 401> = { error: 'Not signed in' };
     expectTypeOf(answer).toEqualTypeOf<Allowed>();
     expectTypeOf(refusal.error).toEqualTypeOf<string>();
+  });
+
+  it('keeps every declared successful response status in call and Answer', () => {
+    expectTypeOf<Answer<'/v1/device/token', 'post'>>().toEqualTypeOf<KeyMade | DevicePending>();
+    expectTypeOf<Answer<'/v1/device/token', 'post', 202>>().toEqualTypeOf<DevicePending>();
+    const request = () =>
+      call('https://fleet.example.com', 'post', '/v1/device/token', {
+        body: { deviceCode: 'not-sent-in-this-type-test' },
+      });
+    expectTypeOf(request).returns.resolves.toEqualTypeOf<KeyMade | DevicePending>();
+    const pending: DevicePending = { state: 'pending', interval: 5 };
+    expectTypeOf(pending.state).toEqualTypeOf<'pending'>();
   });
 
   it('pins path, query and body projections to the same operations', () => {

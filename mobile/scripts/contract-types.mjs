@@ -251,7 +251,10 @@ export type Query<P extends Route, M extends Verb<P> = Verb<P>> = At<P, M>['quer
 export type Params<P extends Route, M extends Verb<P> = Verb<P>> = At<P, M>['params'];
 export type Status<P extends Route, M extends Verb<P> = Verb<P>> = keyof At<P, M>['answers'];
 
-type Successful<A> = A extends { 200: unknown } ? 200 : A extends { 201: unknown } ? 201 : never;
+type Successful<A> = Extract<
+  keyof A,
+  200 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 208 | 226
+>;
 
 export type Answer<
   P extends Route,

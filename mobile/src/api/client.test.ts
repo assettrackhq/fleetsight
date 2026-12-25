@@ -102,10 +102,31 @@ describe('call', () => {
   });
 
   it('accepts a contract success status other than 200', async () => {
-    fetched.mockResolvedValue(Response.json({ status: 'pending' }, { status: 202 }));
+    fetched.mockResolvedValue(Response.json({ state: 'pending', interval: 5 }, { status: 202 }));
     await expect(
       call(BASE, 'post', '/v1/device/token', { body: { deviceCode: 'ABCD' } }),
-    ).resolves.toEqual({ status: 'pending' });
+    ).resolves.toEqual({ state: 'pending', interval: 5 });
+  });
+
+  it('cancels JSON consumption after headers for either cancellation lifetime', async () => {
+    for (const cancel of ['caller', 'session'] as const) {
+      const body = Promise.withResolvers<unknown>();
+      const waiting = Promise.withResolvers<void>();
+      const answer = Response.json({ id: 'old-session' });
+      vi.spyOn(answer, 'json').mockImplementation(() => {
+        waiting.resolve();
+        return body.promise;
+      });
+      fetched.mockResolvedValueOnce(answer);
+      const mine = new AbortController();
+      const read = call(BASE, 'get', '/v1/auth/me', { signal: mine.signal });
+      await waiting.promise;
+      if (cancel === 'caller') mine.abort();
+      else cancelRequests();
+      body.resolve({ id: 'old-session' });
+      await expect(read).rejects.toMatchObject({ cancelled: true });
+      fetched.mockClear();
+    }
   });
 
   it('retries only reads and waits for Retry-After', async () => {

@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
-import { ApiError, call, cancelRequests, holdCookie, send } from './client';
+import { ApiError, call, cancelRequests, holdCookie, receive } from './client';
 import { same } from './same';
 import type { Me, Measurement } from './schema';
 
@@ -210,15 +210,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // A sign-in attempt selects the install and person whose late answers may now arrive.
       const loginSequence = ++sequence.current;
       cancelRequests();
-      const answer = await send(at, 'post', '/v1/auth/sign-in', {
-        cookie: null,
-        body: { email, password, ...(code ? { code } : {}) },
-      });
-      if (!answer.ok) {
-        const read = (await answer.json().catch(() => ({}))) as { error?: string };
-        throw new ApiError(answer.status, read.error ?? 'That did not sign you in.');
-      }
-      const read = (await answer.json()) as Me | { twoFactor: true };
+      const { answer, read } = await receive(
+        at,
+        'post',
+        '/v1/auth/sign-in',
+        {
+          cookie: null,
+          body: { email, password, ...(code ? { code } : {}) },
+        },
+        async (answer) => {
+          if (!answer.ok) {
+            const read = (await answer.json().catch(() => ({}))) as { error?: string };
+            throw new ApiError(answer.status, read.error ?? 'That did not sign you in.');
+          }
+          return { answer, read: (await answer.json()) as Me | { twoFactor: true } };
+        },
+        true,
+      );
       if (loginSequence !== sequence.current) return 'in' as const;
       if (!('id' in read)) return 'code' as const;
       const fresh = cookieOf(answer);

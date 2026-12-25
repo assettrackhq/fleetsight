@@ -111,6 +111,37 @@ describe('native session transport', () => {
     expect(forget).toHaveBeenCalledOnce();
   });
 
+  it('cancels pending sign-in completion after its headers have arrived', async () => {
+    const body = Promise.withResolvers<unknown>();
+    const waiting = Promise.withResolvers<void>();
+    const answer = Response.json(
+      {
+        id: 'old-person',
+        measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
+      },
+      { headers: { 'Set-Cookie': 'fs_session=never-stored; HttpOnly; Secure' } },
+    );
+    vi.spyOn(answer, 'json').mockImplementation(() => {
+      waiting.resolve();
+      return body.promise;
+    });
+    fetched.mockResolvedValueOnce(answer).mockResolvedValueOnce(Response.json({ ok: true }));
+    const held = session();
+    const login = held.signIn(BASE, 'person@example.com', 'secret', '123456');
+    await waiting.promise;
+    const exited = held.signOut();
+    body.resolve({ id: 'old-person', measurement: {} });
+    await expect(login).rejects.toMatchObject({ cancelled: true });
+    await expect(exited).resolves.toBeUndefined();
+    expect(store.set).not.toHaveBeenCalledWith('routly.install', BASE);
+    expect(store.set).not.toHaveBeenCalledWith(
+      'routly.cookie',
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+  });
+
   it('sends sign-out once and securely keeps a failed revocation pending', async () => {
     fetched.mockResolvedValue(Response.json({ error: 'unavailable' }, { status: 503 }));
     const forget = vi.fn().mockResolvedValue(undefined);
