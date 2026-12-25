@@ -301,7 +301,7 @@ jobs:
         working-directory: .
         run: pnpm --filter @routly/contract mobile-navigation
       - if: steps.scope.outputs.mobile == 'true'
-        run: node --test ci/evidence.test.mjs
+        run: node --test ci/evidence.test.mjs ci/ios-entitlements.test.mjs
       - if: steps.scope.outputs.mobile == 'true'
         run: npm run lint
       # Vitest fails when it finds no test file; the count also catches files whose tests all skip.
@@ -393,9 +393,11 @@ jobs:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
-          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
           app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
+          codesign -d --entitlements :- "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
+          node mobile/ci/ios-entitlements.mjs "$RUNNER_TEMP/ios-evidence/entitlements.plist"
           xcrun simctl install "$SIMULATOR" "$app"
       - if: steps.scope.outputs.mobile == 'true'
         name: Install the pinned UI driver

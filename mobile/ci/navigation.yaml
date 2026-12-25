@@ -1,6 +1,6 @@
 ---
-# Hosted navigation with named in-memory fixtures. Debug simulator only, without signing, a
-# demo server or device. The saved request journal deliberately excludes all body/cookie values.
+# Hosted navigation with named in-memory fixtures. The simulator is signed ad hoc, without a
+# development identity or device. The saved request journal excludes all body/cookie values.
 appId: app.routly.mobile
 ---
 - launchApp:
