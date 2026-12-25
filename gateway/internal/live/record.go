@@ -500,11 +500,12 @@ func (rec *recorder) write(in io.Writer, f heldFrame) error {
 		if rec.arm.RequestID != "" {
 			if previous := rec.arm.previous; previous != nil {
 				<-previous.finished
-				// An empty predecessor supplies no recorded origin: this first key
-				// establishes it instead of becoming footage from a later position.
-				rec.origin.Store(f.at)
 				if previous.keyed.Load() {
 					rec.origin.Store(previous.origin.Load())
+				} else if !rec.arm.continued {
+					// Only an empty initial part lets its successor establish a
+					// baseline. An empty continuation still inherits the first origin.
+					rec.origin.Store(f.at)
 				}
 			} else if !rec.arm.continued {
 				// A first part starts at the requested footage position; its first

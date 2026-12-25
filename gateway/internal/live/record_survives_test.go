@@ -189,6 +189,76 @@ func TestAPullFailureBeforeTheRecorderStartsCompletesItsOffset(t *testing.T) {
 	}
 }
 
+func TestAnEmptyMiddleContinuationKeepsTheFirstOrigin(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, keeps, keeps)
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := make(pullSink, 2)
+	b.opts.Recorded = Collector{Files: media.Keeper{Store: store, Sink: rows}}.Keep
+	filmed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	key := chanKey("cam", 1)
+	b.ArmPull("cam", 1, Arm{RequestID: "pull", FootageAt: filmed})
+
+	// The first writer establishes an absolute camera-clock origin deliberately
+	// unlike the zero-valued sentinel that used to stand for no recording.
+	const origin = uint64(1_700_000_000_000)
+	b.at = origin
+	b.feed(1, true)
+	first := b.writers[key]
+	go first.keep(first.rec, 25)
+	go first.segment(25, false)
+	waitForRecorderKey(t, first.rec)
+	first.onError(errors.New("first live segmenter exited"))
+
+	// One frame arms the intermediate recorder without sampling a rate. Its key
+	// never publishes, but the already-continued arm still owns the first origin.
+	b.at += 3980
+	b.feed(1, true)
+	second := b.writers[key]
+	middle := second.rec
+	if _, ok := middle.next(); !ok {
+		t.Fatal("the intermediate recording did not hold its key frame")
+	}
+	second.onError(errors.New("second live segmenter exited before its first key"))
+	go second.keep(middle, 25)
+	go second.segment(25, false)
+
+	b.at += 3980
+	thirdAt := b.at
+	b.feed(1, true)
+	third := b.writers[key]
+	b.feed(29, true)
+	waitForRecorderKey(t, third.rec)
+	third.mu.Lock()
+	carried := third.rec.arm
+	actualOrigin := third.rec.origin.Load()
+	third.mu.Unlock()
+	if !carried.continued || carried.first != origin || carried.previous != middle {
+		t.Fatalf("the third recording lost the continued arm: %+v", carried)
+	}
+	if middle.keyed.Load() {
+		t.Fatal("the supposedly empty middle recording published a key")
+	}
+	if actualOrigin != origin {
+		t.Fatalf("the third recording reset its origin to %d, want %d", actualOrigin, origin)
+	}
+	b.EndFeed("cam", 1)
+
+	for i, want := range []time.Time{filmed, filmed.Add(time.Duration(thirdAt-origin) * time.Millisecond)} {
+		select {
+		case recording := <-rows:
+			if !recording.StartedAt.Equal(filmed) || recording.FilmedAt == nil || !recording.FilmedAt.Equal(want) {
+				t.Fatalf("published part %d has request origin %s and footage start %v, want origin %s and start %s", i+1, recording.StartedAt, recording.FilmedAt, filmed, want)
+			}
+		case <-time.After(promptly):
+			t.Fatalf("published part %d was not collected", i+1)
+		}
+	}
+}
+
 func TestAPullFailureBeforeTheRecorderStartsKeepsItsOrigin(t *testing.T) {
 	t.Parallel()
 	b := newOrderBench(t, keeps, keeps)
