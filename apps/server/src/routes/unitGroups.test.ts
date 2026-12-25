@@ -113,6 +113,37 @@ it('refuses a taken name, a unit that is not here, a viewer and a group that is 
   expect((await send(asOwner, 'PATCH', '/v1/unit-groups/nope', { name: 'X' })).status).toBe(404);
 });
 
+it('adds and removes one unit without touching the members somebody else is changing', async () => {
+  const made = await send(asOwner, 'POST', '/v1/unit-groups', { name: 'Shared', unitIds: ['v1'] });
+  const { id } = (await made.json()) as { id: string };
+  const one = (method: string, unitId: string, who = asOwner) =>
+    send(who, method, `/v1/unit-groups/${id}/units/${unitId}`);
+  const members = async () =>
+    (
+      (await (await send(asOwner, 'GET', '/v1/unit-groups')).json()) as {
+        groups: { id: string; unitIds: string[] }[];
+      }
+    ).groups.find((group) => group.id === id)?.unitIds;
+
+  const both = await Promise.all([one('PUT', 'v2'), one('PUT', 't1'), one('DELETE', 'v1')]);
+  expect(both.map((res) => res.status)).toEqual([200, 200, 200]);
+  expect(await members()).toEqual(['t1', 'v2']);
+
+  const written = async () =>
+    (await db.select().from(audit)).filter((row) => row.target === id).map((row) => row.detail);
+  const before = await written();
+  expect(before.some((detail) => JSON.stringify(detail).includes('removed'))).toBe(true);
+  // Asked twice, it stands as it did and leaves no second row.
+  expect((await one('PUT', 'v2')).status).toBe(200);
+  expect((await one('DELETE', 'v1')).status).toBe(200);
+  expect(await written()).toEqual(before);
+
+  expect((await one('PUT', 'v1', asViewer)).status).toBe(403);
+  expect((await one('PUT', 'ghost')).status).toBe(404);
+  expect((await send(asOwner, 'PUT', '/v1/unit-groups/nope/units/v1')).status).toBe(404);
+  expect(await members()).toEqual(['t1', 'v2']);
+});
+
 it('reads a scope as its units and its groups today: nothing is all, an empty group is none', async () => {
   const made = await send(asOwner, 'POST', '/v1/unit-groups', { name: 'Depot', unitIds: ['v1'] });
   const depot = (await made.json()) as { id: string };

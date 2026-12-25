@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type BoardCounts, type DayCounts, type Unit, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
+import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
@@ -12,14 +13,12 @@ import { Panel } from '@/components/ui/panel';
 import { CARD_META } from '@/domain/meta';
 import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
-import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { CardChips } from './CardChips';
 import { CardMenu, CardRows } from './CardRows';
 import type { ModuleKey } from './modules';
 import { useCardRows } from './rows';
 import { LastMessage, Location } from './UnitFacts';
-import { UNIT_LINE, UnitSummary } from './Worklist';
 
 export function UnitCard({
   unit,
@@ -119,10 +118,10 @@ export function UnitCard({
       }
       className={className}
     >
-      <div className={cn(UNIT_LINE, 'items-center pb-1')}>
-        <UnitSummary unit={unit} line={false} dot>
-          <LastMessage unit={unit} />
-        </UnitSummary>
+      <div className="flex items-center gap-2.5 px-4 pt-2 pb-1">
+        <UnitVehicle unit={unit} dot status />
+        <span className="min-w-0 flex-1 truncate text-body font-medium">{unit.name}</span>
+        <LastMessage unit={unit} />
       </div>
       {countsError || statesError ? (
         <div className="px-4">

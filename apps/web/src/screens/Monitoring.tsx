@@ -28,8 +28,9 @@ import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
-import { useEscapeStack, useMonitoringUrl } from './monitoring/url';
-import { StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
+import { UnitList } from './monitoring/UnitList';
+import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl } from './monitoring/url';
+import { StateMenu, unitsTitle } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 
@@ -65,11 +66,13 @@ export function Monitoring({ me }: { me: Me }) {
     [status, looking, units],
   );
   const title = unitsTitle(status, looking.length);
+  const [customizing, setCustomizing] = useState(false);
   const stateMenu = (
     <StateMenu
       status={status}
       cameras={looking.length}
       onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
+      onCustomize={view === 'map' ? () => setCustomizing(true) : undefined}
     />
   );
   const chosen = units?.find((unit) => unit.id === unitId) ?? null;
@@ -83,6 +86,11 @@ export function Monitoring({ me }: { me: Me }) {
   const setUrl = useRef(url.set);
   setUrl.current = url.set;
   const select = useCallback((id: string) => setUrl.current({ unit: id, trip: null }), []);
+  // One sensor pressed on a line is the one charted: earlier picks are another question's.
+  const openSensor = useCallback((id: string, key: string | null) => {
+    if (key) setPicked(toggled([], key));
+    setUrl.current({ ...CLOSE_MODULE, unit: id, module: 'sensors', sensor: key });
+  }, []);
   const track = sensorKeys.length ? sensorTrack : points;
   const moment = useMoment(track, clock, series);
 
@@ -201,7 +209,11 @@ export function Monitoring({ me }: { me: Me }) {
             >
               <DockPane dock={dock} hidden={Boolean(chosen)}>
                 {(className) => (
-                  <Worklist
+                  <UnitList
+                    me={me}
+                    editing={customizing && !chosen}
+                    onEditing={setCustomizing}
+                    onSensor={openSensor}
                     className={className}
                     title={title}
                     menu={stateMenu}

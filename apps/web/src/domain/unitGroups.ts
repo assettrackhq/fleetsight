@@ -26,6 +26,11 @@ export function useUnitGroups(enabled = true) {
     /** A rename, a new member list in place of the old one, or both. */
     update: (id: string, patch: UnitGroupPatch) =>
       then(api.patch<UnitGroup>(`/unit-groups/${id}`, patch)),
+    /** One unit in or out; the group's other members are not sent, so nobody's change is undone. */
+    put: (id: string, unitId: string, on: boolean) => {
+      const path = `/unit-groups/${id}/units/${unitId}`;
+      return then(on ? api.put<UnitGroup>(path, {}) : api.del<UnitGroup>(path));
+    },
     remove: (id: string) => then(api.del<{ ok: true }>(`/unit-groups/${id}`)),
   };
 }

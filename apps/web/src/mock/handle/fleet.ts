@@ -40,6 +40,7 @@ export function handleFleet(
   body: Body,
   seg: string[],
 ): unknown {
+  if (root === 'unit-groups' && two === 'units') return memberAnswer(method, one, seg[3]);
   if (root === 'unit-groups') return unitGroupsAnswer(method, one, body);
   if (root === 'sensor-templates')
     return sensorTemplatesAnswer(method, one, two, seg[3], body, query);
@@ -236,6 +237,16 @@ function deviceLogFor(u: Unit, query: URLSearchParams): unknown {
 }
 
 /// The demo's groups, changed in memory like the rest of the demo: names unique, members in fleet order.
+/** One unit put in a group or taken out, its other members left alone. */
+function memberAnswer(method: string, id: string | undefined, unitId: string | undefined): unknown {
+  const group = unitGroups.find((one) => one.id === id);
+  if (!group || !units.some((u) => u.id === unitId)) return undefined;
+  group.unitIds = units
+    .filter((u) => (u.id === unitId ? method === 'PUT' : group.unitIds.includes(u.id)))
+    .map((u) => u.id);
+  return group;
+}
+
 function unitGroupsAnswer(method: string, id: string | undefined, body: Body): unknown {
   const sorted = () => unitGroups.sort((a, b) => a.name.localeCompare(b.name));
   const membersOf = (ids: unknown) =>

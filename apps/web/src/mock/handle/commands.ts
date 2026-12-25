@@ -1,0 +1,104 @@
+// Commands in the demo: a few saved ones, and an answer to a sent one that goes to no device.
+import type { CommandTemplate, CommandTemplateRun, UnitCommand } from '@routly/contract';
+import { units } from '../fixtures';
+import type { Body } from './index.js';
+
+const AT = '2026-01-12T09:00:00.000Z';
+
+const saved = (
+  id: string,
+  name: string,
+  question: Pick<CommandTemplate, 'command' | 'profile' | 'properties'>,
+): CommandTemplate => ({
+  id,
+  name,
+  ...question,
+  protocol: 'jt808',
+  revision: 1,
+  ownerId: null,
+  ownerName: null,
+  createdBy: null,
+  createdByName: null,
+  createdAt: AT,
+  updatedAt: AT,
+});
+
+const TEMPLATES = [
+  saved('ct1', 'Restart after service', { command: 'reboot', profile: 'JC450' }),
+  saved('ct2', 'Read the report interval', {
+    command: 'config.get',
+    profile: 'JC400P',
+    properties: { keys: ['0x0029'] },
+  }),
+  saved('ct3', 'Ask for its position', { command: 'position.request', profile: 'JC400P' }),
+];
+
+export function handleCommands(
+  root: string | undefined,
+  method: string,
+  one: string | undefined,
+  two: string | undefined,
+  _query: URLSearchParams,
+  body: Body,
+  seg: string[],
+): unknown {
+  if (root === 'vehicles' && two === 'commands') {
+    if (method === 'GET') return { commands: [], total: 0, page: 1, pageSize: 50 };
+    return sent(one ?? '', String(body.name), body.properties);
+  }
+  if (root !== 'commands' || one !== 'templates') return undefined;
+  if (!two) return { templates: TEMPLATES, total: TEMPLATES.length, page: 1, pageSize: 200 };
+  const template = TEMPLATES.find((t) => t.id === two);
+  if (!template || seg[3] !== 'run') return template;
+  const unit = units.find((u) => u.id === body.unitId);
+  if (!unit) return undefined;
+  const command = sent(unit.id, template.command, template.properties);
+  return {
+    id: `r${Date.now().toString(36)}`,
+    templateId: template.id,
+    templateName: template.name,
+    templateRevision: template.revision,
+    groupId: null,
+    unitIds: [unit.id],
+    actorId: null,
+    actorName: null,
+    command: template.command,
+    protocol: template.protocol,
+    profile: template.profile,
+    properties: template.properties,
+    createdAt: command.createdAt,
+    targets: [
+      {
+        unitId: unit.id,
+        unitName: unit.name,
+        protocol: unit.protocol,
+        compatible: true,
+        commandId: command.id,
+        state: command.state,
+        reply: null,
+        error: null,
+        refusal: null,
+      },
+    ],
+  } satisfies CommandTemplateRun;
+}
+
+function sent(vehicleId: string, name: string, properties: unknown): UnitCommand {
+  const now = Date.now();
+  return {
+    id: `c${now.toString(36)}`,
+    vehicleId,
+    name: name as UnitCommand['name'],
+    properties: (properties ?? {}) as UnitCommand['properties'],
+    state: 'queued',
+    attempts: 0,
+    askedBy: null,
+    reply: null,
+    error: null,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 86_400_000).toISOString(),
+    sentAt: null,
+    answeredAt: null,
+    rttMs: null,
+  };
+}

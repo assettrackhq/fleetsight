@@ -2,7 +2,7 @@
 // is read as their members on the day, so a saved screen follows a group as it changes.
 import './trash.js';
 import type { UnitGroup } from '@routly/contract';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
@@ -174,6 +174,48 @@ export async function updateUnitGroup(
   }
   await regroupZones(id, moved);
   return await getUnitGroup(id);
+}
+
+/**
+ * Puts one unit in a group or takes it out, touching no other member, so two people changing the
+ * same group at once keep both changes. `changed` is false when it already stood that way;
+ * undefined when there is no such group or unit.
+ */
+export async function setUnitInGroup(
+  id: string,
+  unitId: string,
+  on: boolean,
+): Promise<{ group: UnitGroup; changed: boolean } | undefined> {
+  const changed = await db.transaction(async (tx) => {
+    // The same row lock as a new member list takes, so neither writes over the other.
+    const group = await tx
+      .select({ id: unitGroup.id })
+      .from(unitGroup)
+      .where(eq(unitGroup.id, id))
+      .for('update');
+    // Held until the row names it, so a unit deleted meanwhile is a 404 and not a broken key.
+    const unit = await tx
+      .select({ id: vehicle.id })
+      .from(vehicle)
+      .where(eq(vehicle.id, unitId))
+      .for('key share');
+    if (group.length === 0 || unit.length === 0) return undefined;
+    const rows = on
+      ? await tx
+          .insert(unitGroupMember)
+          .values({ groupId: id, unitId })
+          .onConflictDoNothing()
+          .returning({ unitId: unitGroupMember.unitId })
+      : await tx
+          .delete(unitGroupMember)
+          .where(and(eq(unitGroupMember.groupId, id), eq(unitGroupMember.unitId, unitId)))
+          .returning({ unitId: unitGroupMember.unitId });
+    return rows.length > 0;
+  });
+  if (changed === undefined) return undefined;
+  if (changed) await regroupZones(id, [unitId]);
+  const group = await getUnitGroup(id);
+  return group && { group, changed };
 }
 
 /** The group that went, a refusal, or undefined when there was none. Its units stay. */

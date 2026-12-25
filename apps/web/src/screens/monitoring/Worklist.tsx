@@ -1,33 +1,35 @@
-// The list the map is read next to: every unit, one line each, and what it is doing.
+// The list the map is read next to: every unit, two rows each, and what it is doing.
 // The state filter, in the pane's ⋯, narrows the map and the table; the search narrows the list only.
 
 import { type ReactNode, useState } from 'react';
-import type { Unit } from '@/api';
-import { UnitVehicle } from '@/components/domain/vehicle-icon';
-import { Check, Search, VehicleFront } from '@/components/icons';
-import { Badge } from '@/components/ui/badge';
+import type { Sensor, Unit } from '@/api';
+import { Check, Search, Sliders, VehicleFront } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
 import { MoreMenu } from '@/components/ui/menu';
+import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
 import { CAMERAS, healthLine } from '@/domain/camera';
 import { UNIT_META } from '@/domain/meta';
-import { speed } from '@/format';
-import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import type { Chip } from './chips';
+import { UnitLine } from './UnitLine';
 
-/** The pane's ⋯: which units it lists, by state. The pane's other settings join it here. */
+/** The pane's ⋯: which units it lists, by state, and what their lines show. */
 export function StateMenu({
   status,
   onStatus,
   cameras,
+  onCustomize,
 }: {
   status: string;
   onStatus: (value: string) => void;
   /** How many units' cameras need looking at. */
   cameras: number;
+  /** Opens the editor of the lines; absent where the list only picks units. */
+  onCustomize?: () => void;
 }) {
   const mark = (value: string) =>
     value === status ? <Check className="text-accent!" /> : <span className="size-4" />;
@@ -50,6 +52,15 @@ export function StateMenu({
           icon: mark(CAMERAS),
           onSelect: () => onStatus(CAMERAS),
         },
+        ...(onCustomize
+          ? [
+              {
+                label: m.monitoring_menu_customize_lines(),
+                icon: <Sliders />,
+                onSelect: onCustomize,
+              },
+            ]
+          : []),
       ]}
     />
   );
@@ -65,6 +76,17 @@ export const unitsTitle = (status: string, cameras: number) =>
           state: UNIT_META[status as keyof typeof UNIT_META]?.label ?? status,
         });
 
+/** What the lines show beside the unit, and what a click there does. */
+export type Lines = {
+  /** The sensors chosen for the whole list, in order. */
+  chips: Chip[];
+  /** Every unit's readings by its id; null while they load. */
+  readings: Map<string, Sensor[]> | null;
+  error: string | null;
+  onSensor: (unitId: string, key: string | null) => void;
+  actions: (unit: Unit) => ReactNode;
+};
+
 export function Worklist({
   units,
   error = null,
@@ -76,6 +98,8 @@ export function Worklist({
   menu,
   title = m.common_term_units(),
   health = false,
+  lines,
+  above,
   className,
 }: {
   units: Unit[] | null;
@@ -86,13 +110,16 @@ export function Worklist({
   onPick: (id: string) => void;
   /** Several units marked at once, such as those on the live wall. */
   picked?: string[];
-  /** Without the count of open events on each line. */
+  /** Without the count of open tasks on each line. */
   bare?: boolean;
   /** The pane's ⋯, after its search. */
   menu?: ReactNode;
   title?: string;
   /** Each line says what is wrong with the camera rather than where the unit is. */
   health?: boolean;
+  lines?: Lines;
+  /** Over the list and under the search, out of what scrolls: the editor of the lines. */
+  above?: ReactNode;
   className?: string;
 }) {
   const [finding, setFinding] = useState(false);
@@ -144,135 +171,52 @@ export function Worklist({
           />
         </div>
       ) : null}
-      <ScrollArea className="flex-1">
-        {error && !units ? (
-          <FailedState
-            title={m.common_error_unreachable()}
-            error={error}
-            onRetry={() => onRetry?.()}
-          />
-        ) : !units || !found ? (
-          <Skeletons n={6} className={ROW_SKELETON} />
-        ) : found.length === 0 ? (
-          <EmptyState
-            icon={<VehicleFront />}
-            title={
-              units.length === 0 ? m.common_empty_no_units() : m.common_empty_nothing_matches()
-            }
-          />
-        ) : (
-          <ul className="divide-y divide-border">
-            {found.map((unit) => (
-              <li key={unit.id} className="border-b border-border/60 last:border-b-0">
-                <UnitRow
-                  unit={unit}
-                  chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}
-                  marked={picked !== undefined}
-                  bare={bare}
-                  health={health}
-                  onPick={() => onPick(unit.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </ScrollArea>
+      {above}
+      {lines?.error && lines.chips.length ? (
+        <div className="shrink-0 border-b border-border px-4 py-2">
+          <Problem error={lines.error} />
+        </div>
+      ) : null}
+      {/* Measured out here: inside, a system's scrollbar would take its width off the steps. */}
+      <div className="@container/list flex min-h-0 flex-1 flex-col">
+        <ScrollArea className="flex-1">
+          {error && !units ? (
+            <FailedState
+              title={m.common_error_unreachable()}
+              error={error}
+              onRetry={() => onRetry?.()}
+            />
+          ) : !units || !found ? (
+            <Skeletons n={6} className={ROW_SKELETON} />
+          ) : found.length === 0 ? (
+            <EmptyState
+              icon={<VehicleFront />}
+              title={
+                units.length === 0 ? m.common_empty_no_units() : m.common_empty_nothing_matches()
+              }
+            />
+          ) : (
+            <ul>
+              {found.map((unit) => (
+                <li key={unit.id}>
+                  <UnitLine
+                    unit={unit}
+                    chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}
+                    marked={picked !== undefined}
+                    tasks={!bare}
+                    place={health ? healthLine(unit) : undefined}
+                    onPick={() => onPick(unit.id)}
+                    chips={lines?.chips}
+                    sensors={lines?.readings ? (lines.readings.get(unit.id) ?? []) : undefined}
+                    onSensor={(key) => lines?.onSensor(unit.id, key)}
+                    actions={lines?.actions(unit)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </ScrollArea>
+      </div>
     </Panel>
-  );
-}
-
-/** Name and plate, then the one line that answers "what is it doing": speed, or how long it has not. */
-function UnitRow({
-  unit,
-  chosen,
-  marked,
-  bare,
-  health,
-  onPick,
-}: {
-  unit: Unit;
-  chosen: boolean;
-  health: boolean;
-  /** One of several picked: an accent tint and bar, so the set reads at a glance. */
-  marked: boolean;
-  bare: boolean;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      aria-current={chosen}
-      className={cn(
-        UNIT_LINE,
-        'w-full text-left transition-colors',
-        chosen
-          ? marked
-            ? 'bg-accent/10 shadow-[inset_3px_0_0_var(--accent)]'
-            : 'bg-muted'
-          : 'hover:bg-muted',
-      )}
-    >
-      <UnitSummary unit={unit} health={health}>
-        {!bare && unit.openEvents > 0 ? (
-          <span
-            role="img"
-            aria-label={m.monitoring_tip_open_events({ count: unit.openEvents })}
-            title={m.monitoring_tip_open_events({ count: unit.openEvents })}
-          >
-            <Badge tone="warning">{unit.openEvents}</Badge>
-          </span>
-        ) : null}
-      </UnitSummary>
-    </button>
-  );
-}
-
-/** The box a unit's line sits in: a row of the list, and the head of the unit's card. */
-export const UNIT_LINE = 'flex items-start gap-2.5 px-4 py-2';
-
-/** A unit as the list shows it: the vehicle in its state, name and plate, speed and address, and
- *  at the right what the place showing it adds. Without `line`, the plate, speed and address are
- *  left to a place that says them on its own: the card, where the plate is a chip to pick. */
-export function UnitSummary({
-  unit,
-  line = true,
-  dot = false,
-  health = false,
-  children,
-}: {
-  unit: Unit;
-  line?: boolean;
-  /** The second line is the camera's health instead of speed and address. */
-  health?: boolean;
-  /** The camera's line as a dot on the vehicle, rather than the vehicle faded. */
-  dot?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <>
-      <UnitVehicle unit={unit} camera={!dot} dot={dot} status />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className="truncate text-body font-medium">{unit.name}</span>
-          {line ? (
-            <span className="shrink-0 text-caption text-muted-foreground">{unit.plate}</span>
-          ) : null}
-        </span>
-        {line ? (
-          <span className="mt-0.5 block truncate text-label text-muted-foreground">
-            {health
-              ? healthLine(unit)
-              : [
-                  unit.status === 'moving' ? speed(unit.position.speed) : null,
-                  unit.address ?? UNIT_META[unit.status].label,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-          </span>
-        ) : null}
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">{children}</span>
-    </>
   );
 }
