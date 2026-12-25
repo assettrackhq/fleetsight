@@ -3,6 +3,7 @@ package live
 import (
 	"bytes"
 	"errors"
+	"os"
 	"testing"
 	"time"
 )
@@ -64,7 +65,10 @@ func TestRecordingContinuesAcrossALiveSegmenterExit(t *testing.T) {
 
 func bytesEqual(t *testing.T, file string, slices ...[]byte) {
 	t.Helper()
-	got := readFile(t, file)
+	got, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := bytes.Join(slices, nil)
 	if !bytes.Equal(got, want) {
 		t.Fatalf("record %s: %d of %d bytes survived", file, commonPrefix(got, want), len(want))
