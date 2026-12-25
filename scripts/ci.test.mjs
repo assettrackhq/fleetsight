@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
-import { load } from 'js-yaml';
+import { load, loadAll } from 'js-yaml';
 
 const root = resolve(import.meta.dirname, '..');
 const yaml = (path) => load(readFileSync(join(root, path), 'utf8'));
@@ -267,6 +267,19 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.match(job.env.NODE_VERSION, /^\d+\.\d+\.\d+$/);
   assert.match(job.env.NPM_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(job.defaults.run['working-directory'], 'mobile');
+});
+
+test('hosted navigation restores its persisted session before opening the tabs', () => {
+  const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
+  assert.deepEqual(flow[0], { launchApp: { clearState: true } });
+  const fleet = flow.findIndex((step) => step.takeScreenshot === '02-fleet');
+  assert.deepEqual(flow.slice(fleet + 1, fleet + 4), [
+    'stopApp',
+    { launchApp: { clearState: false } },
+    { extendedWaitUntil: { visible: { id: 'Fleet' }, timeout: 90000 } },
+  ]);
+  const events = flow.findIndex((step) => step.takeScreenshot === '03-events');
+  assert.ok(fleet >= 0 && events > fleet + 4);
 });
 
 test('hosted navigation cannot fetch a basemap', () => {

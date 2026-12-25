@@ -43,6 +43,18 @@ appId: app.routly.mobile
     notVisible: "Asking the install for the fleet…"
     timeout: 90000
 - takeScreenshot: 02-fleet
+# Sign-in sets the in-memory session. Only a launch with its persisted cookie exercises the
+# authenticated session-restoration request, so the installed app is stopped before relaunch.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: Fleet
+    timeout: 90000
+- extendedWaitUntil:
+    notVisible: "Asking the install for the fleet…"
+    timeout: 90000
 # The native tab bar exposes its labels as accessibility text, not resource IDs.
 - extendedWaitUntil:
     visible:
