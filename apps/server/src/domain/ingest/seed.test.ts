@@ -9,6 +9,7 @@ const { telemetry, vehicle } = await import('../../db/schema.js');
 const { compileSet, evaluateAlong, withDefaults } = await import('../sensors/index.js');
 const { apply } = await import('./ingest.js');
 const { inputsFor, readRows } = await import('./lookBack.js');
+const { lastCarried } = await import('./paramsRead.js');
 const { runSpan } = await import('./seed.js');
 
 const START = Date.UTC(2026, 4, 4, 8);
@@ -96,3 +97,44 @@ it.each([1, 2, 3, 4, 5, 6, 7, 8])(
     }
   },
 );
+
+it('finds a need that only the first answer brings up, in a bounded read too', async () => {
+  const ident = 'seed-later-need';
+  await db.insert(vehicle).values({ id: ident, ident, name: ident });
+  await apply({
+    gateway: 't',
+    sentAt: at(1_000).toISOString(),
+    positions: [
+      position(ident, 0, { 'x.alarm': 1, 'x.level': 1 }),
+      ...Array.from({ length: 5 }, (_, i) => position(ident, i + 1, {})),
+    ],
+  });
+  const set = compileSet([
+    custom('a', 'x.alarm'),
+    custom('b', 'x.level'),
+    custom('both', 'prev($[a]) && prev($[b])'),
+  ]);
+  if ('error' in set) throw new Error(set.error);
+  const rows = (await readRows([{ ident, bound: null }], 100, true)).get(ident) ?? [];
+  const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+  const { values } = await runSpan(ident, set, inputs.slice(5), { bounded: true });
+  expect(values[0]?.get('both')).toBe(1);
+});
+
+it('looks through no messages for a bounded read of a value a late message ended', async () => {
+  const ident = 'seed-bounded';
+  await db.insert(vehicle).values({ id: ident, ident, name: ident });
+  for (const positions of [
+    [position(ident, 0, { 'x.alarm': 1 }), position(ident, 20, {}), position(ident, 30, {})],
+    [position(ident, 10, { 'x.alarm': 0 })],
+  ])
+    await apply({ gateway: 't', sentAt: at(1_000).toISOString(), positions });
+  expect(await lastCarried(ident, ['x.alarm', 'x.never'], at(40), false)).toEqual(
+    new Map([['x.alarm', 0]]),
+  );
+  // The newest stored change is the one written at 20 s to end the late report.
+  expect(await lastCarried(ident, ['x.alarm', 'x.never'], at(40), true)).toEqual(
+    new Map([['x.alarm', undefined]]),
+  );
+  expect(await lastCarried(ident, ['x.alarm'], at(15), true)).toEqual(new Map([['x.alarm', 0]]));
+});

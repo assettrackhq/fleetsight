@@ -93,34 +93,37 @@ export async function paramsAlong(
  * is absent. A stored change is that message's value only if a message carried the key while it was
  * in force: one written to end a late message's value names a message that did not. The oldest such
  * message is asked for, which for an ordinary change is the first row looked at; behind a late one
- * the database looks through the messages since, and none of them is read here.
+ * the database looks through the messages since, and none of them is read here. A `bounded` read
+ * does not: it looks at one message a key, and a key that message did not carry is undefined.
  */
 export async function lastCarried(
   ident: string,
   keys: string[],
   before: Date,
-): Promise<Map<string, Value>> {
+  bounded: boolean,
+): Promise<Map<string, Value | undefined>> {
   if (keys.length === 0) return new Map();
   const end = sql`${before.toISOString()}::timestamptz`;
-  const rows = await rowsOf<{ key: string; value: Value }>(sql`
-    select k.key, l.value
+  const rows = await rowsOf<{ key: string; value: Value; carried: boolean }>(sql`
+    select k.key, l.value, l.carried
     from jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as k(key)
     cross join lateral (
-      select c.value
+      select c.value, m.carried is not null as carried
       from (
         select s.at, s.value, lag(s.at) over (order by s.at desc) as until
         from ${sensorChange} s
         where s.ident = ${ident} and s.key = k.key and s.at < ${end}
       ) c
-      cross join lateral (
-        select 1 from ${telemetry} t
+      left join lateral (
+        select true as carried from ${telemetry} t
         left join ${paramKeys} p on p.id = t.keys_id
-        where t.ident = ${ident} and t.at >= c.at and t.at < coalesce(c.until, ${end})
+        where t.ident = ${ident} and t.at >= c.at
+          and ${bounded ? sql`t.at <= c.at` : sql`t.at < coalesce(c.until, ${end})`}
           and (t.keys_id is null or k.key = any(p.keys))
         order by t.at limit 1
-      ) carried
-      where c.value is not null
+      ) m on true
+      where c.value is not null ${bounded ? sql`` : sql`and m.carried`}
       order by c.at desc limit 1
     ) l`);
-  return new Map(rows.map((r) => [r.key, r.value]));
+  return new Map(rows.map((r) => [r.key, r.carried ? r.value : undefined]));
 }

@@ -66,11 +66,15 @@ export async function runSpan(
   let run = evaluateFrom(set, inputs, state);
   if (decided(run)) return { values: run.values, state };
   const needs = new Set([...run.missed.values()].flatMap((m) => [...m]));
-  const seed = await seedBefore(ident, set, start, needs, bounded, budget);
-  if (seed) {
+  /// A value found can bring up a need the first run never reached, behind a `&&` or an `if`.
+  for (let asked = 0; asked < needs.size; ) {
+    asked = needs.size;
+    const seed = await seedBefore(ident, set, start, needs, bounded, budget);
+    if (!seed) break;
     state = seed;
     run = evaluateFrom(set, inputs, state);
     if (decided(run)) return { values: run.values, state };
+    for (const missed of run.missed.values()) for (const key of missed) needs.add(key);
   }
   if (bounded) return { values: withoutUndecided(run), state };
   state = await replayTo(ident, set, start);
@@ -101,13 +105,15 @@ function soleParameter(set: CompiledSet, def: SensorDef): string | undefined {
 /**
  * The needs an indexed read of stored changes answers, whatever the history's length: a sensor of
  * one parameter reads what it was last sent, and one whose parameter was never sent is known to be
- * null. A value sent that the sensor reads as null leaves the need to the pages.
+ * null. A value the sensor reads as null, or one a `bounded` read cannot tell, leaves the need to
+ * the pages.
  */
 async function lastReported(
   ident: string,
   set: CompiledSet,
   before: Date,
   needs: Set<string>,
+  bounded: boolean,
 ): Promise<EvalState> {
   const seed = midHistory();
   const asked = [...needs].flatMap((key) => {
@@ -115,8 +121,14 @@ async function lastReported(
     const parameter = def && soleParameter(set, def);
     return parameter ? [{ id: def.id, parameter }] : [];
   });
-  const sent = await lastCarried(ident, [...new Set(asked.map((a) => a.parameter))], before);
-  const message = { at: before, params: Object.fromEntries(sent), keys: new Set(sent.keys()) };
+  const sent = await lastCarried(
+    ident,
+    [...new Set(asked.map((a) => a.parameter))],
+    before,
+    bounded,
+  );
+  const told = [...sent].flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]));
+  const message = { at: before, params: Object.fromEntries(told), keys: new Set(sent.keys()) };
   const [read] = evaluateFrom(set, [message], midHistory()).values;
   for (const { id, parameter } of asked) {
     const value = read?.get(id) ?? null;
@@ -140,7 +152,7 @@ async function seedBefore(
   bounded: boolean,
   budget?: { left: number },
 ): Promise<EvalState | null> {
-  const seed = await lastReported(ident, set, before, needs);
+  const seed = await lastReported(ident, set, before, needs, bounded);
   if ([...needs].every((key) => holds(seed, key))) return seed;
   let bound = before;
   for (let k = 0; ; k += 1) {
