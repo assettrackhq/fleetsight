@@ -11,6 +11,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useMeasurement } from '@/app/measurement';
 import type { Tone } from '@/components/ui/tone';
 import { tokenHex } from '@/styles/tokens';
+import { addCredits } from './map-credits';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
 export type { Theme };
@@ -110,14 +111,13 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
       setFailed(true);
       return;
     }
-    // The credits take the corner the console's buttons leave free; the scale sits under those
-    // buttons, which MapControls lifts by the bar's height.
-    gl.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+    // Under the console's buttons, which MapControls lifts by the bar's height.
     const scaleControl = new maplibregl.ScaleControl({
       unit: scaleUnitRef.current,
       maxWidth: 88,
     });
     gl.addControl(scaleControl, 'bottom-right');
+    addCredits(gl);
     scale.current = scaleControl;
     let styled = false;
     const onStyle = () => {

@@ -454,8 +454,8 @@ than 500 people or the seat of a local administration, under
 left out, and only the name and the rounded coordinates are kept. `apps/server/scripts/gen-towns.ts` says how to take a
 newer one.
 
-The licence asks for a credit wherever the names go. The console has it under every screen, and the
-mobile client under the lists and pages with an address. An alert's letter that names a town ends
+The licence asks for a credit wherever the names go. The console has it behind the information
+button of every map, and the mobile client under the lists and pages with an address. An alert's letter that names a town ends
 with it, a webhook has it in `values.addressCredit`, a report's column says it in the heading (in
 JSON, CSV and Markdown alike) and a footage package has it beside the address. The API and the MCP
 tools answer with the bare text: whoever shows "near …" from them elsewhere adds the credit, a link

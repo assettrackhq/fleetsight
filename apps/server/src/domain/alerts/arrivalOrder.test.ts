@@ -4,7 +4,7 @@ import type { AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, vehicle } = await import('../../db/schema.js');
+const { alert, alertAction, alertFiring, interval, vehicle } = await import('../../db/schema.js');
 const { apply, ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
@@ -295,6 +295,118 @@ it.each([{ kind: 'speed' }, { kind: 'sensor' }] as const)(
       ['start', 30, 'fired', 1],
       ['start', 40, 'late', 0],
       ['end', 60, 'fired', 1],
+    ]);
+  },
+);
+
+it('a replacement trip start dropped as too short does not notify again', async () => {
+  const id = 'arrival-dropped-replacement-trip';
+  const ident = `ident-${id}`;
+  await db.insert(vehicle).values({
+    id,
+    ident,
+    name: id,
+    protocol: 'jt808',
+    trip: { detection: 'speed', stillSeconds: 20, minMovingSeconds: 15, shortestSeconds: 300 },
+  });
+  const alertId = await made(id, 'speed', ['start']);
+  await db
+    .update(alert)
+    .set({ trigger: { kind: 'trip' } })
+    .where(eq(alert.id, alertId));
+  await requestReplay(id, new Date(0));
+  await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+  await ingest([fix(ident, 40, true, 40)], 41);
+  const told = (await firings(alertId)).find((row) => row.at.getTime() === at(40).getTime());
+  expect(told?.status).toBe('fired');
+  expect(await actionsOf(told?.id ?? '')).toHaveLength(1);
+  await ingest(
+    [15, 50, 60, 70, 80, 90, 100, 110, 120, 130].map((second) =>
+      fix(ident, second, second >= 50 && second < 100, 131),
+    ),
+    131,
+  );
+  await finish(id, 160);
+  const actual = [];
+  for (const row of await firings(alertId)) {
+    actual.push({
+      at: row.at.toISOString(),
+      status: row.status,
+      actions: (await actionsOf(row.id)).length,
+    });
+  }
+  expect(actual).toEqual([
+    { at: iso(40), status: 'fired', actions: 1 },
+    { at: iso(60), status: 'late', actions: 0 },
+  ]);
+  expect(
+    await db
+      .select()
+      .from(interval)
+      .where(eq(interval.type, `alert-${alertId}`)),
+  ).toEqual([]);
+});
+
+it.each([
+  {
+    detail: 'between visible fixes',
+    candidate: 160,
+    late: [15, 130, 160],
+    minMovingSeconds: 15,
+    toldAt: 40,
+  },
+  {
+    detail: 'at the candidate start',
+    candidate: 100,
+    late: [100, 130, 160],
+    minMovingSeconds: 0,
+    toldAt: 10,
+  },
+])(
+  'a dropped told trip does not silence a distinct trip after a message gap $detail',
+  async ({ candidate, late, minMovingSeconds, toldAt }) => {
+    const id = `arrival-dropped-trip-gap-${candidate}`;
+    const ident = `ident-${id}`;
+    await db.insert(vehicle).values({
+      id,
+      ident,
+      name: id,
+      protocol: 'jt808',
+      trip: {
+        detection: 'speed',
+        stillSeconds: 900,
+        minMovingSeconds,
+        shortestSeconds: 300,
+        gapMinutes: 1,
+      },
+    });
+    const alertId = await made(id, 'speed', ['start']);
+    await db
+      .update(alert)
+      .set({ trigger: { kind: 'trip' } })
+      .where(eq(alert.id, alertId));
+    await requestReplay(id, new Date(0));
+    await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+    await ingest([fix(ident, 40, true, 40)], 41);
+    const told = (await firings(alertId)).find((row) => row.at.getTime() === at(toldAt).getTime());
+    expect(told?.status).toBe('fired');
+    expect(await actionsOf(told?.id ?? '')).toHaveLength(1);
+    await ingest(
+      late.map((second) => fix(ident, second, second !== 15, 161)),
+      161,
+    );
+    await finish(id, 200);
+    const actual = [];
+    for (const row of await firings(alertId)) {
+      actual.push({
+        at: row.at.toISOString(),
+        status: row.status,
+        actions: (await actionsOf(row.id)).length,
+      });
+    }
+    expect(actual).toEqual([
+      { at: iso(toldAt), status: 'fired', actions: 1 },
+      { at: iso(candidate), status: 'fired', actions: 1 },
     ]);
   },
 );

@@ -182,8 +182,8 @@ func n9mLiveFail(w http.ResponseWriter, ident string, err error) {
 // One file for a session, not the thousand one-second segments a player is fed from.
 func (o Options) record(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Channel int  `json:"channel"`
-		Stop    bool `json:"stop"`
+		Channel int   `json:"channel"`
+		Stop    *bool `json:"stop"`
 	}
 	if !read(w, r, &in) || !fits(w, "channel", in.Channel, maxByte) {
 		return
@@ -197,7 +197,13 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 	if o.pullHasChannel(w, ident, in.Channel) {
 		return
 	}
-	rec, err := o.Live.Record(ident, in.Channel, !in.Stop)
+	if in.Stop != nil && !*in.Stop {
+		// An idle order must not reopen a recorder whose ffmpeg ended: its actual state is
+		// what lets a console end its timer even while the pictures are still coming.
+		write(w, http.StatusOK, map[string]any{"ident": ident, "channel": in.Channel, "recording": o.Live.Recording(ident, in.Channel)})
+		return
+	}
+	rec, err := o.Live.Record(ident, in.Channel, in.Stop == nil)
 	if errors.Is(err, live.ErrNothingToRecord) {
 		refuse(w, http.StatusNotFound, refusal{Error: err.Error(), Code: CodeNotFound, Ident: ident})
 		return
@@ -207,7 +213,7 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 		fail(w, ident, err)
 		return
 	}
-	answer := map[string]any{"ident": ident, "channel": in.Channel, "recording": !in.Stop}
+	answer := map[string]any{"ident": ident, "channel": in.Channel, "recording": in.Stop == nil}
 	if writing {
 		answer["writing"] = true
 	}

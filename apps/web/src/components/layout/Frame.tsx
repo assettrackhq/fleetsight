@@ -15,7 +15,6 @@ import { m } from '@/paraglide/messages.js';
 import { ActingBanner } from './ActingBanner';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
-import { TownsCredit } from './TownsCredit';
 
 export interface FrameNav {
   /** The sidebar's rows, in order. */
@@ -203,7 +202,6 @@ export function Frame({
               {children}
             </div>
           </Suspense>
-          <TownsCredit />
         </main>
       </div>
     </div>

@@ -335,16 +335,120 @@
 .maplibregl-ctrl-bottom-right {
   z-index: 0;
 }
+/* The information button stands left of the scale, on its line. Their corner is as large as the map, so
+   the opened list keeps within it. --map-foot lifts both, and the zoom buttons, over what lies on the
+   map's foot. */
+.maplibregl-ctrl-bottom-right {
+  top: 0;
+  left: 0;
+  padding-bottom: var(--map-foot, 0px);
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact {
+  position: static;
+  min-height: 0;
+  margin: 0 4px 10px 0;
+  padding: 0;
+  transform: none;
+  background: none !important;
+}
+/* As high as the scale and fainter, until it is pointed at, focused or open. The long selectors
+   outweigh maplibre's own, whose stylesheet loads after this one. */
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--muted-foreground);
+  background: none;
+  opacity: 0.8;
+  transition: opacity 150ms;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:is(:hover, :focus-visible),
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+  color: var(--foreground);
+  background: none;
+  opacity: 1;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:focus {
+  box-shadow: none;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:focus-visible {
+  outline: 2px solid var(--ring);
+}
+/* What takes the press is larger than the drawing, away from the scale. */
+.maplibregl-ctrl-attrib-button::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0 -1px -2px;
+}
+@media (pointer: coarse) {
+  .maplibregl-ctrl-attrib-button::after {
+    inset: -12px 0 -10px -22px;
+  }
+}
+/* 58px clears the zoom buttons, which a map this narrow does not have. */
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-inner {
+  position: absolute;
+  right: 58px;
+  bottom: calc(var(--map-foot, 0px) + 36px);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(18rem, 100cqw - 68px);
+  max-height: min(8rem, 100cqh - 40px);
+  padding: 0.25rem 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  line-height: 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+@container (max-width: 219px) {
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-inner {
+    right: 10px;
+    max-width: calc(100cqw - 20px);
+  }
+}
+.maplibregl-ctrl-attrib-inner > p + p {
+  margin-top: 0.25rem;
+}
+/* A map among the player's tiles has the scrubber and the buttons over its foot, and its name on top. */
+.map-tile {
+  --map-foot: 3.5rem;
+}
+@media (pointer: coarse) {
+  .map-tile {
+    --map-foot: 4.25rem;
+  }
+}
+.map-tile .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-inner {
+  max-height: min(8rem, 100cqh - 36px - 2.25rem);
+}
+/* Among several cameras no more than a line is left: the button has it, with the list beside. */
+@container (max-height: 90px) {
+  .map-tile .maplibregl-ctrl-scale {
+    display: none;
+  }
+  .map-tile .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact {
+    margin-bottom: 4px;
+  }
+  .map-tile .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib-inner {
+    right: 32px;
+    bottom: calc(var(--map-foot) + 2px);
+    max-width: calc(100cqw - 32px - 3rem);
+    max-height: calc(100cqh - 4px);
+  }
+}
 .maplibregl-marker,
 .maplibregl-popup {
   z-index: 1;
 }
 .maplibregl-ctrl-attrib a {
   color: var(--muted-foreground) !important;
-}
-.maplibregl-ctrl-attrib-button {
-  filter: var(--map-ctrl-filter, none);
-}
-[data-theme='dark'] {
-  --map-ctrl-filter: invert(1) opacity(0.7);
 }

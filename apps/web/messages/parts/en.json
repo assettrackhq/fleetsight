@@ -38,6 +38,7 @@
   "parts_menu_map_zones": "Zones",
   "parts_panel_raw_data": "Raw data · {count}",
   "parts_receipt_link_dead": "The link no longer works.",
+  "parts_receipt_recording_ended": "The recording ended on its own. Save or discard the stored footage.",
   "parts_receipt_recording_not_discarded": "{unit}: the recording stopped but was not discarded.",
   "parts_receipt_recording_not_stopped": "{unit}: the recording could not be stopped and may still be running.",
   "parts_receipt_screenshot_saved": "Screenshot saved.",
@@ -127,6 +128,8 @@
   "parts_text_not_answering": "Not answering, trying again…",
   "parts_text_stops_working": "Stops working {day}, {time}.",
   "parts_text_time_of": "{at} of {total}",
+  "parts_text_towns_credit": "Place names by GeoNames",
+  "parts_text_towns_licence": "CC BY 4.0",
   "parts_text_units": [
     {
       "declarations": [

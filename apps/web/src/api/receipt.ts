@@ -79,4 +79,5 @@ export const useReceipt = () =>
       return () => hearing.delete(hear);
     },
     () => receipt,
+    () => receipt,
   );

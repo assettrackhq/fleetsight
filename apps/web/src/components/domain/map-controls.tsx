@@ -23,9 +23,12 @@ function useRoom(map: GlMap | null, covered: number): boolean {
     if (!map) return;
     const read = () => {
       const canvas = map.getCanvas();
+      // What --map-foot lifts the buttons by, in pixels.
+      const corner = map.getContainer().querySelector('.maplibregl-ctrl-bottom-right');
+      const foot = corner ? Number.parseFloat(getComputedStyle(corner).paddingBottom) : 0;
       setRoom(
         canvas.clientWidth >= SMALLEST &&
-          canvas.clientHeight >= SMALLEST &&
+          canvas.clientHeight - foot >= SMALLEST &&
           canvas.clientWidth - covered >= SMALLEST_FREE,
       );
     };
@@ -99,7 +102,7 @@ export function MapControls({
   const room = useRoom(map, covered);
   if (!map || !room) return null;
   return (
-    <div className="pointer-events-none absolute right-2.5 bottom-9.5 flex flex-col items-end gap-1.5">
+    <div className="pointer-events-none absolute right-2.5 bottom-[calc(2.375rem+var(--map-foot,0px))] flex flex-col items-end gap-1.5">
       {bearing === 0 ? null : (
         <Ctrl label={m.parts_tip_face_north()} onClick={() => map.resetNorth({ duration: 300 })}>
           <Compass style={{ rotate: `${-bearing}deg` }} />

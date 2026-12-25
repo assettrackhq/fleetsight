@@ -1,6 +1,6 @@
 // A gateway that answers and then stalls its body is a gateway not answering: a 502 in the
 // shape the console reads, not an unstructured 500.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
@@ -50,7 +50,7 @@ const stalled = () =>
     }),
     { status: 200, headers: { 'content-type': 'application/json' } },
   );
-global.fetch = (async () => stalled()) as typeof fetch;
+global.fetch = vi.fn(async (..._args: Parameters<typeof fetch>) => stalled());
 
 const post = (path: string, body: unknown) =>
   app.request(path, {
@@ -75,4 +75,24 @@ it('answers 502 when the gateway stalls while a still is read', async () => {
   const res = await app.request('/vehicles/veh1/frame?channel=1&at=2026-05-01T10:00:00.000Z');
   expect(res.status).toBe(502);
   expect(await res.json()).toEqual({ error: 'gateway unreachable' });
+});
+
+it('forwards a start, a health read and a stop through the real live route', async () => {
+  const forwarded: unknown[] = [];
+  for (const stop of [undefined, false, true]) {
+    vi.mocked(fetch).mockImplementationOnce(async (_url, init) => {
+      forwarded.push(JSON.parse(String(init?.body)));
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const res = await post('/live/veh1/record', {
+      channel: 1,
+      ...(stop === undefined ? {} : { stop }),
+    });
+    expect(res.status).toBe(200);
+  }
+  expect(forwarded).toEqual([
+    { channel: 1 },
+    { channel: 1, stop: false },
+    { channel: 1, stop: true },
+  ]);
 });
