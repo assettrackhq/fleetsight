@@ -304,6 +304,8 @@ jobs:
       SIMULATOR_MODEL: iPhone 17 Pro
       MAESTRO_CLI_NO_ANALYTICS: "true"
       MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+      # No remote tiles in the hosted evidence lane; the real GeoJSON and camera are still exercised.
+      EXPO_PUBLIC_HOSTED_MAP_OFFLINE: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

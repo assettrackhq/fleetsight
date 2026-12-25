@@ -10,8 +10,9 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
 import { LIMITS } from '@/config/limits';
-import { BASEMAP, LIFT, SPACE, TOUCH, useTheme } from '@/theme';
+import { LIFT, SPACE, TOUCH, useTheme } from '@/theme';
 import { Glass, Icon, Tap } from '@/ui';
+import { mapStyle } from './style';
 
 /** Gothenburg, where the install this app was built against keeps its yard. */
 const START: LngLat = [12.0, 57.7];
@@ -105,7 +106,7 @@ export function Frame({
       <MapLibre
         key={mode}
         ref={mapRef}
-        mapStyle={BASEMAP[mode]}
+        mapStyle={mapStyle(mode)}
         logo={false}
         compass={false}
         scaleBar={false}

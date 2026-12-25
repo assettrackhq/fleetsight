@@ -235,6 +235,10 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.equal(job.defaults.run['working-directory'], 'mobile');
 });
 
+test('hosted navigation cannot fetch a basemap', () => {
+  assert.equal(jobs['mobile-ios'].env.EXPO_PUBLIC_HOSTED_MAP_OFFLINE, 'true');
+});
+
 test('the mobile verdict passes only when every job it needs succeeded', () => {
   const { needs, if: when, steps } = jobs.mobile;
   const mobile = Object.keys(jobs).filter((id) => id.startsWith('mobile-'));

@@ -153,7 +153,10 @@ tied to a hostname: every self-hosted install has its own.
 token name. React Native's own tokens are already hex (`src/theme/tokens.ts`), so the map reads the
 theme like everything else and there is no second colour table here: the duplication the console
 carries — oklch for CSS, hex for the layers — does not arise. `BASEMAP` in `src/theme` holds the two
-CARTO style URLs, light and dark, beside the palette they match.
+CARTO style URLs, light and dark, beside the palette they match. `src/map/style.ts` chooses those
+URLs normally; when the hosted simulator sets `EXPO_PUBLIC_HOSTED_MAP_OFFLINE`, MapLibre gets a
+local theme-coloured background instead. Real tracks, zones and fleet locations stay live without
+a third-party tile request that can cover Debug builds with its timeout error.
 
 `src/map/frame.tsx` is the one map: the view, the camera, the fit, and the button that gives the
 camera back. It fits its data once and leaves the view to whoever moves it next; `fitBounds` on this
