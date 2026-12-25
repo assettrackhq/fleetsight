@@ -4,6 +4,7 @@ import { and, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { deleteInBites } from '../../db/bites.js';
 import { db } from '../../db/client.js';
+import { acrossOrgs } from '../../db/org.js';
 import { batchQueue, organization, sensorChange, telemetry } from '../../db/schema.js';
 import { dropFiles } from './ingestRows.js';
 
@@ -43,6 +44,19 @@ export async function dropPositionsBefore(cut: Date): Promise<number> {
   return positions;
 }
 
+/// The keys a batch still in the queue names: a camera that sends a clip again lands on the same one.
+/// Asked before the media rows are, because a batch leaves the queue only once its rows are in.
+async function stillQueued(keys: string[]): Promise<Set<string>> {
+  if (!keys.length) return new Set();
+  const { rows } = (await acrossOrgs(() =>
+    db.execute(sql`
+      select distinct clip ->> 'storageKey' as key
+      from ${batchQueue}, jsonb_array_elements(${batchQueue.batch} -> 'media') clip
+      where clip ->> 'storageKey' in (select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`),
+  )) as unknown as { rows: { key: string }[] };
+  return new Set(rows.map((row) => row.key));
+}
+
 /**
  * Deletes the batches set aside before `cut` and those received before it that wait for the restore
  * of a deleted organisation, with the files of their clips, and says how many.
@@ -68,7 +82,9 @@ export async function dropSetAside(cut: Date): Promise<number> {
         ),
       )
       .returning({ media: sql<IngestBatch['media'] | null>`${batchQueue.batch} -> 'media'` });
-    await dropFiles(rows.flatMap((row) => (row.media ?? []).map((clip) => clip.storageKey)));
+    const keys = rows.flatMap((row) => (row.media ?? []).map((clip) => clip.storageKey));
+    const waiting = await stillQueued(keys);
+    await dropFiles(keys.filter((key) => !waiting.has(key)));
     dropped += rows.length;
     if (rows.length < bite) return dropped;
   }

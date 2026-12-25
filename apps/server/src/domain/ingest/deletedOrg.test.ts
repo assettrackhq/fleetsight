@@ -212,7 +212,11 @@ it('clears what a deleted organisation keeps once retention passes it, clip file
     media: { ...ports.media, remove: async (key: string) => void removed.push(key) },
   });
   const old = new Date('2026-01-01T00:00:00.000Z');
-  const clip = (name: string) => ({ ...batch(1), media: [{ storageKey: `${name}.mp4` }] });
+  /// A resent clip lands on the same key, so the kept batch still needs the file.
+  const clip = (name: string) => ({
+    ...batch(1),
+    media: [{ storageKey: `${name}.mp4` }, { storageKey: 'resent.mp4' }],
+  });
   const cut = new Date('2026-06-01T00:00:00.000Z');
   try {
     await db.insert(batchQueue).values([
@@ -223,7 +227,7 @@ it('clears what a deleted organisation keeps once retention passes it, clip file
     expect(await dropSetAside(cut)).toBe(0);
     await mark(new Date());
     expect(await dropSetAside(cut)).toBe(1);
-    expect(await queued()).toMatchObject([{ batch: { media: [{ storageKey: 'new.mp4' }] } }]);
+    expect(await queued()).toMatchObject([{ batch: { media: clip('new').media } }]);
     await vi.waitFor(() => expect(removed).toEqual(['old.mp4']));
   } finally {
     install(ports);
