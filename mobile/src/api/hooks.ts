@@ -20,6 +20,8 @@ export interface Load<T> {
    * not landed. `data` is kept meanwhile, so a screen that must not show it asks for this.
    */
   pending: boolean;
+  /** Monotonic count of completed, non-cancelled reads of this lifecycle. */
+  revision: number;
   reload: () => void;
 }
 
@@ -72,6 +74,7 @@ export function useLoad<P extends Readable>(
   const [turn, setTurn] = useState(0);
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
   const owned = useRef<string | null>(null);
   const { skip } = options;
   const resetOnKeyChange = options.resetOnKeyChange === true;
@@ -112,6 +115,7 @@ export function useLoad<P extends Readable>(
         // An equal poll answer is the same screen: keeping the held object spares every list and
         // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
+        setRevision((was) => was + 1);
         setError(null);
         setCause(null);
         owned.current = key;
@@ -121,6 +125,7 @@ export function useLoad<P extends Readable>(
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
+        setRevision((was) => was + 1);
         owned.current = key;
         setAnswered(key);
       }
@@ -139,6 +144,7 @@ export function useLoad<P extends Readable>(
     cause,
     loading: data === null && error === null && !skip,
     pending: !skip && answered !== key,
+    revision,
     reload: useCallback(() => setTurn((n) => n + 1), []),
   };
 }

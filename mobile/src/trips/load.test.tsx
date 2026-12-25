@@ -25,8 +25,13 @@ vi.mock('@/api/client', () => ({ call: requests, ApiError: class extends Error {
 type Answer = { trips: Array<{ begin: string }> };
 type Pending = { resolve: (answer: Answer) => void; reject: (reason: Error) => void };
 const replies = new Map<string, Pending>();
-let current: { data: unknown; error: string | null; pending: boolean; reload: () => void } | null =
-  null;
+let current: {
+  data: unknown;
+  error: string | null;
+  pending: boolean;
+  revision: number;
+  reload: () => void;
+} | null = null;
 
 function Harness({ day, reset }: { day: string; reset: boolean }) {
   const read = useLoad('/v1/vehicles/{id}/trips', {
@@ -34,7 +39,13 @@ function Harness({ day, reset }: { day: string; reset: boolean }) {
     query: { day },
     resetOnKeyChange: reset,
   });
-  current = { data: read.data, error: read.error, pending: read.pending, reload: read.reload };
+  current = {
+    data: read.data,
+    error: read.error,
+    pending: read.pending,
+    revision: read.revision,
+    reload: read.reload,
+  };
   return null;
 }
 
@@ -46,6 +57,7 @@ async function loadThenChange(reset: boolean) {
   const answer = { trips: [{ begin: '2026-03-28T22:45:00.000Z' }] };
   await act(async () => replies.get('2026-03-29')?.resolve(answer));
   expect(current?.data).toEqual(answer);
+  expect(current?.revision).toBe(1);
   await act(async () => screen?.update(<Harness day="2026-03-28" reset={reset} />));
   return { screen: screen!, answer };
 }
@@ -104,6 +116,7 @@ describe('key-specific trip reads', () => {
     await act(async () => replies.get('2026-03-28')?.reject(new Error('Reload failed')));
     expect(current?.data).toEqual({ trips: [] });
     expect(current?.error).toBe('Reload failed');
+    expect(current?.revision).toBe(4);
     expect(answer).not.toEqual(current?.data);
     await act(async () => screen.unmount());
   });

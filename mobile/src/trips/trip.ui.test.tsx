@@ -20,6 +20,7 @@ type Reading = {
   cause: unknown;
   loading: boolean;
   pending: boolean;
+  revision: number;
   reload: ReturnType<typeof vi.fn>;
 };
 type SendReading = { busy: boolean; error: string | null; send: ReturnType<typeof vi.fn> };
@@ -43,12 +44,14 @@ const probe = vi.hoisted(() => ({
   replace: vi.fn(),
   setParams: vi.fn(),
 }));
+let readRevision = 0;
 const reading = (data: unknown, overrides: Partial<Reading> = {}): Reading => ({
   data,
   error: null,
   cause: null,
   loading: false,
   pending: false,
+  revision: ++readRevision,
   reload: vi.fn(),
   ...overrides,
 });
@@ -382,14 +385,27 @@ describe('trip screen', () => {
   });
 
   it('retires an acknowledged purpose only after a later successful trip reread', async () => {
-    probe.writes[PURPOSE]!.send.mockResolvedValue({ purpose: 'private' });
+    let acknowledge!: (answer: { purpose: 'private' }) => void;
+    probe.writes[PURPOSE]!.send.mockReturnValue(
+      new Promise<{ purpose: 'private' }>((resolve) => {
+        acknowledge = resolve;
+      }),
+    );
     await open();
     await act(async () => probe.purposes.at(-1)?.onChoose('private'));
+    // A focus or poll begun before the acknowledgement can replace the held read first.
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: 'business' }] });
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('business');
+    await act(async () => acknowledge({ purpose: 'private' }));
     expect(probe.purposes.at(-1)?.chosen).toBe('private');
-    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: null }] }, { pending: true });
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: 'business' }] }, { pending: true });
     await act(async () => screen.update(<TripScreen />));
     expect(probe.purposes.at(-1)?.chosen).toBe('private');
-    probe.reads[TRIPS] = reading(null, { error: 'The install is offline' });
+    probe.reads[TRIPS] = reading(
+      { trips: [{ ...TRIP, purpose: 'business' }] },
+      { error: 'Offline' },
+    );
     await act(async () => screen.update(<TripScreen />));
     expect(probe.purposes.at(-1)?.chosen).toBe('private');
     probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: null }] });
