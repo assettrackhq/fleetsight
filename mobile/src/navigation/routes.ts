@@ -69,6 +69,7 @@ export const ROUTES = {
     parameters: ['id'],
   },
   unitSearch: { pathname: '/search/units', file: '(app)/(fleet)/search/units.tsx', parameters: [] },
+  newUnit: { pathname: '/unit/new', file: '(app)/(fleet)/unit/new.tsx', parameters: [] },
   eventSearch: {
     pathname: '/search/events',
     file: '(app)/(queue)/search/events.tsx',
@@ -124,6 +125,7 @@ export interface RouteParams {
   sensorTemplate: { id: string };
   driver: { id: string };
   unitSearch: None;
+  newUnit: None;
   eventSearch: None;
   mediaSearch: None;
   recordSearch: None;

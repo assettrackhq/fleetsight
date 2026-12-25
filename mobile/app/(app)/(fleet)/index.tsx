@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { accessDecision, useAccess } from '@/api/access';
 import { useLoad, usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -94,6 +95,7 @@ export default function Fleet() {
   const tall = useWindowDimensions().height;
   const fleet = usePoll('/v1/vehicles');
   const zones = useLoad('/v1/zones');
+  const canAdd = accessDecision(useAccess(), 'settings.write').state === 'ready';
   const { pulling, pull } = usePull(fleet);
   const [mode, setMode] = useState<Mode>('map');
   const [needle, setNeedle] = useState('');
@@ -137,11 +139,12 @@ export default function Fleet() {
       <Chips choices={filters} chosen={status} onChoose={setStatus} label="Show units that are" />
     </View>
   );
-  const empty = (
-    <Empty icon={needle.trim() ? 'magnifyingglass' : 'car'}>
-      {needle.trim() ? 'No unit goes by that.' : 'No units on this install yet.'}
-    </Empty>
-  );
+  const empty =
+    fleet.error && fleet.data === null ? undefined : (
+      <Empty icon={needle.trim() ? 'magnifyingglass' : 'car'}>
+        {needle.trim() ? 'No unit goes by that.' : 'No units on this install yet.'}
+      </Empty>
+    );
   const list = {
     data: units,
     keyExtractor: (unit: Unit) => unit.id,
@@ -162,6 +165,11 @@ export default function Fleet() {
               <Tap onPress={go(to('unitSearch'))} label="Search units">
                 <Icon name="magnifyingglass" size={21} tone="accent" />
               </Tap>
+              {canAdd ? (
+                <Tap onPress={go(to('newUnit'))} label="Add unit">
+                  <Icon name="plus" size={21} tone="accent" />
+                </Tap>
+              ) : null}
               <Tap onPress={go('/drivers')} label="Drivers">
                 <Icon name="person.2" size={22} tone="accent" />
               </Tap>
@@ -181,7 +189,9 @@ export default function Fleet() {
       />
       {fleet.error ? (
         <View style={{ padding: GUTTER }}>
-          <Refusal>{fleet.error}</Refusal>
+          <Refusal>
+            {fleet.data === null ? fleet.error : `${fleet.error} Showing the last fleet.`}
+          </Refusal>
         </View>
       ) : null}
       {fleet.loading ? (
