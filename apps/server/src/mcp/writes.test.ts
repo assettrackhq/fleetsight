@@ -42,10 +42,10 @@ const CALLER = {
 
 const NOW = Date.UTC(2026, 2, 2, 12, 0, 0);
 
-const run = async (tool: string, input: Record<string, unknown>) => {
+const run = async (tool: string, input: Record<string, unknown>, caller = CALLER) => {
   const shape = WRITES[tool] ?? READS[tool];
   if (!shape) throw new Error(`no tool ${tool}`);
-  const answer = await shape.run(input, CALLER);
+  const answer = await shape.run(input, caller);
   return {
     answer,
     data: (answer.structuredContent ?? {}) as Record<string, unknown>,
@@ -276,6 +276,33 @@ it('runs a saved report or a spec, and says why one will not run', async () => {
   expect(WRITES.run_report?.annotations.idempotentHint).toBe(false);
 });
 
+it('refuses a driver-grouped report to an API key directly, in storage and in listings', async () => {
+  const question = {
+    source: 'events',
+    groupBy: [{ field: 'driverId' }],
+    metrics: [{ field: 'events', agg: 'sum' }],
+  };
+  const window = { from: '2026-03-02', to: '2026-03-02' };
+  const direct = await run('run_report', { spec: question, ...window });
+  expect(direct.answer.isError).toBe(true);
+  expect(direct.err).toMatchObject({
+    code: 'bad_request',
+    error: 'Driver selection needs drivers.read.',
+  });
+
+  const made = await run('save_report', { name: 'Driver activity', spec: question }, { key: null });
+  expect(made.answer.isError).toBeUndefined();
+  const listed = await run('list_saved_reports', {});
+  expect(listed.data.rows as { id?: unknown }[]).not.toContainEqual(
+    expect.objectContaining({ id: made.data.id }),
+  );
+  const stored = await run('run_report', { reportId: made.data.id, ...window });
+  expect(stored.answer.isError).toBe(true);
+  expect(stored.err.error).toBe('Driver selection needs drivers.read.');
+  const owner = await run('run_report', { reportId: made.data.id, ...window }, { key: null });
+  expect(owner.answer.isError).toBeUndefined();
+});
+
 it('renames a saved report or replaces its spec, and refuses an id it does not have', async () => {
   const made = await run('save_report', { name: 'Before', spec: { source: 'units' } });
   const id = String(made.data.id);
@@ -419,6 +446,28 @@ it('refuses a personal card to an API key, including one whose role is owner', a
       ],
     },
   });
+  const ran = await run('run_dashboard', { dashboardId: made.data.id });
+  expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+});
+
+it('refuses a driver-grouped saved dashboard without an explicit selector', async () => {
+  const made = await run(
+    'save_dashboard',
+    {
+      name: 'Grouped by driver',
+      definition: {
+        ...SCREEN,
+        widgets: [
+          {
+            ...SCREEN.widgets[0],
+            query: { ...SCREEN.widgets[0]?.query, groupBy: [{ field: 'driverName' }] },
+          },
+        ],
+      },
+    },
+    { key: null },
+  );
+  expect(made.answer.isError).toBeUndefined();
   const ran = await run('run_dashboard', { dashboardId: made.data.id });
   expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
 });

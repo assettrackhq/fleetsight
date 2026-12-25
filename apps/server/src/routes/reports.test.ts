@@ -358,6 +358,46 @@ it('reruns a saved group question against new membership without editing it', as
   expect((await run(ask)).rows).toEqual([]);
 });
 
+it('refuses every driver-field template to a viewer, even without explicit selectors', async () => {
+  await addVehicle('private-driver-unit', 'Private driver unit');
+  await db.insert(driver).values({ id: 'private-driver', name: 'Private Name' });
+  await db.insert(driverAssignment).values({
+    id: 'private-driver-assignment',
+    vehicleId: 'private-driver-unit',
+    driverId: 'private-driver',
+    source: 'app',
+    beganAt: new Date('2026-01-05T10:00:00Z'),
+    endedAt: new Date('2026-01-05T10:30:00Z'),
+  });
+  await addInterval('private-driver-unit', 'trip', '2026-01-05T10:00:00Z', '2026-01-05T10:30:00Z');
+  const question = {
+    source: 'trips',
+    // A stored selector supplies temporal attribution; the matrix independently covers the bare shape.
+    driverIds: ['private-driver'],
+    groupBy: [{ field: 'driverId' }],
+    columns: ['driverId', 'durationMin'],
+    metrics: [{ field: 'durationMin', agg: 'sum' }],
+  };
+  const window = { from: '2026-01-05', to: '2026-01-05', unitIds: ['private-driver-unit'] };
+  const { driverIds: _selected, ...bareGrouping } = question;
+  const direct = await post('/reports/run', { spec: bareGrouping, ...window }, asViewer);
+  expect(direct.status).toBe(403);
+  expect(await direct.json()).toEqual({ error: 'Driver selection needs drivers.read.' });
+  expect((await run({ spec: question, ...window })).rows).toEqual([
+    { driverId: 'private-driver', durationMin: 30 },
+  ]);
+
+  const made = await post('/reports/saved', { name: 'Private names', spec: question });
+  expect(made.status).toBe(201);
+  const { id } = (await made.json()) as { id: string };
+  const stored = await post('/reports/run', { reportId: id, ...window }, asViewer);
+  expect(stored.status).toBe(403);
+  expect(await stored.json()).toEqual({ error: 'Driver selection needs drivers.read.' });
+  expect((await run({ reportId: id, ...window })).rows).toEqual([
+    { driverId: 'private-driver', durationMin: 30 },
+  ]);
+});
+
 it('reads rows kept before templates as the templates they ask, and leaves the rows as they were', async () => {
   const canned = {
     template: 'utilization',

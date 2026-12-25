@@ -13,14 +13,23 @@ function leaves(filters: NonNullable<ReportTemplate['filter']>): Leaf[] {
   );
 }
 
-/** Explicit selectors stay a union. Leaf filters remain the question's existing boolean tree. */
+/** Personal fields anywhere in a question need the same caller gate as its explicit selectors. */
 export function hasDriverScope(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
   const spec = value as ReportTemplate;
+  const metrics = spec.metrics ?? [];
+  const fields = [
+    ...(spec.groupBy ?? []).map((one) => one.field),
+    ...metrics.map((one) => one.field),
+    ...(spec.columns ?? []),
+    ...(spec.sort ?? []).map((one) => one.by),
+    ...leaves(spec.filter ?? []).map((one) => one.field),
+    ...metrics.flatMap((one) => leaves(one.where ?? []).map((leaf) => leaf.field)),
+  ];
   return Boolean(
     spec.driverIds?.length ||
       spec.driverGroupIds?.length ||
-      leaves(spec.filter ?? []).some((leaf) => PERSONAL.has(leaf.field)),
+      fields.some((field) => PERSONAL.has(field)),
   );
 }
 
