@@ -2,7 +2,7 @@
 // every unit the alert covers. Kept per organisation until one of its alerts changes, as zones are;
 // who is in which group is read on every call.
 
-import type { AlertCondition, AlertFilter, AlertZone } from '@routly/contract';
+import type { AlertCondition, AlertFilter, AlertUnits, AlertZone } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -10,10 +10,21 @@ import { currentOrg } from '../../db/org.js';
 import { type AlertRow, alert } from '../../db/schema.js';
 import { placeIds } from './alertZones.js';
 import type { CalculatorDocument } from './calculators.js';
-import { driverEvidenceKey, hasAlertDriverScope } from './driverEvidence.js';
 import { groupIdsOf } from './zones.js';
 
 export const alertSlug = (id: string) => `alert-${id}`;
+
+export const driverEvidenceKey = (id: string) => `driverScope_${id}`;
+export const hasAlertDriverScope = (
+  scope: Partial<Pick<AlertUnits, 'driverIds' | 'driverGroupIds'>>,
+): boolean => (scope.driverIds?.length ?? 0) + (scope.driverGroupIds?.length ?? 0) > 0;
+
+export function scopedAlert(row: AlertRow): boolean {
+  return (
+    hasAlertDriverScope(row.units) &&
+    (row.trigger.kind === 'speed' || row.trigger.kind === 'sensor')
+  );
+}
 
 /// A place-independent sensor alert, or a driver-scoped speed rule, hears every retained message.
 /// The latter leaves the placed thread so its temporal evidence precedes threshold evaluation.

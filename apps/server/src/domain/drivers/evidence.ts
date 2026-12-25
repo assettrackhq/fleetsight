@@ -80,7 +80,10 @@ function decorate(
     Number.isFinite(start) && Number.isFinite(end)
       ? evidence
           .filter((slot) =>
-            point ? slot.from <= start && slot.to >= start : slot.from < end && slot.to > start,
+            point
+              ? slot.from <= start &&
+                (start < slot.to || (slot.from === start && slot.to === start))
+              : slot.from < end && slot.to > start,
           )
           .map((slot) => ({
             id: slot.driverId,

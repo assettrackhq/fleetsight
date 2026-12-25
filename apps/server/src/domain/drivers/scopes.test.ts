@@ -10,7 +10,7 @@ import {
   organization,
   vehicle,
 } from '../../db/schema.js';
-import { requireDriverPermission } from '../alerts/index.js';
+import { alertDriverMatches, requireDriverPermission } from '../alerts/index.js';
 import { currentDriverScope, temporalDrivers } from './scopes.js';
 
 describe('driver scopes', () => {
@@ -69,6 +69,27 @@ describe('driver scopes', () => {
         ['fleet-a', 'fleet-b'],
       ],
     ]);
+    expect(
+      await alertDriverMatches(
+        { driverIds: ['active'] },
+        'scope-unit',
+        new Date('2026-01-01T08:59:59Z'),
+      ),
+    ).toBe(false);
+    expect(
+      await alertDriverMatches(
+        { driverIds: ['active'] },
+        'scope-unit',
+        new Date('2026-01-01T09:00:00Z'),
+      ),
+    ).toBe(true);
+    expect(
+      await alertDriverMatches(
+        { driverIds: ['out'] },
+        'scope-unit',
+        new Date('2026-01-01T09:00:00Z'),
+      ),
+    ).toBe(false);
     const current = await currentDriverScope({
       driverGroupIds: ['fleet-a', 'fleet-b', 'other-group'],
     });

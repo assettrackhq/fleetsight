@@ -2,34 +2,27 @@ import type { AlertUnits } from '@routly/contract';
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import type { AlertRow } from '../../db/schema.js';
 import type { DriverSpan } from '../../domain/drivers/index.js';
+import { driverEvidenceKey, scopedAlert } from './alerts.js';
 import type { Feeder } from './feed.js';
 
-export const driverEvidenceKey = (id: string) => `driverScope_${id}`;
-export const hasAlertDriverScope = (
-  scope: Pick<AlertUnits, 'driverIds' | 'driverGroupIds'>,
-): boolean => (scope.driverIds?.length ?? 0) + (scope.driverGroupIds?.length ?? 0) > 0;
-
-export async function alertDriverMatches(
+/// Loaded only after a heard group proves it has a driver-scoped row.
+export async function scopedHeardKeep(
   scope: AlertUnits,
   vehicleId: string,
-  at: Date,
-): Promise<boolean> {
+  messages: NormalizedMessage[],
+): Promise<boolean[]> {
   const { alertDriverMatches } = await import('../../domain/alerts/index.js');
-  return alertDriverMatches(scope, vehicleId, at);
+  const keep: boolean[] = [];
+  for (const message of messages)
+    keep.push(await alertDriverMatches(scope, vehicleId, message.timestamp));
+  return keep;
 }
 
 type Span = DriverSpan;
 type Scoped = { history: Span[]; driverIds: Set<string>; groupIds: Set<string> };
 
-export function scopedAlert(row: AlertRow): boolean {
-  return (
-    hasAlertDriverScope(row.units) &&
-    (row.trigger.kind === 'speed' || row.trigger.kind === 'sensor')
-  );
-}
-
 const at = (history: Span[], timestamp: Date) =>
-  history.filter((one) => one.from <= timestamp.getTime() && timestamp.getTime() < one.to).at(-1);
+  history.find((one) => one.from <= timestamp.getTime() && timestamp.getTime() < one.to);
 
 function markers(histories: ReadonlyMap<string, Scoped>, timestamp: Date) {
   return Object.fromEntries(
@@ -92,6 +85,7 @@ export async function driverFeeder(
   feeder: Feeder,
   covering: Map<string, AlertRow[]>,
 ): Promise<Feeder> {
+  if (![...covering.values()].some((rows) => rows.some(scopedAlert))) return feeder;
   // Engine construction registers trash on the domain side; history is read only when a feed starts.
   const { temporalDrivers } = await import('../../domain/drivers/index.js');
   const histories = new Map<string, Map<string, Scoped>>();

@@ -9,8 +9,7 @@ import { failed } from '../../infra/log.js';
 import { mapLimit } from '../../infra/mapLimit.js';
 import { alertsFor, isHeard } from './alerts.js';
 import type { Cuts } from './cuts.js';
-import { driverFeeder } from './driverEvidence.js';
-import { type Feeder, feederIn, type Pending, pendingReplays, REPLAY } from './feed.js';
+import { type Feeder, type Pending, pendingReplays, REPLAY } from './feed.js';
 import { beginHeard, feedHeardChunk, planHeardTurn, type Turn } from './heardTurn.js';
 import { forgetHoleTry, holeNotFilled, tryingHole } from './holeTries.js';
 import { heardPair } from './judged.js';
@@ -251,15 +250,7 @@ async function step(
   const heard = (covering.get(vehicleId) ?? []).filter(isHeard);
   if (pending.heardOnly && heard.length === 0) return await finished();
   const one = { id: vehicleId, ident: unit.ident, settings: tripSettingsOf(unit) };
-  const turn: Turn = {
-    unit: one,
-    floor,
-    now,
-    run,
-    covering,
-    heard,
-    drivers: await driverFeeder(feederIn(run), covering),
-  };
+  const turn: Turn = { unit: one, floor, now, run, covering, heard };
 
   let row = await beginThreads(turn, pending, on);
   if (!row) return true;

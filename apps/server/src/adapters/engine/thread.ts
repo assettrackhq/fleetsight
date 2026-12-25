@@ -79,7 +79,7 @@ export function threadFeeder(feeder: Feeder, keep: KeepSlug, heard = false): Fee
   }
   return {
     ...feeder,
-    ...context,
+    context,
     async dropPending(vehicleId) {
       await feeder.dropPending(vehicleId, await namesOf(vehicleId));
     },

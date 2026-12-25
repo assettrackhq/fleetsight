@@ -409,6 +409,20 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
   expect((await run('run_dashboard', { dashboardId: 'nope' })).err.code).toBe('not_found');
 });
 
+it('refuses a personal card to an API key, including one whose role is owner', async () => {
+  const made = await run('save_dashboard', {
+    name: 'Personal',
+    definition: {
+      ...SCREEN,
+      widgets: [
+        { ...SCREEN.widgets[0], query: { ...SCREEN.widgets[0]?.query, driverIds: ['d1'] } },
+      ],
+    },
+  });
+  const ran = await run('run_dashboard', { dashboardId: made.data.id });
+  expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+});
+
 it('round-trips a screen definition straight into update_dashboard', async () => {
   const made = await run('save_dashboard', { name: 'Original', definition: SCREEN });
   const id = String(made.data.id);

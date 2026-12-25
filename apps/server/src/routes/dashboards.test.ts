@@ -174,6 +174,24 @@ it('answers a screen that has not been saved yet', async () => {
   expect(bad.status).toBe(400);
 });
 
+it('checks drivers.read on an inline card before running it', async () => {
+  const definition = {
+    ...screen,
+    widgets: [
+      {
+        ...screen.widgets[0],
+        query: { ...screen.widgets[0]?.query, driverIds: ['dashboard-driver'] },
+      },
+    ],
+  };
+  const ran = await send(asViewer, 'POST', '/dashboards/run', { definition });
+  expect(ran.status).toBe(200);
+  expect(await ran.json()).toMatchObject({
+    widgets: [{ error: 'Driver selection needs drivers.read.' }],
+  });
+  expect((await send(asOwner, 'POST', '/dashboards/run', { definition })).status).toBe(200);
+});
+
 it('refuses a widget the compiler cannot answer, and a viewer who tries to save', async () => {
   const bad = await send(asOwner, 'POST', '/dashboards', {
     name: 'Bad',

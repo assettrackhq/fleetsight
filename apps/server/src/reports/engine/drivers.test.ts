@@ -66,6 +66,29 @@ it('splits assignment durations once and leaves event points whole', () => {
     FLEET_CATALOG,
   );
   expect(point[0]?.events).toBe(1);
+
+  const handover = Date.parse('2026-01-01T10:30:00Z');
+  const atHandover = splitDriverIntervals(
+    [
+      {
+        ...row,
+        source: 'events',
+        begin: handover,
+        end: handover,
+        events: 1,
+        driverSpans: [
+          { id: 'one', name: 'One', from: row.begin, to: handover, groupIds: ['g1'] },
+          { id: 'two', name: 'Two', from: handover, to: row.end, groupIds: ['g1'] },
+        ],
+      },
+    ],
+    { ...spec([{ field: 'driverId' }]), source: 'events' } as never,
+    [{ field: 'driverId' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(atHandover).toHaveLength(1);
+  expect(atHandover[0]?.driverId).toBe('two');
+  expect(atHandover[0]?.events).toBe(1);
 });
 
 it('overlapping group rows never add up twice in the totals', async () => {

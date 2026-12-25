@@ -84,7 +84,9 @@ export function splitDriverIntervals(
           .sort((a, b) => a - b);
     const segments: { span?: DriverSpan; part: number; whole: number }[] = [];
     if (point) {
-      for (const span of spans.filter((one) => one.from <= from && one.to >= from))
+      for (const span of spans.filter(
+        (one) => one.from <= from && (from < one.to || (one.from === from && one.to === from)),
+      ))
         segments.push({ span, part: 1, whole: 1 });
       if (segments.length === 0) segments.push({ part: 1, whole: 1 });
     } else {
