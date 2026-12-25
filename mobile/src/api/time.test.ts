@@ -42,6 +42,13 @@ describe('local day windows', () => {
     });
   });
 
+  it('retains the next year for a low-year December 31', () => {
+    expect(dayWindow('0050-12-31')).toEqual({
+      from: '0050-12-30T23:06:32.000Z',
+      to: '0050-12-31T23:06:31.999Z',
+    });
+  });
+
   it('crosses the UTC date boundary at both ends of a summer day', () => {
     expect(dayWindow('2026-07-01')).toEqual({
       from: '2026-06-30T22:00:00.000Z',

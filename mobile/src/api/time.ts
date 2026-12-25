@@ -12,8 +12,9 @@ export const dayWindow = (day: string): { from: string; to: string } => {
   }
   // Calendar arithmetic, not 24 hours: build the next calendar midnight rather than retaining a
   // normalized 01:00 time from a previous midnight that did not exist.
-  // A numeric Date constructor remaps 0000–0099 into 1900–1999; restore that validated year.
-  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-  end.setFullYear(start.getFullYear());
+  const end = new Date(start.getTime());
+  // Full-year calendar overflow retains the validated year; reset an hour normalized by DST.
+  end.setFullYear(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+  end.setHours(0, 0, 0, 0);
   return { from: start.toISOString(), to: new Date(end.getTime() - 1).toISOString() };
 };
