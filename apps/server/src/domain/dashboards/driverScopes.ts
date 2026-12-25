@@ -1,5 +1,6 @@
 import type { ReportTemplate, Role } from '@routly/contract';
 import { can } from '@routly/contract';
+import { FLEET_CATALOG } from '../../reports/fleet/catalog.js';
 import { DRIVER_SELECTION } from '../../reports/spec.js';
 import { currentDriverScope } from '../drivers/index.js';
 
@@ -8,9 +9,10 @@ type Leaf = { field: string; op: string; value: unknown };
 const PERSONAL = new Set(['driverId', 'driverName', 'driverGroupId', 'driverGroup']);
 
 function leaves(filters: NonNullable<ReportTemplate['filter']>): Leaf[] {
-  return filters.flatMap((one) =>
-    'field' in one ? [one] : leaves('all' in one ? one.all : one.any),
-  );
+  return filters.flatMap((one) => {
+    if ('field' in one) return [one];
+    return [...('all' in one ? leaves(one.all) : []), ...('any' in one ? leaves(one.any) : [])];
+  });
 }
 
 /** Personal fields anywhere in a question need the same caller gate as its explicit selectors. */
@@ -19,7 +21,9 @@ export function hasDriverScope(value: unknown): boolean {
   const spec = value as ReportTemplate;
   const metrics = spec.metrics ?? [];
   const fields = [
-    ...(spec.groupBy ?? []).map((one) => one.field),
+    ...(spec.groupBy ?? []).map((one) =>
+      typeof one === 'string' ? (FLEET_CATALOG.dimensions[one] ?? one) : one.field,
+    ),
     ...metrics.map((one) => one.field),
     ...(spec.columns ?? []),
     ...(spec.sort ?? []).map((one) => one.by),

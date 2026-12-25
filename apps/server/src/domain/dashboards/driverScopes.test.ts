@@ -33,6 +33,23 @@ async function denials(template: ReportTemplate) {
   return viewer;
 }
 
+it('recognises legacy groupings and every mixed filter branch', () => {
+  for (const field of ['driverId', 'driverName', 'driverGroupId', 'driverGroup', 'driver']) {
+    expect(hasDriverScope({ source: 'trips', groupBy: [field] })).toBe(true);
+    expect(
+      hasDriverScope({
+        source: 'events',
+        filter: [
+          {
+            all: [{ field: 'unitId', op: '!=', value: '__none__' }],
+            any: [{ field: field === 'driver' ? 'driverId' : field, op: '!=', value: '__none__' }],
+          },
+        ],
+      }),
+    ).toBe(true);
+  }
+});
+
 it('leaves an ordinary question on its unchanged expansion path', async () => {
   const template = {
     source: 'events',
@@ -40,6 +57,7 @@ it('leaves an ordinary question on its unchanged expansion path', async () => {
     metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
   };
   expect(hasDriverScope(template)).toBe(false);
+  expect(hasDriverScope({ ...template, groupBy: ['unit'] })).toBe(false);
   await expect(expandStoredDriverSpec(template, 'viewer')).resolves.toEqual({ template });
   await expect(expandStoredDriverSpec(template, undefined)).resolves.toEqual({ template });
 });

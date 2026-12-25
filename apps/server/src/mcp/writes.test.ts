@@ -472,6 +472,44 @@ it('refuses a driver-grouped saved dashboard without an explicit selector', asyn
   expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
 });
 
+it('refuses a mixed legacy filter before an API key can save or run the screen', async () => {
+  const mixed = {
+    all: [{ field: 'unitId', op: '!=', value: '__none__' }],
+    any: [{ field: 'driverId', op: '!=', value: '__none__' }],
+  };
+  const made = await run('save_dashboard', {
+    name: 'Legacy personal field',
+    definition: {
+      ...SCREEN,
+      widgets: [{ ...SCREEN.widgets[0], query: { ...SCREEN.widgets[0]?.query, filter: [mixed] } }],
+    },
+  });
+  expect(made.answer.isError).toBe(true);
+  expect(made.err.code).toBe('invalid');
+  expect(made.err.error).toContain('one branch kind');
+});
+
+it('refuses legacy driver-group aliases on a saved dashboard to an API key', async () => {
+  for (const alias of ['driver', 'driverGroup']) {
+    const made = await run(
+      'save_dashboard',
+      {
+        name: 'Legacy personal grouping',
+        definition: {
+          ...SCREEN,
+          widgets: [
+            { ...SCREEN.widgets[0], query: { ...SCREEN.widgets[0]?.query, groupBy: [alias] } },
+          ],
+        },
+      },
+      { key: null },
+    );
+    expect(made.answer.isError).toBeUndefined();
+    const ran = await run('run_dashboard', { dashboardId: made.data.id });
+    expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+  }
+});
+
 it('round-trips a screen definition straight into update_dashboard', async () => {
   const made = await run('save_dashboard', { name: 'Original', definition: SCREEN });
   const id = String(made.data.id);

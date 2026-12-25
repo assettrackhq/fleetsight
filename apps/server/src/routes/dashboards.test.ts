@@ -209,6 +209,47 @@ it('refuses a driver-grouped card even without an explicit selector', async () =
   expect((await send(asOwner, 'POST', '/dashboards/run', { definition })).status).toBe(200);
 });
 
+it('keeps legacy widget shapes behind the personal-driver gate', async () => {
+  const widget = screen.widgets[0]!;
+  const mixed = {
+    all: [{ field: 'unitId', op: '!=', value: '__none__' }],
+    any: [{ field: 'driverName', op: '!=', value: '__none__' }],
+  };
+  for (const actor of [asViewer, asOwner]) {
+    const ran = await send(actor, 'POST', '/dashboards/run', {
+      definition: { widgets: [{ ...widget, query: { ...widget.query, filter: [mixed] } }] },
+    });
+    expect(ran.status).toBe(400);
+    expect(await ran.json()).toEqual({
+      error: 'widgets[0].query.filter[0]: expected one branch kind',
+    });
+  }
+
+  const groupedByAlias = {
+    widgets: [{ ...widget, query: { ...widget.query, groupBy: ['unit'] } }],
+  };
+  const owner = await send(asOwner, 'POST', '/dashboards/run', { definition: groupedByAlias });
+  expect(owner.status).toBe(200);
+  const answer = (await owner.json()) as { widgets: unknown[] };
+  expect(answer.widgets[0]).not.toHaveProperty('error');
+  const viewer = await send(asViewer, 'POST', '/dashboards/run', { definition: groupedByAlias });
+  expect(viewer.status).toBe(200);
+  await expect(viewer.json()).resolves.not.toEqual({
+    error: 'Driver selection needs drivers.read.',
+  });
+  for (const alias of ['driver', 'driverGroup']) {
+    const definition = {
+      widgets: [{ ...widget, query: { ...widget.query, groupBy: [alias] } }],
+    };
+    const ran = await send(asViewer, 'POST', '/dashboards/run', { definition });
+    expect(ran.status).toBe(200);
+    expect(await ran.json()).toMatchObject({
+      widgets: [{ error: 'Driver selection needs drivers.read.' }],
+    });
+    expect((await send(asOwner, 'POST', '/dashboards/run', { definition })).status).toBe(200);
+  }
+});
+
 it('refuses a widget the compiler cannot answer, and a viewer who tries to save', async () => {
   const bad = await send(asOwner, 'POST', '/dashboards', {
     name: 'Bad',
