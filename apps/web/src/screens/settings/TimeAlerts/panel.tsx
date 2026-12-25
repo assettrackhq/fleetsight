@@ -54,6 +54,8 @@ export function TimeAlertPanel({
   const [draft, setDraft] = useState<TimeAlertBody>(() => (alert ? bodyOf(alert) : empty));
   const { send, busy, error } = useSend();
   const [recipientError, setRecipientError] = useState('');
+  const zone = alert?.zone ?? settings?.timezone;
+  const zoneText = zone ?? m.timealerts_field_zone_loading();
   const subjectId = useId();
   const bodyId = useId();
   const off = !mayWrite || busy;
@@ -116,11 +118,7 @@ export function TimeAlertPanel({
             {m.timealerts_text_repeat()}
           </p>
         </div>
-        <ValueRow
-          icon={CalendarDays}
-          label={m.timealerts_field_zone()}
-          value={settings?.timezone ?? m.timealerts_field_zone_default()}
-        />
+        <ValueRow icon={CalendarDays} label={m.timealerts_field_zone()} value={zoneText} />
         <fieldset className="grid gap-2 px-4 py-3">
           <legend className="text-label">{m.timealerts_field_weekdays()}</legend>
           <span className="flex flex-wrap gap-2">
@@ -146,7 +144,7 @@ export function TimeAlertPanel({
           </span>
         </fieldset>
         <p className="px-4 pb-3 text-label text-muted-foreground">
-          {m.timealerts_text_zone({ zone: settings?.timezone ?? 'UTC' })}
+          {m.timealerts_text_zone({ zone: zoneText })}
         </p>
       </RowSection>
       <RowSection

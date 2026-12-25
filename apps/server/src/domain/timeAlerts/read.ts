@@ -1,9 +1,8 @@
 import type { TimeAlert, TimeOccurrence } from '@routly/contract';
-import { and, asc, count, desc, eq, lte } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, lte } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { timeAlert, timeOccurrence } from '../../db/schema.js';
 import { installZone } from '../settings/index.js';
-import { nextSlot } from './calendar.js';
 
 export async function timeOccurrenceFor(id: string) {
   const [row] = await db.select().from(timeOccurrence).where(eq(timeOccurrence.id, id));
@@ -20,20 +19,28 @@ export function shownOccurrence(row: typeof timeOccurrence.$inferSelect): TimeOc
     status: row.status,
     subject: row.subject,
     body: row.body,
-    recipients: row.recipients,
+    recipients: row.recipients.map(({ providerAttempted: _internal, ...recipient }) => recipient),
     result: row.result,
     tries: row.tries,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
-async function nextAt(row: typeof timeAlert.$inferSelect, at: Date): Promise<Date | null> {
+async function nextAt(row: typeof timeAlert.$inferSelect): Promise<Date | null> {
   if (!row.enabled) return null;
-  const clock = { wallTime: row.wallTime, days: row.days, zone: await installZone() };
-  const now = at.getTime();
-  const next = nextSlot(clock, now);
-  const instant = next?.instants[0];
-  return instant === undefined ? null : new Date(instant);
+  const [pending] = await db
+    .select({ at: timeOccurrence.scheduledAt })
+    .from(timeOccurrence)
+    .where(
+      and(
+        eq(timeOccurrence.alertId, row.id),
+        eq(timeOccurrence.status, 'pending'),
+        isNotNull(timeOccurrence.scheduledAt),
+      ),
+    )
+    .orderBy(asc(timeOccurrence.scheduledAt))
+    .limit(1);
+  return pending?.at ?? null;
 }
 async function lastAt(id: string, at: Date): Promise<Date | null> {
   const [row] = await db
@@ -59,7 +66,7 @@ export async function readTimeAlerts(at = new Date()): Promise<{ alerts: TimeAle
         body: row.body,
         recipientIds: row.recipientIds,
         enabled: row.enabled,
-        nextAt: (await nextAt(row, at))?.toISOString() ?? null,
+        nextAt: (await nextAt(row))?.toISOString() ?? null,
         lastAt: (await lastAt(row.id, at))?.toISOString() ?? null,
         createdBy: row.createdBy,
         createdAt: row.createdAt.toISOString(),

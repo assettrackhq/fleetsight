@@ -32,7 +32,7 @@ it('keeps both instants of a repeated wall, so a boundary is sent only at the fi
 
 it('keeps a skipped wall clock as an outcome and schedules the following day', () => {
   const gaps = { ...clock, wallTime: '02:30', zone: 'Europe/Berlin' };
-  const after = '2026-03-27T02:30';
+  const after = '2026-03-27T02:30:00+01:00';
   const until = Date.parse('2026-03-31T12:00:00Z');
   expect(slotsBetween(gaps, after, until)).toEqual([
     { wall: '2026-03-28T02:30', instants: [Date.parse('2026-03-28T01:30:00Z')] },

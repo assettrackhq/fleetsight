@@ -6,6 +6,7 @@ import { timeAlert, timeOccurrence } from '../../db/schema.js';
 export async function forgetTimeAlertPerson(
   userId: string,
   store: Db | Tx = db,
+  at = new Date(),
 ): Promise<string[]> {
   const remaining = sql`(select coalesce(jsonb_agg(person), '[]'::jsonb) from jsonb_array_elements_text(${timeAlert.recipientIds}) person where person <> ${userId})`;
   const rows = await store
@@ -30,6 +31,7 @@ export async function forgetTimeAlertPerson(
       and(
         eq(timeOccurrence.status, 'pending'),
         isNull(timeOccurrence.processingAt),
+        sql`${timeOccurrence.wall} > to_char(timezone(${timeOccurrence.zone}, ${at}), 'YYYY-MM-DD"T"HH24:MI')`,
         sql`${timeOccurrence.recipients} @> ${JSON.stringify([{ userId }])}::jsonb`,
         inArray(
           timeOccurrence.alertId,

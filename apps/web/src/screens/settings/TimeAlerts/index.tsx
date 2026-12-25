@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { can } from '@/access';
-import type { People, Settings, TimeAlerts } from '@/api';
+import type { People, Settings, TimeAlert, TimeAlerts } from '@/api';
 import { useLoad } from '@/api';
 import { Clock, History, Plus } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';
@@ -27,23 +27,26 @@ export function TimeAlertsSettings() {
   const { params } = useUrlFilters();
   const id = templateIdOf(location.pathname, 'timeAlerts');
   const { data, loading, error, reload } = useLoad<TimeAlerts>('/time-alerts');
+  const [saved, setSaved] = useState<Record<string, TimeAlert>>({});
+  const alerts = data?.alerts.map((one) => saved[one.id] ?? one) ?? [];
   const { data: people, error: noPeople } = useLoad<People>('/users');
   const { data: settings, error: noSettings } = useLoad<Settings>('/settings');
   const history = params.get('history') === '1';
   const list = templateListHref('timeAlerts', location.search);
   const historyPath = `${list}${location.search ? '&' : '?'}history=1`;
+  const missing = data && id && id !== 'new' && !alerts.some((one) => one.id === id);
   useEffect(() => {
-    if (data && id && id !== 'new' && !data.alerts.some((one) => one.id === id)) {
+    if (missing) {
       move(list, { replace: true, state: location.state });
     }
-  }, [data, id, move, location.state, list]);
+  }, [missing, move, location.state, list]);
   const close = () =>
     isFromList(location.state) ? move(-1) : move(list, { replace: true, state: location.state });
   const open = (id: string) =>
     move(templatePath('timeAlerts', id) + location.search, { state: markFromList(location.state) });
   const shown =
     data && location.pathname !== list && id && id !== 'new'
-      ? data.alerts.find((one) => one.id === id)
+      ? alerts.find((one) => one.id === id)
       : null;
   const actions = (
     <>
@@ -67,7 +70,11 @@ export function TimeAlertsSettings() {
       <SectionHead actions={actions} />
       <Problem error={error ?? noPeople ?? noSettings} />
       {!data && (error ?? noPeople ?? noSettings) ? null : history ? (
-        <TimeAlertHistory alertId={shown?.id ?? null} mayWrite={mayWrite} />
+        <TimeAlertHistory
+          key={shown?.id ?? 'all'}
+          alertId={shown?.id ?? null}
+          mayWrite={mayWrite}
+        />
       ) : id === 'new' || shown ? (
         <TimeAlertPanel
           key={id}
@@ -75,7 +82,10 @@ export function TimeAlertsSettings() {
           people={people?.users ?? []}
           settings={settings ?? null}
           mayWrite={mayWrite}
-          onSaved={() => {
+          onSaved={(one) => {
+            // The shared list cache keeps its old answer during reload; never rebuild a later edit
+            // from that answer after this save's authoritative response has already arrived.
+            setSaved((old) => ({ ...old, [one.id]: one }));
             reload();
             close();
           }}
@@ -85,7 +95,7 @@ export function TimeAlertsSettings() {
         <div className="grid min-w-0 gap-4">
           <SectionRows>
             {loading && !data ? <Skeleton className="mx-4 h-row" /> : null}
-            {data?.alerts.map((alert) => (
+            {alerts.map((alert) => (
               <ActionRow
                 key={alert.id}
                 icon={Clock}

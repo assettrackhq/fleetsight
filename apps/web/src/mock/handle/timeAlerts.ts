@@ -1,9 +1,24 @@
 // The browser-only install demonstrates the same fixed letters and occurrence evidence as the server.
 import { type TimeAlert, type TimeOccurrence, timeAlertBody } from '@routly/contract';
+import { instantsOf, wallAt } from '@routly/contract/plain';
 import { page } from '../query';
 import type { Body } from './index.js';
 
 const at = '2026-03-18T11:00:00.000Z';
+function nextTime(alert: Pick<TimeAlert, 'wallTime' | 'days' | 'zone' | 'enabled'>) {
+  if (!alert.enabled) return null;
+  const start = Date.parse(at);
+  for (let days = 0; days <= 8; days += 1) {
+    const wall = new Date(wallAt(start, alert.zone) + days * 86400000);
+    if (!alert.days.includes(wall.getUTCDay() || 7)) continue;
+    const instant = instantsOf(
+      Date.parse(`${wall.toISOString().slice(0, 10)}T${alert.wallTime}:00.000Z`),
+      alert.zone,
+    ).find((one) => one > start);
+    if (instant !== undefined) return new Date(instant).toISOString();
+  }
+  return null;
+}
 export const clocks: TimeAlert[] = [
   {
     id: 'weekly-note',
@@ -108,7 +123,7 @@ export function handleTimeAlerts(
       id: `clock-${clocks.length + 1}`,
       ...parsed.data,
       zone: 'America/New_York',
-      nextAt: parsed.data.enabled ? '2026-03-18T13:00:00.000Z' : null,
+      nextAt: nextTime({ ...parsed.data, zone: 'America/New_York' }),
       lastAt: null,
       createdBy: 'u1',
       createdAt: at,
@@ -146,7 +161,7 @@ export function handleTimeAlerts(
     const parsed = timeAlertBody.strict().safeParse(body);
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid clock alert.');
     Object.assign(found, parsed.data, {
-      nextAt: parsed.data.enabled ? '2026-03-18T13:00:00.000Z' : null,
+      nextAt: nextTime({ ...parsed.data, zone: 'America/New_York' }),
       updatedAt: at,
     });
   }

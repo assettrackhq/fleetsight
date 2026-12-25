@@ -8,7 +8,7 @@
   "timealerts_panel_letter": "The fixed letter",
   "timealerts_field_wall_time": "Wall time",
   "timealerts_field_zone": "Organization zone",
-  "timealerts_field_zone_default": "UTC until an owner chooses a zone",
+  "timealerts_field_zone_loading": "Organization zone is still loading",
   "timealerts_field_weekdays": "Weekdays",
   "timealerts_field_recipients": "Active console recipients with email addresses",
   "timealerts_field_subject": "Subject",

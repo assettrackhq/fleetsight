@@ -229,7 +229,10 @@ it('keeps configuration, saved letters and recipients private to their organisat
   });
   expect(otherMade.status).toBe(201);
   const other = (await otherMade.json()) as TimeAlert;
-  expect((await call('GET', '/v1/time-alerts', asOwner)).json()).not.toContain(other.id);
+  const listed = (await (await call('GET', '/v1/time-alerts', asOwner)).json()) as {
+    alerts: TimeAlert[];
+  };
+  expect(listed.alerts.map((one) => one.id)).not.toContain(other.id);
   expect((await call('GET', `/v1/time-alerts/${other.id}`, asOwner)).status).toBe(404);
   expect((await call('GET', `/v1/time-alerts/${other.id}/occurrences`, asOwner)).status).toBe(404);
   expect((await call('PUT', `/v1/time-alerts/${other.id}`, asOwner, body)).status).toBe(404);

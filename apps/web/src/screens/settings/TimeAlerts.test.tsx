@@ -12,7 +12,17 @@ vi.stubGlobal('window', {
   clearTimeout,
   setTimeout,
 });
-const writes = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), gap: false }));
+const writes = vi.hoisted(() => ({
+  post: vi.fn(),
+  put: vi.fn(),
+  gap: false,
+  history: null as null | {
+    data: TimeOccurrences | null;
+    error: string | null;
+    reload: () => void;
+  },
+  paths: [] as string[],
+}));
 const histories: TimeOccurrences[] = occurrences.map((row) => ({
   occurrences: [row],
   page: 1,
@@ -22,19 +32,25 @@ const histories: TimeOccurrences[] = occurrences.map((row) => ({
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
   api: { post: writes.post, put: writes.put },
-  useLoad: (path: string) => ({
-    data:
-      path === '/time-alerts'
-        ? { alerts: clocks }
-        : path.startsWith('/time-alerts')
-          ? histories[Number(!writes.gap)]
-          : path === '/users'
-            ? ({ users } as People)
-            : ({ timezone: 'America/New_York' } as Settings),
-    error: null,
-    loading: false,
-    reload: () => {},
-  }),
+  useLoad: (path: string) => {
+    writes.paths.push(path);
+    if (writes.history && path !== '/time-alerts' && path.startsWith('/time-alerts')) {
+      return { ...writes.history, loading: false };
+    }
+    return {
+      data:
+        path === '/time-alerts'
+          ? { alerts: clocks }
+          : path.startsWith('/time-alerts')
+            ? histories[Number(!writes.gap)]
+            : path === '/users'
+              ? ({ users } as People)
+              : ({ timezone: 'America/New_York' } as Settings),
+      error: null,
+      loading: false,
+      reload: () => {},
+    };
+  },
 }));
 
 import { FlatHost } from '@/components/layout/ContentContext';
@@ -58,6 +74,15 @@ async function render(view: ReactNode): Promise<Instance> {
   });
   return shown;
 }
+async function refresh(shown: Instance, view: ReactNode): Promise<void> {
+  await act(async () => {
+    shown.update(
+      <MemoryRouter>
+        <FlatHost value>{view}</FlatHost>
+      </MemoryRouter>,
+    );
+  });
+}
 function button(shown: Instance, name: string) {
   const found = shown.root.findAllByType('button').find((one) => content(one) === name);
   if (!found) throw new Error(`No button: ${name}`);
@@ -79,6 +104,8 @@ const newPanel = (mayWrite = true) => (
 
 afterEach(() => {
   writes.gap = false;
+  writes.history = null;
+  writes.paths = [];
   writes.post.mockReset();
   writes.put.mockReset();
 });
@@ -92,8 +119,24 @@ it('refuses an empty recipient set before sending a clock-only letter', async ()
 });
 
 it('saves the literal fixed letter with its explicit person and organization wall clock', async () => {
-  writes.post.mockResolvedValue(clocks[0]);
-  const shown = await render(newPanel());
+  let saved: (typeof clocks)[number] | null = null;
+  writes.post.mockResolvedValue({
+    ...clocks[0]!,
+    subject: 'A later subject',
+    body: 'A later letter',
+  });
+  const shown = await render(
+    <TimeAlertPanel
+      alert={null}
+      people={users}
+      settings={{ timezone: 'America/New_York' } as Settings}
+      mayWrite
+      onSaved={(one) => {
+        saved = one;
+      }}
+      onClose={() => {}}
+    />,
+  );
   const grant = shown.root.findAllByType('input').find((one) => one.props.type === 'checkbox');
   await act(async () => grant?.props.onChange());
   const fields = shown.root
@@ -120,6 +163,19 @@ it('saves the literal fixed letter with its explicit person and organization wal
     enabled: true,
   });
   expect(writes.post.mock.calls[0]?.[1]).not.toHaveProperty('unitId');
+  await refresh(
+    shown,
+    <TimeAlertPanel
+      key={(saved as (typeof clocks)[number] | null)?.id ?? 'new'}
+      alert={saved}
+      people={users}
+      settings={{ timezone: 'America/New_York' } as Settings}
+      mayWrite
+      onSaved={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  expect(shown.root.findByType('textarea').props.value).toBe('A later letter');
   await act(async () => shown.unmount());
 });
 
@@ -167,6 +223,52 @@ it('shows a partial snapshot and replaces only its row after retry', async () =>
     {},
   );
   expect(content(shown.root)).toContain('2 delivery attempts');
+  await act(async () => shown.unmount());
+});
+
+it('consumes only the requested history page and retries a failed load in place', async () => {
+  const reload = vi.fn();
+  const first = occurrences[0]!;
+  const second = occurrences[1]!;
+  writes.history = {
+    data: { occurrences: [first], total: 2, page: 1, pageSize: 50 },
+    error: null,
+    reload,
+  };
+  const shown = await render(<TimeAlertHistory alertId={null} mayWrite={false} />);
+  await act(async () => button(shown, m.timealerts_button_load_more()).props.onClick());
+  expect(shown.root.findAllByType('article')).toHaveLength(1);
+  writes.history = {
+    data: { occurrences: [first, second], total: 2, page: 2, pageSize: 50 },
+    error: null,
+    reload,
+  };
+  await refresh(shown, <TimeAlertHistory alertId={null} mayWrite={false} />);
+  expect(shown.root.findAllByType('article')).toHaveLength(2);
+  writes.history = { data: null, error: 'History unavailable.', reload };
+  await refresh(shown, <TimeAlertHistory alertId={null} mayWrite={false} />);
+  expect(content(shown.root)).toContain('History unavailable.');
+  writes.paths = [];
+  await act(async () => button(shown, m.timealerts_button_load_more()).props.onClick());
+  expect(reload).toHaveBeenCalledTimes(1);
+  // The mocked reload does not call useLoad again: importantly, retry did not advance the page.
+  expect(writes.paths).toEqual([]);
+  await act(async () => shown.unmount());
+});
+
+it('does not describe an unknown organization zone as UTC', async () => {
+  const shown = await render(
+    <TimeAlertPanel
+      alert={null}
+      people={users}
+      settings={null}
+      mayWrite
+      onSaved={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  expect(content(shown.root)).not.toContain('UTC');
+  expect(content(shown.root)).toContain(m.timealerts_field_zone_loading());
   await act(async () => shown.unmount());
 });
 

@@ -110,11 +110,18 @@ export function TimeAlertHistory({
 }) {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<TimeOccurrence[]>([]);
+  const [total, setTotal] = useState(0);
   const path = `${alertId ? `/time-alerts/${alertId}/occurrences` : '/time-alerts/history'}?page=${page}`;
-  const { data, error, loading } = useLoad<TimeOccurrences>(path);
+  const { data, error, loading, reload } = useLoad<TimeOccurrences>(path);
   const { send, busy, error: failed } = useSend();
   useEffect(() => {
-    if (data) setRows(page === 1 ? data.occurrences : (old) => [...old, ...data.occurrences]);
+    if (!data || data.page !== page) return;
+    setTotal(data.total);
+    setRows((old) => {
+      if (page === 1) return data.occurrences;
+      const seen = new Set(old.map((one) => one.id));
+      return [...old, ...data.occurrences.filter((one) => !seen.has(one.id))];
+    });
   }, [data, page]);
   const retry = async (row: TimeOccurrence) => {
     const done = await send(() =>
@@ -126,19 +133,22 @@ export function TimeAlertHistory({
     <FlatHost value>
       <SectionHead />
       {failed ? <Problem error={failed} /> : null}
+      <Problem error={error} />
       <div className="panel-surface elevation-flat grid min-w-0 divide-y divide-border/60 overflow-hidden rounded-lg">
         {rows.length ? (
           rows.map((row) => (
             <Occurrence key={row.id} row={row} mayWrite={mayWrite} onRetry={retry} busy={busy} />
           ))
-        ) : loading ? null : error ? (
-          <Problem error={error} />
-        ) : (
+        ) : loading || error ? null : (
           <EmptyState icon={<History />} title={m.timealerts_empty_history()} />
         )}
       </div>
-      {rows.length < (data?.total ?? 0) ? (
-        <Button onClick={() => setPage((old) => old + 1)} className="w-full">
+      {rows.length < total || (error !== null && rows.length > 0) ? (
+        <Button
+          onClick={() => (error ? reload() : setPage((old) => old + 1))}
+          disabled={data !== null && data.page !== page}
+          className="w-full"
+        >
           {m.timealerts_button_load_more()}
         </Button>
       ) : null}

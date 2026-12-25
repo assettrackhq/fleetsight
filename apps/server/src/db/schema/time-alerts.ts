@@ -5,6 +5,8 @@ import { byOrg, orgId, stamp } from './shared.js';
 
 export type StoredRecipient = Omit<TimeOccurrence['recipients'][number], 'error'> & {
   error?: string;
+  /** Persistence-only retry evidence; `shownOccurrence` does not expose implementation state. */
+  providerAttempted?: boolean;
 };
 
 /** Organisation settings are read for the next slot; definition edits never pretend a unit fired. */

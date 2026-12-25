@@ -9,11 +9,13 @@ vi.mock('../../infra/mail.js', async (original) => ({
 }));
 
 const { and, asc, eq, inArray } = await import('drizzle-orm');
+const { notifyLimits } = await import('../../config/notifyLimits.js');
 const { db } = await import('../../db/client.js');
 const { setting, audit, timeAlert, timeOccurrence, user } = await import('../../db/schema.js');
 const { currentOrg, withOrg } = await import('../../db/org.js');
 const { insertBoundary, saveTimeAlert } = await import('./config.js');
-const { attemptTimeOccurrence, maintainTimeAlerts } = await import('./deliver.js');
+const { attemptTimeOccurrence } = await import('./deliver.js');
+const { maintainTimeAlerts } = await import('./maintain.js');
 const { readTimeAlert, readTimeAlerts } = await import('./read.js');
 
 const person = (id: string) => ({
@@ -52,7 +54,7 @@ beforeEach(async () => {
   await db.delete(user).where(inArray(user.id, ['deliver-a', 'deliver-b']));
   await db.insert(user).values(['deliver-a', 'deliver-b'].map(person));
   mail.send.mockReset();
-  mail.send.mockResolvedValue({ sent: true, detail: undefined });
+  mail.send.mockResolvedValue({ sent: true, detail: undefined, attempted: true });
 });
 async function make(at: Date, change: Record<string, unknown> = {}): Promise<TimeAlert> {
   const made = await saveTimeAlert(
@@ -185,6 +187,35 @@ it('does not reconstruct missed history while an alert stays disabled', async ()
   expect(mail.send).not.toHaveBeenCalled();
 });
 
+it('preserves an elapsed pending letter across a name-only edit and pause', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const elapsed = (await rows(made.id))[0]!;
+  const saved = await saveTimeAlert(
+    { ...input, name: 'Renamed schedule', enabled: false },
+    { id: 'deliver-a', name: 'owner' },
+    made.id,
+    new Date('2026-01-03T08:00:01Z'),
+  );
+  expect('error' in saved ? saved.error : saved.alert.name).toBe('Renamed schedule');
+  expect((await rows(made.id)).find((one) => one.id === elapsed.id)).toMatchObject({
+    status: 'pending',
+    subject: 'Fixed subject',
+    body: 'Fixed, literal body: {unit}',
+    scheduledAt: elapsed.scheduledAt,
+  });
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:01Z'));
+  expect((await rows(made.id)).find((one) => one.id === elapsed.id)?.status).toBe('missed');
+  const retried = await attemptTimeOccurrence(elapsed.id, 'retry');
+  expect(retried).toMatchObject({
+    status: 'sent',
+    subject: 'Fixed subject',
+    body: 'Fixed, literal body: {unit}',
+  });
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send.mock.calls[0]?.[0]).toMatchObject({ subject: 'Fixed subject' });
+  expect(mail.send.mock.calls[0]?.[0].text).toContain('Fixed, literal body: {unit}');
+});
+
 it('separates concurrent claims and turns an expired claim into a retryable outcome without resending', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const pending = (await rows(made.id))[0]!;
@@ -214,16 +245,14 @@ it('separates concurrent claims and turns an expired claim into a retryable outc
 });
 
 it('commits each recipient result before the next provider call and retries only unfinished people', async () => {
-  let release: ((value: { sent: false; detail: string }) => void) | undefined;
   mail.send
-    .mockResolvedValueOnce({ sent: true, detail: undefined })
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          release = resolve;
-        }),
-    )
-    .mockResolvedValue({ sent: true, detail: undefined });
+    .mockResolvedValueOnce({ sent: true, detail: undefined, attempted: true })
+    .mockResolvedValueOnce({
+      sent: false,
+      detail: 'Relay unavailable. Retry this recipient.',
+      attempted: true,
+    })
+    .mockResolvedValue({ sent: true, detail: undefined, attempted: true });
   const made = await make(new Date('2026-01-02T08:00:00Z'), {
     recipientIds: ['deliver-a', 'deliver-b'],
   });
@@ -232,13 +261,15 @@ it('commits each recipient result before the next provider call and retries only
     .update(timeOccurrence)
     .set({ status: 'missed' })
     .where(eq(timeOccurrence.id, pending.id));
-  const working = attemptTimeOccurrence(pending.id, 'retry');
-  while (mail.send.mock.calls.length < 2)
-    await vi.waitFor(() => expect(mail.send).toHaveBeenCalledTimes(2));
-  const mid = (await rows(made.id))[0]!;
-  expect(mid.recipients.map((one) => one.status)).toEqual(['sent', 'pending']);
-  expect(mid.tries).toBe(0);
-  release?.({ sent: false, detail: 'Relay unavailable. Retry this recipient.' });
+  const working = attemptTimeOccurrence(pending.id, 'retry', undefined, async () => {
+    // The next hand-off has not begun, so the first committed result can be inspected without
+    // waiting for the provider-lock transaction that deliberately protects an active send.
+    if (mail.send.mock.calls.length === 1) {
+      const mid = (await rows(made.id))[0]!;
+      expect(mid.recipients.map((one) => one.status)).toEqual(['sent', 'pending']);
+      expect(mid.tries).toBe(0);
+    }
+  });
   expect((await working)?.status).toBe('partial');
   const retried = await attemptTimeOccurrence(pending.id, 'retry');
   expect(retried).toMatchObject({ status: 'sent', tries: 2 });
@@ -279,6 +310,60 @@ it('recovers the first repeated Berlin wall before the second real instant', asy
   );
 });
 
+it('does not retry a locally rate-limited recipient after their account is removed', async () => {
+  mail.send.mockResolvedValueOnce({
+    sent: false,
+    attempted: false,
+    detail: 'The existing mail rate limit suppressed this delivery. Retry after the limit window.',
+  });
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const pending = (await rows(made.id))[0]!;
+  await db
+    .update(timeOccurrence)
+    .set({ scheduledAt: new Date('2026-01-02T08:00:00Z') })
+    .where(eq(timeOccurrence.id, pending.id));
+  const at = (await rows(made.id))[0]!.scheduledAt!;
+  await attemptTimeOccurrence(
+    pending.id,
+    'due',
+    at,
+    () => {},
+    undefined,
+    () => at.getTime(),
+  );
+  await db.delete(user).where(eq(user.id, 'deliver-a'));
+  const skipped = await attemptTimeOccurrence(pending.id, 'retry');
+  expect(skipped?.recipients).toMatchObject([{ status: 'skipped' }]);
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  const [stored] = await rows(made.id);
+  expect(stored?.recipients[0]?.providerAttempted).toBe(false);
+});
+
+it('retries a genuinely attempted snapshot recipient after the account is removed', async () => {
+  mail.send
+    .mockResolvedValueOnce({ sent: false, attempted: true, detail: 'Relay unavailable.' })
+    .mockResolvedValueOnce({ sent: true, attempted: true, detail: undefined });
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const pending = (await rows(made.id))[0]!;
+  const interrupted = attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!, async () => {
+    if (mail.send.mock.calls.length === 0) return;
+    await db
+      .update(timeOccurrence)
+      .set({ status: 'missed', processingAt: null, processingToken: null })
+      .where(eq(timeOccurrence.id, pending.id));
+  });
+  expect(await interrupted).toBeNull();
+  await db.delete(user).where(inArray(user.id, ['deliver-a', 'deliver-b']));
+  const retried = await attemptTimeOccurrence(pending.id, 'retry');
+  expect(retried?.recipients).toMatchObject([
+    { userId: 'deliver-a', status: 'sent' },
+    { userId: 'deliver-b', status: 'skipped' },
+  ]);
+  expect(mail.send).toHaveBeenCalledTimes(2);
+});
+
 it('never retries an eligibility skip, but keeps provider-failed snapshots retryable', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const pending = (await rows(made.id))[0]!;
@@ -304,7 +389,7 @@ it('records an empty saved recipient membership as failed, never sent or mailed'
   expect(mail.send).not.toHaveBeenCalled();
 });
 
-it('renews the claim fence before each provider exchange and stops when ownership is lost', async () => {
+it('renews the claim fence immediately before each provider hand-off and stops a pre-send loss', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'), {
     recipientIds: ['deliver-a', 'deliver-b'],
   });
@@ -312,7 +397,7 @@ it('renews the claim fence before each provider exchange and stops when ownershi
   let passes = 0;
   const done = await attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!, async () => {
     passes += 1;
-    // The first provider result becomes unknowable here, before the next recipient's renewal.
+    // The hand-off has not started here: losing ownership prevents any provider call.
     if (passes === 1) {
       await db
         .update(timeOccurrence)
@@ -321,7 +406,7 @@ it('renews the claim fence before each provider exchange and stops when ownershi
     }
   });
   expect(done).toBeNull();
-  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send).not.toHaveBeenCalled();
   expect((await rows(made.id))[0]?.recipients.map((one) => one.status)).toEqual([
     'pending',
     'pending',
@@ -330,15 +415,27 @@ it('renews the claim fence before each provider exchange and stops when ownershi
 
 it('retries the original snapshot after a first failure even if its person was removed', async () => {
   mail.send
-    .mockResolvedValueOnce({ sent: false, detail: 'Relay unavailable. Retry this recipient.' })
-    .mockResolvedValue({ sent: true, detail: undefined });
+    .mockResolvedValueOnce({
+      sent: false,
+      attempted: true,
+      detail: 'Relay unavailable. Retry this recipient.',
+    })
+    .mockResolvedValue({ sent: true, detail: undefined, attempted: true });
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const pending = (await rows(made.id))[0]!;
   await db
     .update(timeOccurrence)
     .set({ scheduledAt: new Date('2026-01-02T08:00:00Z') })
     .where(eq(timeOccurrence.id, pending.id));
-  const failed = await attemptTimeOccurrence(pending.id, 'due');
+  const at = (await rows(made.id))[0]!.scheduledAt!;
+  const failed = await attemptTimeOccurrence(
+    pending.id,
+    'due',
+    at,
+    () => {},
+    undefined,
+    () => at.getTime(),
+  );
   const letter = mail.send.mock.calls[0]?.[0];
   await db.delete(user).where(inArray(user.id, ['deliver-a', 'deliver-b']));
   expect(failed?.status).toBe('failed');
@@ -363,6 +460,102 @@ it('retries the original snapshot after a first failure even if its person was r
   );
 });
 
+it('stops automatic delivery at its late window and leaves an explicit retry', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const pending = (await rows(made.id))[0]!;
+  const at = pending.scheduledAt!;
+  const due = await attemptTimeOccurrence(
+    pending.id,
+    'due',
+    at,
+    () => {},
+    undefined,
+    () =>
+      mail.send.mock.calls.length ? at.getTime() + notifyLimits.firings.latestMs + 1 : at.getTime(),
+  );
+  expect(due).toMatchObject({ status: 'partial' });
+  expect(due?.recipients[1]?.error).toContain('automatic delivery window expired');
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  await attemptTimeOccurrence(pending.id, 'retry');
+  expect(mail.send).toHaveBeenCalledTimes(2);
+});
+
+it('commits completed recipient outcomes and stops the remaining work on shutdown', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const pending = (await rows(made.id))[0]!;
+  const controller = new AbortController();
+  mail.send.mockImplementationOnce(async () => {
+    controller.abort();
+    return { sent: true, attempted: true, detail: undefined };
+  });
+  const stopped = await attemptTimeOccurrence(
+    pending.id,
+    'due',
+    pending.scheduledAt!,
+    () => {},
+    controller.signal,
+  );
+  expect(stopped).toMatchObject({ status: 'partial', tries: 1 });
+  expect(stopped?.recipients).toMatchObject([
+    { userId: 'deliver-a', status: 'sent' },
+    { userId: 'deliver-b', status: 'failed', error: expect.stringContaining('shutdown') },
+  ]);
+  expect(mail.send).toHaveBeenCalledTimes(1);
+});
+
+it('reports the persisted pending boundary instead of recalculating it after a zone edit', async () => {
+  await db.update(setting).set({ value: 'UTC' }).where(eq(setting.key, 'timezone'));
+  const made = await make(new Date('2026-06-15T08:00:00Z'));
+  const pending = (await rows(made.id))[0]!;
+  await db.update(setting).set({ value: 'Europe/Paris' }).where(eq(setting.key, 'timezone'));
+  expect((await readTimeAlert(made.id, new Date('2026-06-16T06:00:00Z')))?.nextAt).toBe(
+    pending.scheduledAt?.toISOString(),
+  );
+});
+
+it('refuses a stale pending claim after its parent schedule is paused', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const pending = (await rows(made.id))[0]!;
+  await db.update(timeAlert).set({ enabled: false }).where(eq(timeAlert.id, made.id));
+  expect(await attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!)).toBeNull();
+  expect(mail.send).not.toHaveBeenCalled();
+  expect((await rows(made.id))[0]?.processingToken).toBeNull();
+});
+
+it('reconstructs the Auckland boundary after a saved DST gap from its calendar wall', async () => {
+  await db.update(setting).set({ value: 'Pacific/Auckland' }).where(eq(setting.key, 'timezone'));
+  const made = await make(new Date('2026-09-25T08:00:00Z'), {
+    wallTime: '02:30',
+    days: [1, 2, 7],
+  });
+  await db.delete(timeOccurrence).where(eq(timeOccurrence.alertId, made.id));
+  await db.insert(timeOccurrence).values({
+    id: 'auckland-gap',
+    alertId: made.id,
+    alertName: made.name,
+    wall: '2026-09-27T02:30',
+    zone: 'Pacific/Auckland',
+    scheduledAt: null,
+    subject: made.subject,
+    body: made.body,
+    recipients: [],
+    status: 'missed',
+    result: 'The wall did not exist.',
+  });
+  await maintainTimeAlerts(new Date('2026-09-27T15:00:00Z'));
+  expect(await rows(made.id)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ wall: '2026-09-28T02:30', status: 'missed' }),
+      expect.objectContaining({ wall: '2026-09-29T02:30', status: 'pending' }),
+    ]),
+  );
+  expect(mail.send).not.toHaveBeenCalled();
+});
+
 it('records an in-flight provider attempt against the already-audited pending occurrence', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const pending = (await rows(made.id))[0]!;
@@ -370,16 +563,24 @@ it('records an in-flight provider attempt against the already-audited pending oc
     .update(timeOccurrence)
     .set({ scheduledAt: new Date('2026-01-02T08:00:00Z') })
     .where(eq(timeOccurrence.id, pending.id));
+  const at = (await rows(made.id))[0]!.scheduledAt!;
   let audited = false;
-  await attemptTimeOccurrence(pending.id, 'due', undefined, async () => {
-    const deeds = await withOrg(currentOrg(), () =>
-      db.select().from(audit).where(eq(audit.target, pending.id)),
-    );
-    const states = deeds.map((row) => row.detail as Record<string, unknown>);
-    audited =
-      states.some((detail) => detail.status === 'pending') &&
-      states.some((detail) => detail.state === 'claim');
-  });
+  await attemptTimeOccurrence(
+    pending.id,
+    'due',
+    at,
+    async () => {
+      const deeds = await withOrg(currentOrg(), () =>
+        db.select().from(audit).where(eq(audit.target, pending.id)),
+      );
+      const states = deeds.map((row) => row.detail as Record<string, unknown>);
+      audited =
+        states.some((detail) => detail.status === 'pending') &&
+        states.some((detail) => detail.state === 'claim');
+    },
+    undefined,
+    () => at.getTime(),
+  );
   expect(audited).toBe(true);
 });
 
@@ -391,7 +592,7 @@ it('rebuilds a cancelled future wall for the healthy recipient after a deletion'
   const { forgetTimeAlertPerson } = await import('./forget.js');
   await db.transaction(async (tx) => {
     await tx.delete(user).where(eq(user.id, 'deliver-b'));
-    await forgetTimeAlertPerson('deliver-b', tx);
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-02T08:30:00Z'));
   });
   expect((await rows(made.id))[0]).toMatchObject({ id: cancelled.id, status: 'cancelled' });
   await maintainTimeAlerts(new Date('2026-01-02T08:30:00Z'));
@@ -430,7 +631,7 @@ it('rebuilds a future DST gap for a healthy recipient, then records a missed ret
   expect(gap).toMatchObject({ wall: '2026-03-29T02:30', scheduledAt: null, status: 'pending' });
   await db.delete(user).where(eq(user.id, 'deliver-b'));
   const { forgetTimeAlertPerson } = await import('./forget.js');
-  await forgetTimeAlertPerson('deliver-b');
+  await forgetTimeAlertPerson('deliver-b', db, new Date('2026-03-28T02:00:00Z'));
   await maintainTimeAlerts(new Date('2026-03-28T02:00:00Z'));
   expect((await rows(made.id)).find((row) => row.id === gap.id)).toMatchObject({
     status: 'pending',
@@ -456,7 +657,7 @@ it('removes a saved recipient without cancelling an unrelated snapshot or resumi
   const reservation = (await rows(unrelated.id))[0]!;
   await db.delete(user).where(eq(user.id, 'deliver-b'));
   const { forgetTimeAlertPerson } = await import('./forget.js');
-  await forgetTimeAlertPerson('deliver-b');
+  await forgetTimeAlertPerson('deliver-b', db, new Date('2026-01-02T08:30:00Z'));
   const saved = await readTimeAlert(made.id);
   expect(saved).toMatchObject({ id: made.id, recipientIds: ['deliver-a'], enabled: false });
   expect((await rows(made.id))[0]).toMatchObject({ id: affected.id, status: 'cancelled' });

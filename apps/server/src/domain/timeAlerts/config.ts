@@ -30,7 +30,7 @@ export async function saveTimeAlert(
   let occurrenceId: string | null = null;
   const refused = await db.transaction(async (tx) => {
     const old = alertId
-      ? (await tx.select().from(timeAlert).where(eq(timeAlert.id, alertId)))[0]
+      ? (await tx.select().from(timeAlert).where(eq(timeAlert.id, alertId)).for('update'))[0]
       : undefined;
     if (alertId && !old) return { error: 'no such clock alert', status: 404 };
     let kept = old;
@@ -59,7 +59,9 @@ export async function saveTimeAlert(
       )[0];
     }
     if (!kept) return { error: 'no such clock alert', status: 404 };
-    // Old future snapshots are cancelled before a replacement is inserted. History is untouched.
+    // Elapsed rows stay available for their due delivery or retryable missed history, including
+    // during a pause. Compare calendar walls so a future nonexistent wall has the same protection.
+    const localNow = new Date(wallAt(at.getTime(), await installZone())).toISOString().slice(0, 16);
     await tx
       .update(timeOccurrence)
       .set({
@@ -71,6 +73,7 @@ export async function saveTimeAlert(
         and(
           eq(timeOccurrence.alertId, kept.id),
           eq(timeOccurrence.status, 'pending'),
+          gt(timeOccurrence.wall, localNow),
           // A save never changes the letter already being handed to the provider.
           isNull(timeOccurrence.processingAt),
         ),
@@ -189,4 +192,24 @@ export async function insertBoundary(
     tx,
   );
   return kept.id;
+}
+
+/** Serialize pending replacement with an owner's edit, using the alert state under the same lock. */
+export async function insertCurrentBoundary(
+  row: Pick<typeof timeAlert.$inferSelect, 'id' | 'enabled'>,
+  slot: Slot,
+  status: 'pending' | 'missed',
+  at: Date,
+  replaceCancelled = false,
+) {
+  if (!row.enabled) return null;
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(timeAlert)
+      .where(and(eq(timeAlert.id, row.id), eq(timeAlert.enabled, true)))
+      .for('update');
+    if (!current) return null;
+    return insertBoundary(tx, current, slot, status, at, replaceCancelled);
+  });
 }

@@ -6231,7 +6231,7 @@
           "id": "clock-golden",
           "lastAt": null,
           "name": "Monday office note",
-          "nextAt": "2026-06-22T07:00:00.000Z",
+          "nextAt": "2026-06-22T09:00:00.000Z",
           "recipientIds": [
             "u-owner"
           ],
@@ -6290,7 +6290,7 @@
       "id": "clock-golden",
       "lastAt": null,
       "name": "Monday office note",
-      "nextAt": "2026-06-22T07:00:00.000Z",
+      "nextAt": "2026-06-22T09:00:00.000Z",
       "recipientIds": [
         "u-owner"
       ],
