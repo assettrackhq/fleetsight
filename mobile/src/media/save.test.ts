@@ -9,6 +9,7 @@ const fetched = vi.fn<typeof fetch>();
 const native = vi.hoisted(() => ({
   available: vi.fn<() => Promise<boolean>>(),
   create: vi.fn(),
+  directoryCreate: vi.fn(),
   delete: vi.fn(),
   directories: new Set<string>(),
   files: new Map<string, Uint8Array>(),
@@ -46,10 +47,13 @@ vi.mock('expo-file-system', () => {
       return native.files.get(this.uri)?.byteLength ?? 0;
     }
 
-    create(options: { overwrite: boolean }) {
+    create(options: { overwrite: boolean; intermediates?: boolean }) {
       if (this.exists && !options.overwrite) throw new Error('already exists');
+      const parent = this.uri.split('/').slice(0, -1).join('/');
+      // A File.create default has no power to make its missing parent on either native platform.
+      if (!options.intermediates && !native.directories.has(parent))
+        throw new Error('missing parent');
       native.create(options);
-      native.directories.add(this.uri.split('/').slice(0, -1).join('/'));
       native.files.set(this.uri, new Uint8Array());
     }
 
@@ -84,6 +88,12 @@ vi.mock('expo-file-system', () => {
       return native.directories.has(this.uri);
     }
 
+    create(options: { intermediates: boolean; idempotent: boolean }) {
+      if (this.exists && !options.idempotent) throw new Error('already exists');
+      native.directoryCreate(options);
+      native.directories.add(this.uri);
+    }
+
     list() {
       return [...native.files.keys()]
         .filter((uri) => uri.startsWith(`${this.uri}/`))
@@ -115,6 +125,7 @@ afterEach(() => {
   fetched.mockReset();
   native.available.mockReset();
   native.create.mockReset();
+  native.directoryCreate.mockReset();
   native.delete.mockReset();
   native.share.mockReset();
   native.write.mockReset();
@@ -149,6 +160,7 @@ describe('media download preparation', () => {
     expect(fetched.mock.calls[0]?.[1]?.headers).toMatchObject({
       Cookie: 'fs_session=not-for-a-file',
     });
+    expect(native.directoryCreate).toHaveBeenCalledWith({ intermediates: true, idempotent: true });
     expect(native.create).toHaveBeenCalledWith({ overwrite: false });
     expect(native.write).toHaveBeenCalledOnce();
     const [bytes, options] = native.write.mock.calls[0] ?? [];
