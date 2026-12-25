@@ -18,6 +18,7 @@ const UNITS_TABS = [
   { value: UNIT_GROUPS, label: () => m.shell_nav_unit_groups() },
   { value: UNIT_VIEWS, label: () => m.shell_nav_unit_views() },
 ];
+const DRIVER_GROUPS = '/objects/drivers/groups';
 const ZONES = '/objects/zones';
 const ZONE_GROUPS = '/objects/zones/groups';
 const TACHO = '/objects/tacho';
@@ -48,6 +49,15 @@ export function ObjectsShell({ me }: { me: Me }) {
       value={tacho.value}
       onChange={(to) => go(to)}
       options={TACHO_TABS.map((tab) => ({ value: tab.value, label: tab.label() }))}
+    />
+  ) : path.startsWith('/objects/drivers') ? (
+    <Segmented<string>
+      value={path.startsWith(DRIVER_GROUPS) ? DRIVER_GROUPS : '/objects/drivers'}
+      onChange={(to) => go(to)}
+      options={[
+        { value: '/objects/drivers', label: m.shell_nav_drivers() },
+        { value: DRIVER_GROUPS, label: m.driverGroups_tab_groups() },
+      ]}
     />
   ) : path.startsWith(ZONES) ? (
     <Segmented<string>

@@ -14,6 +14,7 @@ import type { Unit, Zone } from '@/api/schema';
 import { placed as hasFix, UNIT_STATUS } from '@/domain/meta';
 import { FIXED, toneColor, useTheme } from '@/theme';
 import { Frame } from './frame';
+import { type MarkerCollection, resolveMarkerPress } from './port';
 import { ZoneLayer } from './zones';
 
 const DOTS = 'fleet-dots';
@@ -50,7 +51,7 @@ export function FleetMap({
   const placed = useMemo(() => units.filter(hasFix), [units]);
   const many = placed.length > 1;
 
-  const data = useMemo<GeoJSON.FeatureCollection>(
+  const data = useMemo<MarkerCollection>(
     () => ({
       type: 'FeatureCollection',
       features: placed.map((unit) => ({
@@ -83,13 +84,18 @@ export function FleetMap({
       ],
       { layers: [CLUSTERS, DOTS] },
     );
-    const hit = found?.[0]?.properties;
-    if (typeof hit?.cluster_id === 'number') {
-      const zoom = await source.current?.getClusterExpansionZoom(hit.cluster_id);
-      camera.current?.easeTo({ center: lngLat, zoom: zoom ?? SPREAD_ZOOM, duration: 350 });
+    const press = await resolveMarkerPress(lngLat, found ?? [], async (clusterId) =>
+      source.current?.getClusterExpansionZoom(clusterId),
+    );
+    if (press.kind === 'cluster') {
+      camera.current?.easeTo({
+        center: press.coordinate,
+        zoom: press.zoom ?? SPREAD_ZOOM,
+        duration: 350,
+      });
       return;
     }
-    if (typeof hit?.id === 'string') onSelect?.(hit.id);
+    if (press.kind === 'marker') onSelect?.(press.id);
   };
 
   // Most of a cluster moving rings it green; otherwise the blue of a fleet parked.

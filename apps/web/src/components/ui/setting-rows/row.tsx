@@ -110,11 +110,13 @@ export function RowGroup({ title, children }: { title: string; children: ReactNo
 export function RowSection({
   title,
   action,
+  titleClassName,
   lead,
   children,
 }: {
   title: string;
   action?: ReactNode;
+  titleClassName?: string;
   lead?: ReactNode;
   children: ReactNode;
 }) {
@@ -123,7 +125,9 @@ export function RowSection({
   if (flat)
     return (
       <section className="grid grid-cols-[minmax(0,1fr)]">
-        {title === heading ? null : <CardHead title={title} action={action} />}
+        {title === heading ? null : (
+          <CardHead title={title} action={action} titleClassName={titleClassName} />
+        )}
         {lead}
         <div className="grid grid-cols-[minmax(0,1fr)]">
           <InSection.Provider value>{children}</InSection.Provider>
