@@ -36,9 +36,19 @@ describe('camera draft updates', () => {
     expect(cameraPatch(changed)).not.toHaveProperty('vin');
   });
 
-  it.each([null, 1, 16, 4])('retains channel preferences when selecting count %s', (count) => {
-    expect(chooseCamera(draft(), count)).toEqual({ count, channels: draft().channels });
-  });
+  it.each(Array.from({ length: 16 }, (_, at) => at + 1))(
+    'creates every default channel when a no-camera unit chooses %s',
+    (count) => {
+      const original = { count: null, channels: [] };
+      const chosen = chooseCamera(original, count);
+      expect(chosen.count).toBe(count);
+      expect(chosen.channels).toHaveLength(count);
+      expect(chosen.channels).toEqual(
+        Array.from({ length: count }, (_, at) => ({ name: `Channel ${at + 1}`, on: true })),
+      );
+      expect(original).toEqual({ count: null, channels: [] });
+    },
+  );
 });
 
 describe('camera save answer', () => {
@@ -60,6 +70,28 @@ describe('camera save answer', () => {
     expect(send.mock.calls[0]?.[0].body).toEqual({
       cameraChannels: count,
       channels: draft().channels,
+    });
+  });
+
+  it('sends valid ordered defaults when a no-camera unit becomes a 16-channel camera', async () => {
+    const chosen = chooseCamera({ count: null, channels: [] }, 16);
+    const send = vi.fn().mockResolvedValue({ ...answer, cameraChannels: 16 });
+    await saveCamera('fixture-1', chosen, send);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: 'fixture-1' },
+      body: { cameraChannels: 16, channels: chosen.channels },
+    });
+    expect(send.mock.calls[0]?.[0].body.channels).toHaveLength(16);
+  });
+
+  it('omits only an empty channel list when a no-camera unit stays that way', async () => {
+    const empty = { count: null, channels: [] };
+    expect(cameraPatch(empty)).toEqual({ cameraChannels: null });
+    const send = vi.fn().mockResolvedValue({ ...answer, cameraChannels: null, channels: [] });
+    expect(await saveCamera('fixture-1', empty, send)).toEqual(empty);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: 'fixture-1' },
+      body: { cameraChannels: null },
     });
   });
 

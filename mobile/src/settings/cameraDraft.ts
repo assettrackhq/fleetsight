@@ -12,7 +12,8 @@ export const cameraDraft = (unit: Pick<Unit, 'cameraChannels' | 'channels'>): Ca
 });
 
 export function cameraPatch({ count, channels }: CameraDraft): UnitPatch {
-  return { channels, cameraChannels: count };
+  // A unit with no camera has no list to replace; installed servers reject an explicitly empty one.
+  return { ...(channels.length > 0 ? { channels } : {}), cameraChannels: count };
 }
 
 export function editCamera(draft: CameraDraft, at: number, change: Partial<Channel>): CameraDraft {
@@ -25,8 +26,12 @@ export function editCamera(draft: CameraDraft, at: number, change: Partial<Chann
 }
 
 export const chooseCamera = (draft: CameraDraft, count: number | null): CameraDraft => ({
-  ...draft,
   count,
+  channels:
+    count !== null && draft.channels.length === 0
+      ? // Match channelsOf: defaults are enabled and numbered, never an invalid empty camera list.
+        Array.from({ length: count }, (_, at) => ({ name: `Channel ${at + 1}`, on: true }))
+      : draft.channels,
 });
 
 /** A failed send has no answer to apply; the caller retains its unmodified draft and error. */
