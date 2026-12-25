@@ -87,6 +87,7 @@ vi.mock('@/media', () => ({
   usePullClip: () => ({ pull: vi.fn(), asked: false, error: null }),
   useShareLink: () => ({ share: vi.fn(), error: null }),
 }));
+vi.mock('@/ui/event', () => ({ Thread: () => null }));
 vi.mock('@/flows/access', () => ({ RequireAction: ({ children }: Children) => children }));
 vi.mock('@/flows/go', () => ({ go: () => vi.fn() }));
 vi.mock('@/flows/review', () => ({

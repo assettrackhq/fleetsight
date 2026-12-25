@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { View } from 'react-native';
-import type { Comment, EventCard } from '@/api/schema';
+import type { EventCard } from '@/api/schema';
 import { CARD_STATUS, eventIcon, eventLabel, eventTone } from '@/domain/meta';
 import { time } from '@/lib/format';
 import { GUTTER, SPACE } from '@/theme';
@@ -42,6 +42,13 @@ export const EventRow = memo(function EventRow({
 });
 
 /** What people have said on a card, oldest first, and the field to add to it. */
+export type ThreadEntry = {
+  id: string;
+  authorName: string;
+  body: string;
+  at: string;
+};
+
 export function Thread({
   zone,
   entries,
@@ -49,14 +56,16 @@ export function Thread({
   onDraft,
   onPost,
   busy,
+  canWrite = true,
   error,
 }: {
   zone?: string;
-  entries: Comment[];
+  entries: ThreadEntry[];
   draft: string;
   onDraft: (text: string) => void;
   onPost: () => void;
   busy: boolean;
+  canWrite?: boolean;
   error: string | null;
 }) {
   return (
@@ -83,18 +92,26 @@ export function Thread({
           </Card>
         ))
       )}
-      <View style={{ gap: SPACE.md, marginTop: SPACE.sm }}>
-        <Field
-          label="Say something"
-          value={draft}
-          onChangeText={onDraft}
-          placeholder="What you saw in the clip"
-          autoCapitalize="sentences"
-          multiline
-        />
-        <Refusal>{error}</Refusal>
-        <Button label="Post" kind="tinted" onPress={onPost} busy={busy} disabled={!draft.trim()} />
-      </View>
+      {canWrite ? (
+        <View style={{ gap: SPACE.md, marginTop: SPACE.sm }}>
+          <Field
+            label="Say something"
+            value={draft}
+            onChangeText={onDraft}
+            placeholder="What you saw in the clip"
+            autoCapitalize="sentences"
+            multiline
+          />
+          <Refusal>{error}</Refusal>
+          <Button
+            label="Post"
+            kind="tinted"
+            onPress={onPost}
+            busy={busy}
+            disabled={!draft.trim()}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
