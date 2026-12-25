@@ -220,6 +220,7 @@ describe('trip screen', () => {
         params: { id: 'unit-1' },
         query: { day: '2026-03-29' },
         skip: false,
+        trackLifecycle: true,
       },
     });
     expect(probe.loads).toContainEqual({

@@ -35,6 +35,7 @@ export default function TripScreen() {
     params: { id },
     query: { day },
     skip: !day,
+    trackLifecycle: true,
   });
   const thread = useLoad('/v1/vehicles/{id}/trips/thread', {
     params: { id },

@@ -1,7 +1,7 @@
 // A day-specific read must not put a successful prior key under the newly selected day's heading.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLoad } from '@/api/hooks';
+import { useLoad, usePoll } from '@/api/hooks';
 
 const requests = vi.hoisted(() => vi.fn());
 const lost = vi.hoisted(() => vi.fn());
@@ -33,12 +33,14 @@ let current: {
   generation: () => number;
   reload: () => void;
 } | null = null;
+let pollingRenders = 0;
 
 function Harness({ day, reset }: { day: string; reset: boolean }) {
   const read = useLoad('/v1/vehicles/{id}/trips', {
     params: { id: 'unit-1' },
     query: { day },
     resetOnKeyChange: reset,
+    trackLifecycle: true,
   });
   current = {
     data: read.data,
@@ -48,6 +50,17 @@ function Harness({ day, reset }: { day: string; reset: boolean }) {
     generation: read.generation,
     reload: read.reload,
   };
+  return null;
+}
+
+function PollingHarness() {
+  const read = usePoll('/v1/vehicles/{id}/trips', {
+    params: { id: 'unit-1' },
+    query: { day: '2026-03-29' },
+    every: 1000,
+  });
+  current = { ...read };
+  pollingRenders += 1;
   return null;
 }
 
@@ -89,6 +102,7 @@ beforeEach(() => {
   );
   replies.clear();
   current = null;
+  pollingRenders = 0;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 });
 
@@ -137,5 +151,51 @@ describe('key-specific trip reads', () => {
     expect(current?.error).not.toBe('Request aborted');
     expect(current?.data).toEqual(answer);
     await act(async () => screen.unmount());
+  });
+});
+
+describe('ordinary polling', () => {
+  it('does not rerender for an unchanged real usePoll answer', async () => {
+    vi.useFakeTimers();
+    let screen: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        screen = create(<PollingHarness />);
+      });
+      const answer = { trips: [{ begin: '2026-03-28T22:45:00.000Z' }] };
+      await act(async () => replies.get('2026-03-29')?.resolve(answer));
+      expect(pollingRenders).toBe(2);
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      await act(async () =>
+        replies.get('2026-03-29')?.resolve({ trips: [{ begin: '2026-03-28T22:45:00.000Z' }] }),
+      );
+      expect({
+        pollingRenders,
+        calls: requests.mock.calls.length,
+        generation: current?.generation(),
+        revision: current?.revision,
+        data: current?.data,
+        pending: current?.pending,
+        error: current?.error,
+      }).toEqual({
+        pollingRenders: 2,
+        calls: 2,
+        generation: 0,
+        revision: 0,
+        data: { trips: [{ begin: '2026-03-28T22:45:00.000Z' }] },
+        pending: false,
+        error: null,
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      await act(async () => replies.get('2026-03-29')?.resolve({ trips: [{ begin: 'changed' }] }));
+      expect(pollingRenders).toBe(3);
+      await act(async () => screen?.unmount());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
