@@ -68,6 +68,8 @@ export interface ListRowProps {
   /** The row the rest of the screen is currently about, which iOS leaves filled. */
   selected?: boolean;
   lines?: number;
+  /** Saved prose is present in full, not a summary cut off by the row. */
+  untruncated?: boolean;
   /** Work under way, 0 to 1: a thin bar under the subtitle, as Files shows a download. */
   progress?: number;
 }
@@ -91,6 +93,7 @@ export function ListRow({
   chevron,
   selected,
   lines = 1,
+  untruncated = false,
   progress,
 }: ListRowProps) {
   const { c } = useTheme();
@@ -108,7 +111,12 @@ export function ListRow({
     >
       {icon ? <Badge name={icon} tone={iconTone} /> : leading}
       <View style={{ flex: 1, gap: 1 }}>
-        <Txt face="body" tone={tone} weight={selected ? '600' : undefined} numberOfLines={lines}>
+        <Txt
+          face="body"
+          tone={tone}
+          weight={selected ? '600' : undefined}
+          numberOfLines={untruncated ? undefined : lines}
+        >
           {title}
         </Txt>
         {subtitle ? (

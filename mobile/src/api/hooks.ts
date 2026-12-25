@@ -20,6 +20,10 @@ export interface Load<T> {
    * not landed. `data` is kept meanwhile, so a screen that must not show it asks for this.
    */
   pending: boolean;
+  /** Start generation of the latest completed read when trackLifecycle is enabled; otherwise zero. */
+  revision: number;
+  /** Synchronous read-start snapshot with trackLifecycle enabled; otherwise zero. */
+  generation: () => number;
   reload: () => void;
 }
 
@@ -28,6 +32,10 @@ export interface LoadOptions<P extends Readable> extends Options<P, 'get'> {
   every?: number | ((held: Answer<P, 'get'> | null) => number | undefined);
   /** A read that is not wanted yet, such as one waiting for a day to be picked. */
   skip?: boolean;
+  /** Track read starts and completions for acknowledgement ordering; unchanged polls stay render-free. */
+  trackLifecycle?: boolean;
+  /** A screen that cannot show the previous request's answer asks for a clean key transition. */
+  resetOnKeyChange?: boolean;
 }
 
 /**
@@ -70,7 +78,16 @@ export function useLoad<P extends Readable>(
   const [turn, setTurn] = useState(0);
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const generation = useRef(0);
+  const held = useRef<Answer<P, 'get'> | null>(null);
+  const failed = useRef(false);
+  // Accepted completion is synchronous too: React's answered state may settle a render later.
+  const completed = useRef<string | null>(null);
+  const owned = useRef<string | null>(null);
   const { skip } = options;
+  const resetOnKeyChange = options.resetOnKeyChange === true;
+  const trackLifecycle = options.trackLifecycle === true;
   const every = typeof options.every === 'function' ? options.every(data) : options.every;
   const watching = useWatching();
   // The request is described afresh on every render; only its text decides whether to read again.
@@ -79,10 +96,22 @@ export function useLoad<P extends Readable>(
   const key = `${path}|${shape}`;
   const asked = useRef(options);
   asked.current = options;
+  held.current = data;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: bumping turn is what reload() does
   useEffect(() => {
+    // Focus and reload leave the same request's answer alone. An actual key change owns nothing.
+    if (resetOnKeyChange && owned.current !== null && owned.current !== key) {
+      setData(null);
+      setError(null);
+      setCause(null);
+      failed.current = false;
+      completed.current = null;
+      owned.current = null;
+      setAnswered(null);
+    }
     if (skip || !base || !watching) return;
+    owned.current = key;
     let inflight: AbortController | null = null;
     // `fresh` is somebody waiting for this landing, such as a pull-to-refresh spinner: its answer
     // replaces the held object even when equal, so the wait has a change to end on.
@@ -91,22 +120,41 @@ export function useLoad<P extends Readable>(
       // answer cannot land over a newer one.
       inflight?.abort();
       const mine = new AbortController();
+      const begun = trackLifecycle ? ++generation.current : 0;
       inflight = mine;
       try {
         const { params, query } = asked.current;
         const answer = await call(base, 'get', path, { params, query, signal: mine.signal });
         if (mine.signal.aborted) return;
+        // An ordinary clean equal poll returns before any state setter only after this key has
+        // been answered. A matching recovery success still clears a previous poll failure.
+        if (
+          !trackLifecycle &&
+          !fresh &&
+          completed.current === key &&
+          !failed.current &&
+          same(held.current, answer)
+        )
+          return;
+        failed.current = false;
         // An equal poll answer is the same screen: keeping the held object spares every list and
         // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
+        if (trackLifecycle) setRevision(begun);
         setError(null);
         setCause(null);
+        owned.current = key;
+        completed.current = key;
         setAnswered(key);
       } catch (reason) {
         if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
+        failed.current = true;
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
+        if (trackLifecycle) setRevision(begun);
+        owned.current = key;
+        completed.current = key;
         setAnswered(key);
       }
     };
@@ -116,7 +164,7 @@ export function useLoad<P extends Readable>(
       inflight?.abort();
       if (timer) clearInterval(timer);
     };
-  }, [base, path, shape, key, every, skip, turn, lost, watching]);
+  }, [base, path, shape, key, every, skip, turn, lost, watching, resetOnKeyChange]);
 
   return {
     data,
@@ -124,6 +172,8 @@ export function useLoad<P extends Readable>(
     cause,
     loading: data === null && error === null && !skip,
     pending: !skip && answered !== key,
+    revision,
+    generation: useCallback(() => generation.current, []),
     reload: useCallback(() => setTurn((n) => n + 1), []),
   };
 }

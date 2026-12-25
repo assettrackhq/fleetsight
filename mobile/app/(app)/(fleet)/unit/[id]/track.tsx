@@ -1,7 +1,7 @@
-// A day of one unit, and the trips it is made of. Picking a trip narrows the line to it; the
-// line is asked for by window, so the whole day is the window with no trip picked.
+// A local day of one unit. Each trip opens its own begin-addressed detail; the map holds the
+// whole day's exact returned positions until replay owns a moving cursor.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLoad } from '@/api/hooks';
 import type { Measurement, Trip } from '@/api/schema';
@@ -11,30 +11,25 @@ import { placed } from '@/domain/meta';
 import { dayChoices, dayStamp, dayWindow, distance, duration, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { dayParam } from '@/navigation/params';
+import { goTrip } from '@/navigation/routes';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
 
 /**
- * The day as the window the track route takes, in the reader's zone. The route's `to` is
- * inclusive, so the window ends a millisecond before the next midnight, whatever the day's length.
+ * The day as the inclusive track window in the reader's zone, whatever the day's DST length.
  */
-const windowOf = (day: string, trip: Trip | null, zone?: string): { from: string; to: string } => {
-  if (trip) return { from: trip.begin, to: trip.end };
-  return dayWindow(day, zone);
-};
+const windowOf = (day: string, zone?: string): { from: string; to: string } => dayWindow(day, zone);
 
 const TripRow = memo(function TripRow({
   trip,
   units,
   zone,
-  chosen,
-  onSelect,
+  onOpen,
 }: {
   trip: Trip;
   units: Measurement;
   zone?: string;
-  chosen: boolean;
-  onSelect: (id: string) => void;
+  onOpen: (begin: string) => void;
 }) {
   return (
     <ListRow
@@ -55,9 +50,7 @@ const TripRow = memo(function TripRow({
           </Txt>
         </View>
       }
-      selected={chosen}
-      chevron={false}
-      onPress={() => onSelect(trip.id)}
+      onPress={() => onOpen(trip.begin)}
     />
   );
 });
@@ -76,22 +69,23 @@ export default function Track() {
     today,
   );
   const [day, setDay] = useState(selected);
-  const [tripId, setTripId] = useState<string | null>(null);
   // A cold link restores its local-day window; an omitted or unknown day keeps today's default.
   useEffect(() => {
     setDay(selected);
     if (linkedDay !== selected) router.setParams({ day: selected });
-    setTripId(null);
   }, [selected, linkedDay]);
-  const toggle = useCallback(
-    (picked: string) => setTripId((held) => (held === picked ? null : picked)),
-    [],
-  );
 
-  const trips = useLoad('/v1/vehicles/{id}/trips', { params: { id }, query: { day } });
-  const chosen = trips.data?.trips.find((trip) => trip.id === tripId) ?? null;
-  const span = useMemo(() => windowOf(day, chosen, zone), [day, chosen, zone]);
-  const track = useLoad('/v1/vehicles/{id}/track', { params: { id }, query: span });
+  const trips = useLoad('/v1/vehicles/{id}/trips', {
+    params: { id },
+    query: { day },
+    resetOnKeyChange: true,
+  });
+  const span = useMemo(() => windowOf(day, zone), [day, zone]);
+  const track = useLoad('/v1/vehicles/{id}/track', {
+    params: { id },
+    query: span,
+    resetOnKeyChange: true,
+  });
   const unit = useLoad('/v1/vehicles/{id}', { params: { id } });
   // A day with no driving still has a place: where the unit stands, not the map's opening view.
   const here =
@@ -99,7 +93,7 @@ export default function Track() {
       ? { lat: unit.data.position.latitude, lon: unit.data.position.longitude }
       : null;
 
-  const list = trips.data?.trips ?? [];
+  const list = trips.pending ? [] : (trips.data?.trips ?? []);
   const driven = list.reduce((sum, trip) => sum + trip.distanceKm, 0);
   const idle = list.reduce((sum, trip) => sum + trip.idleMs, 0);
 
@@ -108,7 +102,10 @@ export default function Track() {
       {/* The chips name the day; a title would repeat them over the map's street names. */}
       <Stack.Screen options={{ title: 'Route', headerTitle: '' }} />
       <View style={{ height: 280 }}>
-        <TrackMap points={track.data?.points ?? []} pin={list.length ? null : here} />
+        <TrackMap
+          points={track.pending ? [] : (track.data?.points ?? [])}
+          pin={list.length ? null : here}
+        />
       </View>
       <View style={{ paddingVertical: SPACE.md }}>
         <Chips
@@ -119,7 +116,6 @@ export default function Track() {
             const next = picked ?? today;
             setDay(next);
             router.setParams({ day: next });
-            setTripId(null);
           }}
         />
       </View>
@@ -127,27 +123,24 @@ export default function Track() {
         contentContainerStyle={{ paddingBottom: GUTTER, gap: SPACE.md }}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <Refusal inset>{trips.error ?? track.error}</Refusal>
+        <Refusal inset>{trips.error}</Refusal>
+        <Refusal inset>{track.error}</Refusal>
         {trips.pending ? (
           <Busy label="Asking the install for the day…" />
+        ) : !trips.data && trips.error ? (
+          <Empty icon="map">This day could not be read. Reconnect and try again.</Empty>
         ) : list.length === 0 ? (
           <Empty icon="map">It did not move on this day.</Empty>
         ) : (
           <>
-            <Group
-              title={`${list.length} ${list.length === 1 ? 'trip' : 'trips'}`}
-              note={
-                tripId ? 'Tapping the trip again puts the whole day back on the map.' : undefined
-              }
-            >
+            <Group title={`${list.length} ${list.length === 1 ? 'trip' : 'trips'}`}>
               {list.map((trip) => (
                 <TripRow
-                  key={trip.id}
+                  key={trip.begin}
                   trip={trip}
                   units={units}
                   zone={zone}
-                  chosen={trip.id === tripId}
-                  onSelect={toggle}
+                  onOpen={(begin) => router.push(goTrip(id, day, begin))}
                 />
               ))}
             </Group>
