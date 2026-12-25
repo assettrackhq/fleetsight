@@ -14,6 +14,7 @@ export function dropFiringsBefore(cut: Date): Promise<number> {
   const start = alertFiring;
   /// A later start at a re-paired end's onset proves that an older start shares its completed
   /// episode. The reconnecting start must name the same zone; null matches only another null.
+  /// Whole-second Math.round loses up to half a second, inclusively, from the recorded onset.
   const samePair = sql`(
     (
       e.trigger ? 'reason'
@@ -24,14 +25,14 @@ export function dropFiringsBefore(cut: Date): Promise<number> {
       not (e.trigger ? 'reason')
       and (
         e.trigger ->> 'duration' is null
-        or ${start.at} >= e.at - ((e.trigger ->> 'duration')::double precision * interval '1 second')
+        or abs(extract(epoch from (${start.at} - (e.at - ((e.trigger ->> 'duration')::double precision * interval '1 second'))))) <= 0.5
         or exists (
           select 1 from ${alertFiring} as p
           where p.alert_id = ${start.alertId}
             and p.vehicle_id = ${start.vehicleId}
             and p.edge = 'start'
             and p.at > ${start.at}
-            and p.at = e.at - ((e.trigger ->> 'duration')::double precision * interval '1 second')
+            and abs(extract(epoch from (p.at - (e.at - ((e.trigger ->> 'duration')::double precision * interval '1 second'))))) <= 0.5
             and not (p.trigger ? 'reason')
             and (
               (p.trigger ->> 'zoneId' is null and e.trigger ->> 'zoneId' is null)
