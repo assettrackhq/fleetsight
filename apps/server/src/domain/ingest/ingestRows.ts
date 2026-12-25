@@ -261,8 +261,8 @@ export async function writeMedia(
 /**
  * Writes what the batch owes onto its queue row, last in the transaction, and throws
  * `DeletedOrganization` when the organisation is deleted by then. The rows written before hold the
- * organisation through their foreign key, so a deletion is either committed and seen here, or waits
- * for this commit.
+ * organisation through their foreign key, and a deletion takes its row `FOR UPDATE` first, so it is
+ * either committed and seen here, or waits for this commit.
  */
 export async function keepOwed(tx: Tx, seq: number, owed: Owed): Promise<void> {
   const [row] = await tx

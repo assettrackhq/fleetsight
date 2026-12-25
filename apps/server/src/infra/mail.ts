@@ -68,22 +68,22 @@ export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutc
       attempted: false,
       detail: 'Mail is not configured. Set the relay and sender settings.',
     };
-  const all = Array.isArray(letter.to) ? letter.to : [letter.to];
-  const open = await Promise.all(all.map(room));
-  const to = all.filter((_, i) => open[i]);
-  if (to.length === 0)
-    return {
-      sent: false,
-      attempted: false,
-      detail:
-        'The existing mail rate limit suppressed this delivery. Retry after the limit window.',
-    };
   try {
     if (await organizationDeleted())
       return {
         sent: false,
         attempted: false,
         detail: 'The organization is deleted. Retry after it is restored.',
+      };
+    const all = Array.isArray(letter.to) ? letter.to : [letter.to];
+    const open = await Promise.all(all.map(room));
+    const to = all.filter((_, i) => open[i]);
+    if (to.length === 0)
+      return {
+        sent: false,
+        attempted: false,
+        detail:
+          'The existing mail rate limit suppressed this delivery. Retry after the limit window.',
       };
     const { subject, text, html } = letter;
     await transport().sendMail({

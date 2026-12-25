@@ -115,3 +115,13 @@ it('stops the reminders with the deletion, also between two letters of one sweep
   relay.onSend = () => mark(new Date());
   expect(await run('tacho-due')).toHaveLength(1);
 });
+
+it('spends none of an address on letters a deletion holds back', async () => {
+  const { limits } = await import('../config/limits.js');
+  const { sendMail } = await import('../infra/mail.js');
+  const letter = { to: 'held@example.test', subject: 'x', text: 'x' };
+  await mark(new Date());
+  for (let n = 0; n <= limits.mail.perAddress; n += 1) expect(await sendMail(letter)).toBe(false);
+  await mark(null);
+  expect(await sendMail(letter)).toBe(true);
+});
