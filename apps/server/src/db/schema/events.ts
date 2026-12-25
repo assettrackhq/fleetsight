@@ -1,4 +1,5 @@
 import { CARD_STATUS, EVENT_COMMENT_KINDS, WEATHER_SOURCES } from '@routly/contract';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   doublePrecision,
@@ -81,6 +82,11 @@ export const event = pgTable(
     index('event_type').on(t.orgId, t.type),
     /// The board's own query: one person's open cards, newest first.
     index('event_assignee').on(t.assigneeId, t.reviewStatus, t.occurredAt),
+    /// Canonical N9M sensor pages walk one unit in either direction, including an exact event
+    /// cursor at a millisecond shared with telemetry or another event.
+    index('event_n9m_sensor_read')
+      .on(t.orgId, t.ident, t.occurredAt, sql`${t.id} collate "C"`)
+      .where(sql`${t.source} = 'n9m/105' and ${t.detail} ->> 'alarm.type' = '105'`),
     byOrg('event', t),
   ],
 );

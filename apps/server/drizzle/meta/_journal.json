@@ -442,6 +442,13 @@
       "when": 1798171318739,
       "tag": "0062_next_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798182967134,
+      "tag": "0063_free_gateway",
+      "breakpoints": true
     }
   ]
 }

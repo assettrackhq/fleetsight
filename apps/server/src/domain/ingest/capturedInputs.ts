@@ -1,6 +1,6 @@
 // Alarm 105's signed detail is event evidence, never a telemetry position or a missing fix.
 
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
@@ -85,14 +85,78 @@ export async function lastCaptured(
   return new Map(rows.map((r) => [r.key, r.value]));
 }
 
+type PageKind =
+  | 'backward'
+  | 'backwardCursor'
+  | 'forwardCursor'
+  | 'forwardExclusive'
+  | 'forwardInclusive';
+
+interface Asked {
+  i: number;
+  ident: string;
+  org: string;
+  from: string;
+  to: string;
+  received: string;
+  limit: number;
+  cursor_id: string;
+}
+
+const eventCursor = (before: MomentBound | null | undefined) =>
+  before != null && !(before instanceof Date) && before.captured !== null;
+
+function kindOf(page: CapturedPage): PageKind {
+  if (page.forward !== true) return eventCursor(page.before) ? 'backwardCursor' : 'backward';
+  if (eventCursor(page.before)) return 'forwardCursor';
+  // A telemetry cursor ends before same-time events; only a bare Date excludes the millisecond.
+  if (page.before != null && !(page.before instanceof Date)) return 'forwardInclusive';
+  return page.exclusiveFrom === true ? 'forwardExclusive' : 'forwardInclusive';
+}
+
+/// One statement per fixed bound/order shape, never one per unit. A row-dependent CASE leaves the
+/// planner with a filter and CASE ordering; these categories expose the timestamp or (at,id) range
+/// directly to the partial (org,ident,occurred_at,id) index.
+async function readPageGroup(kind: PageKind, pages: Asked[]): Promise<Row[]> {
+  const range: Record<PageKind, SQL> = {
+    backward: sql`e.occurred_at >= w.from and e.occurred_at < w.to`,
+    backwardCursor: sql`e.occurred_at >= w.from
+      and (e.occurred_at, e.id collate "C") < (w.to, w.cursor_id)`,
+    forwardCursor: sql`(e.occurred_at, e.id collate "C") > (w.from, w.cursor_id)
+      and e.occurred_at <= w.to`,
+    forwardExclusive: sql`e.occurred_at > w.from and e.occurred_at <= w.to`,
+    forwardInclusive: sql`e.occurred_at >= w.from and e.occurred_at <= w.to`,
+  };
+  const backward = kind.startsWith('backward');
+  return rowsOf<Row>(sql`
+    select w.i, c.id, c.at, c."receivedAt", c.detail
+    from jsonb_to_recordset(${JSON.stringify(pages)}::jsonb)
+      as w(i integer, ident text, org text, "from" timestamptz, "to" timestamptz,
+           received timestamptz, "limit" integer, cursor_id text)
+    cross join lateral (
+      select e.id, e.occurred_at as at, e.received_at as "receivedAt", e.detail
+      from event e
+      where e.ident = w.ident and e.org_id = w.org and e.source = 'n9m/105'
+        and e.detail ->> 'alarm.type' = '105'
+        and ${range[kind]}
+        and e.received_at <= w.received
+      order by ${
+        backward
+          ? sql`e.occurred_at desc, e.id collate "C" desc`
+          : sql`e.occurred_at, e.id collate "C"`
+      }
+      limit w."limit") c
+    order by w.i, c.at, c.id collate "C"`);
+}
+
 export async function capturedInputs(pages: CapturedPage[]): Promise<Map<string, CapturedInput[]>> {
   const out = new Map<string, CapturedInput[]>();
   if (pages.every((p) => p.keys?.length === 0)) return out;
-  const asked = pages.map((p, i) => {
+  const groups = new Map<PageKind, Asked[]>();
+  pages.forEach((p, i) => {
     const at = p.before instanceof Date ? p.before : (p.before?.at ?? null);
-    const eventCursor =
-      p.before != null && !(p.before instanceof Date) && p.before.captured !== null;
-    return {
+    const kind = kindOf(p);
+    const asked: Asked = {
       i,
       ident: p.ident,
       org: currentOrg(),
@@ -100,46 +164,21 @@ export async function capturedInputs(pages: CapturedPage[]): Promise<Map<string,
       to: p.forward === true ? p.to.toISOString() : (at?.toISOString() ?? 'infinity'),
       received: (p.receivedBefore ?? new Date()).toISOString(),
       limit: p.limit ?? limits.sensors.evaluateMessages,
-      forward: p.forward === true,
-      exclusive_from: p.exclusiveFrom === true,
-      composite: p.before != null && !(p.before instanceof Date),
-      event_cursor: eventCursor,
       cursor_id:
         p.before != null && !(p.before instanceof Date) && p.before.captured !== null
           ? p.before.id
           : '',
     };
+    groups.set(kind, [...(groups.get(kind) ?? []), asked]);
   });
-  const rows = await rowsOf<Row>(sql`
-    select w.i, c.id, c.at, c."receivedAt", c.detail
-    from jsonb_to_recordset(${JSON.stringify(asked)}::jsonb)
-      as w(i integer, ident text, org text, "from" timestamptz, "to" timestamptz,
-           received timestamptz, "limit" integer, forward boolean, exclusive_from boolean,
-           composite boolean, event_cursor boolean, cursor_id text)
-    cross join lateral (
-      select e.id, e.occurred_at as at, e.received_at as "receivedAt", e.detail
-      from event e
-      where e.ident = w.ident and e.org_id = w.org and e.source = 'n9m/105'
-        and e.detail ->> 'alarm.type' = '105'
-        and (case
-          when w.forward and w.composite and w.event_cursor
-            then e.occurred_at > w.from or (e.occurred_at = w.from and e.id collate "C" > w.cursor_id)
-          when w.forward and w.composite then e.occurred_at >= w.from
-          when w.exclusive_from then e.occurred_at > w.from
-          else e.occurred_at >= w.from end)
-        and (case
-          when not w.forward and w.composite and w.event_cursor
-            then e.occurred_at < w.to or (e.occurred_at = w.to and e.id collate "C" < w.cursor_id)
-          when not w.forward and w.composite then e.occurred_at < w.to
-          when not w.forward then e.occurred_at < w.to
-          else e.occurred_at <= w.to end)
-        and e.received_at <= w.received
-      order by case when w.forward then e.occurred_at end,
-        case when w.forward then e.id collate "C" end,
-        case when not w.forward then e.occurred_at end desc,
-        case when not w.forward then e.id collate "C" end desc
-      limit w."limit") c
-    order by w.i, c.at, c.id collate "C"`);
+  const rows = (await Promise.all([...groups].map(([kind, group]) => readPageGroup(kind, group))))
+    .flat()
+    .sort(
+      (a, b) =>
+        a.i - b.i ||
+        new Date(a.at).getTime() - new Date(b.at).getTime() ||
+        (a.id === b.id ? 0 : a.id < b.id ? -1 : 1),
+    );
   for (const row of rows) {
     const page = pages[row.i];
     if (!page || typeof row.detail !== 'object' || row.detail === null) continue;

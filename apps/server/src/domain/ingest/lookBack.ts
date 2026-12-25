@@ -41,7 +41,7 @@ export type PageReader = (
   fixed?: boolean,
 ) => Promise<Map<string, Moment[]>>;
 
-/// One statement for every unit: a lateral walk along the primary key (ident, at) per unit, then
+/// One statement per bound shape: a lateral walk along the primary key (ident, at) per unit, then
 /// the key set of each row found by param_keys' primary key. Backward it answers newest first,
 /// forward oldest first. With `fixed` the walk is along `telemetry_fixed` instead.
 export async function readRows(
@@ -50,21 +50,42 @@ export async function readRows(
   forward: boolean,
   fixed = false,
 ): Promise<Map<string, MessageRow[]>> {
+  const groups = forward
+    ? [{ units, inclusive: false }]
+    : [
+        { units: units.filter((u) => u.inclusive !== true), inclusive: false },
+        { units: units.filter((u) => u.inclusive === true), inclusive: true },
+      ].filter((group) => group.units.length > 0);
+  const out = new Map<string, MessageRow[]>();
+  for (const group of groups) {
+    const rows = await readRowsGroup(group.units, size, forward, fixed, group.inclusive);
+    for (const [ident, page] of rows) out.set(ident, [...(out.get(ident) ?? []), ...page]);
+  }
+  for (const rows of out.values())
+    rows.sort((a, b) => (a.at.getTime() - b.at.getTime()) * (forward ? 1 : -1));
+  return out;
+}
+
+async function readRowsGroup(
+  units: { ident: string; bound: Date | null }[],
+  size: number,
+  forward: boolean,
+  fixed: boolean,
+  inclusive: boolean,
+): Promise<Map<string, MessageRow[]>> {
   const open = forward ? '-infinity' : 'infinity';
   const asked = db
     .select({
       ident: sql<string>`u.ident`.as('asked_ident'),
       bound: sql<string>`u.bound`.as('asked_bound'),
-      inclusive: sql<boolean>`u.inclusive`.as('asked_inclusive'),
     })
     .from(
       sql`jsonb_to_recordset(${JSON.stringify(
         units.map((u) => ({
           ident: u.ident,
           bound: u.bound?.toISOString() ?? open,
-          inclusive: u.inclusive === true,
         })),
-      )}::jsonb) as u(ident text, bound timestamptz, inclusive boolean)`,
+      )}::jsonb) as u(ident text, bound timestamptz)`,
     )
     .as('asked');
   const page = db
@@ -79,7 +100,9 @@ export async function readRows(
         // row of the pages before it again.
         forward
           ? sql`${telemetry.at} > ${asked.bound}`
-          : sql`(${telemetry.at} < ${asked.bound} or (${asked.inclusive} and ${telemetry.at} = ${asked.bound}))`,
+          : inclusive
+            ? sql`${telemetry.at} <= ${asked.bound}`
+            : sql`${telemetry.at} < ${asked.bound}`,
       ),
     )
     .orderBy(forward ? asc(telemetry.at) : desc(telemetry.at))
