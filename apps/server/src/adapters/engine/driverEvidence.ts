@@ -2,7 +2,7 @@ import type { AlertUnits } from '@routly/contract';
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import type { AlertRow } from '../../db/schema.js';
 import type { DriverSpan } from '../../domain/drivers/index.js';
-import { driverBoundaryKey, driverEvidenceKey, driverPreviousKey, scopedAlert } from './alerts.js';
+import { driverBoundaryKey, driverEvidenceKey, scopedAlert } from './alerts.js';
 import type { Feeder } from './feed.js';
 
 /// Loaded only after a heard group proves it has a driver-scoped row.
@@ -24,17 +24,17 @@ type Scoped = { history: Span[]; driverIds: Set<string>; groupIds: Set<string> }
 const at = (history: Span[], timestamp: Date) =>
   history.find((one) => one.from <= timestamp.getTime() && timestamp.getTime() < one.to);
 
-const marker = (rule: string, scope: Scoped, timestamp: Date): [string, number] => {
-  const assigned = at(scope.history, timestamp);
-  const match =
-    assigned &&
-    (scope.driverIds.has(assigned.driverId) ||
-      assigned.groupIds.some((id) => scope.groupIds.has(id)));
-  return [driverEvidenceKey(rule), match ? 1 : 0];
-};
-
 const markers = (histories: ReadonlyMap<string, Scoped>, timestamp: Date) =>
-  Object.fromEntries([...histories].map(([rule, scope]) => marker(rule, scope, timestamp)));
+  Object.fromEntries(
+    [...histories].map(([rule, scope]) => {
+      const assigned = at(scope.history, timestamp);
+      const match =
+        assigned &&
+        (scope.driverIds.has(assigned.driverId) ||
+          assigned.groupIds.some((id) => scope.groupIds.has(id)));
+      return [driverEvidenceKey(rule), match ? 1 : 0];
+    }),
+  );
 
 function sample(
   message: NormalizedMessage,
@@ -68,21 +68,13 @@ export function annotateDriverMessages(
       const before = previous.timestamp.getTime();
       const now = message.timestamp.getTime();
       for (const boundary of boundaries) {
-        if (boundary > before && boundary < now) {
-          const beforeMarkers = Object.fromEntries(
-            [...histories].map(([rule, history]) => {
-              const [, value] = marker(rule, history, new Date(before));
-              return [driverPreviousKey(rule), value];
-            }),
-          );
+        if (boundary > before && boundary < now)
           out.push(
             sample(previous, new Date(boundary), {
               ...markers(histories, new Date(boundary)),
-              ...beforeMarkers,
               [driverBoundaryKey]: 1,
             }),
           );
-        }
       }
     }
     out.push(sample(message, message.timestamp, markers(histories, message.timestamp)));

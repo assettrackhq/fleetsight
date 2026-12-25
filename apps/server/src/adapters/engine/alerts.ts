@@ -15,8 +15,7 @@ import { groupIdsOf } from './zones.js';
 export const alertSlug = (id: string) => `alert-${id}`;
 
 export const driverEvidenceKey = (id: string) => `driverScope_${id}`;
-export const driverPreviousKey = (id: string) => `driverPreviousScope_${id}`;
-/// A synthetic boundary must not make real thresholds active for unrelated or incoming scopes.
+/// Only real telemetry can satisfy a threshold; a boundary can still close on membership loss.
 export const driverBoundaryKey = 'driverEvidence.boundary';
 export const hasAlertDriverScope = (
   scope: Partial<Pick<AlertUnits, 'driverIds' | 'driverGroupIds'>>,
@@ -240,11 +239,7 @@ export function alertCalculator(
     selectors: scoped
       ? [
           { type: 'expression' as const, expr: `$${driverEvidenceKey(scopeId)} > 0` },
-          {
-            type: 'expression' as const,
-            expr: `$[${driverBoundaryKey}] != 1 || $${driverPreviousKey(scopeId)} > 0`,
-          },
-          { type: 'expression' as const, expr },
+          { type: 'expression' as const, expr: `$[${driverBoundaryKey}] != 1 && (${expr})` },
           ...schedules,
           ...places,
         ]

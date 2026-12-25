@@ -5,7 +5,14 @@ import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pendingReplays, requestReplay, runReplays } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
-import { alert, alertFiring, driver, driverAssignment, vehicle } from '../../db/schema.js';
+import {
+  type AlertRow,
+  alert,
+  alertFiring,
+  driver,
+  driverAssignment,
+  vehicle,
+} from '../../db/schema.js';
 import { runSweeps } from '../../jobs/intervals.js';
 import { ingestBatch } from '../ingest/ingest.js';
 import { saveAlert, testAlert } from './index.js';
@@ -303,5 +310,166 @@ it.each(['live', 'recompute'] as const)(
         ['end', 100],
       ]);
     }
+  },
+);
+
+const MODES = ['live', 'recompute', 'test'] as const;
+const IMMEDIATE: AlertRow['timing'] = {
+  forAtLeastS: 0,
+  ignoreUnderS: 0,
+  cooldownMin: 0,
+  capPerDay: null,
+} as const;
+
+function handoverBody(
+  id: string,
+  kind: Kind,
+  selection: { driverIds?: string[]; driverGroupIds?: string[] },
+): AlertBody {
+  return {
+    name: 'Driver boundary evidence',
+    level: 'high',
+    actions: [TASK],
+    edges: ['start', 'end'],
+    units: { unitIds: [id], groupIds: [], ...selection },
+    timing: IMMEDIATE,
+    trigger:
+      kind === 'speed'
+        ? { kind: 'speed', test: 'above', above: 80 }
+        : { kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 },
+  };
+}
+
+async function expectModes(
+  id: string,
+  alertId: string,
+  body: AlertBody,
+  mode: Mode,
+  positionsToIngest: IngestPosition[],
+) {
+  vi.setSystemTime(at(210));
+  await ingestBatch({ gateway: 't', sentAt: at(210).toISOString(), positions: positionsToIngest });
+  const expected = [
+    ['start', 70],
+    ['end', 70],
+  ];
+  if (mode !== 'test') expect(await storedFirings(alertId)).toEqual(expected);
+  if (mode === 'recompute') {
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+    await recompute(id);
+    expect(await storedFirings(alertId)).toEqual(expected);
+  } else if (mode === 'test') {
+    const tested = await testAlert(body, id, 1, at(300));
+    if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+    expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+      expected,
+    );
+  }
+}
+
+it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind }))))(
+  '$mode $kind does not revive a driver after an unassigned gap',
+  async ({ mode, kind }) => {
+    const id = `driver-restart-${mode}-${kind}`;
+    const { alertId } = await setup(id, kind, true);
+    await db.delete(driverAssignment).where(eq(driverAssignment.vehicleId, id));
+    await db.update(alert).set({ timing: IMMEDIATE }).where(eq(alert.id, alertId));
+    await db.insert(driverAssignment).values([
+      {
+        id: `${id}-first`,
+        vehicleId: id,
+        driverId: `${id}-driver`,
+        source: 'app',
+        beganAt: at(0),
+        endedAt: at(71),
+      },
+      {
+        id: `${id}-reassigned`,
+        vehicleId: id,
+        driverId: `${id}-driver`,
+        source: 'app',
+        beganAt: at(80),
+        endedAt: at(300),
+      },
+    ]);
+    const body = {
+      ...handoverBody(id, kind, { driverIds: [`${id}-driver`] }),
+      trigger:
+        kind === 'speed'
+          ? ({ kind: 'speed', test: 'above', above: 80 } as const)
+          : ({ kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 } as const),
+    };
+    await expectModes(
+      id,
+      alertId,
+      body,
+      mode,
+      positions(id, kind, [70, 140]).map((position) => ({
+        ...position,
+        'position.speed': position.timestamp === at(70).toISOString() ? 100 : 50,
+        params: {
+          ...position.params,
+          ...(kind === 'sensor'
+            ? { 'io.temperature': position.timestamp === at(70).toISOString() ? 9 : 5 }
+            : {}),
+        },
+      })),
+    );
+  },
+);
+
+it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind }))))(
+  '$mode $kind ends a selected group at the outgoing driver boundary',
+  async ({ mode, kind }) => {
+    const id = `driver-group-${mode}-${kind}`;
+    await setup(id, kind, true);
+    await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
+    const { createDriverGroup } = await import('../drivers/index.js');
+    const group = await createDriverGroup({
+      name: id,
+      driverIds: [`${id}-driver`, `${id}-next`],
+    });
+    await db.delete(driverAssignment).where(eq(driverAssignment.vehicleId, id));
+    await db.insert(driverAssignment).values([
+      {
+        id: `${id}-first`,
+        vehicleId: id,
+        driverId: `${id}-driver`,
+        source: 'app',
+        beganAt: at(0),
+        endedAt: at(71),
+      },
+      {
+        id: `${id}-next`,
+        vehicleId: id,
+        driverId: `${id}-next`,
+        source: 'app',
+        beganAt: at(71),
+        endedAt: at(300),
+      },
+    ]);
+    const body = handoverBody(id, kind, { driverGroupIds: [group.id] });
+    const saved = await saveAlert(body, { id: null, name: 'Tester' }, undefined, 'operator');
+    if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+    await db
+      .update(alert)
+      .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+      .where(eq(alert.id, saved.id));
+    await expectModes(
+      id,
+      saved.id,
+      body,
+      mode,
+      positions(id, kind, [70, 72]).map((position) => ({
+        ...position,
+        'position.speed': position.timestamp === at(70).toISOString() ? 100 : 50,
+        params: {
+          ...position.params,
+          ...(kind === 'sensor'
+            ? { 'io.temperature': position.timestamp === at(70).toISOString() ? 9 : 5 }
+            : {}),
+        },
+      })),
+    );
   },
 );
