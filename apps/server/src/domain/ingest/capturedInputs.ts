@@ -4,6 +4,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
+import { NAMED } from '../core/index.js';
 import type { CompiledSet, Input } from '../sensors/index.js';
 import type { MomentBound } from './along.js';
 
@@ -82,6 +83,47 @@ export async function lastCaptured(
       order by e.occurred_at desc, e.id collate "C" desc
       limit 1
     ) e`);
+  return new Map(rows.map((r) => [r.key, r.value]));
+}
+
+export const NAMED_PARAMS: readonly string[] = [NAMED.ignition, NAMED.mileage, NAMED.signal];
+
+/** A column that is not a position param (GPS and mileage seed through lastCarried). */
+export async function lastNamedCarried(
+  ident: string,
+  keys: string[],
+  before: Date,
+): Promise<Map<string, Input['params'][string]>> {
+  const asked = keys;
+  if (asked.length === 0) return new Map();
+  const rows = await rowsOf<CapturedValue>(sql`
+    select k.key, c.value
+    from jsonb_array_elements_text(${JSON.stringify(asked)}::jsonb) as k(key)
+    cross join lateral (
+      select c.value
+      from (
+        select t.at, 0 as source, '' as id,
+          case k.key
+            when ${NAMED.ignition} then to_jsonb(t.acc)
+            when ${NAMED.mileage} then to_jsonb(t.odometer_km)
+            when ${NAMED.signal} then to_jsonb(t.rssi)
+          end as value
+        from telemetry t
+        left join param_keys p on p.id = t.keys_id
+        where t.ident = ${ident} and t.at < ${before}
+          and (t.keys_id is null or k.key = any(p.keys))
+        union all
+        select e.occurred_at, 1, e.id, e.detail -> k.key
+        from event e
+        where e.ident = ${ident} and e.org_id = ${currentOrg()} and e.source = 'n9m/105'
+          and e.detail ->> 'alarm.type' = '105' and e.occurred_at < ${before}
+          and k.key = ${NAMED.ignition}
+          and (case when jsonb_typeof(e.detail) = 'object' then e.detail else '{}'::jsonb end) ? k.key
+          and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
+      ) c
+      order by c.at desc, c.source desc, c.id collate "C" desc
+      limit 1
+    ) c`);
   return new Map(rows.map((r) => [r.key, r.value]));
 }
 

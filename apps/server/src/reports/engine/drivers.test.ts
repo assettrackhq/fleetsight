@@ -244,7 +244,6 @@ it('attributes driver fields without an explicit driver selection', async () => 
     }),
   ).resolves.toEqual([{ unit: 'Unit', oneEvents: 1 }]);
 });
-
 it('counts a handover trip once in a unit aggregate that selects both drivers', async () => {
   const handover: Raw = {
     ...row,

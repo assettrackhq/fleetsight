@@ -8,7 +8,7 @@ import { compileSet, feeding, type SensorDefs, sensorsOf } from '../sensors/inde
 import { usesCaptured } from './capturedInputs.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { readMoments } from './momentPages.js';
-import { runSpan } from './seed.js';
+import { lastReported, runSpan } from './seed.js';
 import { alertReadings, askedOf, derivedOf } from './sensorReadings.js';
 
 /// A unit's read at a moment, with its sensors read from `defs` when the batch already read them.
@@ -63,6 +63,18 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
       return { ...out, ...alertReadings(asked, undefined) };
     const [inputs = []] = await inputsFor([{ ident, set, rows, captured, merged: captured }]);
     const { values } = await runSpan(ident, set, inputs, { bounded: true, captured });
+    const missing = captured
+      ? new Set(asked.flatMap(({ def }) => (values[0]?.get(def.id) == null ? [`s:${def.id}`] : [])))
+      : new Set<string>();
+    if (missing.size > 0) {
+      // A captured event holds only its alarm's fields. Fill a simple filter whose value it did not
+      // carry from the last telemetry or captured message that did, never beyond this unit and time.
+      const reported = await lastReported(ident, set, at, missing, true, true);
+      for (const key of missing) {
+        const id = key.slice(2);
+        if (reported.lastSensor.has(id)) values[0]?.set(id, reported.lastSensor.get(id) ?? null);
+      }
+    }
     return { ...out, ...alertReadings(asked, values[0]) };
   };
 }
