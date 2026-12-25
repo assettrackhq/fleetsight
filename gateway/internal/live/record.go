@@ -253,7 +253,7 @@ func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) error {
 		return nil // Pressing record twice is one recording, not two.
 	}
 	started := time.Now().UTC()
-	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
+	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405.000000000Z")))
 	rec := &recorder{path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm, finished: make(chan struct{})}
 	// Before the frame rate is known the recording waits with the stream, and starts with it.
 	if w.fps > 0 {
