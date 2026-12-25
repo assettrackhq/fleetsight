@@ -15,6 +15,7 @@ import { placed as hasFix, UNIT_STATUS } from '@/domain/meta';
 import { FIXED, toneColor, useTheme } from '@/theme';
 import { Frame } from './frame';
 import { type MarkerCollection, resolveMarkerPress } from './port';
+import { hostedMapOffline } from './style';
 import { ZoneLayer } from './zones';
 
 const DOTS = 'fleet-dots';
@@ -130,19 +131,21 @@ export function FleetMap({
             'circle-stroke-color': ring as unknown as string,
           }}
         />
-        <Layer
-          id="fleet-counts"
-          type="symbol"
-          source="fleet"
-          filter={['has', 'point_count']}
-          layout={{
-            'text-field': ['get', 'point_count_abbreviated'],
-            'text-size': 13,
-            'text-font': ['Open Sans Bold'],
-            'text-allow-overlap': true,
-          }}
-          paint={{ 'text-color': c.foreground }}
-        />
+        {!hostedMapOffline() && (
+          <Layer
+            id="fleet-counts"
+            type="symbol"
+            source="fleet"
+            filter={['has', 'point_count']}
+            layout={{
+              'text-field': ['get', 'point_count_abbreviated'],
+              'text-size': 13,
+              'text-font': ['Open Sans Bold'],
+              'text-allow-overlap': true,
+            }}
+            paint={{ 'text-color': c.foreground }}
+          />
+        )}
         <Layer
           id={HALO}
           type="circle"

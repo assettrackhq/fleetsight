@@ -8,6 +8,7 @@ import { useTheme } from '@/theme';
 import { Frame as Bounded } from '@/ui';
 import { Frame } from './frame';
 import type { ZoneShapes } from './port';
+import { hostedMapOffline } from './style';
 
 type DrawnZone = Pick<Zone, 'id' | 'name' | 'colour' | 'shape'>;
 
@@ -55,24 +56,26 @@ export function ZoneLayer({ zones }: { zones: readonly DrawnZone[] }) {
           paint={{ 'line-color': ['get', 'colour'], 'line-width': 2 }}
         />
       </GeoJSONSource>
-      <GeoJSONSource id="zone-names" data={names}>
-        <Layer
-          id="zone-names"
-          type="symbol"
-          source="zone-names"
-          minzoom={NAMES_ZOOM}
-          layout={{
-            'text-field': ['get', 'name'],
-            'text-size': 12,
-            'text-font': ['Open Sans Bold'],
-          }}
-          paint={{
-            'text-color': ['get', 'colour'],
-            'text-halo-color': c.card,
-            'text-halo-width': 1.5,
-          }}
-        />
-      </GeoJSONSource>
+      {!hostedMapOffline() && (
+        <GeoJSONSource id="zone-names" data={names}>
+          <Layer
+            id="zone-names"
+            type="symbol"
+            source="zone-names"
+            minzoom={NAMES_ZOOM}
+            layout={{
+              'text-field': ['get', 'name'],
+              'text-size': 12,
+              'text-font': ['Open Sans Bold'],
+            }}
+            paint={{
+              'text-color': ['get', 'colour'],
+              'text-halo-color': c.card,
+              'text-halo-width': 1.5,
+            }}
+          />
+        </GeoJSONSource>
+      )}
     </>
   );
 }
