@@ -2,9 +2,13 @@
 // opened lately.
 import type { Unit } from '@/api';
 import { ClipStack, History, LensLive, MapIcon, Radio, VehicleFront } from '@/components/icons';
+import { hasCamera } from '@/domain/camera';
 import { readLocal, writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { type Hit, SCREENS } from './nav';
+
+const livePath = (unitId: string) => `/?view=live&unit=${unitId}`;
+const footagePath = (unitId: string) => `/video/library?unit=${unitId}`;
 
 /** Everything the palette can open for one unit, a step below the unit's own row. */
 export function unitSteps(unit: Unit): Hit[] {
@@ -16,9 +20,10 @@ export function unitSteps(unit: Unit): Hit[] {
     icon,
     group: m.shell_dialog_group_actions(),
   });
+  const camera = hasCamera(unit);
   return [
     row('map', m.common_term_map(), `/?unit=${unit.id}`, MapIcon),
-    row('live', m.common_badge_live(), `/?view=live&unit=${unit.id}`, Radio),
+    ...(camera ? [row('live', m.common_badge_live(), livePath(unit.id), Radio)] : []),
     row(
       'playback',
       m.monitoring_tab_playback(),
@@ -27,7 +32,7 @@ export function unitSteps(unit: Unit): Hit[] {
     ),
     row('unit', m.shell_menu_unit_page(), `/units/${unit.id}`, VehicleFront),
     row('tasks', m.common_term_tasks(), `/events?unit=${unit.id}`, ClipStack),
-    row('footage', m.common_term_footage(), `/video/library?unit=${unit.id}`, LensLive),
+    ...(camera ? [row('footage', m.common_term_footage(), footagePath(unit.id), LensLive)] : []),
   ];
 }
 
@@ -60,12 +65,16 @@ export function remember(hit: Hit) {
 
 /**
  * The rows opened lately, newest first, drawn again with their unit or screen icon. A unit that has
- * since gone is dropped rather than shown as a link to nothing.
+ * since gone is dropped rather than shown as a link to nothing, and so is the video of a unit that
+ * has no camera now.
  */
 export function recentHits(units: readonly Unit[] | null): Hit[] {
+  const noVideo = (units ?? [])
+    .filter((u) => !hasCamera(u))
+    .flatMap((u) => [livePath(u.id), footagePath(u.id)]);
   return readKept().flatMap((k): Hit[] => {
     const unit = k.unitId ? units?.find((u) => u.id === k.unitId) : undefined;
-    if (k.unitId && units && !unit) return [];
+    if ((k.unitId && units && !unit) || noVideo.includes(k.to)) return [];
     const icon = SCREENS.find((s) => s.to === k.to)?.icon;
     return [
       {

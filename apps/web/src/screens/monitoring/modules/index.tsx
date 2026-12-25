@@ -191,4 +191,4 @@ function ModuleBody({
   );
 }
 
-export { asModule, MODULES, type ModuleKey } from './registry.js';
+export { asModule, isVideo, MODULES, type ModuleKey } from './registry.js';

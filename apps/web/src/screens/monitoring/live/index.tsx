@@ -3,7 +3,6 @@
 // Every stream costs the SIM, so the wall stops itself on a hidden tab and after ten minutes.
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { can } from '@/access';
 import {
   api,
@@ -28,6 +27,7 @@ import {
 } from '@/components/domain/recording';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/modal';
+import { hasCamera } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
@@ -39,17 +39,21 @@ import { UnitWindow } from './window';
 
 export function LiveView({
   me,
-  units,
+  units: fleet,
+  asked,
   title,
   menu,
   zones,
 }: {
   me: Me;
   units: Unit[] | null;
+  /** The unit with a camera the address names, once the units have loaded. */
+  asked?: string | null;
   title?: string;
   menu?: ReactNode;
   zones?: Zone[];
 }) {
+  const units = fleet?.filter(hasCamera) ?? null;
   const mayRecord = can(me, 'video.record');
   const recs = useRecordings();
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
@@ -84,8 +88,6 @@ export function LiveView({
   }, []);
 
   // A unit's pane hands it over by address: it comes up on the wall.
-  const [params] = useSearchParams();
-  const asked = params.get('unit');
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the address arriving puts it up
   useEffect(() => {
     if (asked && !boxes[asked]) put(asked);
@@ -261,6 +263,7 @@ export function LiveView({
               onPick={toggle}
               picked={onWall}
               bare
+              empty={m.monitoring_empty_no_camera_online()}
               title={title}
               menu={menu}
             />

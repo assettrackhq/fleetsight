@@ -39,12 +39,15 @@ export function reasonsText(unit: Unit): string | null {
   return rest.length ? m.labels_text_camera_reasons({ first: text, count: rest.length }) : text;
 }
 
+/** A unit with a camera, online or not: one without it is offered no video. */
+export const hasCamera = (unit: Pick<Unit, 'cameraChannels'>) => unit.cameraChannels !== null;
+
 /** The state filter's value for the units whose camera needs looking at. */
 export const CAMERAS = 'cameras';
 
 /** The units whose camera wants looking at, in the list's order. */
 export const camerasToLook = (units: readonly Unit[]) =>
-  units.filter((u) => needsLooking(u.cameraHealth));
+  units.filter((u) => hasCamera(u) && needsLooking(u.cameraHealth));
 
 /** A list line's account of a camera: the worst reason, how many more, and since when. */
 export function healthLine(unit: Unit): string {

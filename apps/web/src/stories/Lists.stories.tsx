@@ -28,8 +28,10 @@ import { DataTable } from '@/components/ui/table';
 import { CARD_META, eventName } from '@/domain/meta';
 import { speed } from '@/format';
 import { DAY, events, units, users, ymd } from '@/mock/fixtures';
+import { unit as made } from '@/mock/fixtures/units';
 import { messagesFor } from '@/mock/query';
 import { m } from '@/paraglide/messages.js';
+import { Worklist } from '@/screens/monitoring/Worklist';
 
 const meta: Meta = { title: 'Parts/Lists' };
 export default meta;
@@ -90,6 +92,29 @@ export const Message: StoryObj<{ index: number }> = {
     ) : (
       <span />
     ),
+};
+
+const UNITS = [
+  made('v1', 'Van 1', 'ABC 101', 'moving', {}),
+  made('v2', 'Tracker 2', 'ABC 102', 'stopped', { cameraChannels: null, channels: [] }),
+  made('v3', 'Truck 3', 'ABC 103', 'idle', { icon: 'truck', openEvents: 3 }),
+];
+
+/** Monitoring's list: a unit with a camera, one without, and one with open tasks. */
+export const UnitList: StoryObj<{ openTasks: number; empty: boolean }> = {
+  name: 'Worklist',
+  args: { openTasks: 3, empty: false },
+  render: ({ openTasks, empty }) => (
+    <div className="@container h-80 max-w-5xl">
+      <Worklist
+        units={
+          empty ? [] : UNITS.map((u) => (u.openEvents > 0 ? { ...u, openEvents: openTasks } : u))
+        }
+        chosen={null}
+        onPick={() => {}}
+      />
+    </div>
+  ),
 };
 
 function ShareDemo({ made, busy }: { made: boolean; busy: boolean }) {

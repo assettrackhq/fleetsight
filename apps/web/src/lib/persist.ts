@@ -53,6 +53,15 @@ export function shownCodec<K extends string>(keys: readonly K[]): Codec<Shown<K>
   };
 }
 
+/**
+ * `part`, some of `all` rearranged, put back into it: what was left out keeps its place and its
+ * check, so a list that shows less than everything does not lose the rest.
+ */
+export function mergeShown<K extends string>(all: Shown<K>, part: Shown<K>): Shown<K> {
+  const rest = [...part];
+  return all.map((one) => (part.some((p) => p.key === one.key) ? (rest.shift() ?? one) : one));
+}
+
 /** State that outlives the page: read from `key`, written back on every set. */
 export function usePersisted<T>(key: string, fallback: string, codec: Codec<T>) {
   const [stored, setStored] = useState(() => ({

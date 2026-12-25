@@ -4,7 +4,7 @@
 import { type ReactNode, useState } from 'react';
 import type { Unit } from '@/api';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
-import { Check, Search, VehicleFront } from '@/components/icons';
+import { Check, ClipStack, Search, VehicleFront } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
@@ -73,6 +73,7 @@ export function Worklist({
   onPick,
   picked,
   bare = false,
+  empty = m.common_empty_no_units(),
   menu,
   title = m.common_term_units(),
   health = false,
@@ -86,8 +87,10 @@ export function Worklist({
   onPick: (id: string) => void;
   /** Several units marked at once, such as those on the live wall. */
   picked?: string[];
-  /** Without the count of open events on each line. */
+  /** Without the count of open tasks on each line. */
   bare?: boolean;
+  /** What an empty list says before anything is searched for. */
+  empty?: string;
   /** The pane's ⋯, after its search. */
   menu?: ReactNode;
   title?: string;
@@ -156,9 +159,7 @@ export function Worklist({
         ) : found.length === 0 ? (
           <EmptyState
             icon={<VehicleFront />}
-            title={
-              units.length === 0 ? m.common_empty_no_units() : m.common_empty_nothing_matches()
-            }
+            title={units.length === 0 ? empty : m.common_empty_nothing_matches()}
           />
         ) : (
           <ul className="divide-y divide-border">
@@ -217,10 +218,13 @@ function UnitRow({
         {!bare && unit.openEvents > 0 ? (
           <span
             role="img"
-            aria-label={m.monitoring_tip_open_events({ count: unit.openEvents })}
-            title={m.monitoring_tip_open_events({ count: unit.openEvents })}
+            aria-label={m.monitoring_tip_open_tasks({ count: unit.openEvents })}
+            title={m.monitoring_tip_open_tasks({ count: unit.openEvents })}
           >
-            <Badge tone="warning">{unit.openEvents}</Badge>
+            <Badge tone="warning">
+              <ClipStack className="size-3" />
+              {unit.openEvents}
+            </Badge>
           </span>
         ) : null}
       </UnitSummary>
