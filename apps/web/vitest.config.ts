@@ -56,6 +56,7 @@ const OWN_GRAPH = [
   'screens/settings/listScreens.test.tsx',
   'screens/unit/UnitSettings.test.ts',
   'screens/unit/alerts.test.ts',
+  'screens/unit/commands/picker.test.tsx',
   'screens/unit/commands/send.test.ts',
   'screens/unit/general/data/report.test.ts',
   'screens/unit/general/data/stale-units.test.ts',
