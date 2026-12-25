@@ -2,6 +2,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useAccess } from '@/api/access';
+import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
 import type { MediaItem, MediaRow } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -11,6 +12,8 @@ import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { Clip, useShareLink } from '@/media';
 import { useBack } from '@/navigation/back';
+import { RecordMissing } from '@/navigation/RecordMissing';
+import { to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import {
   ask,
@@ -21,7 +24,6 @@ import {
   Group,
   Inset,
   ListRow,
-  Missing,
   Page,
   Refusal,
   Segments,
@@ -154,5 +156,7 @@ export default function MediaScreen() {
   });
   if (item.data) return <Item id={id} item={item.data} />;
   if (!item.error) return <Busy label="Finding the video…" />;
-  return <Missing>{item.error}</Missing>;
+  return (
+    <RecordMissing fallback={to('videos')}>{readFailure(item.error, item.cause)}</RecordMissing>
+  );
 }

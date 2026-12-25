@@ -13,6 +13,7 @@ import { useDebounced } from '@/lib/debounced';
 import { feel } from '@/lib/feel';
 import { bytes, dateTime, duration, time } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
+import { to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
   ask,
@@ -20,12 +21,14 @@ import {
   Button,
   Empty,
   Group,
+  Icon,
   ListRow,
   Pill,
   Refusal,
   RowDivider,
   Search,
   Segments,
+  Tap,
 } from '@/ui';
 
 type Shelf = 'saved' | 'pulled' | 'shared';
@@ -240,7 +243,16 @@ export default function Videos() {
   );
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: 'Videos' }} />
+      <Stack.Screen
+        options={{
+          title: 'Videos',
+          headerRight: () => (
+            <Tap onPress={go(to('mediaSearch'))} label="Search media">
+              <Icon name="magnifyingglass" size={22} tone="accent" />
+            </Tap>
+          ),
+        }}
+      />
       {shelf === 'saved' ? (
         <Saved header={header} />
       ) : (

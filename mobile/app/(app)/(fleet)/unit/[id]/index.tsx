@@ -3,6 +3,7 @@
 import { type Href, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { readFailure } from '@/api/failure';
 import { usePoll, useSend } from '@/api/hooks';
 import type { Reach } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -14,7 +15,8 @@ import { go } from '@/flows/go';
 import { bytes, dayStamp, distance, duration, since, speed } from '@/lib/format';
 import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
-import { goLive, goTrack } from '@/navigation/routes';
+import { RecordMissing } from '@/navigation/RecordMissing';
+import { goLive, goTrack, to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
 import {
@@ -24,7 +26,6 @@ import {
   Icon,
   Inset,
   ListRow,
-  Missing,
   Page,
   Pill,
   Refusal,
@@ -38,7 +39,7 @@ export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { measurement: units, readerTimezone } = useSession();
   const zone = readerTimezone ?? undefined;
-  const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
+  const { data: unit, error, cause, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
   const [reach, setReach] = useState<Reach | null>(null);
@@ -55,7 +56,12 @@ export default function UnitScreen() {
   }, [id, connected, ask]);
 
   if (loading) return <Busy label="Asking the install for this unit…" />;
-  if (!unit) return <Missing>{error ?? 'This unit is not on the install.'}</Missing>;
+  if (!unit)
+    return (
+      <RecordMissing fallback={to('fleet')}>
+        {readFailure(error ?? 'This unit is not on the install.', cause)}
+      </RecordMissing>
+    );
 
   const status = UNIT_STATUS[unit.status];
   const sd = SD_STATUS[unit.cameraSd];
@@ -103,7 +109,7 @@ export default function UnitScreen() {
         )}
       </View>
       <Page>
-        <Refusal inset>{error}</Refusal>
+        <Refusal inset>{readFailure(error, cause)}</Refusal>
         <Inset gap={SPACE.xs}>
           <Row between top>
             <View style={{ flex: 1 }}>

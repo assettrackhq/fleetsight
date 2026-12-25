@@ -4,6 +4,12 @@ import { Group, ListRow, Page } from '@/ui';
 
 const ENTRIES = [
   {
+    name: 'recordSearch',
+    title: 'Search records',
+    subtitle: 'Units, events, media, drivers and Saved Reports',
+    icon: 'magnifyingglass',
+  },
+  {
     name: 'drivers',
     title: 'Drivers',
     subtitle: 'People and the vehicles assigned to them',
@@ -20,6 +26,12 @@ const ENTRIES = [
     title: 'Account',
     subtitle: 'Identity, alarm preference and sign-out',
     icon: 'person.crop.circle',
+  },
+  {
+    name: 'help',
+    title: 'Help & About',
+    subtitle: 'Documentation, support, version and legal notices',
+    icon: 'questionmark.circle',
   },
 ] as const;
 
