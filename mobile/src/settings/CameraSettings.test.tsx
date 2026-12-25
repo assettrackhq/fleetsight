@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { Unit } from '@/api/schema';
 import Settings from '../../app/(app)/(fleet)/unit/[id]/settings';
+import { CameraCountPicker } from './CameraCountPicker';
 import { CameraSettings } from './CameraSettings';
 
 const MOMENT = '2026-12-25T05:00:00.000Z';
@@ -14,9 +15,12 @@ const probe = vi.hoisted(() => ({
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
   headerRight: undefined as (() => ReactNode) | undefined,
   canWrite: true,
+  platform: 'ios' as string,
   error: null as string | null,
   send: vi.fn(),
   ask: vi.fn(),
+  select: vi.fn(),
+  cancel: vi.fn(),
   back: vi.fn(),
   done: vi.fn(),
   refused: vi.fn(),
@@ -52,7 +56,14 @@ vi.mock('@/lib/feel', () => ({
 }));
 vi.mock('@/lib/format', () => ({ since: (iso: string) => `since ${iso}` }));
 vi.mock('@/theme', () => ({ useTheme: () => ({ c: { success: 'green' } }) }));
-vi.mock('react-native', () => ({ Switch: () => null }));
+vi.mock('react-native', () => ({
+  Switch: () => null,
+  Platform: {
+    get OS() {
+      return probe.platform;
+    },
+  },
+}));
 vi.mock('@/ui', () => ({
   CameraHealth: () => null,
   ask: probe.ask,
@@ -116,6 +127,7 @@ beforeEach(() => {
   probe.buttons.length = 0;
   probe.headerRight = undefined;
   probe.canWrite = true;
+  probe.platform = 'ios';
   probe.error = null;
   vi.clearAllMocks();
 });
@@ -132,7 +144,7 @@ describe('camera-only patch and returned answer', () => {
     expect(probe.rows.find((row) => row.title === 'Camera count')?.value).toBe('2');
   });
 
-  it('offers no camera and each whole count from 1 through 16', () => {
+  it('uses the native action sheet for no camera and each whole count on iOS', () => {
     renderToStaticMarkup(<CameraSettings unit={unit} canWrite />);
     probe.rows.find((row) => row.title === 'Camera count')?.onPress?.();
     expect(probe.ask).toHaveBeenCalledOnce();
@@ -141,6 +153,33 @@ describe('camera-only patch and returned answer', () => {
       'No camera',
       ...Array.from({ length: 16 }, (_, at) => String(at + 1)),
     ]);
+  });
+
+  it('uses the in-app picker rather than a three-button alert on Android', () => {
+    probe.platform = 'android';
+    renderToStaticMarkup(<CameraSettings unit={unit} canWrite />);
+    probe.rows.find((row) => row.title === 'Camera count')?.onPress?.();
+    expect(probe.ask).not.toHaveBeenCalled();
+  });
+
+  it('offers every count and cancellation in the non-iOS picker', () => {
+    const markup = renderToStaticMarkup(
+      <CameraCountPicker selected={3} onSelect={probe.select} onCancel={probe.cancel} />,
+    );
+    expect(markup).toContain('Choose from 1 to 16 channels, or no camera.');
+    const choices = probe.rows.filter((row) => row.title !== 'Cancel');
+    expect(choices.map((row) => row.title)).toEqual([
+      'No camera',
+      ...Array.from({ length: 16 }, (_, at) => String(at + 1)),
+    ]);
+    expect(choices.find((row) => row.title === '3')?.value).toBe('Current');
+    for (const [at, choice] of choices.entries()) {
+      choice.onPress?.();
+      expect(probe.select).toHaveBeenNthCalledWith(at + 1, at === 0 ? null : at);
+    }
+    probe.rows.find((row) => row.title === 'Cancel')?.onPress?.();
+    expect(probe.cancel).toHaveBeenCalledOnce();
+    expect(markup).toContain('Cancel');
   });
 });
 

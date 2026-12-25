@@ -1,6 +1,6 @@
 // Camera preferences are one write: the ordered channel list and how many channels the unit has.
 import { useState } from 'react';
-import { Switch } from 'react-native';
+import { Platform, Switch } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
 import { CAMERA_STATUS, cameraHealthLines } from '@/domain/camera';
@@ -8,9 +8,8 @@ import { feel } from '@/lib/feel';
 import { since } from '@/lib/format';
 import { useTheme } from '@/theme';
 import { ask, Button, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
+import { CAMERA_COUNTS, CameraCountPicker } from './CameraCountPicker';
 import { cameraDraft, chooseCamera, editCamera, saveCamera } from './cameraDraft';
-
-const COUNTS = Array.from({ length: 16 }, (_, at) => at + 1);
 
 export function CameraHealth({ unit }: { unit: Unit }) {
   const status = CAMERA_STATUS[unit.cameraHealth.status];
@@ -36,21 +35,33 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
   const [draft, setDraft] = useState(() => cameraDraft(unit));
   const { count, channels } = draft;
   const [answeredChannels, setAnsweredChannels] = useState<Channel[] | null>(null);
+  const [pickingCount, setPickingCount] = useState(false);
   // The PATCH answers no derived cameraHealth; its channel names still explain the retained health.
   const shown: Unit = { ...unit, channels: answeredChannels ?? unit.channels };
 
   const change = (at: number, next: Partial<Channel>) =>
     setDraft((held) => editCamera(held, at, next));
 
-  const chooseCount = () =>
+  const selectCount = (next: number | null) => {
+    setDraft((held) => chooseCamera(held, next));
+    setPickingCount(false);
+  };
+
+  const chooseCount = () => {
+    if (Platform.OS !== 'ios') {
+      feel.tap();
+      setPickingCount(true);
+      return;
+    }
     ask(
       'Camera channels',
-      [{ label: 'No camera' }, ...COUNTS.map((n) => ({ label: String(n) }))],
+      [{ label: 'No camera' }, ...CAMERA_COUNTS.map((n) => ({ label: String(n) }))],
       (at) => {
-        if (at !== null) setDraft((held) => chooseCamera(held, at === 0 ? null : at));
+        if (at !== null) selectCount(at === 0 ? null : at);
       },
       'Choose from 1 to 16 channels, or no camera.',
     );
+  };
 
   const done = async () => {
     const answer = await saveCamera(unit.id, draft, save.send);
@@ -70,6 +81,13 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
           chevron={canWrite}
         />
       </Group>
+      {pickingCount ? (
+        <CameraCountPicker
+          selected={count}
+          onSelect={selectCount}
+          onCancel={() => setPickingCount(false)}
+        />
+      ) : null}
       <Refusal inset>{save.error}</Refusal>
       {count !== null && channels.length > 0 ? (
         <Group note="A channel switched off is private: it is neither watched live nor pulled from the card.">
