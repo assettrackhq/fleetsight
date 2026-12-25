@@ -267,8 +267,8 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
       if (signal && !signal.aborted) {
         wakes.push(
           new Promise<void>((resolve) => {
-            abortWait = resolve;
-            signal.addEventListener('abort', resolve, { once: true });
+            abortWait = () => resolve();
+            signal.addEventListener('abort', abortWait, { once: true });
             /// An abort between the guard and registering the listener must still wake the race.
             if (signal.aborted) resolve();
           }),
