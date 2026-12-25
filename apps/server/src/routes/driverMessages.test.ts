@@ -432,6 +432,84 @@ it('replays a queued message and resolves its old audit from durable command evi
   ).toMatchObject({ status: 403 });
 });
 
+it('hides only the recipient id from viewer command history and the direct audit', async () => {
+  await db.insert(driver).values({ id: 'boundary-driver', name: 'Boundary Driver' });
+  await db.insert(vehicle).values({
+    id: 'vehicle-boundary',
+    ident: 'message-terminal-boundary',
+    name: 'Boundary Van',
+    protocol: 'jt808',
+    connected: false,
+  });
+  await db.insert(driverAssignment).values({
+    id: 'assignment-boundary',
+    driverId: 'boundary-driver',
+    vehicleId: 'vehicle-boundary',
+    beganAt: new Date(Date.now() - 60_000),
+    source: 'manual',
+  });
+  const sent = await send('/v1/drivers/boundary-driver/message', 'Boundary dispatch text');
+  const delivery = 'results' in sent.body ? sent.body.results[0]?.delivery : null;
+  expect(delivery).toMatchObject({ state: 'queued', evidence: 'command_registry' });
+  const [stored] = await db
+    .select()
+    .from(unitCommand)
+    .where(eq(unitCommand.id, delivery?.commandId ?? ''));
+  expect(stored).toMatchObject({
+    properties: { text: 'Boundary dispatch text', driverId: 'boundary-driver' },
+  });
+  const direct = await app.request('/v1/vehicles/vehicle-boundary/commands', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: asOperator },
+    body: JSON.stringify({
+      name: 'device.message',
+      properties: { text: 'Direct dispatch text', driverId: 'boundary-driver' },
+    }),
+  });
+  expect(direct.status).toBe(201);
+  const directMade = (await direct.json()) as { id: string; properties: Record<string, unknown> };
+  expect(directMade.properties).toEqual({ text: 'Direct dispatch text' });
+  const unrelated = await app.request('/v1/vehicles/vehicle-boundary/commands', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: asOperator },
+    body: JSON.stringify({ name: 'config.get', properties: { keys: ['apn'] } }),
+  });
+  expect(unrelated.status).toBe(201);
+  const unrelatedMade = (await unrelated.json()) as { id: string };
+
+  const history = await app.request('/v1/vehicles/vehicle-boundary/commands', {
+    headers: { cookie: asViewer },
+  });
+  expect(history.status).toBe(200);
+  const body = (await history.json()) as {
+    commands: Array<{ id: string; name: string; properties: Record<string, unknown> }>;
+  };
+  const visible = body.commands.find((one) => one.id === delivery?.commandId);
+  expect(visible).toMatchObject({
+    name: 'device.message',
+    properties: { text: 'Boundary dispatch text' },
+  });
+  expect(Object.keys(visible?.properties ?? {})).toEqual(['text']);
+  expect(body.commands.find((one) => one.id === directMade.id)?.properties).toEqual({
+    text: 'Direct dispatch text',
+  });
+  expect(body.commands.find((one) => one.id === unrelatedMade.id)?.properties).toEqual({
+    keys: ['apn'],
+  });
+
+  const auditPage = await app.request('/v1/audit?action=unit.command&target=vehicle-boundary', {
+    headers: { cookie: asOwner },
+  });
+  expect(auditPage.status).toBe(200);
+  const entries = (await auditPage.json()) as {
+    entries: Array<{ detail: string | null }>;
+  };
+  expect(JSON.stringify(entries.entries)).not.toContain('boundary-driver');
+  expect(entries.entries.some((entry) => entry.detail?.includes('Direct dispatch text'))).toBe(
+    true,
+  );
+});
+
 it('cancels a queued message after handover without touching other queued work', async () => {
   await db.insert(driver).values([
     { id: 'handover-a', name: 'Driver A' },

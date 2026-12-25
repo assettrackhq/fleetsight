@@ -60,3 +60,29 @@ it('refuses a unit that does not exist', async () => {
   const { err } = await run('list_commands', { vehicleId: 'nope' });
   expect(err.code).toBe('not_found');
 });
+
+it('omits the dispatch recipient id from the command projection', async () => {
+  const made = await enqueueCommand(
+    'veh-1',
+    {
+      name: 'device.message',
+      properties: { text: 'Dispatch text', driverId: 'driver-recipient' },
+    },
+    null,
+    new Date(start.getTime() + 2000),
+  );
+  const { data } = await run('list_commands', { vehicleId: 'veh-1' });
+  const rows = data.rows as Array<{ id: string; properties: Record<string, unknown> }>;
+  const visible = rows.find((row) => row.id === made?.id);
+  expect(visible?.properties).toEqual({ text: 'Dispatch text' });
+  const { eq } = await import('drizzle-orm');
+  const { unitCommand } = await import('../db/schema.js');
+  const [stored] = await db
+    .select()
+    .from(unitCommand)
+    .where(eq(unitCommand.id, made?.id ?? ''));
+  expect(stored?.properties).toEqual({
+    text: 'Dispatch text',
+    driverId: 'driver-recipient',
+  });
+});
