@@ -17,7 +17,7 @@ interface FixtureModule {
   createFixtureTransport(): {
     fetch(
       input: URL,
-      init?: { method?: string; body?: string },
+      init?: { method?: string; body?: string; headers?: Record<string, string> },
     ): Promise<{
       status: number;
       headers: Headers;
@@ -49,15 +49,31 @@ const contract = (method: string, path: string, status: number, answer: unknown)
 };
 
 describe('the typed offline navigation fixture', () => {
-  test('every explicit read has a schema-checked answer on a listed route', async () => {
+  test('cold launch proves sign-in before every explicit read has a schema-checked answer', async () => {
     const fixture = blank();
+    const cold = await fixture.fetch(new URL('/v1/auth/me', FIXTURE_ORIGIN));
+    expect(cold.status).toBe(401);
+    contract('get', '/v1/auth/me', 401, await cold.json());
+    const answer = await fixture.fetch(new URL('/v1/auth/sign-in', FIXTURE_ORIGIN), {
+      method: 'POST',
+      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+    });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('Set-Cookie')).toContain('fs_session=');
+    contract('post', '/v1/auth/sign-in', 200, await answer.json());
+    const headers = { Cookie: 'fs_session=fixture-session' };
     for (const read of navigationReads) {
-      const reply = await fixture.fetch(address(read));
+      const reply = await fixture.fetch(address(read), { headers });
       expect(reply.status).toBe(200);
       contract('get', read.path, 200, await reply.json());
     }
     expect(
-      fixture.requests.map(({ method, path, query, status }) => ({ method, path, query, status })),
+      fixture.requests.slice(2).map(({ method, path, query, status }) => ({
+        method,
+        path,
+        query,
+        status,
+      })),
     ).toEqual(
       navigationReads.map((read) => ({
         method: 'GET',
@@ -70,6 +86,7 @@ describe('the typed offline navigation fixture', () => {
 
   test('fixture sign-in succeeds only for the named evidence values and records no secrets', async () => {
     const fixture = blank();
+    expect((await fixture.fetch(new URL('/v1/auth/me', FIXTURE_ORIGIN))).status).toBe(401);
     const answer = await fixture.fetch(new URL('/v1/auth/sign-in', FIXTURE_ORIGIN), {
       method: 'POST',
       body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
@@ -82,7 +99,12 @@ describe('the typed offline navigation fixture', () => {
       body: JSON.stringify({ email: 'wrong', password: 'wrong' }),
     });
     expect(refused.status).toBe(401);
-    expect(fixture.requests).toHaveLength(2);
+    const restored = await fixture.fetch(new URL('/v1/auth/me', FIXTURE_ORIGIN), {
+      headers: { Cookie: 'fs_session=fixture-session' },
+    });
+    expect(restored.status).toBe(200);
+    contract('get', '/v1/auth/me', 200, await restored.json());
+    expect(fixture.requests).toHaveLength(4);
     expect(JSON.stringify(fixture.requests)).not.toMatch(
       /password|fs_session|fixture-session|@fixture\.invalid/,
     );

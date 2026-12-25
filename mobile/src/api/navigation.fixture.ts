@@ -150,8 +150,9 @@ export const navigationReads: readonly FixtureRead[] = [
   }),
 ];
 
-export const createFixtureTransport = (report?: (request: FixtureRequest) => void) =>
-  fixtureTransport((url, init): FixtureResponse | null => {
+export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
+  let authenticated = false;
+  return fixtureTransport((url, init): FixtureResponse | null => {
     if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-in') {
       try {
         const value: unknown = JSON.parse(String(init.body));
@@ -163,6 +164,7 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
           'password' in value &&
           value.password === 'fixture-password'
         ) {
+          authenticated = true;
           return { status: 200, answer: PERSON, headers: { 'Set-Cookie': COOKIE } };
         }
       } catch {
@@ -181,11 +183,18 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
       };
     }
     for (const fixture of navigationReads) {
+      if (fixture.path === '/v1/auth/me' && read(url, fixture)) {
+        const cookie = init?.headers ? new Headers(init.headers).get('Cookie') : null;
+        return authenticated && cookie === 'fs_session=fixture-session'
+          ? { status: 200, answer: PERSON }
+          : { status: 401, answer: { error: 'Not signed in' } };
+      }
       const found = read(url, fixture);
       if (found) return found;
     }
     return null; // The shared transport answers a visible 503, never a fabricated empty screen.
   }, report);
+};
 
 // Only the named development installer reaches this shared in-memory instance.
 export const transport = createFixtureTransport();

@@ -29,60 +29,93 @@ const isRequest = (row) =>
   row.query.length <= 20 &&
   row.query.every(([key, value]) => typeof key === 'string' && typeof value === 'string') &&
   same(row.query, [...row.query].sort());
+const allowed = (row) => expected.some((read) => matches(read, row) && read.status === row.status);
 const served = [];
+const active = new Set();
 let failed = false;
+let finishing = false;
 mkdirSync(dirname(OUTPUT), { recursive: true });
+
+const receive = (request, response) =>
+  new Promise((done) => {
+    let text = '';
+    request.setEncoding('utf8');
+    request.on('data', (part) => {
+      text += part;
+      if (text.length > 4096) request.destroy();
+    });
+    request.on('aborted', () => {
+      failed = true;
+      done();
+    });
+    request.on('error', () => {
+      failed = true;
+      done();
+    });
+    request.on('end', () => {
+      try {
+        const row = JSON.parse(text);
+        if (
+          !isRequest(row) ||
+          Object.keys(row).sort().join(',') !== 'method,path,query,status' ||
+          !allowed(row)
+        ) {
+          throw new Error('Not an allowed evidence read or its expected status');
+        }
+        served.push(row);
+        appendFileSync(OUTPUT, `${JSON.stringify(row)}\n`);
+        response.writeHead(204).end();
+      } catch (error) {
+        failed = true;
+        response.writeHead(400, { 'Content-Type': 'text/plain' }).end(String(error));
+      } finally {
+        done();
+      }
+    });
+  });
+const track = (task) => {
+  active.add(task);
+  void task.finally(() => active.delete(task));
+};
 const server = createServer((request, response) => {
   if (request.url === '/finish' && request.method === 'POST') {
+    if (finishing) {
+      response.writeHead(409).end();
+      return;
+    }
+    finishing = true;
     response.writeHead(204, { Connection: 'close' }).end();
-    try {
-      finish();
-    } catch (error) {
+    void finish().catch((error) => {
       console.error(error);
       process.exitCode = 1;
-    }
+    });
     return;
   }
   if (request.url !== '/request' || request.method !== 'POST') {
     response.writeHead(404).end();
     return;
   }
-  let text = '';
-  request.setEncoding('utf8');
-  request.on('data', (part) => {
-    text += part;
-    if (text.length > 4096) request.destroy();
-  });
-  request.on('end', () => {
-    try {
-      const row = JSON.parse(text);
-      if (
-        !isRequest(row) ||
-        Object.keys(row).sort().join(',') !== 'method,path,query,status' ||
-        (!expected.some((read) => matches(read, row)) && row.status === 200)
-      )
-        throw new Error('Not an allowed evidence read');
-      served.push(row);
-      appendFileSync(OUTPUT, `${JSON.stringify(row)}\n`);
-      response.writeHead(204).end();
-    } catch (error) {
-      failed = true;
-      response.writeHead(400, { 'Content-Type': 'text/plain' }).end(String(error));
-    }
-  });
+  if (finishing) {
+    failed = true;
+    response.writeHead(503).end('The journal has already closed.');
+    return;
+  }
+  track(receive(request, response));
+  if (process.env.MOBILE_EVIDENCE_TEST_TRACE) console.log('EVIDENCE_RECEIVING');
 });
 server.listen(Number(process.env.MOBILE_EVIDENCE_PORT ?? 8090), '127.0.0.1', () => {
   const address = server.address();
   if (address && typeof address === 'object') console.log(`EVIDENCE_PORT=${address.port}`);
 });
-const finish = () => {
-  // Every journal append above is synchronous; the close is deliberate evidence finalization.
+const finish = async () => {
+  // Stop accepting first, then let accepted request bodies finish before inspecting the journal.
   server.close();
+  await Promise.all([...active]);
   server.closeAllConnections();
   const missing = expected.filter(
-    (read) => !served.some((row) => matches(read, row) && row.status === 200),
+    (read) => !served.some((row) => matches(read, row) && row.status === read.status),
   );
-  const extra = served.filter((row) => row.status >= 400);
+  const extra = served.filter((row) => !allowed(row));
   const manifest = {
     evidenceKind: 'hosted-expo-development-navigation-fixture',
     evidenceVersion: 1,
@@ -94,9 +127,17 @@ const finish = () => {
   writeFileSync(resolve(dirname(OUTPUT), 'requests.json'), JSON.stringify(manifest, null, 2));
   if (failed || missing.length || extra.length) {
     throw new Error(
-      `Evidence is incomplete: ${missing.length} missing reads, ${extra.length} refusals, invalid journal: ${failed}.`,
+      `Evidence is incomplete: ${missing.length} missing reads, ${extra.length} unexpected statuses, invalid journal: ${failed}.`,
     );
   }
 };
-for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close());
-if (process.env.MOBILE_EVIDENCE_LIST_ONLY) finish();
+for (const signal of ['SIGTERM', 'SIGINT'])
+  process.on(signal, () => {
+    server.close();
+    server.closeAllConnections();
+  });
+if (process.env.MOBILE_EVIDENCE_LIST_ONLY)
+  void finish().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });

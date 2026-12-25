@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -21,7 +22,7 @@ const expected = [
   { method: 'POST', path: '/v1/auth/sign-in', query: [], status: 200 },
   { method: 'GET', path: '/v1/events', query: [['page', '1']], status: 200 },
 ];
-async function collector(send, expectSuccess) {
+async function collector(send, expectSuccess, observe) {
   const dir = mkdtempSync(join(tmpdir(), 'routly-evidence-test-'));
   const wanted = join(dir, 'expected.json');
   writeFileSync(wanted, JSON.stringify(expected));
@@ -32,6 +33,7 @@ async function collector(send, expectSuccess) {
       MOBILE_EVIDENCE_PORT: '0',
       MOBILE_EVIDENCE_EXPECTED: wanted,
       MOBILE_EVIDENCE_JOURNAL: join(dir, 'requests.ndjson'),
+      MOBILE_EVIDENCE_TEST_TRACE: '1',
     },
   });
   const port = await new Promise((done, fail) => {
@@ -42,12 +44,21 @@ async function collector(send, expectSuccess) {
     child.once('error', fail);
     child.once('exit', (code) => fail(new Error(`Collector exited before listening (${code}).`)));
   });
+  let received;
+  const receiving = () =>
+    new Promise((done) => {
+      received = done;
+    });
+  child.stdout.on('data', (text) => {
+    if (String(text).includes('EVIDENCE_RECEIVING')) received?.();
+  });
   const isExpected = (row) =>
     expected.some(
       (expectedRow) =>
         expectedRow.method === row?.method &&
         expectedRow.path === row?.path &&
-        JSON.stringify(expectedRow.query) === JSON.stringify(row?.query),
+        JSON.stringify(expectedRow.query) === JSON.stringify(row?.query) &&
+        (expectedRow.status === row?.status || (expectedRow.status === 200 && row?.status >= 400)),
     );
   try {
     for (const row of send) {
@@ -58,11 +69,12 @@ async function collector(send, expectSuccess) {
             body: JSON.stringify(row),
           })
         ).status,
-        row === 'invalid' || (row.status === 200 && !isExpected(row)) ? 400 : 204,
+        row === 'invalid' || row.status >= 400 || !isExpected(row) ? 400 : 204,
         `collector refused ${row.method}: ${row.path}`,
       );
     }
-    await fetch(`http://localhost:${port}/finish`, { method: 'POST' });
+    if (observe) await observe({ port, receiving });
+    else await fetch(`http://localhost:${port}/finish`, { method: 'POST' });
     const { status, output } = await new Promise((done) => {
       let output = '';
       child.stderr.on('data', (data) => {
@@ -91,6 +103,7 @@ for (const [name, rows] of [
     'a successful answer with a substituted query',
     [expected[0], { ...expected[1], query: [['pageSize', '25']] }],
   ],
+  ['a successful answer with a substituted status', [{ ...expected[0], status: 201 }, expected[1]]],
   [
     'a successful answer outside the allow list',
     [...expected, { method: 'GET', path: '/v1/secret', query: [], status: 200 }],
@@ -102,3 +115,36 @@ for (const [name, rows] of [
     await collector(rows, false);
   });
 }
+
+test('finalization waits for a delayed request body without losing its journal row', async () => {
+  const journal = await collector(expected.slice(1), true, async ({ port, receiving }) => {
+    const body = JSON.stringify(expected[0]);
+    const pending = new Promise((done, fail) => {
+      const ready = receiving();
+      const sent = request(
+        `http://localhost:${port}/request`,
+        {
+          method: 'POST',
+          headers: { 'Content-Length': Buffer.byteLength(body) },
+        },
+        (response) => {
+          response.resume();
+          response.once('end', () => done(response.statusCode));
+        },
+      );
+      sent.once('error', fail);
+      sent.write(body.slice(0, 20));
+      setImmediate(() => {
+        void ready
+          .then(() => fetch(`http://localhost:${port}/finish`, { method: 'POST' }))
+          .then((response) => {
+            assert.equal(response.status, 204);
+            sent.end(body.slice(20));
+          }, fail);
+      });
+    });
+    assert.equal(await pending, 204);
+  });
+  assert.equal(journal.requests.length, 2);
+  assert.deepEqual(journal.missing, []);
+});

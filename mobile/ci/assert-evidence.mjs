@@ -57,7 +57,7 @@ for (const read of expected) {
   if (
     !journal.requests.some(
       (row) =>
-        row.status === 200 &&
+        row.status === read.status &&
         row.method === read.method &&
         row.path === read.path &&
         JSON.stringify(row.query) === query,
@@ -65,6 +65,22 @@ for (const read of expected) {
   ) {
     throw new Error(`Expected read was not observed: ${read.method} ${read.path}`);
   }
+}
+// The journalled cold start itself proves the form was required and the resulting cookie worked.
+const at = (method, path, status) =>
+  journal.requests.findIndex(
+    (row) => row.method === method && row.path === path && row.status === status,
+  );
+const cold = at('GET', '/v1/auth/me', 401);
+const signed = at('POST', '/v1/auth/sign-in', 200);
+const restored = journal.requests.findIndex(
+  (row, index) =>
+    index > signed && row.method === 'GET' && row.path === '/v1/auth/me' && row.status === 200,
+);
+if (cold < 0 || signed <= cold || restored <= signed) {
+  throw new Error(
+    'The cold launch did not prove its 401, sign-in and authenticated session order.',
+  );
 }
 for (const field of ['method', 'path', 'query', 'status']) {
   for (const request of journal.requests)

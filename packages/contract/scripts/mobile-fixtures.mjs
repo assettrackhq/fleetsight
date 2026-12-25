@@ -30,13 +30,15 @@ await build({
   logLevel: 'warning',
 });
 const { navigationReads } = await import(pathToFileURL(outfile));
-const request = (method, path, query = []) => ({
+const request = (method, path, query = [], status = 200) => ({
   method,
   path,
   query: [...query].sort(([a], [b]) => a.localeCompare(b)),
-  status: 200,
+  status,
 });
 const expected = [
+  // A cold native launch must ask for credentials; its successful session is a separate proof.
+  request('GET', '/v1/auth/me', [], 401),
   request('POST', '/v1/auth/sign-in'),
   ...navigationReads.map((read) => request('GET', read.path, read.query)),
 ];

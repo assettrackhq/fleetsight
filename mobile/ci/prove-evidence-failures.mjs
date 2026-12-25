@@ -38,8 +38,13 @@ for (const kind of ['missing-fixture', 'blank-image']) {
       env: { ...process.env, IOS_EVIDENCE_DIR: path },
     },
   );
-  assert.notEqual(attempt.status, 0, `${kind} was incorrectly accepted: ${attempt.stdout}`);
+  assert.equal(attempt.status, 1, `${kind} did not produce the expected validator failure.`);
   const message = `${attempt.stdout}${attempt.stderr}`;
+  assert.match(
+    message,
+    kind === 'missing-fixture' ? /Expected read was not observed: GET \/v1\/media/ : /Blank/,
+    `${kind} failed for another reason: ${message}`,
+  );
   assert.doesNotMatch(message, /fixture-password|fs_session|fixture-session/);
   writeFileSync(join(directory, `${kind}-rejection.log`), message);
   proofs.push({ check: kind, rejected: true, validatorExit: attempt.status });

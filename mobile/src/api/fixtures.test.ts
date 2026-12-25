@@ -77,14 +77,26 @@ describe('the transport refusal and provenance rules', () => {
     expect(fixture.requests).toHaveLength(1);
   });
 
-  test('every listed navigation read is consumed successfully', async () => {
+  test('a cold launch requires sign-in before every listed navigation read succeeds', async () => {
     const fixture = createFixtureTransport();
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`)).status).toBe(401);
+    await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+    });
+    const headers = { Cookie: 'fs_session=fixture-session' };
     for (const item of navigationReads) {
       const url = new URL(item.path, FIXTURE_ORIGIN);
       for (const [name, value] of item.query ?? []) url.searchParams.set(name, value);
-      expect((await fixture.fetch(url)).status).toBe(200);
+      expect((await fixture.fetch(url, { headers })).status).toBe(200);
     }
-    expect(fixture.requests).toHaveLength(navigationReads.length);
+    expect(fixture.requests.map(({ path, status }) => ({ path, status })).slice(0, 3)).toEqual([
+      { path: '/v1/auth/me', status: 401 },
+      { path: '/v1/auth/sign-in', status: 200 },
+      { path: '/v1/auth/me', status: 200 },
+    ]);
+    expect(fixture.requests).toHaveLength(navigationReads.length + 2);
+    expect(JSON.stringify(fixture.requests)).not.toMatch(/fs_session|fixture-session/);
   });
 
   test('wrong origin, unexpected query, missing path and write are distinct visible refusals', async () => {
