@@ -70,9 +70,10 @@ export const fileStamp = (ms: number) => fileStampExact(ms).slice(0, 16);
 export const fileStampExact = (ms: number) =>
   new Date(wallAt(ms, timeZone())).toISOString().slice(0, 19).replace('T', ' ');
 
-/** A day on its own, "2 Dec 2026", from a moment or a "YYYY-MM-DD". */
+/** An instant follows the reader's zone; only a bare YYYY-MM-DD is an invariant calendar day. */
 export function date(value: Date | string): string {
-  return typeof value === 'string' ? dateOnly(midnight(value), 'UTC') : dateOnly(value);
+  const bare = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return dateOnly(bare ? midnight(value as string) : new Date(value), bare ? 'UTC' : undefined);
 }
 
 /** "Wed 9 Dec", a "YYYY-MM-DD" where the year is plain. */

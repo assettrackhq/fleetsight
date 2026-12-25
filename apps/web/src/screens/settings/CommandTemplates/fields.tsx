@@ -11,9 +11,10 @@ import { Select } from '@/components/ui/field/select';
 import { Input, Textarea } from '@/components/ui/field/text';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL } from '@/screens/unit/commands/meta';
-import { chooseCommand, outputOf, type Question, textOf, valuesOf } from './draft';
+import { chooseCommand, outputOf, type Question } from './draft';
+import { type ConfigurationRow, editableRows } from './rows';
 
-/** The same six commands and typed parameters as a unit, never an arbitrary request payload. */
+/** Raw configuration rows remain distinct until saving; keys never identify an input element. */
 export function CommandFields({
   question,
   change,
@@ -21,26 +22,20 @@ export function CommandFields({
   question: Question;
   change: (q: Question) => void;
 }) {
-  const text = textOf(question);
   const output = outputOf(question);
-  const pairs = valuesOf(question) as [string, string][];
+  const rows = question.draft?.values ?? editableRows(undefined);
+  const nextId = rows.reduce((last, row) => Math.max(last, Number(row.id.slice(4)) + 1), 0);
   const set = (properties?: Question['properties']) =>
     change({
       command: question.command,
       profile: question.profile,
       protocol: question.protocol,
+      draft: question.draft,
       ...(properties ? { properties } : {}),
     });
-  const setPair = (i: number, at: 0 | 1, value: string) => {
-    const next = pairs.map((pair, j) =>
-      j === i ? ((at === 0 ? [value, pair[1]] : [pair[0], value]) as [string, string]) : pair,
-    );
-    set({
-      values: Object.fromEntries(
-        next.filter(([key]) => key.trim()).map(([key, value]) => [key.trim(), value]),
-      ),
-    });
-  };
+  const text = (keys: string) => change({ ...question, draft: { ...question.draft, keys } });
+  const setRows = (values: ConfigurationRow[]) =>
+    change({ ...question, draft: { ...question.draft, values } });
   return (
     <div className="grid gap-3">
       <Row label={m.settings_command_field_profile()}>
@@ -111,40 +106,46 @@ export function CommandFields({
         <Row label={m.commands_field_keys()}>
           <Input
             aria-label={m.commands_field_keys()}
-            value={text.keys}
-            onChange={(e) =>
-              set(
-                e.target.value.trim()
-                  ? { keys: e.target.value.split(/[\s,;]+/).filter(Boolean) }
-                  : undefined,
-              )
-            }
+            value={question.draft?.keys ?? ''}
+            onChange={(e) => text(e.target.value)}
             className="font-mono"
           />
         </Row>
       ) : null}
       {question.command === 'config.set' ? (
         <div className="grid gap-2">
-          {pairs.map(([key, value], i) => (
-            <div key={`configuration-${key || 'new'}`} className="flex gap-2">
+          {...rows.map((row) => (
+            <div key={row.id} className="flex gap-2">
               <Input
                 aria-label={m.commands_field_key()}
-                value={key}
-                onChange={(e) => setPair(i, 0, e.target.value)}
+                value={row.key}
+                onChange={(e) =>
+                  setRows(
+                    rows.map((one) => (one.id === row.id ? { ...one, key: e.target.value } : one)),
+                  )
+                }
                 className="w-1/2 font-mono"
+                maxLength={64}
               />
               <Input
                 aria-label={m.commands_field_value()}
-                value={value}
-                onChange={(e) => setPair(i, 1, e.target.value)}
+                value={row.value}
+                onChange={(e) =>
+                  setRows(
+                    rows.map((one) =>
+                      one.id === row.id ? { ...one, value: e.target.value } : one,
+                    ),
+                  )
+                }
                 className="flex-1 font-mono"
+                maxLength={256}
               />
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label={m.common_button_remove()}
-                disabled={pairs.length === 1}
-                onClick={() => set({ values: Object.fromEntries(pairs.filter((_, j) => j !== i)) })}
+                disabled={rows.length === 1}
+                onClick={() => setRows(rows.filter((one) => one.id !== row.id))}
               >
                 <X className="size-4" />
               </Button>
@@ -154,7 +155,7 @@ export function CommandFields({
             variant="ghost"
             size="sm"
             className="self-start"
-            onClick={() => set({ values: { ...Object.fromEntries(pairs), '': '' } })}
+            onClick={() => setRows([...rows, { id: `row-${nextId}`, key: '', value: '' }])}
           >
             <Plus className="size-4" />
             {m.commands_button_add_value()}
@@ -165,7 +166,7 @@ export function CommandFields({
         <Row label={m.commands_field_text()}>
           <Textarea
             aria-label={m.commands_field_text()}
-            value={text.text}
+            value={typeof question.properties?.text === 'string' ? question.properties.text : ''}
             onChange={(e) => set(e.target.value ? { text: e.target.value } : undefined)}
             maxLength={512}
             spellCheck={false}

@@ -29,7 +29,8 @@ export function CommandTemplatesSettings() {
   const id = useParams()['*'] || null;
   const { params, set } = useUrlFilters();
   const query = params.get('q') ?? '';
-  const page = Number(params.get('page') ?? 1);
+  const rawPage = Number(params.get('page'));
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const path = `/commands/templates?page=${page}&pageSize=${PAGE_SIZE}${query ? `&q=${encodeURIComponent(query)}` : ''}`;
   const { data, error, reload } = useLoad<CommandTemplates>(path);
   const [created, setCreated] = useState<CommandTemplate | null>(null);
@@ -37,19 +38,29 @@ export function CommandTemplatesSettings() {
   const [resultTemplate, setResultTemplate] = useState<string>();
   const [direct, setDirect] = useState<CommandTemplate | null>(null);
   const [directError, setDirectError] = useState<string | null>(null);
+  const listed = Boolean(data?.templates.some((one) => one.id === id));
   useEffect(() => {
-    setCreated(null);
-    setDirect(null);
+    setCreated((current) => (current?.id === id ? current : null));
+    setDirect((current) => (current?.id === id ? current : null));
     setDirectError(null);
-    if (!id || id === 'new' || data?.templates.some((one) => one.id === id)) return;
-    api
-      .get<CommandTemplate>(`/commands/templates/${id}`)
-      .then(setDirect, (e: Error) => setDirectError(e.message));
-  }, [id, data]);
+    if (!id || id === 'new' || listed) return;
+    let current = true;
+    api.get<CommandTemplate>(`/commands/templates/${id}`).then(
+      (one) => current && setDirect(one),
+      (e: Error) => current && setDirectError(e.message),
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, listed]);
+  const pages = Math.ceil((data?.total ?? 0) / (data?.pageSize ?? PAGE_SIZE));
+  useEffect(() => {
+    if (data && pages > 0 && page > pages) set('page', pages === 1 ? null : String(pages));
+  }, [data, page, pages, set]);
   const template =
-    data?.templates.find((one) => one.id === id) ??
+    (created?.id === id ? created : null) ??
     (direct?.id === id ? direct : null) ??
-    (created?.id === id ? created : null);
+    data?.templates.find((one) => one.id === id);
   const selected = query
     ? data?.templates.filter((one) => one.name.toLowerCase().includes(query.toLowerCase()))
     : data?.templates;
@@ -58,8 +69,8 @@ export function CommandTemplatesSettings() {
   if (id === 'new' || template)
     return (
       <CommandTemplateEditor
-        key={`${id}-${template?.revision ?? 0}`}
-        template={id === 'new' ? null : template}
+        key={id}
+        template={id === 'new' ? null : (template ?? null)}
         onClose={() => move(listHref)}
         onSaved={(made) => {
           setCreated(made);
@@ -166,7 +177,7 @@ export function CommandTemplatesSettings() {
         <Pager
           className="px-4 py-2.5"
           page={data?.page ?? page}
-          pages={Math.ceil((data?.total ?? 0) / PAGE_SIZE)}
+          pages={pages}
           onPage={(next) => set('page', next === 1 ? null : String(next))}
         />
       </Card>

@@ -18553,39 +18553,197 @@
         "additionalProperties": false
       },
       "CommandTemplateQuestion": {
-        "type": "object",
-        "properties": {
-          "command": {
-            "type": "string",
-            "enum": [
-              "output.set",
-              "config.get",
-              "config.set",
-              "reboot",
-              "position.request",
-              "custom"
-            ]
-          },
-          "protocol": {
-            "type": "string",
-            "enum": ["jt808", "teltonika"]
-          },
-          "profile": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "The unit's model field, compared case-insensitively at submission."
-          },
-          "properties": {
+        "oneOf": [
+          {
             "type": "object",
-            "propertyNames": {
-              "type": "string"
+            "properties": {
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4
+                  },
+                  "on": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["index", "on"],
+                "additionalProperties": false
+              },
+              "command": {
+                "type": "string",
+                "const": "output.set"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
             },
-            "additionalProperties": {}
+            "required": ["properties", "command", "protocol", "profile"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "keys": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": ["keys"],
+                "additionalProperties": false
+              },
+              "command": {
+                "type": "string",
+                "const": "config.get"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
+            },
+            "required": ["properties", "command", "protocol", "profile"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                },
+                "required": ["values"],
+                "additionalProperties": false
+              },
+              "command": {
+                "type": "string",
+                "const": "config.set"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
+            },
+            "required": ["properties", "command", "protocol", "profile"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "reboot"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
+            },
+            "required": ["command", "protocol", "profile"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "const": "position.request"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
+            },
+            "required": ["command", "protocol", "profile"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              },
+              "command": {
+                "type": "string",
+                "const": "custom"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
+            },
+            "required": ["properties", "command", "protocol", "profile"],
+            "additionalProperties": false
           }
-        },
-        "required": ["command", "protocol", "profile"],
-        "additionalProperties": false
+        ]
       },
       "CommandTemplateResultsQuery": {
         "type": "object",

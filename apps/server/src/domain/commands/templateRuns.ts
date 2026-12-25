@@ -9,7 +9,7 @@ import {
   type Role,
   type UnitCommandBody,
 } from '@routly/contract';
-import { count, desc, eq, inArray } from 'drizzle-orm';
+import { count, desc, eq, inArray, or } from 'drizzle-orm';
 import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import type { Tx } from '../../db/client.js';
@@ -164,13 +164,21 @@ export async function runTemplate(
           })
           .where(eq(commandTemplateTarget.id, row.id));
     } catch (cause) {
-      await db
-        .update(commandTemplateTarget)
-        .set({
-          compatible: false,
-          refusal: `The command could not be queued: ${(cause as Error).message}`,
-        })
-        .where(eq(commandTemplateTarget.id, row.id));
+      // INSERT commits first. Reconcile its immutable backlink without emitting a fabricated
+      // refusal or retrying dispatch when only the target UPDATE failed.
+      const [queued] = await db
+        .select({ id: unitCommand.id })
+        .from(unitCommand)
+        .where(eq(unitCommand.templateTargetId, row.id))
+        .limit(1);
+      if (!queued)
+        await db
+          .update(commandTemplateTarget)
+          .set({
+            compatible: false,
+            refusal: `The command could not be queued: ${(cause as Error).message}`,
+          })
+          .where(eq(commandTemplateTarget.id, row.id));
     }
   }
   const audit = await completeTemplateRun(prepared.data.runId);
@@ -225,7 +233,13 @@ export async function templateResults(
       ? db
           .select({ target: commandTemplateTarget, command: unitCommand })
           .from(commandTemplateTarget)
-          .leftJoin(unitCommand, eq(unitCommand.templateTargetId, commandTemplateTarget.id))
+          .leftJoin(
+            unitCommand,
+            or(
+              eq(unitCommand.id, commandTemplateTarget.commandId),
+              eq(unitCommand.templateTargetId, commandTemplateTarget.id),
+            ),
+          )
           .where(inArray(commandTemplateTarget.runId, newest))
           .orderBy(commandTemplateTarget.unitName, commandTemplateTarget.unitId)
           .offset(targetPage)
@@ -275,7 +289,7 @@ function runAnswer(
       unitName: target.unitName,
       protocol: target.protocol as DeviceProtocol | null,
       compatible: target.compatible,
-      commandId: target.commandId,
+      commandId: target.commandId ?? command?.id ?? null,
       state: (command?.state ?? null) as CommandState | null,
       reply: command?.reply ?? null,
       error: command?.error ?? null,

@@ -41,6 +41,8 @@ const OWN_GRAPH = [
   'screens/reports/ReportList.test.tsx',
   'screens/reports/export.test.ts',
   'screens/reports/time.test.ts',
+  'screens/settings/CommandTemplates/editor.test.tsx',
+  'screens/settings/CommandTemplates/results.test.tsx',
   'screens/settings/Alerts/panel-input.test.tsx',
   'screens/settings/Alerts/panel.test.tsx',
   'screens/settings/Appearance.test.tsx',

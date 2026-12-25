@@ -1,58 +1,119 @@
 import type { CommandQuestion, CommandTemplate } from '@routly/contract';
-import { COMMAND_NAMES, unitCommandBody } from '@routly/contract';
-import { keysOf } from '@/screens/unit/commands/forms';
-import { COMMAND_LABEL } from '@/screens/unit/commands/meta';
+import { type COMMAND_NAMES, unitCommandBody } from '@routly/contract';
+import { type ConfigurationRow, draftValues, editableRows, type QuestionDraft } from './rows';
 
-export type Question = CommandQuestion;
-export const commandOf = (question: Question) =>
-  unitCommandBody.safeParse({
-    name: question.command,
-    ...(question.properties === undefined ? {} : { properties: question.properties }),
-  });
-export const validQuestion = (question: Question) => commandOf(question).success;
-export const chooseCommand = (question: Question, command: Question['command']): Question => ({
-  command,
-  profile: question.profile,
-  protocol: question.protocol,
-  ...(command === 'output.set' ? { properties: { index: 1, on: true } } : {}),
-});
+export type Question = {
+  command: (typeof COMMAND_NAMES)[number];
+  protocol: CommandQuestion['protocol'];
+  profile: string;
+  properties?: Record<string, unknown>;
+  /** Transient, raw configuration inputs. Never sent as part of the saved question. */
+  draft?: QuestionDraft;
+};
+
 export const emptyQuestion = (): Question => ({
   command: 'reboot',
   protocol: 'jt808',
   profile: '',
 });
+
+export const draftRows = (
+  question: { keys?: string; values?: ConfigurationRow[] } = {},
+): Pick<Question, 'properties' | 'draft'> => {
+  if (question.keys !== undefined) {
+    return {
+      properties: { keys: question.keys.split(/[\s,;]+/).filter(Boolean) },
+      draft: { keys: question.keys },
+    };
+  }
+  if (question.values) {
+    return {
+      properties: { values: draftValues(question.values) },
+      draft: { values: question.values },
+    };
+  }
+  return { draft: { keys: '', values: editableRows(undefined) } };
+};
+
+export function chooseCommand(question: Question, command: Question['command']): Question {
+  const chosen: Question = {
+    command,
+    protocol: question.protocol,
+    profile: question.profile,
+    ...draftRows(),
+  };
+  // The unit form represents a void Teltonika command with an explicit empty properties object.
+  if (
+    ['reboot', 'position.request', 'custom'].includes(command) &&
+    question.protocol === 'teltonika'
+  )
+    chosen.properties = {};
+  if (command === 'output.set') chosen.properties = { index: 1, on: true };
+  return chosen;
+}
+
 export const questionOf = (
   template: Pick<CommandTemplate, 'command' | 'protocol' | 'properties' | 'profile'>,
-): Question => ({
-  command: template.command,
-  profile: template.profile,
-  ...(template.properties === undefined ? {} : { properties: template.properties }),
-  protocol: template.protocol,
-});
-export const textOf = (question: Question) => ({
-  keys: Array.isArray(question.properties?.keys)
-    ? (question.properties.keys as string[]).join(', ')
-    : '',
-  text: typeof question.properties?.text === 'string' ? question.properties.text : '',
-});
-export const outputOf = (question: Question) => ({
-  index: typeof question.properties?.index === 'number' ? question.properties.index : 1,
-  on: question.properties?.on !== false,
-});
-export const valuesOf = (question: Question) => {
-  const values = question.properties?.values;
-  return values && typeof values === 'object'
-    ? Object.entries(values as Record<string, string>)
-    : [['', '']];
+): Question => {
+  const values = template.properties?.values as Record<string, string> | undefined;
+  const keys = template.properties?.keys as string[] | undefined;
+  return {
+    command: template.command,
+    protocol: template.protocol,
+    profile: template.profile,
+    properties: template.properties ?? {},
+    ...(keys || values
+      ? draftRows({
+          ...(keys ? { keys: keys.join(', ') } : {}),
+          ...(values ? { values: editableRows(values) } : {}),
+        })
+      : {}),
+  };
 };
-export const configGet = (keys: string): Question['properties'] | undefined => {
-  const list = keysOf(keys);
-  return list.length ? { keys: list } : undefined;
+
+export const outputOf = (question: Question) => {
+  const properties = question.properties;
+  if (typeof properties?.index === 'number' && typeof properties.on === 'boolean')
+    return properties as { index: number; on: boolean };
+  return { index: 1, on: true };
 };
-export const paramsText = (question: Question) => {
-  const body = commandOf(question);
-  if (!body.success) return '';
-  return JSON.stringify('properties' in body.data ? body.data.properties : {});
-};
-export const commandLabel = (name: CommandQuestion['command']) => COMMAND_LABEL[name]();
-export const commandChoices = COMMAND_NAMES.map((name) => ({ name, label: COMMAND_LABEL[name]() }));
+
+/** Parse raw configuration rows only at validation/save, never on a keystroke. */
+export function requestQuestion(question: Question): Omit<Question, 'draft'> {
+  let properties = question.properties;
+  if (question.draft && question.command === 'config.get') {
+    const keys = question.draft.keys ?? '';
+    const parsed = keys.split(/[\s,;]+/).filter(Boolean);
+    properties = parsed.length ? { keys: parsed } : undefined;
+  } else if (question.draft && question.command === 'config.set') {
+    const values = draftValues(question.draft.values ?? []);
+    properties = Object.keys(values).length ? { values } : undefined;
+  }
+  return {
+    command: question.command,
+    protocol: question.protocol,
+    profile: question.profile,
+    ...(properties ? { properties } : {}),
+  };
+}
+
+export function validQuestion(question: Question): boolean {
+  if (question.draft && question.command === 'config.get') {
+    const keys = (question.draft.keys ?? '')
+      .trim()
+      .split(/[\s,;]+/)
+      .filter(Boolean);
+    if (new Set(keys).size !== keys.length) return false;
+  }
+  if (question.draft && question.command === 'config.set') {
+    const rows = question.draft.values ?? [];
+    if (rows.some((row) => !row.key.trim())) return false;
+    const keys = rows.map((row) => row.key.trim());
+    if (new Set(keys).size !== keys.length) return false;
+  }
+  const body = requestQuestion(question);
+  return unitCommandBody.safeParse({
+    name: body.command,
+    ...(body.properties ? { properties: body.properties } : {}),
+  } as unknown).success;
+}

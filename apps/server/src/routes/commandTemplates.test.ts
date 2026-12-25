@@ -143,6 +143,7 @@ let knownRunId = '';
 
 it('uses the exact unit command schema for every supported call and repository', async () => {
   expect((await save(cookies.owner, 'output.set', { index: 9, on: true })).status).toBe(400);
+  expect((await save(cookies.owner, 'output.set')).status).toBe(400);
   expect((await save(cookies.owner, 'output.set', { text: 'alias' })).status).toBe(400);
   expect(
     (await save(cookies.owner, 'reboot', undefined, 'unknown' as SupportedProtocol)).status,

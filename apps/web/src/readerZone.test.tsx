@@ -63,6 +63,7 @@ describe('a reader in another zone than the browser', () => {
   it('reads moments on their own clock', () => {
     read('Asia/Tokyo');
     expect(at(NOW)).toBe('10 Dec 2026, 05:30');
+    expect(date(NOW)).toBe('10 Dec 2026');
     expect(clock(NOW)).toBe('05:30');
     expect(month('2026-12-31T20:00:00.000Z')).toBe('January 2027');
     read('America/New_York');

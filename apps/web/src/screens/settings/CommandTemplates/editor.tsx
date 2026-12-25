@@ -11,7 +11,7 @@ import { Problem } from '@/components/ui/notice';
 import { Panel, PaneSection } from '@/components/ui/panel';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
-import { emptyQuestion, type Question, questionOf, validQuestion } from './draft';
+import { emptyQuestion, type Question, questionOf, requestQuestion, validQuestion } from './draft';
 import { CommandFields } from './fields';
 import { RunTemplate } from './run';
 
@@ -45,23 +45,34 @@ export function CommandTemplateEditor({
     validQuestion(question) &&
     Boolean(question.profile.trim()) &&
     COMMANDS_BY_PROTOCOL[question.protocol].includes(question.command);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Selection starts a draft; revision/API reads never erase local input.
   useEffect(() => {
     setTitle(template?.name ?? '');
     setQuestion(template ? questionOf(template) : emptyQuestion());
     setRevision(template?.revision ?? 0);
     setError(null);
-  }, [template]);
+  }, [template?.id]);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
+      // Parse the raw keys and all distinct rows into the same unit body only on submission.
+      // Save parses only after all raw rows and key separators have survived editing. Any
+      // duplicate, blank or unknown key is a client validation error in the same visible Problem.
+      if (!valid) throw new Error(m.settings_command_error_save());
+      const submitted = requestQuestion(question);
       const made = template
         ? await api.patch<CommandTemplate>(`/commands/templates/${template.id}`, {
             name: title.trim(),
-            question,
+            question: submitted,
             revision,
           })
-        : await api.post<CommandTemplate>('/commands/templates', { name: title.trim(), question });
+        : await api.post<CommandTemplate>('/commands/templates', {
+            name: title.trim(),
+            question: submitted,
+          });
+      setTitle(made.name);
+      setQuestion(questionOf(made));
       setRevision(made.revision);
       say(m.settings_command_receipt_saved());
       onSaved(made);

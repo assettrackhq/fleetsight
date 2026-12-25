@@ -1,5 +1,5 @@
 import type { CommandTemplateRun, CommandTemplateRuns } from '@routly/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLoad } from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,10 @@ export function CommandResults({ templateId }: { templateId?: string }) {
   const { data, error, reload } = useLoad<CommandTemplateRuns>(
     `/commands/templates/results?page=${page}&pageSize=${PAGE_SIZE}${templateId ? `&templateId=${encodeURIComponent(templateId)}` : ''}`,
   );
+  const pages = Math.ceil((data?.total ?? 0) / (data?.pageSize ?? PAGE_SIZE));
+  useEffect(() => {
+    if (pages > 0 && page > pages) setPage(pages);
+  }, [page, pages]);
   return (
     <Card className="p-3 grid gap-3">
       <div className="grid gap-1">
@@ -33,11 +37,7 @@ export function CommandResults({ templateId }: { templateId?: string }) {
       {data?.runs.map((run, index) => (
         <RunResults key={run.id} run={run} initiallyOpen={index === 0} />
       ))}
-      <Pager
-        page={data?.page ?? page}
-        pages={Math.ceil((data?.total ?? 0) / PAGE_SIZE)}
-        onPage={setPage}
-      />
+      <Pager page={data?.page ?? page} pages={pages} onPage={setPage} />
     </Card>
   );
 }
@@ -56,9 +56,16 @@ export function RunResults({
       ? `/commands/templates/results?runId=${encodeURIComponent(run.id)}&page=${page}&pageSize=${PAGE_SIZE}`
       : null,
   );
-  const updated = data?.runs[0] ?? (page === 1 ? run : { ...run, targets: [] });
+  const updated =
+    data?.runs.find((one) => one.id === run.id) ?? (page === 1 ? run : { ...run, targets: [] });
   const queued = updated.targets.filter((one) => one.compatible && one.refusal === null).length;
   const refused = updated.targets.filter((one) => one.refusal !== null).length;
+  const pageSize = useRef(PAGE_SIZE);
+  if (data) pageSize.current = Math.max(data.pageSize, 1);
+  const pages = Math.ceil((data?.total ?? run.unitIds.length) / pageSize.current);
+  useEffect(() => {
+    if (pages > 0 && page > pages) setPage(pages);
+  }, [page, pages]);
   return (
     <section
       className="border-t border-border pt-3 grid gap-2"
@@ -100,8 +107,12 @@ export function RunResults({
                     <Badge tone={STATE_META[target.state].tone}>
                       {STATE_META[target.state].label}
                     </Badge>
-                  ) : (
+                  ) : target.refusal ? (
                     <Badge tone="warning">{m.settings_command_term_refused()}</Badge>
+                  ) : (
+                    <span className="text-label text-muted-foreground">
+                      {m.commands_badge_pending()}
+                    </span>
                   )}
                 </div>
                 {target.refusal ? <p className="text-label text-danger">{target.refusal}</p> : null}
@@ -115,11 +126,7 @@ export function RunResults({
               </li>
             ))}
           </ul>
-          <Pager
-            page={data?.page ?? page}
-            pages={Math.ceil((data?.total ?? run.unitIds.length) / PAGE_SIZE)}
-            onPage={setPage}
-          />
+          <Pager page={data?.page ?? page} pages={pages} onPage={setPage} />
           <Button
             variant="ghost"
             size="sm"

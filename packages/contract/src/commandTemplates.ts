@@ -6,6 +6,7 @@ import {
   COMMAND_NAMES,
   COMMAND_STATES,
   COMMANDS_BY_PROTOCOL,
+  type CommandName,
   unitCommandBody,
 } from './commands.js';
 import type { DeviceProtocol } from './ingest.js';
@@ -29,24 +30,23 @@ const questionShape = {
   properties: z.record(z.string(), z.unknown()).optional(),
 };
 /** Fields stay identical to unitCommandBody; `command` is its `name` discriminator. */
+const templateVariant = (variant: z.ZodObject<{ name: z.ZodLiteral<CommandName> }>) =>
+  variant.omit({ name: true }).extend({
+    command: variant.shape.name,
+    protocol: z.enum(SUPPORTED_PROTOCOLS),
+    profile: title.describe("The unit's model field, compared case-insensitively at submission."),
+  });
+const questionVariants = unitCommandBody.options.map((variant) => templateVariant(variant));
+const firstQuestion = templateVariant(unitCommandBody.options[0]);
 const commandQuestion = z
-  .object(questionShape)
-  .check((ctx) => {
-    const parsed = unitCommandBody.safeParse({
-      name: ctx.value.command,
-      ...(ctx.value.properties === undefined ? {} : { properties: ctx.value.properties }),
-    });
-    if (!parsed.success)
-      for (const issue of parsed.error.issues)
-        ctx.issues.push({
-          code: 'custom',
-          message: issue.message,
-          path: issue.path,
-          input: ctx.value,
-        });
-  })
+  .discriminatedUnion('command', [firstQuestion, ...questionVariants.slice(1)])
   .meta({ id: 'CommandTemplateQuestion' });
-export type CommandQuestion = z.infer<typeof commandQuestion>;
+export type CommandQuestion = {
+  command: CommandName;
+  protocol: SupportedProtocol;
+  profile: string;
+  properties?: Record<string, unknown>;
+};
 
 export const commandTemplate = answer({
   id: z.string(),
@@ -217,20 +217,27 @@ export function parseTemplateQuestion(input: unknown):
   | { error: string } {
   const question = newCommandTemplate.shape.question.safeParse(input);
   if (!question.success) return { error: question.error.issues[0]?.message ?? 'invalid question' };
+  // The stored shape carries command and profile; only this request vocabulary has `name`.
+  const typed = question.data as {
+    command: UnitCommandBody['name'];
+    profile: string;
+    protocol: SupportedProtocol;
+    properties?: Extract<UnitCommandBody, { properties: unknown }>['properties'];
+  };
   const body = unitCommandBody.parse({
-    name: question.data.command,
-    ...(question.data.properties === undefined ? {} : { properties: question.data.properties }),
+    name: typed.command,
+    ...(typed.properties === undefined ? {} : { properties: typed.properties }),
   } as UnitCommandBody);
-  if (!COMMANDS_BY_PROTOCOL[question.data.protocol].includes(body.name))
+  if (!COMMANDS_BY_PROTOCOL[typed.protocol].includes(body.name))
     return {
-      error: `${question.data.protocol} supports ${COMMANDS_BY_PROTOCOL[question.data.protocol].join(', ') || 'no commands'}, not ${body.name}. No command was saved.`,
+      error: `${typed.protocol} supports ${COMMANDS_BY_PROTOCOL[typed.protocol].join(', ') || 'no commands'}, not ${body.name}. No command was saved.`,
     };
   return {
     data: {
       name: body.name,
       ...('properties' in body ? { properties: body.properties } : {}),
-      profile: question.data.profile,
-      protocol: question.data.protocol,
+      profile: typed.profile,
+      protocol: typed.protocol,
     },
   };
 }

@@ -113,7 +113,19 @@ it('keeps a bounded saved-template picker on the unit Commands card', () => {
 });
 
 it('keeps templates after the first twenty reachable', () => {
-  data = { ...saved, total: 21 };
+  data = { ...saved, pageSize: 20, total: 21 };
+  const html = renderToStaticMarkup(
+    createElement(UnitTemplates, {
+      unit: { id: 'unit', protocol: 'teltonika', model: 'FMB tracker' } as Unit,
+      me: { role: 'owner' } as Me,
+    }),
+  );
+  expect(state.paths[0]).toBe('/commands/templates?page=1&pageSize=20');
+  expect(html).toContain('Next');
+});
+
+it('uses the server cap rather than the requested page size', () => {
+  data = { ...saved, pageSize: 5, total: 6 };
   const html = renderToStaticMarkup(
     createElement(UnitTemplates, {
       unit: { id: 'unit', protocol: 'teltonika', model: 'FMB tracker' } as Unit,
