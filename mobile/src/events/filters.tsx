@@ -88,10 +88,10 @@ export function EventFilterFields({
         placeholder="Type, unit, plate or address"
       />
       <RowField
-        label="Event types"
+        label="Event type"
         value={filters.type ?? ''}
         onChangeText={set('type')}
-        placeholder="Kinds, comma-separated; install may add more"
+        placeholder="One exact type; the server lowercases it"
       />
       <RowField
         label="From"
@@ -156,15 +156,16 @@ export function EventFilterFields({
             'Assignee',
             [
               ...peopleChoices.map(({ title: label }) => ({ label })),
-              { label: 'My work (open cards)' },
+              ...(self ? [{ label: 'My work (open cards)' }] : []),
               { label: 'Any' },
             ],
             (at) => {
               if (at === null) return;
+              const myself = self ? peopleChoices.length : -1;
               set('assignee')(
-                at === peopleChoices.length
+                at === myself
                   ? 'self'
-                  : at === peopleChoices.length + 1
+                  : at === peopleChoices.length + (self ? 1 : 0)
                     ? ''
                     : (peopleChoices[at]?.id ?? ''),
               );

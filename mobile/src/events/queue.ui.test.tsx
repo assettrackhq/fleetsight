@@ -246,8 +246,8 @@ describe('queue filters', () => {
     expect(query('/v1/events/counts')).toEqual({});
   });
 
-  it('preserves authoritative counts and filters free-text event types', async () => {
-    probe.search = { type: ['camera_status_heartbeat'], units: ['u1'] };
+  it('preserves authoritative counts and filters one exact event type', async () => {
+    probe.search = { type: 'camera_status_heartbeat', units: ['u1'] };
     await show();
     expect(probe.segments.at(-1)?.choices?.map((choice) => choice.label)).toEqual([
       'New 9',
@@ -258,13 +258,13 @@ describe('queue filters', () => {
     await opening();
     await act(async () => {
       probe.text
-        .filter((input) => input.label === 'Event types')
+        .filter((input) => input.label === 'Event type')
         .at(-1)
-        ?.onChangeText?.('overspeed,collision');
+        ?.onChangeText?.('overspeed');
     });
     await apply();
-    expect(query('/v1/events').type).toBe('overspeed,collision');
-    expect(query('/v1/events/counts').type).toBe('overspeed,collision');
+    expect(query('/v1/events').type).toBe('overspeed');
+    expect(query('/v1/events/counts').type).toBe('overspeed');
     expect(query('/v1/events/counts').review).toBeUndefined();
   });
 });

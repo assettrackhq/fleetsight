@@ -155,7 +155,9 @@ export function to<K extends RouteName>(
 ): RouteHref<K> {
   const params = args[0];
   return (
-    params ? { pathname: ROUTES[name].pathname, params } : { pathname: ROUTES[name].pathname }
+    params && Object.keys(params).length > 0
+      ? { pathname: ROUTES[name].pathname, params }
+      : { pathname: ROUTES[name].pathname }
   ) as RouteHref<K>;
 }
 

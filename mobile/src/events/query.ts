@@ -29,7 +29,7 @@ const csv = (value: string | string[] | undefined) => [
   ),
 ];
 
-/** Kinds and multiselect ids are CSV strings on the wire, never an invented array parameter. */
+/** Multi-selected unit and group ids are CSV strings on the wire, never array parameters. */
 export function filterValues(value: string | string[] | undefined): string[] {
   return csv(value);
 }
@@ -48,10 +48,19 @@ export function eventFilters(params: FilterParams): EventFilters {
 }
 
 /** Empty fields and paging controls are not router filters. */
-export function wireParams(filters: EventFilters): Record<string, string | undefined> {
+/** The materialized queue query resolves the UI's self alias to the signed-in user's id. */
+export function wireParams(
+  filters: EventFilters,
+  selfId?: string,
+): Record<string, string | undefined> {
   const params: Record<string, string | undefined> = {};
   for (const key of EVENT_FILTER_NAMES) {
-    const value = one(filters[key]);
+    let value = key === 'review' ? filters.review : one(filters[key]);
+    // GET /events accepts only an id, none, unknown or all, unlike the web's self alias.
+    if (key === 'assignee' && value === 'self') {
+      if (!selfId) continue;
+      value = selfId;
+    }
     if (value) params[key] = value;
   }
   return params;
@@ -68,7 +77,7 @@ export function filterParams(
       if (value) params[key] = undefined;
       continue;
     }
-    if (value) params[key] = ['type', 'unit', 'units', 'groups'].includes(key) ? csv(value) : value;
+    if (value) params[key] = ['unit', 'units', 'groups'].includes(key) ? csv(value) : value;
   }
   return params;
 }
@@ -97,6 +106,8 @@ export function changedReview(
     if (
       value === undefined ||
       (typeof value !== 'string' && value !== null) ||
+      value === 'self' ||
+      value === 'unknown' ||
       value === card.assigneeId
     )
       return null;

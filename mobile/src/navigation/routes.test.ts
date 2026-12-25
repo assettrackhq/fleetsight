@@ -39,6 +39,11 @@ describe('destination registry', () => {
       params: { id: 'unit-7', channel: '2' },
     });
     expect(to('drivers')).toEqual({ pathname: '/more/drivers' });
+    expect(to('events', {})).toEqual({ pathname: '/events' });
+    expect(to('events', { units: 'unit-7,unit-8', review: 'in_review' })).toEqual({
+      pathname: '/events',
+      params: { units: 'unit-7,unit-8', review: 'in_review' },
+    });
   });
 
   test('Back pops a pushed route and replaces a cold link with its owner', () => {

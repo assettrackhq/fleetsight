@@ -47,18 +47,19 @@ describe('event query and review contract', () => {
       q: 'overdue',
     });
     expect(filterParams(filters)).toEqual({
-      type: ['camera_status_heartbeat'],
+      type: 'camera_status_heartbeat',
       unit: ['u1'],
       groups: ['g1'],
       from: '2026-12-01T00:00:00Z',
       review: 'in_review',
     });
-    expect(wireParams({ ...filters, type: 'overspeed,collision' })).toEqual({
-      type: 'overspeed,collision',
+    expect(wireParams({ ...filters, assignee: 'self' }, 'ours')).toEqual({
+      type: 'camera_status_heartbeat',
       unit: 'u1',
       groups: 'g1',
       from: '2026-12-01T00:00:00Z',
       review: 'in_review',
+      assignee: 'ours',
     });
     expect(filterParams(filters, true)).toEqual({
       type: undefined,
@@ -79,6 +80,12 @@ describe('event query and review contract', () => {
     expect(changedReview({ ...card, assigneeId: 'u1', outcome: null }, 'assigneeId', null)).toEqual(
       { assigneeId: null },
     );
+  });
+
+  it('keeps self and unknown out of assignment writes', () => {
+    expect(wireParams({ review: 'new', assignee: 'self' }).assignee).toBeUndefined();
+    expect(changedReview(card, 'assigneeId', 'self')).toBeNull();
+    expect(changedReview(card, 'assigneeId', 'unknown')).toBeNull();
   });
 
   it('repairs server thread order without repeating a refreshed entry', () => {

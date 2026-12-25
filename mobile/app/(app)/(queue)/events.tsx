@@ -9,13 +9,7 @@ import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { CARD_ORDER } from '@/domain/meta';
 import { activeEventFilters, EventFiltersSheet } from '@/events/filters';
-import {
-  countsQuery,
-  eventFilters,
-  type FilterParams,
-  filterParams,
-  wireParams,
-} from '@/events/query';
+import { countsQuery, eventFilters, filterParams, wireParams } from '@/events/query';
 import { go } from '@/flows/go';
 import { useReview } from '@/flows/review';
 import { byDay } from '@/lib/format';
@@ -40,7 +34,18 @@ const SHORT = { new: 'New', in_review: 'Review', action_needed: 'Action', done: 
 
 export default function Events() {
   const { c } = useTheme();
-  const linked = useLocalSearchParams<FilterParams>();
+  const linked = useLocalSearchParams<{
+    type?: string | string[];
+    unit?: string | string[];
+    units?: string | string[];
+    groups?: string | string[];
+    severity?: string | string[];
+    q?: string | string[];
+    from?: string | string[];
+    to?: string | string[];
+    review?: string | string[];
+    assignee?: string | string[];
+  }>();
   const filters = eventFilters(linked);
   const [filtering, setFiltering] = useState(false);
   const { me, readerTimezone } = useSession();
@@ -53,7 +58,11 @@ export default function Events() {
   const shape = JSON.stringify(filters);
   const paging = usePaging(shape);
   const load = usePoll('/v1/events', {
-    query: { ...wireParams(filters), page: String(paging.page), pageSize: String(LIMITS.pageSize) },
+    query: {
+      ...wireParams(filters, me?.id),
+      page: String(paging.page),
+      pageSize: String(LIMITS.pageSize),
+    },
   });
   const { rows, more, pulling, pull, reload, next } = usePaged(
     paging,
