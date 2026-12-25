@@ -17,6 +17,7 @@ func (p *published) Media(m contract.Media) { *p = append(*p, m) }
 
 // Two channels of one camera pressed to record in the same second are two clips.
 func TestRecordingsOfTwoChannelsInTheSameSecondAreTwoRows(t *testing.T) {
+	t.Parallel()
 	store, err := media.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestRecordingsOfTwoChannelsInTheSameSecondAreTwoRows(t *testing.T) {
 }
 
 func TestAMarkedRecordingStaysUTC(t *testing.T) {
+	t.Parallel()
 	store, err := media.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +63,7 @@ func TestAMarkedRecordingStaysUTC(t *testing.T) {
 }
 
 func TestAPulledClipIsNotMarkedUTC(t *testing.T) {
+	t.Parallel()
 	store, err := media.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

@@ -66,9 +66,24 @@ func waitFor(t *testing.T, path string) string {
 	return ""
 }
 
+// waitGone waits for a writer's directory to be removed by its linger cleanup, so
+// t.TempDir does not remove the same tree alongside it.
+func waitGone(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("still on disk after its linger: %s", path)
+}
+
 // A stream that opens on a P frame decodes to grey mush until the next key frame, so
 // the encoder is not started until one arrives — and then it starts with it.
 func TestTheEncoderIsFedFromTheFirstKeyFrame(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	addr := serve(t, dir, fakeFFmpeg(t))
 
@@ -103,6 +118,7 @@ func TestTheEncoderIsFedFromTheFirstKeyFrame(t *testing.T) {
 
 // Channels are separate streams with separate playlists, even on one connection.
 func TestEachChannelGetsItsOwnDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	addr := serve(t, dir, fakeFFmpeg(t))
 
@@ -129,6 +145,7 @@ func TestEachChannelGetsItsOwnDirectory(t *testing.T) {
 // Sound is not carried: the codecs cameras use need transcoding, and a cab microphone
 // is a works-council question. An audio packet must not reach the video encoder.
 func TestAudioIsNotCarried(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	addr := serve(t, dir, fakeFFmpeg(t))
 
@@ -154,17 +171,22 @@ func TestAudioIsNotCarried(t *testing.T) {
 // A camera that drops the video socket and redials within the linger keeps its new
 // files: the old stream's cleanup must not delete the directory the new one writes to.
 func TestARedialKeepsItsFilesWhenTheOldStreamIsCleanedUp(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	streamDir := filepath.Join(dir, "8699951030000001", "1")
 	srv := live.New(live.Options{
 		Dir: dir, FFmpeg: fakeFFmpeg(t), Linger: 100 * time.Millisecond,
 		Ident: func(sim string) string { return "8699" + sim },
 	})
 	go func() { _ = srv.Serve(l) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	t.Cleanup(func() {
+		_ = srv.Close()
+		waitGone(t, streamDir)
+	})
 
 	first, err := net.Dial("tcp", l.Addr().String())
 	if err != nil {
@@ -173,11 +195,19 @@ func TestARedialKeepsItsFilesWhenTheOldStreamIsCleanedUp(t *testing.T) {
 	if _, err := first.Write(frame(stream.FrameI, 1, 1, "first")); err != nil {
 		t.Fatal(err)
 	}
-	fed := filepath.Join(dir, "8699951030000001", "1", "fed.h264")
+	fed := filepath.Join(streamDir, "fed.h264")
 	// The encoder waits for the camera's first second; a hang-up before it starts it at once.
 	_ = first.Close()
 	waitFor(t, fed)
-	time.Sleep(50 * time.Millisecond)
+	// Wait for the server to drop the closed stream's writer, then redial at once so the
+	// replacement exists before the old stream's linger runs out.
+	deadline := time.Now().Add(5 * time.Second)
+	for srv.Streaming(camera, 1) {
+		if time.Now().After(deadline) {
+			t.Fatal("the closed stream's writer was not dropped")
+		}
+		time.Sleep(time.Millisecond)
+	}
 
 	second, err := net.Dial("tcp", l.Addr().String())
 	if err != nil {
@@ -187,8 +217,15 @@ func TestARedialKeepsItsFilesWhenTheOldStreamIsCleanedUp(t *testing.T) {
 	if _, err := second.Write(frame(stream.FrameI, 1, 2, "second")); err != nil {
 		t.Fatal(err)
 	}
+	deadline = time.Now().Add(5 * time.Second)
+	for !srv.Streaming(camera, 1) {
+		if time.Now().After(deadline) {
+			t.Fatal("the redialled stream got no writer")
+		}
+		time.Sleep(time.Millisecond)
+	}
 	time.Sleep(400 * time.Millisecond) // well past the first stream's linger
-	if _, err := os.Stat(filepath.Dir(fed)); err != nil {
+	if _, err := os.Stat(streamDir); err != nil {
 		t.Fatalf("the redialled stream's directory was removed: %v", err)
 	}
 }
@@ -196,6 +233,7 @@ func TestARedialKeepsItsFilesWhenTheOldStreamIsCleanedUp(t *testing.T) {
 // Frames are written at the rate the camera's own clock says, not the rate they arrive at:
 // a modem delivers in bursts, and playback from the card comes faster than it was filmed.
 func TestTheFrameRateComesFromTheCamerasClock(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	addr := serve(t, dir, fakeFFmpeg(t))
 
@@ -231,6 +269,7 @@ func TestTheFrameRateComesFromTheCamerasClock(t *testing.T) {
 // Every byte of a stream is the camera's, the first packet included: it is the one that
 // names the camera, and it crossed the SIM before the name was known.
 func TestAStreamIsMeteredUnderTheCamerasIdent(t *testing.T) {
+	t.Parallel()
 	traffic := meter.Open("", nil)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -274,6 +313,7 @@ func TestAStreamIsMeteredUnderTheCamerasIdent(t *testing.T) {
 }
 
 func TestAStreamFromAnUnknownSenderIsNotMetered(t *testing.T) {
+	t.Parallel()
 	traffic := meter.Open("", nil)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -301,6 +341,7 @@ func TestAStreamFromAnUnknownSenderIsNotMetered(t *testing.T) {
 }
 
 func TestAStreamFromAnUnknownSenderGetsNoWriterAndIsHungUpOn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -34,6 +34,7 @@ func TestAWriteToAProcessThatStoppedReadingGivesUp(t *testing.T) {
 }
 
 func TestTheTailKeepsOnlyTheEnd(t *testing.T) {
+	t.Parallel()
 	var said tail
 	line := strings.Repeat("x", 100) + "\n"
 	for range 1000 {
@@ -53,6 +54,7 @@ func TestTheTailKeepsOnlyTheEnd(t *testing.T) {
 }
 
 func TestAKilledProcessIsReportedAsKilled(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command("sleep", "60")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
