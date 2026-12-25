@@ -75,9 +75,17 @@ export default function Track() {
     if (linkedDay !== selected) router.setParams({ day: selected });
   }, [selected, linkedDay]);
 
-  const trips = useLoad('/v1/vehicles/{id}/trips', { params: { id }, query: { day } });
+  const trips = useLoad('/v1/vehicles/{id}/trips', {
+    params: { id },
+    query: { day },
+    resetOnKeyChange: true,
+  });
   const span = useMemo(() => windowOf(day, zone), [day, zone]);
-  const track = useLoad('/v1/vehicles/{id}/track', { params: { id }, query: span });
+  const track = useLoad('/v1/vehicles/{id}/track', {
+    params: { id },
+    query: span,
+    resetOnKeyChange: true,
+  });
   const unit = useLoad('/v1/vehicles/{id}', { params: { id } });
   // A day with no driving still has a place: where the unit stands, not the map's opening view.
   const here =

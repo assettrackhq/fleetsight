@@ -73,7 +73,7 @@ export default function TripScreen() {
     if (!body || !canWrite || adding.busy) return;
     const made = await adding.send({ params: { id }, body: { begin, body } });
     if (made === null) return feel.refused();
-    setDraft('');
+    setDraft((current) => (current === draft ? '' : current));
     reload();
     feel.done();
   };

@@ -2,7 +2,7 @@ import type { Measurement, Trip } from '@/api/schema';
 import { dateTime, distance, duration, speed } from '@/lib/format';
 import { Group, ListRow, Segments } from '@/ui';
 
-const PURPOSE_CHOICES = [
+export const PURPOSE_CHOICES = [
   { value: 'unset', label: 'Not set' },
   { value: 'business', label: 'Business' },
   { value: 'private', label: 'Private' },

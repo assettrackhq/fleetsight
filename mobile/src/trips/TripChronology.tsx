@@ -1,11 +1,19 @@
 import { router } from 'expo-router';
-import type { TripThread } from '@/api/schema';
+import type { Comment, TripThread } from '@/api/schema';
 import { eventIcon, eventLabel } from '@/domain/meta';
 import { time } from '@/lib/format';
 import { to } from '@/navigation/routes';
 import { GUTTER } from '@/theme';
 import { Button, Empty, Field, Group, Inset, ListRow, Refusal } from '@/ui';
 import { chronologyOf } from './chronology';
+import { PURPOSE_CHOICES } from './TripFacts';
+
+const lineTitle = (line: Comment) => {
+  if (line.kind !== 'purpose') return line.body;
+  if (!line.body.trim()) return 'Purpose cleared';
+  const label = PURPOSE_CHOICES.find((choice) => choice.value === line.body)?.label ?? line.body;
+  return `Purpose changed to ${label}`;
+};
 
 export function TripChronology({
   answer,
@@ -46,7 +54,7 @@ export function TripChronology({
             ) : (
               <ListRow
                 key={entry.key}
-                title={entry.line.body}
+                title={lineTitle(entry.line)}
                 subtitle={`${entry.line.authorName || 'Unknown person'} · ${time(entry.at, zone)}`}
                 icon={entry.line.kind === 'purpose' ? 'arrow.triangle.2.circlepath' : 'bubble.left'}
                 lines={4}

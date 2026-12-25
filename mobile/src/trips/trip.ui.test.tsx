@@ -223,6 +223,16 @@ describe('trip screen', () => {
     expect(probe.replace).not.toHaveBeenCalled();
   });
 
+  it('labels real purpose payloads, including a cleared purpose', () => {
+    const page = markup();
+    expect(page).toContain('Purpose changed to Business');
+    expect(page).toContain('Purpose changed to Private');
+    expect(page).toContain('Purpose cleared');
+    expect(
+      probe.rows.filter((row) => row.title.startsWith('Purpose ')).map((row) => row.title),
+    ).toEqual(['Purpose changed to Business', 'Purpose cleared', 'Purpose changed to Private']);
+  });
+
   it('keeps a refused comment draft and the previous purpose', async () => {
     probe.writes[COMMENTS]!.send.mockResolvedValue(null);
     probe.writes[PURPOSE]!.send.mockResolvedValue(null);
@@ -242,6 +252,31 @@ describe('trip screen', () => {
     });
     expect(probe.fields.at(-1)?.value).toBe('Keep this unfinished note');
     expect(probe.purposes.at(-1)?.chosen).toBe('business');
+  });
+
+  it('keeps text entered while the submitted comment waits for acknowledgement', async () => {
+    let acknowledge: (answer: { id: string } | null) => void = () => {};
+    const acknowledgement = new Promise<{ id: string } | null>((resolve) => {
+      acknowledge = resolve;
+    });
+    probe.writes[COMMENTS]!.send.mockReturnValue(acknowledgement);
+    await open();
+    await act(async () => probe.fields.at(-1)?.onChangeText('first'));
+    const posting = probe.buttons.findLast((button) => button.label === 'Add comment');
+    let completion: Promise<void> | undefined;
+    await act(async () => {
+      completion = Promise.resolve(posting?.onPress());
+    });
+    await act(async () => probe.fields.at(-1)?.onChangeText('first second'));
+    await act(async () => acknowledge({ id: 'slow-line' }));
+    await completion;
+    expect(probe.writes[COMMENTS]!.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: 'unit-1' },
+      body: { begin: TRIP.begin, body: 'first' },
+    });
+    expect(probe.fields.at(-1)?.value).toBe('first second');
+    expect(probe.reads[THREAD_PATH]?.reload).toHaveBeenCalled();
+    expect(probe.reads[TRIPS]?.reload).toHaveBeenCalled();
   });
 
   it('clears an accepted comment and applies a null purpose only after acknowledgement', async () => {

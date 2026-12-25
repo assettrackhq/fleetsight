@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { act, create } from 'react-test-renderer';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Track from '../../app/(app)/(fleet)/unit/[id]/track';
 import { TRIP } from './fixtures';
@@ -19,6 +19,8 @@ const probe = vi.hoisted(() => ({
   reads: {} as Record<string, Reading>,
   loads: [] as Array<{ path: string; options?: Record<string, unknown> }>,
   rows: [] as Row[],
+  maps: [] as Array<{ points: unknown[] }>,
+  keyed: {} as Record<string, Record<string, Reading>>,
   chips: [] as Array<{ chosen: string | null; onChoose: (value: string | null) => void }>,
   push: vi.fn(),
   setParams: vi.fn(),
@@ -41,7 +43,8 @@ vi.mock('expo-router', () => ({
 vi.mock('@/api/hooks', () => ({
   useLoad: (path: string, options?: Record<string, unknown>) => {
     probe.loads.push({ path, options });
-    return probe.reads[path] ?? reading(null);
+    const day = ((options?.query ?? {}) as { day?: string }).day ?? '';
+    return probe.keyed[day]?.[path] ?? probe.reads[path] ?? reading(null);
   },
 }));
 vi.mock('@/api/session', () => ({
@@ -50,7 +53,12 @@ vi.mock('@/api/session', () => ({
     readerTimezone: 'Europe/Berlin',
   }),
 }));
-vi.mock('@/map', () => ({ TrackMap: () => null }));
+vi.mock('@/map', () => ({
+  TrackMap: (props: { points: unknown[] }) => {
+    probe.maps.push(props);
+    return null;
+  },
+}));
 vi.mock('react-native', () => ({
   ScrollView: ({ children }: { children?: ReactNode }) => <section>{children}</section>,
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -91,6 +99,8 @@ beforeEach(() => {
   probe.day = '2026-03-29';
   probe.loads.length = 0;
   probe.rows.length = 0;
+  probe.maps.length = 0;
+  probe.keyed = {};
   probe.chips.length = 0;
   vi.clearAllMocks();
   probe.reads = {
@@ -112,6 +122,7 @@ describe('trip day navigation and states', () => {
     expect(probe.loads.filter((entry) => entry.path === TRIPS).at(-1)?.options).toEqual({
       params: { id: 'unit-1' },
       query: { day: '2026-03-28' },
+      resetOnKeyChange: true,
     });
     await act(async () => probe.rows.at(-1)?.onPress?.());
     expect(probe.push).toHaveBeenCalledExactlyOnceWith({
@@ -137,5 +148,32 @@ describe('trip day navigation and states', () => {
     expect(page).toContain('Track is offline');
     expect(page).toContain('42 km · 6 min idling');
     expect(page).not.toContain('It did not move on this day.');
+  });
+
+  it('does not show a successful day after its selected successor fails to load', async () => {
+    let screen!: ReactTestRenderer;
+    await act(async () => {
+      screen = create(<Track />);
+    });
+    probe.keyed['2026-03-28'] = {
+      [TRIPS]: reading(null, { error: 'Cannot read the next day' }),
+      [TRACK]: reading(null, { error: 'Cannot read the next route' }),
+    };
+    probe.rows.length = 0;
+    probe.maps.length = 0;
+    await act(async () => probe.chips.at(-1)?.onChoose('2026-03-28'));
+    for (const path of [TRIPS, TRACK]) {
+      expect(probe.loads.filter((entry) => entry.path === path).at(-1)?.options).toMatchObject({
+        resetOnKeyChange: true,
+      });
+    }
+    expect(probe.rows).toHaveLength(0);
+    expect(probe.rows).toHaveLength(0);
+    expect(probe.maps.at(-1)?.points).toEqual([]);
+    const page = JSON.stringify(screen.toJSON());
+    expect(page).toContain('Cannot read the next day');
+    expect(page).toContain('This day could not be read. Reconnect and try again.');
+    expect(page).not.toContain('11:45 PM');
+    await act(async () => screen.unmount());
   });
 });

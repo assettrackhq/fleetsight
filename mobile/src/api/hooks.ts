@@ -28,6 +28,8 @@ export interface LoadOptions<P extends Readable> extends Options<P, 'get'> {
   every?: number | ((held: Answer<P, 'get'> | null) => number | undefined);
   /** A read that is not wanted yet, such as one waiting for a day to be picked. */
   skip?: boolean;
+  /** A screen that cannot show the previous request's answer asks for a clean key transition. */
+  resetOnKeyChange?: boolean;
 }
 
 /**
@@ -71,6 +73,7 @@ export function useLoad<P extends Readable>(
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
   const { skip } = options;
+  const resetOnKeyChange = options.resetOnKeyChange === true;
   const every = typeof options.every === 'function' ? options.every(data) : options.every;
   const watching = useWatching();
   // The request is described afresh on every render; only its text decides whether to read again.
@@ -82,6 +85,12 @@ export function useLoad<P extends Readable>(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: bumping turn is what reload() does
   useEffect(() => {
+    // Ordinary reloads keep their answer; a new vehicle or day may opt out of stale-key content.
+    if (resetOnKeyChange) {
+      setData(null);
+      setError(null);
+      setCause(null);
+    }
     if (skip || !base || !watching) return;
     let inflight: AbortController | null = null;
     // `fresh` is somebody waiting for this landing, such as a pull-to-refresh spinner: its answer
@@ -116,7 +125,7 @@ export function useLoad<P extends Readable>(
       inflight?.abort();
       if (timer) clearInterval(timer);
     };
-  }, [base, path, shape, key, every, skip, turn, lost, watching]);
+  }, [base, path, shape, key, every, skip, turn, lost, watching, resetOnKeyChange]);
 
   return {
     data,

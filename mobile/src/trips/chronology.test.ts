@@ -14,6 +14,8 @@ describe('trip identity and chronology', () => {
   it('orders comments, purpose changes and events as one chronology', () => {
     expect(chronologyOf(THREAD).map((entry) => entry.key)).toEqual([
       'thread:line-purpose',
+      'thread:line-purpose-cleared',
+      'thread:line-purpose-private',
       'event:event-exact-id',
       'thread:line-comment',
     ]);
