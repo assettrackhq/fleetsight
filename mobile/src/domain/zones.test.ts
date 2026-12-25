@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { requestPath } from '@/api/fixtures';
 import { navigationReads } from '@/api/navigation.fixture';
 import type { UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api/schema';
 import {
@@ -16,7 +17,7 @@ import {
 } from './zones';
 
 const fixtureAnswer = <T>(path: string): T => {
-  const fixture = navigationReads.find((entry) => entry.path === path);
+  const fixture = navigationReads.find((entry) => requestPath(entry) === path);
   if (!fixture) throw new Error(`Missing fixture ${path}`);
   return fixture.answer as T;
 };
@@ -90,6 +91,107 @@ describe('zone map geometry and text facts for every shape fixture', () => {
       points: 11,
     });
     expect(zoneSeats(zone)).toHaveLength(7);
+  });
+});
+
+describe('zones crossing the antimeridian', () => {
+  const rounded = (ring: [number, number][]) =>
+    ring.map(([lon, lat]) => [Number(lon.toFixed(6)), Number(lat.toFixed(6))]);
+
+  test('unwraps polygon outlines and holes across 180 degrees for drawing and the camera', () => {
+    const zone: Zone = {
+      ...byKind('polygon'),
+      id: 'crossing-polygon',
+      name: 'Crossing polygon',
+      shape: {
+        kind: 'polygon',
+        parts: [
+          {
+            points: [
+              { lat: 0, lon: 179 },
+              { lat: 0, lon: -179 },
+              { lat: 1, lon: -179 },
+              { lat: 1, lon: 179 },
+            ],
+            holes: [
+              [
+                { lat: 0.2, lon: 179.2 },
+                { lat: 0.2, lon: -179.2 },
+                { lat: 0.4, lon: -179.2 },
+                { lat: 0.4, lon: 179.2 },
+              ],
+            ],
+          },
+        ],
+      },
+    };
+    const geometry = zoneOutlines([zone]).features[0]?.geometry as GeoJSON.MultiPolygon;
+    const outline = geometry.coordinates[0]?.[0] as [number, number][];
+    const hole = geometry.coordinates[0]?.[1] as [number, number][];
+    expect(rounded(outline)).toEqual([
+      [179, 0],
+      [181, 0],
+      [181, 1],
+      [179, 1],
+      [179, 0],
+    ]);
+    expect(rounded(hole)).toEqual([
+      [179.2, 0.2],
+      [180.8, 0.2],
+      [180.8, 0.4],
+      [179.2, 0.4],
+      [179.2, 0.2],
+    ]);
+    expect(zoneSeats(zone).every(([lon]) => lon >= 179 && lon <= 181)).toBe(true);
+    expect(zoneNames([zone]).features[0]?.geometry).toEqual({
+      type: 'Point',
+      coordinates: [-180, 0.5],
+    });
+  });
+
+  test('unwraps a line route across the antimeridian for drawing and camera seats', () => {
+    const zone: Zone = {
+      ...byKind('line'),
+      id: 'crossing-line',
+      shape: {
+        kind: 'line',
+        widthM: 24,
+        points: [
+          { lat: 10, lon: 179 },
+          { lat: 10, lon: -179 },
+        ],
+      },
+    };
+    const geometry = zoneOutlines([zone]).features[0]?.geometry as GeoJSON.LineString;
+    expect(geometry.coordinates).toEqual([
+      [179, 10],
+      [181, 10],
+    ]);
+    expect(zoneSeats(zone)).toEqual([
+      [179, 10],
+      [181, 10],
+    ]);
+  });
+
+  test('keeps a circle straddling the antimeridian in one short span', () => {
+    const zone: Zone = {
+      ...byKind('circle'),
+      id: 'crossing-circle',
+      shape: { kind: 'circle', lat: 0, lon: 179.99, radiusM: 5000 },
+    };
+    const geometry = zoneOutlines([zone]).features[0]?.geometry as GeoJSON.MultiPolygon;
+    const ring = geometry.coordinates[0]?.[0] as [number, number][];
+    const lons = ring.map(([lon]) => lon);
+    const span = Math.max(...lons) - Math.min(...lons);
+    expect(span).toBeGreaterThan(0);
+    expect(span).toBeLessThan(0.2);
+    for (let i = 1; i < ring.length; i++) {
+      const previous = ring[i - 1] as [number, number];
+      const current = ring[i] as [number, number];
+      expect(Math.abs(current[0] - previous[0])).toBeLessThan(0.2);
+    }
+    const seats = zoneSeats(zone).map(([lon]) => lon);
+    expect(Math.max(...seats) - Math.min(...seats)).toBeLessThan(0.2);
   });
 });
 

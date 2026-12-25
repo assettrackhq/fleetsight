@@ -3,6 +3,7 @@ const source = process.env.MOBILE_FIXTURE_MODULE;
 if (!source) throw new Error('Run this test through scripts/mobile-navigation-test.mjs.');
 interface ReadFixture {
   path: string;
+  params?: Readonly<Record<string, string>>;
   query?: readonly (readonly [string, string])[];
 }
 interface Journal {
@@ -35,8 +36,13 @@ import { describe, expect, test } from 'vitest';
 import { ROUTES } from './index.js';
 
 const blank = () => createFixtureTransport();
+const concrete = (read: ReadFixture) =>
+  read.path.replace(/\{([^}]+)\}/g, (whole, key: string) => {
+    const value = read.params?.[key];
+    return value === undefined ? whole : encodeURIComponent(value);
+  });
 const address = (read: ReadFixture) => {
-  const url = new URL(read.path, FIXTURE_ORIGIN);
+  const url = new URL(concrete(read), FIXTURE_ORIGIN);
   for (const [name, value] of read.query ?? []) url.searchParams.set(name, value);
   return url;
 };
@@ -77,7 +83,7 @@ describe('the typed offline navigation fixture', () => {
     ).toEqual(
       navigationReads.map((read) => ({
         method: 'GET',
-        path: read.path,
+        path: address(read).pathname,
         query: [...(read.query ?? [])].map(([key, value]) => [key, value]).sort(),
         status: 200,
       })),

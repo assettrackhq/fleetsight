@@ -7,6 +7,7 @@ import {
   type FixtureResponse,
   fixtureTransport,
   read,
+  requestPath,
 } from './fixtures';
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
@@ -14,7 +15,7 @@ import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
 const COOKIE = 'fs_session=fixture-session; Path=/; HttpOnly; Secure; SameSite=Lax';
 
-export { FIXTURE_ORIGIN } from './fixtures';
+export { FIXTURE_ORIGIN, requestPath } from './fixtures';
 
 const PERSON: Me = {
   id: 'fixture-user',
@@ -123,11 +124,14 @@ function bound<P extends Readable>(fixture: {
   query?: readonly (readonly [keyof Query<P, 'get'> & string, string])[];
   answer: Answer<P, 'get'>;
 }): FixtureRead {
-  const path = fixture.path.replace(/\{([^}]+)\}/g, (whole, key: string) => {
-    const value = (fixture.params as Record<string, string>)[key];
-    return value ?? whole;
-  });
-  return { path, query: fixture.query, answer: fixture.answer };
+  // The typed template stays in `path` so contract narrowing finds the route row; the request
+  // path is filled from `params`, which is what the transport and evidence journal record.
+  return {
+    path: fixture.path,
+    params: fixture.params as Readonly<Record<string, string>>,
+    query: fixture.query,
+    answer: fixture.answer,
+  };
 }
 export const navigationReads: readonly FixtureRead[] = [
   listed({ path: '/v1/auth/me', answer: PERSON }),
@@ -229,7 +233,7 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
     }
     if (init?.method && init.method.toUpperCase() !== 'GET') return null; // Shared transport refuses writes.
     if (
-      navigationReads.some((fixture) => fixture.path === url.pathname) &&
+      navigationReads.some((fixture) => requestPath(fixture) === url.pathname) &&
       !navigationReads.some((fixture) => read(url, fixture))
     ) {
       return {

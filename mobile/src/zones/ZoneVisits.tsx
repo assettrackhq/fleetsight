@@ -1,17 +1,17 @@
 // Who was in a zone and for how long: a local-day filter, a name search and one page at a time.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { readFailure } from '@/api/failure';
-import { usePoll } from '@/api/hooks';
+import { usePoll, useWatching } from '@/api/hooks';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { VISITS_OVERLAP_NOTE, visitDurationMs, visitIsOpen } from '@/domain/zones';
-import { dateTime, dayChoices, duration, time } from '@/lib/format';
+import { dateTime, dayChoices, dayOf, duration, time } from '@/lib/format';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Button, Chips, Empty, Group, ListRow, Refusal, Row, Search } from '@/ui';
 import { visitQuery } from './visits';
 
-export function ZoneVisits({ zoneId, now }: { zoneId: string; now?: number }) {
+export function ZoneVisits({ zoneId }: { zoneId: string }) {
   const { readerTimezone } = useSession();
   const zone = readerTimezone ?? undefined;
   const [day, setDay] = useState<string | null>(null);
@@ -23,10 +23,23 @@ export function ZoneVisits({ zoneId, now }: { zoneId: string; now?: number }) {
   const days = dayChoices(LIMITS.historyDays, zone);
   const query = visitQuery({ page, pageSize: LIMITS.pageSize, day, zone, q: text });
   const reading = usePoll('/v1/zones/{id}/visits', { params: { id: zoneId }, query });
-  const data = reading.pending ? null : reading.data;
+  // As with the zone itself, a pending or failed first answer for another id must not reuse the
+  // previous id's visits; a later poll failure over the same id may keep its last-known list.
+  const committed = useRef<string | null>(null);
+  if (!reading.pending && reading.data && !reading.error) committed.current = zoneId;
+  const data =
+    reading.pending || (reading.error && committed.current !== zoneId) ? null : reading.data;
   const failure = reading.error ? readFailure(reading.error, reading.cause) : null;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const current = now ?? Date.now();
+  const watching = useWatching();
+  const hasOpen = data?.visits.some(visitIsOpen) ?? false;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!watching || !hasOpen) return;
+    const timer = setInterval(() => setTick((count) => count + 1), LIMITS.openVisitTickMs);
+    return () => clearInterval(timer);
+  }, [watching, hasOpen]);
+  const current = Date.now();
 
   return (
     <Group title="Visits" note={VISITS_OVERLAP_NOTE}>
@@ -46,7 +59,7 @@ export function ZoneVisits({ zoneId, now }: { zoneId: string; now?: number }) {
         const elapsed = duration(visitDurationMs(visit, current));
         const entered = dateTime(visit.enteredAt, zone);
         const left = visit.leftAt
-          ? visit.leftAt.slice(0, 10) === visit.enteredAt.slice(0, 10)
+          ? dayOf(new Date(visit.leftAt), zone) === dayOf(new Date(visit.enteredAt), zone)
             ? time(visit.leftAt, zone)
             : dateTime(visit.leftAt, zone)
           : 'Still inside';

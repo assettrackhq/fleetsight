@@ -1,5 +1,6 @@
 // One zone: its shape in text and on the map, what it applies to, and who has visited.
 import { Stack } from 'expo-router';
+import { useRef } from 'react';
 import { readFailure } from '@/api/failure';
 import { usePoll } from '@/api/hooks';
 import type { Zone as ZoneRecord } from '@/api/schema';
@@ -55,31 +56,45 @@ function ShapeRows({ zone }: { zone: ZoneRecord }) {
 }
 
 export function Zone({ id }: { id: string }) {
+  return <ZoneDetail key={id} id={id} />;
+}
+
+function ZoneDetail({ id }: { id: string }) {
   const zone = usePoll('/v1/zones/{id}', { params: { id } });
   const units = usePoll('/v1/unit-groups');
   const groups = usePoll('/v1/zone-groups');
-  if (zone.loading) return <Busy label="Finding the zone…" />;
-  if (!zone.data) {
+  // A poll keeps its previous answer while the route id changes and after that id's read fails.
+  // Only a successful answer for this mounted id makes retained detail trustworthy.
+  const committed = useRef<string | null>(null);
+  if (!zone.pending && zone.data && !zone.error) committed.current = id;
+  const held =
+    !zone.pending && zone.data && (!zone.error || committed.current === id) ? zone.data : null;
+  if (zone.loading || zone.pending) return <Busy label="Finding the zone…" />;
+  if (!held) {
     return (
       <RecordMissing fallback={to('zones')}>
         {readFailure(zone.error ?? 'This zone is no longer available.', zone.cause)}
       </RecordMissing>
     );
   }
-  const held = zone.data;
   const applies =
     units.loading && held.unitGroups.length > 0
       ? ['Loading unit groups…']
-      : zoneUnitApplications(held, units.data?.groups ?? []);
-  const belongs =
-    groups.loading && held.zoneGroups.length > 0
-      ? ['Loading zone groups…']
+      : units.error && !units.data && held.unitGroups.length > 0
+        ? ['Unit groups unavailable']
+        : zoneUnitApplications(held, units.data?.groups ?? []);
+  const belongs = groups.loading
+    ? ['Loading zone groups…']
+    : groups.error && !groups.data
+      ? ['Zone groups unavailable']
       : zoneGroupMemberships(held, groups.data?.groups ?? []);
 
   return (
     <Page>
       <Stack.Screen options={{ title: held.name }} />
       {zone.error ? <Refusal inset>{readFailure(zone.error, zone.cause)}</Refusal> : null}
+      {units.error ? <Refusal inset>{readFailure(units.error, units.cause)}</Refusal> : null}
+      {groups.error ? <Refusal inset>{readFailure(groups.error, groups.cause)}</Refusal> : null}
       <ZoneMap
         zone={held}
         fallback={
@@ -109,7 +124,7 @@ export function Zone({ id }: { id: string }) {
           chevron={false}
         />
       </Group>
-      <ZoneVisits zoneId={id} />
+      <ZoneVisits key={id} zoneId={id} />
     </Page>
   );
 }

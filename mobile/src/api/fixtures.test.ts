@@ -5,6 +5,7 @@ import {
   fixtureTransport,
   installFixtureTransport,
   read,
+  requestPath,
 } from './fixtures';
 import { createFixtureTransport, navigationReads } from './navigation.fixture';
 
@@ -86,7 +87,7 @@ describe('the transport refusal and provenance rules', () => {
     });
     const headers = { Cookie: 'fs_session=fixture-session' };
     for (const item of navigationReads) {
-      const url = new URL(item.path, FIXTURE_ORIGIN);
+      const url = new URL(requestPath(item), FIXTURE_ORIGIN);
       for (const [name, value] of item.query ?? []) url.searchParams.set(name, value);
       expect((await fixture.fetch(url, { headers })).status).toBe(200);
     }

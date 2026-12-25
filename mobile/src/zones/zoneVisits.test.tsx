@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
 import type { ZoneVisit, ZoneVisits as ZoneVisitAnswer } from '@/api/schema';
-import { dayWindow } from '@/lib/format';
+import { dateTime, dayWindow, time } from '@/lib/format';
 import { ThemeProvider } from '@/theme';
 import { ZoneVisits } from './ZoneVisits';
 
@@ -127,8 +128,14 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('ZoneVisits live query', () => {
   it('cancels the old query when a filter changes, pages with the same window, and shows open elapsed time', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
     const pending = () => new Promise<ZoneVisitAnswer>(() => {});
     const answer: ZoneVisitAnswer = {
       visits: [open, closed],
@@ -142,7 +149,7 @@ describe('ZoneVisits live query', () => {
     await act(async () => {
       widget = create(
         <ThemeProvider>
-          <ZoneVisits zoneId="z1" now={NOW} />
+          <ZoneVisits zoneId="z1" />
         </ThemeProvider>,
       );
     });
@@ -208,6 +215,132 @@ describe('ZoneVisits live query', () => {
     });
     await act(async () => {
       widget.unmount();
+    });
+  });
+
+  it('advances an open visit elapsed time on its bounded tick without another fetch', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const openShort: ZoneVisit = {
+      ...open,
+      enteredAt: new Date(NOW - 20_000).toISOString(),
+    };
+    callMock.mockResolvedValue({
+      visits: [openShort, closed],
+      total: 2,
+      page: 1,
+      pageSize: 25,
+    });
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(
+        <ThemeProvider>
+          <ZoneVisits zoneId="z1" />
+        </ThemeProvider>,
+      );
+    });
+    const elapsed = () => probe.rows.filter((row) => row.title === 'Ada unit').at(-1)?.value;
+    expect(elapsed()).toBe('20 s so far');
+    expect(callMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(elapsed()).toBe('25 s so far');
+    expect(callMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      widget.unmount();
+    });
+  });
+
+  it('shortens leave time on the same reader-local day even across a UTC date boundary', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const sameLeft = '2026-12-25T00:30:00.000Z';
+    const nextLeft = '2026-12-25T23:30:00.000Z';
+    const sameReaderDay: ZoneVisit = {
+      ...closed,
+      unitId: 'u3',
+      unitName: 'Cleo unit',
+      enteredAt: '2026-12-24T23:30:00.000Z',
+      leftAt: sameLeft,
+      dwellS: 3600,
+    };
+    const nextReaderDay: ZoneVisit = {
+      ...closed,
+      unitId: 'u4',
+      unitName: 'Dana unit',
+      enteredAt: '2026-12-25T22:30:00.000Z',
+      leftAt: nextLeft,
+      dwellS: 3600,
+    };
+    callMock.mockResolvedValue({
+      visits: [sameReaderDay, nextReaderDay],
+      total: 2,
+      page: 1,
+      pageSize: 25,
+    });
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(
+        <ThemeProvider>
+          <ZoneVisits zoneId="z1" />
+        </ThemeProvider>,
+      );
+    });
+    const subtitle = (name: string) =>
+      probe.rows.filter((row) => row.title === name).at(-1)?.subtitle;
+    expect(subtitle('Cleo unit')).toBe(
+      `${dateTime(sameReaderDay.enteredAt, 'Europe/Berlin')} – ${time(sameLeft, 'Europe/Berlin')}`,
+    );
+    expect(subtitle('Dana unit')).toBe(
+      `${dateTime(nextReaderDay.enteredAt, 'Europe/Berlin')} – ${dateTime(nextLeft, 'Europe/Berlin')}`,
+    );
+    await act(async () => {
+      widget.unmount();
+    });
+  });
+
+  it('hides the previous visits while a new zone id is pending or missing', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const first: ZoneVisitAnswer = { visits: [open], total: 1, page: 1, pageSize: 25 };
+    let respond: () => Promise<ZoneVisitAnswer> = () => Promise.resolve(first);
+    callMock.mockImplementation(() => respond());
+    let widget: ReactTestRenderer | undefined;
+    await act(async () => {
+      widget = create(
+        <ThemeProvider>
+          <ZoneVisits zoneId="z1" />
+        </ThemeProvider>,
+      );
+    });
+    expect(JSON.stringify(widget?.toJSON())).toContain('Ada unit');
+    let rejectMissing: ((reason: ApiError) => void) | undefined;
+    respond = () =>
+      new Promise<ZoneVisitAnswer>((_resolve, reject) => {
+        rejectMissing = reject;
+      });
+    await act(async () => {
+      widget?.update(
+        <ThemeProvider>
+          <ZoneVisits zoneId="z2" />
+        </ThemeProvider>,
+      );
+    });
+    expect(callMock.mock.calls.at(-1)?.[3]).toMatchObject({ params: { id: 'z2' } });
+    const pendingText = JSON.stringify(widget?.toJSON());
+    expect(pendingText).toContain('Asking the install for visits…');
+    expect(pendingText).not.toContain('Ada unit');
+    await act(async () => {
+      rejectMissing?.(new ApiError(404, 'not found'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const missingText = JSON.stringify(widget?.toJSON());
+    expect(missingText).toContain('This record is no longer available.');
+    expect(missingText).not.toContain('Ada unit');
+    await act(async () => {
+      widget?.unmount();
     });
   });
 });

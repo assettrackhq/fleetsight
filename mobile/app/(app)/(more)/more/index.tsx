@@ -40,6 +40,7 @@ const ENTRIES: {
     title: 'Zones',
     subtitle: 'Geofences, what they cover and who visited',
     icon: 'mappin.and.ellipse',
+    href: to('zones'),
   },
   {
     name: 'drivers',

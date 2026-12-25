@@ -1,4 +1,5 @@
 import type { LngLat, LngLatBounds } from '@maplibre/maplibre-react-native';
+import { nearestTurn } from '@/domain/geo';
 
 export type Coordinate = LngLat;
 export type Bounds = LngLatBounds;
@@ -43,10 +44,12 @@ export interface MapContent {
 export function mapBounds(seats: readonly Coordinate[]): Bounds | null {
   const first = seats[0];
   if (!first) return null;
-  let [west, south, east, north] = [first[0], first[1], first[0], first[1]];
+  const anchor = first[0];
+  let [west, south, east, north] = [anchor, first[1], anchor, first[1]];
   for (const [lon, lat] of seats) {
-    west = Math.min(west, lon);
-    east = Math.max(east, lon);
+    const x = nearestTurn(lon, anchor);
+    west = Math.min(west, x);
+    east = Math.max(east, x);
     south = Math.min(south, lat);
     north = Math.max(north, lat);
   }

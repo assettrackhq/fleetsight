@@ -1,9 +1,11 @@
 // A zone's shape as map geometry: a circle as a ring of points, a polygon's parts with their holes,
 // a line as its route with a band its width across, and the point its name sits on.
 import type { UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api/schema';
+import { unwrapped, wrapped } from './geo';
 
 type Shape = Zone['shape'];
 type Point = { lat: number; lon: number };
+type Part = { points: Point[]; holes: Point[][] };
 
 /** Mean Earth radius in metres, the sphere the offsets are taken on. */
 const EARTH_M = 6_371_008.8;
@@ -15,6 +17,12 @@ const TILE_PX = 512;
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
+
+/** A polygon part in one frame, its holes beside its outline, as the server tests every edge. */
+const framed = (part: Part): Part => {
+  const points = unwrapped(part.points);
+  return { points, holes: part.holes.map((hole) => unwrapped(hole, points[0]?.lon)) };
+};
 
 /** The point `metres` from `from` along `bearing` degrees, on the sphere. */
 function offset(from: Point, metres: number, bearing: number): Point {
@@ -33,16 +41,16 @@ const closed = (corners: Point[]): [number, number][] => {
   return ring[0] ? [...ring, ring[0]] : ring;
 };
 
-// note: rings are not unwrapped across the antimeridian, so a zone straddling ±180° draws across
-// the world; unwrapping the longitudes as the console does is the upgrade.
 function polygonsOf(shape: Exclude<Shape, { kind: 'line' }>): [number, number][][][] {
   if (shape.kind === 'circle') {
-    const ring = Array.from({ length: CIRCLE_STEPS }, (_, i) =>
-      offset(shape, shape.radiusM, (360 * i) / CIRCLE_STEPS),
+    const ring = unwrapped(
+      Array.from({ length: CIRCLE_STEPS }, (_, i) =>
+        offset(shape, shape.radiusM, (360 * i) / CIRCLE_STEPS),
+      ),
     );
     return [[closed(ring)]];
   }
-  return shape.parts.map((part) => [closed(part.points), ...part.holes.map(closed)]);
+  return shape.parts.map(framed).map((part) => [closed(part.points), ...part.holes.map(closed)]);
 }
 
 /** Where a zone's name goes. note: a polygon's first outline's corner average, which can fall
@@ -52,10 +60,10 @@ function centreOf(shape: Shape): Point {
   if (shape.kind === 'line')
     return shape.points[Math.floor((shape.points.length - 1) / 2)] as Point;
   // The contract holds a polygon to at least one part of at least three corners.
-  const points = (shape.parts[0] as (typeof shape.parts)[number]).points;
+  const points = framed(shape.parts[0] as Part).points;
   return {
     lat: points.reduce((s, p) => s + p.lat, 0) / points.length,
-    lon: points.reduce((s, p) => s + p.lon, 0) / points.length,
+    lon: wrapped(points.reduce((s, p) => s + p.lon, 0) / points.length),
   };
 }
 
@@ -76,7 +84,10 @@ export function zoneOutlines(zones: Zone[]): GeoJSON.FeatureCollection {
       },
       geometry:
         shape.kind === 'line'
-          ? { type: 'LineString', coordinates: shape.points.map((p) => [p.lon, p.lat]) }
+          ? {
+              type: 'LineString',
+              coordinates: unwrapped(shape.points).map((p) => [p.lon, p.lat]),
+            }
           : { type: 'MultiPolygon', coordinates: polygonsOf(shape) },
     })),
   };
@@ -125,17 +136,16 @@ export function zoneShapeFacts(shape: Shape): ZoneShapeFacts {
   return { kind: 'polygon', points, areas: shape.parts.length, holes };
 }
 
-/** Every corner a zone is drawn from, for fitting the camera around it. */
+/** Every corner a zone is drawn from, in the same frame as its drawn path, for the camera. */
 export function zoneSeats(zone: Pick<Zone, 'shape'>): [number, number][] {
   const shape = zone.shape;
   if (shape.kind === 'circle') {
-    return [0, 90, 180, 270].map((bearing) => {
-      const point = offset(shape, shape.radiusM, bearing);
-      return [point.lon, point.lat];
-    });
+    return unwrapped([0, 90, 180, 270].map((bearing) => offset(shape, shape.radiusM, bearing))).map(
+      (point) => [point.lon, point.lat],
+    );
   }
-  if (shape.kind === 'line') return shape.points.map((p) => [p.lon, p.lat]);
-  return shape.parts.flatMap((part) => part.points.map((p) => [p.lon, p.lat]));
+  if (shape.kind === 'line') return unwrapped(shape.points).map((p) => [p.lon, p.lat]);
+  return shape.parts.flatMap((part) => framed(part).points.map((p) => [p.lon, p.lat]));
 }
 
 export const UNITS_EVERY: readonly string[] = ['Every unit'];

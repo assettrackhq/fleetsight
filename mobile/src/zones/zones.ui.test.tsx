@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
+import { requestPath } from '@/api/fixtures';
 import { navigationReads } from '@/api/navigation.fixture';
 import type { UnitGroup, Zone, ZoneGroup, ZoneVisits as ZoneVisitAnswer } from '@/api/schema';
 import { ThemeProvider } from '@/theme';
@@ -40,10 +41,11 @@ const probe = vi.hoisted(() => ({
   zoneGroups: [] as ZoneGroup[],
   visits: null as ZoneVisitAnswer | null,
   error: null as ApiError | null,
+  currentId: 'fixture-port',
 }));
 
 const fixtureAnswer = <T,>(path: string): T => {
-  const fixture = navigationReads.find((entry) => entry.path === path);
+  const fixture = navigationReads.find((entry) => requestPath(entry) === path);
   if (!fixture) throw new Error(`Missing fixture ${path}`);
   return fixture.answer as T;
 };
@@ -66,6 +68,7 @@ type Children = { children?: ReactNode };
 vi.mock('@/api/hooks', () => ({
   useLoad: (...args: unknown[]) => probe.load(...args),
   usePoll: (...args: unknown[]) => probe.poll(...args),
+  useWatching: () => true,
   useSend: () => ({ send: vi.fn(), busy: false, error: null }),
 }));
 vi.mock('@/api/session', () => ({
@@ -95,7 +98,7 @@ vi.mock('expo-router', () => ({
       return null;
     },
   },
-  useLocalSearchParams: () => ({ id: 'fixture-port' }),
+  useLocalSearchParams: () => ({ id: probe.currentId }),
   useCanGoBack: () => false,
   router: { push: probe.push, replace: probe.replace, back: vi.fn() },
 }));
@@ -185,6 +188,7 @@ beforeEach(() => {
   probe.mapZones.length = 0;
   probe.mapFailed = false;
   probe.error = null;
+  probe.currentId = 'fixture-port';
   probe.zone = null;
   probe.zones = fixtureZones;
   probe.unitGroups = fixtureUnitGroups;
@@ -356,6 +360,148 @@ describe('one zone and its visits', () => {
     const markup = show(<ZoneScreen />);
     expect(markup).toContain('The install could not be reached. Try again.');
     expect(markup).toContain('Back');
+  });
+
+  it('gates zone detail and visits on the requested id through pending and a new-id 404', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers();
+    const yard = fixtureZones.find((zone) => zone.id === 'fixture-yard') ?? null;
+    const port = fixtureZones.find((zone) => zone.id === 'fixture-port') ?? null;
+    const phases = { pending: false, missing: false };
+    probe.currentId = 'fixture-yard';
+    probe.poll.mockImplementation((path: string, options?: { params?: { id?: string } }) => {
+      if (path === '/v1/zones') return reading({ zones: probe.zones });
+      if (path === '/v1/unit-groups') return reading({ groups: probe.unitGroups });
+      if (path === '/v1/zone-groups') return reading({ groups: probe.zoneGroups });
+      if (path === '/v1/zones/{id}') {
+        if (phases.missing && options?.params?.id === 'fixture-missing') {
+          const missing = new ApiError(404, 'not found');
+          return { ...reading(port), error: missing.message, cause: missing };
+        }
+        if (phases.pending && options?.params?.id === 'fixture-port') {
+          // A hook keeps the old answer while the new request is pending.
+          return { ...reading(yard), pending: true };
+        }
+        if (options?.params?.id === 'fixture-yard') return reading(yard);
+        if (options?.params?.id === 'fixture-port') return reading(port);
+        return reading();
+      }
+      if (path === '/v1/zones/{id}/visits') {
+        if (options?.params?.id === 'fixture-yard') return reading(fixtureVisits);
+        if (options?.params?.id === 'fixture-port')
+          return reading({ visits: [], total: 0, page: 1, pageSize: 25 });
+        return reading();
+      }
+      return reading();
+    });
+    let widget: ReturnType<typeof create> | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <ZoneScreen />
+          </ThemeProvider>,
+        );
+      });
+      let text = JSON.stringify(widget?.toJSON());
+      expect(text).toContain('Depot yard');
+      expect(text).toContain('Evidence vehicle 1');
+      expect(probe.poll).toHaveBeenCalledWith(
+        '/v1/zones/{id}/visits',
+        expect.objectContaining({ params: { id: 'fixture-yard' } }),
+      );
+
+      probe.currentId = 'fixture-port';
+      phases.pending = true;
+      await act(async () => {
+        widget?.update(
+          <ThemeProvider>
+            <ZoneScreen />
+          </ThemeProvider>,
+        );
+      });
+      text = JSON.stringify(widget?.toJSON());
+      expect(text).toContain('Finding the zone…');
+      expect(text).not.toContain('Depot yard');
+      expect(text).not.toContain('Evidence vehicle 1');
+
+      phases.pending = false;
+      await act(async () => {
+        widget?.update(
+          <ThemeProvider>
+            <ZoneScreen />
+          </ThemeProvider>,
+        );
+      });
+      text = JSON.stringify(widget?.toJSON());
+      expect(text).toContain('Port apron');
+      expect(text).not.toContain('Depot yard');
+      expect(
+        probe.poll.mock.calls.some(
+          ([path, options]) =>
+            path === '/v1/zones/{id}/visits' &&
+            (options as { params?: { id?: string } } | undefined)?.params?.id === 'fixture-port',
+        ),
+      ).toBe(true);
+
+      probe.currentId = 'fixture-missing';
+      phases.missing = true;
+      await act(async () => {
+        widget?.update(
+          <ThemeProvider>
+            <ZoneScreen />
+          </ThemeProvider>,
+        );
+      });
+      text = JSON.stringify(widget?.toJSON());
+      expect(text).toContain('This record is no longer available.');
+      expect(text).not.toContain('Port apron');
+      expect(text).not.toContain('Depot yard');
+      expect(
+        probe.poll.mock.calls.some(
+          ([path, options]) =>
+            path === '/v1/zones/{id}/visits' &&
+            (options as { params?: { id?: string } } | undefined)?.params?.id === 'fixture-missing',
+        ),
+      ).toBe(false);
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('surfaces group read failures as unavailable rather than unknown memberships', () => {
+    probe.zone = fixtureZones.find((zone) => zone.id === 'fixture-port') ?? null;
+    const offline = new ApiError(0, 'offline');
+    probe.poll.mockImplementation((path: string) => {
+      if (path === '/v1/zones/{id}') return reading(probe.zone);
+      if (path === '/v1/unit-groups' || path === '/v1/zone-groups') {
+        return { ...reading(), error: offline.message, cause: offline };
+      }
+      return reading();
+    });
+    const failed = show(<ZoneScreen />);
+    expect(failed).toContain('Unit groups unavailable');
+    expect(failed).toContain('Zone groups unavailable');
+    expect(failed).not.toContain('Unknown unit group');
+    expect(failed).not.toContain('Unknown zone group');
+    expect(failed).toContain('The install could not be reached. Try again.');
+
+    probe.poll.mockImplementation((path: string) => {
+      if (path === '/v1/zones/{id}') return reading(probe.zone);
+      if (path === '/v1/unit-groups') {
+        return { ...reading({ groups: probe.unitGroups }), error: offline.message, cause: offline };
+      }
+      if (path === '/v1/zone-groups') {
+        return { ...reading({ groups: probe.zoneGroups }), error: offline.message, cause: offline };
+      }
+      return reading();
+    });
+    const retained = show(<ZoneScreen />);
+    expect(retained).toContain('Vans, Trucks');
+    expect(retained).toContain('Deliveries');
+    expect(retained).toContain('The install could not be reached. Try again.');
   });
 });
 
