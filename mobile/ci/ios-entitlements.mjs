@@ -21,23 +21,53 @@ export function assertKeychainEntitlements(plist) {
   assert.ok(group?.endsWith(suffix), 'The signed app needs its own keychain-access-group.');
 }
 
-/**
- * Simulator signing leaves the outer code-signature entitlement dictionary empty.
- * The linked executable carries the substituted runtime dictionary instead.
- */
+/** `otool -X` prints hexadecimal words, not the section's XML. */
+export function decodeOtoolSection(output) {
+  const lines = output
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (/^Routly(?: \(architecture [^)]+\))?:$/.test(lines[0])) lines.shift();
+  if (/^Contents of \(__TEXT,__entitlements\) section:?$/.test(lines[0])) lines.shift();
+  assert.ok(lines.length > 0, 'The executable has no entitlement-section data.');
+  const words = lines.flatMap((line) => {
+    const columns = line.split(/\s+/);
+    assert.ok(
+      columns.every((column) => /^[\da-f]+$/i.test(column)),
+      'Invalid otool hexadecimal data.',
+    );
+    if (columns.length > 1 && /^[\da-f]{16}$/.test(columns[0])) return columns.slice(1);
+    return columns;
+  });
+  assert.ok(
+    words.length > 0 && words.every((word) => /^[\da-f]{8}$/i.test(word)),
+    'Invalid otool section words.',
+  );
+  // ARM64 prints little-endian words backwards; x86_64 emits bytes in place.
+  const arm64 = words[0] === '6d783f3c';
+  assert.ok(arm64 || words[0] === '3c3f786d', 'The entitlement section is not XML.');
+  const hex = arm64
+    ? words.map((word) => word.match(/../g).reverse().join('')).join('')
+    : words.join('');
+  return Buffer.from(hex, 'hex').toString('utf8').replace(/\0+$/, '');
+}
+
+/** The linked executable carries the substituted runtime entitlement dictionary. */
 export function assertSimulatorEntitlements(app, run = execFileSync) {
   const output = run('otool', ['-X', '-s', '__TEXT', '__entitlements', `${app}/Routly`], {
     encoding: 'utf8',
   });
-  const plist = output.toString();
+  const plist = decodeOtoolSection(output.toString());
   assert.ok(
     /^<\?xml[\s\S]*<plist[ >]/.test(plist.trim()),
     'The executable has no XML entitlements.',
   );
-  return assertKeychainEntitlements(plist);
+  assertKeychainEntitlements(plist);
+  return plist;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   assert.ok(process.argv[2], 'Provide the Routly.app built for the simulator.');
-  assertSimulatorEntitlements(process.argv[2]);
+  process.stdout.write(assertSimulatorEntitlements(process.argv[2]));
 }

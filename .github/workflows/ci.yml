@@ -397,8 +397,8 @@ jobs:
           app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
           codesign --verify --strict --verbose=2 "$app" >> "$RUNNER_TEMP/ios-evidence/build.log" 2>&1
-          otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
-          node mobile/ci/ios-entitlements.mjs "$app"
+          otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.otool.txt"
+          node mobile/ci/ios-entitlements.mjs "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
           xcrun simctl install "$SIMULATOR" "$app"
       - if: steps.scope.outputs.mobile == 'true'
         name: Install the pinned UI driver
