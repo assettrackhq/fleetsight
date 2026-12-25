@@ -46,4 +46,11 @@ describe('media file refusal states', () => {
       GONE_FILE,
     );
   });
+
+  it('reads a photo HTTP 410 as retention removal, not an unverified format', () => {
+    expect(playbackExplanation('image/jpeg', { message: 'Response code: 410' })).toBe(GONE_FILE);
+    expect(playbackExplanation('image/jpeg', { message: 'Response code: 404' })).not.toBe(
+      GONE_FILE,
+    );
+  });
 });

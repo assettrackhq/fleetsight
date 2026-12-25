@@ -77,13 +77,22 @@ function Playable({ mediaId, label, height, kind, contentType }: Held) {
   );
 }
 
-function Photo({ mediaId, label, height }: Held) {
+function Photo({ mediaId, label, height, contentType }: Held) {
   const { base, headers } = useSession();
   const { c } = useTheme();
+  const [error, setError] = useState<string>();
   const source = useMemo(
     () => ({ uri: endpoint(base, '/v1/media/{id}/file', { id: mediaId }), headers }),
     [base, mediaId, headers],
   );
+  if (error) {
+    return (
+      <Unavailable
+        label={label}
+        explanation={playbackExplanation(contentType, { message: error })}
+      />
+    );
+  }
   return (
     <View style={{ gap: SPACE.xs }}>
       <View
@@ -100,6 +109,7 @@ function Photo({ mediaId, label, height }: Held) {
           style={{ width: '100%', height: '100%' }}
           resizeMode="contain"
           accessibilityLabel={label ?? 'Photo'}
+          onError={({ nativeEvent }) => setError(nativeEvent.error)}
         />
       </View>
       {label ? (
