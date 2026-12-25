@@ -58,6 +58,12 @@ await db.insert(vehicle).values([
     name: 'Retried setback camera',
     expectedProtocol: 'jt808',
   },
+  {
+    id: 'veh-learned-retry',
+    ident: 'cam-learned-retry',
+    name: 'Retried learned camera',
+    expectedProtocol: 'jt808',
+  },
   { id: 'veh-retried', ident: 'cam-retried', name: 'Retried camera', protocol: 'jt808' },
   { id: 'veh-replaced', ident: 'cam-replaced', name: 'Replaced camera', expectedProtocol: 'jt808' },
   { id: 'veh-moved', ident: 'cam-moved', name: 'Moved camera', expectedProtocol: 'jt808' },
@@ -303,6 +309,35 @@ it('counts a resent no-fix report once while a replacement offset is learned', a
   const third = blind(5, 0);
   await toUtc({ gateway: 'gw', sentAt: third.receivedAt, positions: [third] });
   expect(await offsetOf('veh-setback-retry')).toBe(0);
+});
+
+it('keeps a newer learned offset when an old batch is delivered again', async () => {
+  const received = Date.parse('2026-12-06T09:00:00.000Z');
+  const hour = 3_600_000;
+  const blind = (minute: number, hours: number): IngestPosition => ({
+    ...report(
+      new Date(received + minute * 60_000 + hours * hour).toISOString(),
+      new Date(received + minute * 60_000).toISOString(),
+    ),
+    ident: 'cam-learned-retry',
+    params: { 'position.valid': false },
+  });
+  const old = [10, 11, 12].map((minute) => blind(minute, 1));
+  for (const positions of [[0, 1, 2].map((minute) => blind(minute, 1)), old]) {
+    await toUtc({ gateway: 'gw', sentAt: positions[2]?.receivedAt ?? '', positions });
+  }
+  expect(await offsetOf('veh-learned-retry')).toBe(hour);
+
+  for (const sample of [20, 21, 22, 23].map((minute) => blind(minute, 2))) {
+    await toUtc({ gateway: 'gw', sentAt: sample.receivedAt, positions: [sample] });
+  }
+  expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
+
+  await toUtc({ gateway: 'gw', sentAt: old[2]?.receivedAt ?? '', positions: old });
+  expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
+  const following = blind(30, 2);
+  const out = await toUtc({ gateway: 'gw', sentAt: following.receivedAt, positions: [following] });
+  expect(out.positions?.[0]?.timestamp).toBe('2026-12-06T09:30:00.000Z');
 });
 
 it('stores an event received after a live fix sets the clock back at its real UTC time', async () => {

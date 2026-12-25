@@ -31,6 +31,9 @@ type WithoutFix = {
   /// Recently counted device timestamps, whichever offset they agreed with, so a redelivered report
   /// from before a clock was set back still counts once.
   seenAtMs?: number[];
+  /// The preceding learned offset's samples, kept separately so gathering newer offsets cannot
+  /// evict them from the recent window and let their redelivery teach that offset again.
+  previousAtMs?: number[];
 };
 
 type Clock = {
@@ -139,15 +142,17 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
       const evidence = current.withoutFix;
       const at = Date.parse(p.timestamp);
       const seen = evidence ? seenAts(evidence) : [];
-      if (seen.includes(at)) continue;
+      if (seen.includes(at) || evidence?.previousAtMs?.includes(at)) continue;
       const sameOffset = evidence?.offsetMs === offsetMs;
       const next = sameOffset ? evidence.count + 1 : 1;
+      const replacing = evidence !== undefined && !sameOffset && evidence.count === NO_FIX_SAMPLES;
       const withoutFix = {
         offsetMs,
         count: Math.min(next, NO_FIX_SAMPLES),
         lastAtMs: at,
         countedAtMs: [...(sameOffset ? countedAts(evidence) : []), at].slice(-NO_FIX_SAMPLES),
         seenAtMs: [...seen, at].slice(-SEEN_SAMPLES),
+        previousAtMs: replacing ? countedAts(evidence) : evidence?.previousAtMs,
       };
       if (next < NO_FIX_SAMPLES) changed.set(id, { ...current, withoutFix });
       else if (current.offsetMs !== offsetMs || current.withoutFix?.count !== NO_FIX_SAMPLES) {
@@ -162,6 +167,9 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
         changed.set(id, { offsetMs, withoutFix });
         learnedInBatch.add(id);
       }
+      /// Agreeing reports teach nothing new but still need their delivery receipt: without it,
+      /// an old batch can reach the three-sample threshold after a replacement offset is learned.
+      else changed.set(id, { ...current, withoutFix });
       continue;
     }
 
