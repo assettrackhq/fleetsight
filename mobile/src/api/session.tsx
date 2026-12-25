@@ -211,7 +211,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           await Store.setItemAsync(COOKIE, fresh, {
             keychainAccessible: Store.WHEN_UNLOCKED,
           }).catch(() => {});
-          if (loginSequence !== sequence.current) return 'code' as const;
+          if (loginSequence !== sequence.current) {
+            // An unfinished successor must not leave this obsolete cookie behind. The queue keeps
+            // this deletion before a later successful commit, so that cookie cannot be removed.
+            await Store.deleteItemAsync(COOKIE).catch(() => {});
+            return 'code' as const;
+          }
           epoch.current += 1;
           refreshing.current?.abort();
           refreshing.current = null;

@@ -282,6 +282,58 @@ describe('native session transport', () => {
     },
   );
 
+  it.each([
+    {
+      outcome: 'rejects with 401',
+      answer: async () => Response.json({ error: 'denied' }, { status: 401 }),
+      failureStatus: 401,
+    },
+    {
+      outcome: 'loses the network',
+      answer: () => Promise.reject(new Error('offline')),
+      failureStatus: 0,
+    },
+    {
+      outcome: 'requires a second factor',
+      answer: async () => Response.json({ twoFactor: true }),
+      failureStatus: null,
+    },
+  ])(
+    'removes an obsolete cookie write when the newer sign-in $outcome',
+    async ({ answer, failureStatus }) => {
+      const disk = memoryStore();
+      const writing = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const ordinary = store.set.getMockImplementation()!;
+      store.set.mockImplementation(async (key: string, value: string, options: unknown) => {
+        if (key === 'routly.cookie') {
+          started.resolve();
+          await writing.promise;
+        }
+        return ordinary(key, value, options);
+      });
+      fetched
+        .mockResolvedValueOnce(signedIn('old-person', 'old-secret'))
+        .mockImplementationOnce(answer);
+      const held = session();
+      const older = held.signIn(BASE, 'old@example.com', 'secret', '123456');
+      await started.promise;
+      const newer = held.signIn(NEXT, 'new@example.com', 'secret').then(
+        (result) => ({ result }),
+        (reason) => ({ reason }),
+      );
+      await settledTurn();
+
+      writing.resolve();
+      await expect(older).resolves.toBe('code');
+      if (failureStatus === null) await expect(newer).resolves.toEqual({ result: 'code' });
+      else await expect(newer).resolves.toMatchObject({ reason: { status: failureStatus } });
+      expect(disk.get('routly.install')).toBe(BASE);
+      expect(disk.has('routly.cookie')).toBe(false);
+      expect(cookieMirror).not.toHaveBeenCalledWith(expect.stringMatching('fs_session='));
+    },
+  );
+
   it('keeps storage signed out when old cookie and removal writes finish late', async () => {
     const disk = memoryStore();
     const writing = Promise.withResolvers<void>();
