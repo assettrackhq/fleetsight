@@ -25,6 +25,7 @@ const OWN_GRAPH = [
   'components/domain/vehicle.test.ts',
   'components/nav.go.test.tsx',
   'components/ui/setting-rows/base.test.tsx',
+  'domain/drivers.load.test.tsx',
   'lib/keys.test.ts',
   'lib/searchParams.test.tsx',
   'organizationZone.test.tsx',

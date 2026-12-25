@@ -41,6 +41,24 @@ describe('the active driver choices', () => {
     expect(list.total).toBe(130);
   });
 
+  it('uses its page-one identity as page one and replaces the page for later requests', async () => {
+    const all = Array.from({ length: 130 }, (_, i) => row(`d${i + 1}`));
+    const base = '/drivers?status=active&pageSize=100&page=1';
+    const paths: string[] = [];
+    const list = await readDriverPages(base, async (path) => {
+      paths.push(path);
+      const page = Number(new URL(path, 'https://routly.test').searchParams.get('page'));
+      return pageOf(all, page, 100);
+    });
+    expect(paths).toEqual([base, '/drivers?status=active&pageSize=100&page=2']);
+    for (const [i, path] of paths.entries()) {
+      expect(new URL(path, 'https://routly.test').searchParams.getAll('page')).toEqual([
+        String(i + 1),
+      ]);
+    }
+    expect(list.drivers).toEqual(all);
+  });
+
   it('follows the page size the server actually answered with', async () => {
     const all = Array.from({ length: 65 }, (_, i) => row(`d${i + 1}`));
     const pages: number[] = [];

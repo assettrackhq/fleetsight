@@ -4,22 +4,30 @@ import { api, type DriverList, type DriverRow, useLoad } from '@/api';
 import { m } from '@/paraglide/messages.js';
 import { useDriverGroups } from './driverGroups';
 
-const ACTIVE_DRIVERS = '/drivers?status=active&pageSize=100';
+// The `page=1` keeps this cache entry distinct from Tacho's one-page driver picker, which asks
+// `/drivers?status=active&pageSize=100` without a page.
+const ACTIVE_DRIVERS = '/drivers?status=active&pageSize=100&page=1';
+
+function pagePath(path: string, page: number): string {
+  const [resource, query = ''] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set('page', String(page));
+  return `${resource}?${params}`;
+}
 
 /** Read every page of a paged driver list, preserving each row and refusing an incomplete answer. */
 export async function readDriverPages(
   path: string,
   read: (path: string) => Promise<DriverList> = (one) => api.get<DriverList>(one),
 ): Promise<DriverList> {
-  const separator = path.includes('?') ? '&' : '?';
-  const first = await read(`${path}${separator}page=1`);
+  const first = await read(pagePath(path, 1));
   const drivers = new Map<string, DriverRow>();
   for (const row of first.drivers) drivers.set(row.driver.id, row);
   let total = first.total;
   let page = 1;
   while (drivers.size < total) {
     page += 1;
-    const next = await read(`${path}${separator}page=${page}`);
+    const next = await read(pagePath(path, page));
     let added = 0;
     for (const row of next.drivers) {
       if (drivers.has(row.driver.id)) continue;
