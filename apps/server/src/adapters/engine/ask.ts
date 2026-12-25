@@ -59,6 +59,8 @@ export async function requestReplay(
   notFed?: [Date, Date],
   onlyHeard = false,
   heardAsk: HeardAsk = {},
+  /// A placed episode held over a sweep does not itself change the heard thread's history.
+  placedOnly = false,
 ): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
   const unheard = notFed && !onlyHeard ? withUnheard(waiting, ...notFed) : waiting?.unheard;
@@ -78,10 +80,10 @@ export async function requestReplay(
   const heardAnew: HeardState = {
     ...heardBase,
     ...noted,
-    next: undefined,
-    after: undefined,
-    givenUp: undefined,
-    holeStart: undefined,
+    next: placedOnly ? heardBase.next : undefined,
+    after: placedOnly ? heardBase.after : undefined,
+    givenUp: placedOnly ? heardBase.givenUp : undefined,
+    holeStart: placedOnly ? heardBase.holeStart : undefined,
     from: undefined,
   };
   const heardAt = new Date(heardStart);

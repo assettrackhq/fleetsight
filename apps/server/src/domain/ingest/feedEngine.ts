@@ -163,18 +163,16 @@ export async function feedEngine(
         now,
         lastSweep,
         {
-          rows: heardRowsById.get(id),
+          rows: [...(heardRowsById.get(id) ?? []), ...(placedRowsById.get(id) ?? [])],
           ends: sweptEnds?.get(id),
         },
-        undefined,
-        placedRowsById.get(id) ?? [],
-        sweptPlacedEnds?.get(id),
+        lastSweep ? { lastSweep, rows: placedRowsById.get(id), ends: sweptPlacedEnds } : undefined,
       );
       if (decision.kind === 'replay') {
         const { from, notFed, threads, heardAsk } = decision;
-        await requestReplay(id, from, notFed, threads === 'heard', heardAsk);
-        if (threads === 'both') skipped.add(id);
-        else heardHeld.add(id);
+        await requestReplay(id, from, notFed, threads === 'heard', heardAsk, threads === 'placed');
+        if (decision.threads === 'heard') heardHeld.add(id);
+        else skipped.add(id);
       } else if (decision.kind === 'feed' && !decision.heard) {
         heardHeld.add(id);
         const messages = heardRaw?.messages ?? placedRaw?.messages ?? [];
@@ -243,6 +241,7 @@ export async function feedEngine(
           heldHeard,
           sweptEnds,
           run,
+          { lastSweep, ends: sweptPlacedEnds },
         ),
         undefined,
         undefined,
