@@ -1,0 +1,164 @@
+// A new unit stays in this form until the server accepts it; its 201 is a VehicleRow with no
+// position, so opening it reads the unit afresh instead of inventing a place on the fleet.
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+import { useSend } from '@/api/hooks';
+import { RequireAction } from '@/flows/access';
+import { feel } from '@/lib/feel';
+import { useBack } from '@/navigation/back';
+import { to } from '@/navigation/routes';
+import { useUnsavedChanges } from '@/navigation/unsaved';
+import { CAMERA_COUNTS, CameraCountPicker } from '@/settings/CameraCountPicker';
+import { ask, Button, Group, Inset, ListRow, Page, Refusal, RowField } from '@/ui';
+import {
+  blankNewUnit,
+  newUnitBody,
+  newUnitDirty,
+  newUnitError,
+  PROTOCOL_NAMES,
+  UNIT_PROTOCOLS,
+} from './drafts';
+
+function NewUnitForm() {
+  const save = useSend('post', '/v1/vehicles');
+  const [draft, setDraft] = useState(blankNewUnit);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
+  // State feedback lands after a render; this reference stops a second tap in the same frame.
+  const sending = useRef(false);
+  const back = useBack(to('fleet'));
+  const leave = useUnsavedChanges(created === null && newUnitDirty(draft));
+
+  // The accepted form is no longer unsaved: let the guard drop before replacing the route.
+  useEffect(() => {
+    if (created !== null) router.replace(to('unit', { id: created }));
+  }, [created]);
+
+  const chooseChannels = (next: number | null) => {
+    setDraft((held) => ({ ...held, cameraChannels: next }));
+    setPicking(false);
+  };
+
+  const pickChannels = () => {
+    if (Platform.OS !== 'ios') {
+      feel.tap();
+      setPicking(true);
+      return;
+    }
+    ask(
+      'Camera channels',
+      [{ label: 'No camera' }, ...CAMERA_COUNTS.map((n) => ({ label: String(n) }))],
+      (at) => {
+        if (at !== null) chooseChannels(at === 0 ? null : at);
+      },
+      'Choose from 1 to 16 channels, or no camera.',
+    );
+  };
+
+  const done = async () => {
+    if (sending.current) return;
+    const checked = newUnitBody(draft);
+    if (!checked.body) {
+      setLocalError(checked.error);
+      return;
+    }
+    setLocalError(null);
+    sending.current = true;
+    let accepted = false;
+    try {
+      const answer = await save.send({ body: checked.body });
+      if (answer === null) return feel.refused();
+      feel.done();
+      accepted = true;
+      setCreated(answer.id);
+    } finally {
+      // An accepted form never sends again while the route replace is in flight.
+      if (!accepted) sending.current = false;
+    }
+  };
+
+  const channels =
+    draft.cameraChannels === undefined
+      ? 'Default'
+      : draft.cameraChannels === null
+        ? 'No camera'
+        : String(draft.cameraChannels);
+
+  return (
+    <Page>
+      <Group>
+        <RowField
+          label="Name"
+          value={draft.name}
+          onChangeText={(name) => setDraft((held) => ({ ...held, name }))}
+          autoCapitalize="words"
+        />
+        <RowField
+          label="Device ID"
+          value={draft.ident}
+          onChangeText={(ident) => setDraft((held) => ({ ...held, ident }))}
+          autoCapitalize="characters"
+        />
+        <RowField
+          label="Plate"
+          value={draft.plate}
+          onChangeText={(plate) => setDraft((held) => ({ ...held, plate }))}
+          autoCapitalize="characters"
+        />
+        <RowField
+          label="Model"
+          value={draft.model}
+          onChangeText={(model) => setDraft((held) => ({ ...held, model }))}
+          autoCapitalize="words"
+        />
+      </Group>
+      <Group title="Protocol" note="Optional; the server recognises the device ID when left out.">
+        <ListRow
+          title="Not specified"
+          value={draft.protocol === undefined ? 'Current' : undefined}
+          onPress={() => setDraft((held) => ({ ...held, protocol: undefined }))}
+          chevron={false}
+        />
+        {UNIT_PROTOCOLS.map((protocol) => (
+          <ListRow
+            key={protocol}
+            title={PROTOCOL_NAMES[protocol]}
+            value={draft.protocol === protocol ? 'Current' : undefined}
+            onPress={() => setDraft((held) => ({ ...held, protocol }))}
+            chevron={false}
+          />
+        ))}
+      </Group>
+      <Group title="Camera">
+        <ListRow title="Camera channels" value={channels} onPress={pickChannels} chevron />
+      </Group>
+      {picking ? (
+        <CameraCountPicker
+          selected={draft.cameraChannels}
+          onSelect={chooseChannels}
+          onCancel={() => setPicking(false)}
+        />
+      ) : null}
+      <Refusal inset>{localError ?? save.error}</Refusal>
+      <Inset gap={8}>
+        <Button
+          label="Add unit"
+          busy={save.busy}
+          disabled={Boolean(newUnitError(draft))}
+          onPress={() => void done()}
+        />
+        <Button label="Cancel" kind="plain" onPress={() => leave(back)} />
+      </Inset>
+    </Page>
+  );
+}
+
+export default function NewUnitScreen() {
+  return (
+    <RequireAction action="settings.write">
+      <NewUnitForm />
+    </RequireAction>
+  );
+}

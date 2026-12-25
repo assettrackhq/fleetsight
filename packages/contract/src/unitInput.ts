@@ -2,8 +2,14 @@
 import { z } from 'zod';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer } from './primitives.js';
-import { UNIT_PROTOCOLS } from './unitProtocols.js';
+import { PROTOCOL_NAMES, UNIT_PROTOCOLS } from './unitProtocols.js';
 import { tripPatch } from './unitTrip.js';
+
+/// The installer-facing names of the protocols a unit can be added as. They travel with the
+/// add-unit schema so the mobile app's generated picker reads the contract instead of copying it.
+const addableProtocolNames = Object.fromEntries(
+  UNIT_PROTOCOLS.map((protocol) => [protocol, PROTOCOL_NAMES[protocol]]),
+);
 
 /// One camera channel: the name somebody gave it, and whether it may be used at all. Off is a
 /// privacy switch, so an off channel is neither watched live nor pulled off the card.
@@ -24,6 +30,7 @@ export const newUnit = z
       .describe('1 to 16; 2 by default; null for a unit with no camera.'),
     protocol: z
       .enum(UNIT_PROTOCOLS)
+      .meta({ 'x-routly-protocol-names': addableProtocolNames })
       .optional()
       .describe('What the device speaks; its ID is then checked against that protocol.'),
   })

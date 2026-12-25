@@ -99,6 +99,25 @@ describe('the transport refusal and provenance rules', () => {
     expect(JSON.stringify(fixture.requests)).not.toMatch(/fs_session|fixture-session/);
   });
 
+  test('the Fleet access read has a listed viewer answer in the request journal', async () => {
+    expect(navigationReads.some((item) => item.path === '/v1/users/allowed')).toBe(true);
+    const fixture = createFixtureTransport();
+    const reply = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/users/allowed`);
+    expect(reply.status).toBe(200);
+    const answer = (await reply.json()) as {
+      role: string;
+      actions: string[];
+      allowed: string[];
+    };
+    expect(answer.role).toBe('viewer');
+    expect(answer.allowed).toEqual(['video.watch', 'report.run', 'alerts.read']);
+    expect(answer.actions).toContain('settings.write');
+    expect(answer.allowed).not.toContain('settings.write');
+    expect(fixture.requests).toEqual([
+      { method: 'GET', path: '/v1/users/allowed', query: [], status: 200 },
+    ]);
+  });
+
   test('the persisted fixture cookie authenticates a new process', async () => {
     const previous = createFixtureTransport();
     const signIn = await previous.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {

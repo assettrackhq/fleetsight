@@ -1,5 +1,6 @@
 /** Exact typed reads. An unlisted screen fails until it has an explicit fixture answer. */
 import { LIMITS } from '../config/limits';
+import { accessFixture } from './access.fixtures';
 import {
   type FixtureRead,
   type FixtureRequest,
@@ -117,6 +118,11 @@ function listed<P extends Readable>(fixture: {
 }
 export const navigationReads: readonly FixtureRead[] = [
   listed({ path: '/v1/auth/me', answer: PERSON }),
+  // Fleet reads its controls from the server; this is the viewer's ALLOW answer for PERSON.
+  listed({
+    path: '/v1/users/allowed',
+    answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read']),
+  }),
   listed({ path: '/v1/vehicles', answer: <Units>{ vehicles: [1, 2, 3].map(fixtureUnit) } }),
   listed({ path: '/v1/zones', answer: { zones: [] } }),
   listed({

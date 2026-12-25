@@ -4,7 +4,9 @@ import type { ComponentProps, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
+import { fixtureUnit } from '@/api/navigation.fixture';
 import type { MediaItem, SavedReport, Unit } from '@/api/schema';
+import { placed } from '@/domain/meta';
 import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
 import About from '../../app/(app)/(more)/more/about';
 import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
@@ -230,6 +232,37 @@ describe('public Help and About screens', () => {
     expect(about).toContain('AssetTrack HQ attribution');
     expect(about).toContain('2.4.1');
     expect(about).toContain('19');
+  });
+});
+
+describe('newly added unit without a report', () => {
+  it('reads as never reported and stays off the map until it has a position', () => {
+    const fresh: Unit = {
+      ...fixtureUnit(1),
+      id: 'secret-record-id',
+      status: 'offline',
+      position: { latitude: 0, longitude: 0, speed: 0, direction: 0, satellites: 0 },
+      address: null,
+      lastSeenAt: null,
+      lastActiveAt: null,
+      connected: false,
+      fix: false,
+      cameraChannels: null,
+      cameraHealth: { status: 'no_data', reasons: [] },
+      zones: [],
+    };
+    probe.poll.mockImplementation((path: string) =>
+      path === '/v1/vehicles/{id}' ? reading(fresh) : reading({ sensors: [] }),
+    );
+    const markup = renderToStaticMarkup(<UnitScreen />);
+    expect(markup).toContain('This unit has not reported yet.');
+    expect(markup).toContain('Last seen');
+    expect(markup).toContain('never');
+    expect(markup).not.toContain('No address for the last fix.');
+    expect(placed(fresh)).toBe(false);
+    expect(
+      placed({ ...fresh, position: { ...fresh.position, latitude: 36.7, longitude: -4.5 } }),
+    ).toBe(true);
   });
 });
 

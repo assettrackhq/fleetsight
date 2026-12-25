@@ -35,6 +35,7 @@ const KNOWN = new Set([
   'propertyNames',
   'required',
   'type',
+  'x-routly-protocol-names',
 ]);
 
 /** A literal as this repository writes one: single quotes, which is what Biome formats to. */
@@ -145,6 +146,32 @@ function schemas(spec) {
     out.push(`${doc(description)}export type ${name} = ${render(rest)};`);
   }
   return out.join('\n\n');
+}
+
+/** The add-unit protocol enum and installer names travel together in NewUnit's schema. */
+function protocolValues(spec) {
+  const schema = spec.components.schemas.NewUnit?.properties?.protocol;
+  const protocols = schema?.enum;
+  const names = schema?.['x-routly-protocol-names'];
+  if (
+    !Array.isArray(protocols) ||
+    protocols.length === 0 ||
+    !protocols.every((one) => typeof one === 'string') ||
+    !names ||
+    typeof names !== 'object' ||
+    Array.isArray(names) ||
+    Object.keys(names).length !== protocols.length ||
+    !protocols.every((one) => typeof names[one] === 'string')
+  ) {
+    throw new Error(
+      'NewUnit.protocol does not carry the enum and installer names this generator emits',
+    );
+  }
+  const entries = protocols.map((one) => `  ${key(one)}: ${lit(names[one])},`).join('\n');
+  return [
+    `export const UNIT_PROTOCOLS = [${protocols.map(lit).join(', ')}] as const satisfies readonly NonNullable<NewUnit['protocol']>[];`,
+    `export const PROTOCOL_NAMES = {\n${entries}\n} as const satisfies Record<NonNullable<NewUnit['protocol']>, string>;`,
+  ].join('\n');
 }
 
 /** The few enums screens compare against are generated values too, never a second hand-written list. */
@@ -277,6 +304,8 @@ function build() {
     `/** The request header the contract's reader-zone routes take. */\nexport const TIME_ZONE_HEADER = ${lit(header)};`,
     '',
     schemas(spec),
+    '',
+    protocolValues(spec),
     '',
     values(spec, 'Role', 'ROLES'),
     values(spec, 'Action', 'ACTIONS'),
