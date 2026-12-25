@@ -2,10 +2,7 @@
 // These calls go through the real app, so the route, the session guard and the answer drift check
 // all see the same preference the report and event readers see.
 import { eq } from 'drizzle-orm';
-import type { Context } from 'hono';
 import { expect, it } from 'vitest';
-
-const { readerZone } = await import('./readerZone.js');
 
 const { db } = await import('../db/client.js');
 const { audit, organization, setting, user } = await import('../db/schema.js');
