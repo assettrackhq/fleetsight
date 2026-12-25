@@ -17,6 +17,7 @@ import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { goLive, goTrack, to } from '@/navigation/routes';
+import { UnitSensorSources } from '@/provenance/UnitSensorSources';
 import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
 import {
@@ -39,11 +40,23 @@ export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { measurement: units, readerTimezone } = useSession();
   const zone = readerTimezone ?? undefined;
-  const { data: unit, error, cause, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
+  const {
+    data: loaded,
+    error,
+    cause,
+    loading,
+    pending,
+  } = usePoll('/v1/vehicles/{id}', {
+    params: { id },
+  });
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
   const [reach, setReach] = useState<Reach | null>(null);
-  const connected = unit?.connected === true;
+  // A changed route keeps the previous answer until its own read lands; it must not drive reach
+  // or the page. A same-unit failed poll keeps the last answer with an inline refusal, but not a
+  // live connection or reach probe that would pass it off as current.
+  const current = pending || loaded?.id !== id ? null : loaded;
+  const connected = !error && current?.connected === true;
   // Once as the screen opens on a connected camera: each ask sends the camera a command.
   useEffect(() => {
     setReach(null);
@@ -55,18 +68,21 @@ export default function UnitScreen() {
     };
   }, [id, connected, ask]);
 
-  if (loading) return <Busy label="Asking the install for this unit…" />;
-  if (!unit)
+  if (loading || pending) return <Busy label="Asking the install for this unit…" />;
+  if (!current) {
+    if (!error && loaded) return <Busy label="Asking the install for this unit…" />;
     return (
       <RecordMissing fallback={to('fleet')}>
         {readFailure(error ?? 'This unit is not on the install.', cause)}
       </RecordMissing>
     );
+  }
 
+  const unit = current;
   const status = UNIT_STATUS[unit.status];
   const sd = SD_STATUS[unit.cameraSd];
   const [first] = usableChannels(unit);
-  const live = unit.connected && first !== undefined;
+  const live = !error && unit.connected && first !== undefined;
   const wrong = cameraLine(unit, since);
   const camera = CAMERA_STATUS[unit.cameraHealth.status];
   const actions: { label: string; icon: SFSymbol; href: Href; off?: boolean }[] = [
@@ -109,7 +125,11 @@ export default function UnitScreen() {
         )}
       </View>
       <Page>
-        <Refusal inset>{readFailure(error, cause)}</Refusal>
+        {error ? (
+          <Inset>
+            <Refusal inset>{readFailure(error, cause)}</Refusal>
+          </Inset>
+        ) : null}
         <Inset gap={SPACE.xs}>
           <Row between top>
             <View style={{ flex: 1 }}>
@@ -174,9 +194,9 @@ export default function UnitScreen() {
           />
           <ListRow title="Last seen" value={since(unit.lastSeenAt)} chevron={false} />
         </Group>
-        {sensors.data && sensors.data.sensors.length > 0 ? (
+        {!sensors.pending && !sensors.error && (sensors.data?.sensors.length ?? 0) > 0 ? (
           <Group title="Sensors">
-            {sensors.data.sensors.map((sensor) => (
+            {(sensors.data?.sensors ?? []).map((sensor) => (
               <ListRow
                 key={sensor.key}
                 title={sensor.label}
@@ -188,15 +208,16 @@ export default function UnitScreen() {
             ))}
           </Group>
         ) : null}
+        <UnitSensorSources unitId={id} />
         <Group title="Camera">
           <ListRow
             title={camera.label}
-            icon={unit.connected ? 'video.fill' : 'video.slash.fill'}
+            icon={connected ? 'video.fill' : 'video.slash.fill'}
             iconTone={camera.tone}
             subtitle={
-              unit.connected && reach?.state === 'answered' && reach.rttMs !== null
+              connected && reach?.state === 'answered' && reach.rttMs !== null
                 ? `Answers in ${(reach.rttMs / 1000).toFixed(1)} s`
-                : unit.connected && (reach?.state === 'silent' || reach?.state === 'not_connected')
+                : connected && (reach?.state === 'silent' || reach?.state === 'not_connected')
                   ? 'Not answering'
                   : unit.lastActiveAt
                     ? `Last active ${since(unit.lastActiveAt)}`
