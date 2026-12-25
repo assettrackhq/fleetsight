@@ -54,7 +54,7 @@ export function ReportDetail({ id }: { id: string }) {
   const range = periodRange(period, zone);
 
   if (saved.loading) return <Busy label="Reading saved reports…" />;
-  if (saved.error || !report) {
+  if (!report) {
     return (
       <RecordMissing fallback={reportsHref}>
         {saved.error
@@ -122,6 +122,7 @@ export function ReportDetail({ id }: { id: string }) {
     <Page>
       <Stack.Screen options={{ title: report.name }} />
       {!runnable && decision.message ? <Refusal inset>{decision.message}</Refusal> : null}
+      {saved.error ? <Refusal inset>{readFailure(saved.error, saved.cause)}</Refusal> : null}
       {fleet.error ? <Refusal inset>{readFailure(fleet.error, fleet.cause)}</Refusal> : null}
       {groups.error ? <Refusal inset>{readFailure(groups.error, groups.cause)}</Refusal> : null}
       <Group title="Period" note="Both days are local calendar days and both are included.">
