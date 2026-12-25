@@ -15,6 +15,7 @@ const timerLimitMs = 2_147_483_647;
 const disposals = new Map<string, ReturnType<typeof setTimeout>>();
 const activeFiles = new Set<string>();
 const memoryExpiries = new Map<string, number>();
+const pendingFiles = new Map<string, File>();
 let sequence = 0;
 
 const cacheDirectory = () => new Directory(Paths.cache, namespace);
@@ -35,8 +36,11 @@ export function removeHandoffFile(destination: File): void {
     if (destination.exists) destination.delete();
     const expiry = expiryFile(destination);
     if (expiry.exists) expiry.delete();
-    const pending = new File(`${destination.uri}${expirySuffix}.pending`);
-    if (pending.exists) pending.delete();
+    const pending = pendingFiles.get(destination.uri);
+    if (pending !== undefined) {
+      if (pending.exists) pending.delete();
+      pendingFiles.delete(destination.uri);
+    }
   } catch {
     // The caller's original transport or handoff error takes precedence over best-effort cleanup.
   }
@@ -54,6 +58,23 @@ function readExpiry(destination: File): number | null | undefined {
   } catch {
     return null;
   }
+}
+
+// The positive absolute deadline is encoded before the private temporary is created. Even an
+// interrupted write therefore identifies its handoff-time expiry after a process restart.
+const pendingPattern =
+  /^(routly-(?:media-)?\d+-\d+(?:\.[a-z0-9]{1,10})?)\.(\d+)\.expiry\.pending$/i;
+const pendingFile = (destination: File, expiresAt: number) =>
+  new File(`${destination.uri}.${expiresAt}${expirySuffix}.pending`);
+
+function publishExpiry(destination: File, pending: File, expiresAt: number): void {
+  pendingFiles.set(destination.uri, pending);
+  pending.writeSync(String(expiresAt));
+  // Both installed native implementations rename inside the same directory. The private name
+  // carries enough recovery truth if either this write or the rename is interrupted or refused.
+  pending.rename(expiryFile(destination).name);
+  pendingFiles.delete(destination.uri);
+  memoryExpiries.delete(destination.uri);
 }
 
 function scheduleExpiry(destination: File, expiresAt: number): void {
@@ -85,8 +106,10 @@ function scheduleExpiry(destination: File, expiresAt: number): void {
 export function pruneHandoffFiles(now = Date.now()): void {
   const directory = cacheDirectory();
   if (!directory.exists) return;
+  // Recover metadata first: the source is named before its sidecar, and looking at that source
+  // before its pending marker could incorrectly select the legacy creation-time fallback below.
   for (const entry of directory.list()) {
-    if (!(entry instanceof File) || activeFiles.has(entry.uri)) continue;
+    if (!(entry instanceof File)) continue;
     if (entry.name.endsWith(expirySuffix)) {
       const sourceName = entry.name.slice(0, -expirySuffix.length);
       const source = new File(directory, sourceName);
@@ -94,17 +117,52 @@ export function pruneHandoffFiles(now = Date.now()): void {
       continue;
     }
     if (entry.name.endsWith(`${expirySuffix}.pending`)) {
-      const sourceName = entry.name.slice(0, -`${expirySuffix}.pending`.length);
-      // Publication may leave an incomplete private temporary, never a completed expiry record.
-      // Reclaim it only when its app-owned source is gone; a concurrent share is not interrupted.
+      const match = entry.name.match(pendingPattern);
+      const sourceName = match?.[1] ?? entry.name.slice(0, -`${expirySuffix}.pending`.length);
+      if (!timestampPattern.test(sourceName)) continue;
       const source = new File(directory, sourceName);
-      if (timestampPattern.test(sourceName) && !source.exists && !activeFiles.has(source.uri)) {
+      if (activeFiles.has(source.uri)) continue;
+      if (!source.exists) {
+        // A publication interrupted by removal has no source to retain. Only our exact temporary
+        // namespace is reclaimed, never an unknown app file.
         try {
           entry.delete();
         } catch {
           // The next use can retry this best-effort cache cleanup.
         }
+        continue;
       }
+      const durable = readExpiry(source);
+      if (durable !== undefined) {
+        // A final record is authoritative. An invalid existing target can make synchronous rename
+        // fail on iOS, so leave that complete marker intact and retain its source conservatively.
+        if (durable !== null) {
+          try {
+            entry.delete();
+          } catch {
+            // The final expiry is sufficient to keep or reclaim the source.
+          }
+        }
+        continue;
+      }
+      // An encoded deadline remains truthful even if its payload is empty or damaged. A marker
+      // from the earlier format gets a bounded deadline on first observation, not creation age.
+      const encoded = Number(match?.[2]);
+      const expiresAt =
+        Number.isFinite(encoded) && encoded > 0 ? encoded : now + LIMITS.shareFileRetentionMs;
+      if (expiresAt <= now) removeHandoffFile(source);
+      else {
+        try {
+          publishExpiry(source, entry, expiresAt);
+        } catch {
+          // The identifiable pending marker still prevents unsafe legacy-fallback deletion.
+        }
+      }
+    }
+  }
+  for (const entry of directory.list()) {
+    if (!(entry instanceof File) || activeFiles.has(entry.uri)) continue;
+    if (entry.name.endsWith(expirySuffix) || entry.name.endsWith(`${expirySuffix}.pending`)) {
       continue;
     }
     const record = readExpiry(entry);
@@ -166,9 +224,8 @@ export async function handoffFile(
   try {
     // Publish the whole positive expiry by renaming a temporary file. An interrupted write cannot
     // turn the shared source into an immediately expired file, and the granted URI never changes.
-    const pending = new File(`${destination.uri}${expirySuffix}.pending`);
-    pending.writeSync(String(expiresAt));
-    pending.rename(expiryFile(destination).name);
+    const pending = pendingFile(destination, expiresAt);
+    publishExpiry(destination, pending, expiresAt);
     memoryExpiries.delete(destination.uri);
   } catch {
     // shareAsync already settled. Keep the URI-backed file rather than deleting it and claiming

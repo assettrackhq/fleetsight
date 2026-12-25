@@ -252,6 +252,41 @@ it('keeps the settled handoff with in-memory expiry when metadata writing reject
   expect(native.files.has(file.uri)).toBe(false);
 });
 
+it('recovers an old handed-off source and incomplete pending metadata after restart', () => {
+  const uri = `file:///cache/routly-shared/routly-${Date.now() - LIMITS.shareFileRetentionMs - 1}-77.csv`;
+  const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+  const bytes = new Uint8Array([1, 2, 3]);
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, bytes);
+  // A cold process has no memory expiry, but the temporary name retains the settlement deadline
+  // even if its write was interrupted after creating an empty payload.
+  native.files.set(`${uri}.${expiresAt}.expiry.pending`, new Uint8Array());
+  pruneHandoffFiles();
+  expect(native.files.get(uri)).toEqual(bytes);
+  expect(new TextDecoder().decode(native.files.get(`${uri}.expiry`))).toBe(String(expiresAt));
+  expect(native.files.has(`${uri}.${expiresAt}.expiry.pending`)).toBe(false);
+  pruneHandoffFiles(expiresAt - 1);
+  expect(native.files.has(uri)).toBe(true);
+  pruneHandoffFiles(expiresAt);
+  expect(native.files.has(uri)).toBe(false);
+});
+
+it('bounds recovery of an old source marked by an earlier incomplete pending file', () => {
+  const uri = `file:///cache/routly-shared/routly-${Date.now() - LIMITS.shareFileRetentionMs - 1}-88.csv`;
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, new Uint8Array([1, 2, 3]));
+  native.files.set(`${uri}.expiry.pending`, new Uint8Array());
+  pruneHandoffFiles();
+  expect(native.files.has(uri)).toBe(true);
+  const expiresAt = Number(new TextDecoder().decode(native.files.get(`${uri}.expiry`)));
+  expect(expiresAt).toBe(Date.now() + LIMITS.shareFileRetentionMs);
+  expect(native.files.has(`${uri}.expiry.pending`)).toBe(false);
+  pruneHandoffFiles(expiresAt - 1);
+  expect(native.files.has(uri)).toBe(true);
+  pruneHandoffFiles(expiresAt);
+  expect(native.files.has(uri)).toBe(false);
+});
+
 it('prunes generic and legacy timestamps by age while protecting unrelated files', () => {
   // This file predates in-process bookkeeping and expiry sidecars, so legacy pruning still applies.
   const expiresBefore = Date.now() - LIMITS.shareFileRetentionMs - 1;
