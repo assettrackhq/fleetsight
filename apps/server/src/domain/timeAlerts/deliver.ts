@@ -227,11 +227,13 @@ async function restoreMissedWalls(now: Date) {
         .where(eq(timeAlert.id, alert.id));
       if (current?.enabled) {
         const next = nextSlot(clock, now.getTime());
-        if (next) await insertBoundary(db, alert, next, 'pending', now);
+        // Membership deletion cancels the unclaimed future row. Reuse that wall with a fresh
+        // snapshot; the replacement guard excludes history and already-elapsed boundaries.
+        if (next) await insertBoundary(db, alert, next, 'pending', now, true);
       }
     } else {
       const next = nextSlot(clock, now.getTime());
-      if (next) await insertBoundary(db, alert, next, 'pending', now);
+      if (next) await insertBoundary(db, alert, next, 'pending', now, true);
     }
   }
 }

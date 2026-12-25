@@ -383,6 +383,44 @@ it('records an in-flight provider attempt against the already-audited pending oc
   expect(audited).toBe(true);
 });
 
+it('rebuilds a cancelled future wall for the healthy recipient after a deletion', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const cancelled = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx);
+  });
+  expect((await rows(made.id))[0]).toMatchObject({ id: cancelled.id, status: 'cancelled' });
+  await maintainTimeAlerts(new Date('2026-01-02T08:30:00Z'));
+  const rebuilt = (await rows(made.id))[0]!;
+  expect(rebuilt).toMatchObject({
+    id: cancelled.id,
+    wall: cancelled.wall,
+    status: 'pending',
+    recipients: [
+      {
+        userId: 'deliver-a',
+        email: 'deliver-a@example.com',
+        role: 'viewer',
+        status: 'pending',
+      },
+    ],
+  });
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:01Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send.mock.calls[0]?.[0]).toMatchObject({
+    to: 'deliver-a@example.com',
+    subject: 'Fixed subject',
+  });
+  expect((await rows(made.id)).find((row) => row.id === cancelled.id)).toMatchObject({
+    status: 'sent',
+    recipients: [{ userId: 'deliver-a', status: 'sent' }],
+  });
+});
+
 it('keeps old history when a person is removed and cancels only their future configuration', async () => {
   await db.insert(user).values(['deliver-a', 'deliver-b'].map(person)).onConflictDoNothing();
   const made = await make(new Date('2026-01-02T08:00:00Z'));
