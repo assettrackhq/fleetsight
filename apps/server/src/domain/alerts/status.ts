@@ -153,15 +153,10 @@ export async function statusOf(
   const at = f.t.timestamp;
   const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
   let start: Awaited<ReturnType<typeof startOf>>;
-  const done = (
-    status: 'fired' | 'late' | 'cooled' | 'capped',
-    pull = false,
-    repeated = false,
-  ) => ({
+  const done = (status: 'fired' | 'late' | 'cooled' | 'capped', pull = false) => ({
     status,
     start,
     pull,
-    repeated,
   });
   if (f.edge === 'start' || counted === 'end') {
     const began = f.edge === 'start' ? at : (beganAt(f) ?? at);
@@ -173,7 +168,7 @@ export async function statusOf(
   /// A recompute over fixes the live feed judged: what it finds again there is written, not acted.
   if (judged && (await judgedLive(row, f, start, judged))) return done('late');
   /// An edge already told under an earlier episode beginning is recorded, not acted on again.
-  if (await repeatedEdge(row, f, start, batchEnds)) return done('late', false, true);
+  if (await repeatedEdge(row, f, start, batchEnds)) return done('late');
   const old = now.getTime() - heard.getTime() > limits.firings.latest;
   const pull = old && fresh && (f.edge !== 'start' || !(await pulledAhead(row, f, episodeEnd)));
   if (old && !pull) return done('late');

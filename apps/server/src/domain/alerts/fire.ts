@@ -23,7 +23,7 @@ import { installZone, type RunSettings } from '../settings/index.js';
 import { freshLate, type SweepEvidence, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
-import { promotedStart } from './promote.js';
+import { type Promoted, promotedStart } from './promote.js';
 import { beganAt, num, statusOf } from './status.js';
 
 export { beganAt };
@@ -67,24 +67,11 @@ const addActions = async (
 };
 
 /// Promotes a late repeated start an end proved distinct, with the actions its new status keeps.
-const promoteIn = async (
-  tx: Tx,
-  row: AlertRow,
-  promoted: NonNullable<Awaited<ReturnType<typeof promotedStart>>>,
-) => {
-  await tx
-    .update(alertFiring)
-    .set({ status: promoted.outcome.status })
-    .where(eq(alertFiring.id, promoted.id));
-  await addActions(
-    tx,
-    promoted.id,
-    row,
-    promoted.outcome.status,
-    promoted.outcome.pull,
-    promoted.at,
-  );
-};
+const promote = (row: AlertRow, { id, at, outcome: { status, pull } }: Promoted) =>
+  db.transaction(async (tx) => {
+    await tx.update(alertFiring).set({ status }).where(eq(alertFiring.id, id));
+    await addActions(tx, id, row, status, pull, at);
+  });
 
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
@@ -272,6 +259,8 @@ export async function writeFirings(
       if (end && end.getTime() >= g.t.timestamp.getTime()) episodeEnds.set(g, end);
     }
   }
+  /// Starts written here were judged beside the ends of this batch, so none of those brings one back.
+  const begun = new Set<string>();
   let written = 0;
   for (const f of mine) {
     const row = byId.get(f.alertId);
@@ -283,34 +272,41 @@ export async function writeFirings(
     const told = row.edges.includes(f.edge);
     if (!told && !(f.edge === 'end' && alertTransition(f.t.type))) continue;
     const heard = heardOf(f);
-    const outcome = await statusOf(
-      row,
-      f,
-      heard,
-      now,
-      zone,
-      fresh.has(f),
-      judged,
-      episodeEnds.get(f),
-      batchEnds.get(spot(f)),
-    );
+    const judge = () =>
+      statusOf(
+        row,
+        f,
+        heard,
+        now,
+        zone,
+        fresh.has(f),
+        judged,
+        episodeEnds.get(f),
+        batchEnds.get(spot(f)),
+      );
+    let outcome = await judge();
     if (!outcome) continue;
-    const { status, start, pull } = outcome;
-    const promoted = await promotedStart(
-      row,
-      f,
-      outcome,
-      now,
-      zone,
-      judged,
-      heardOf,
-      unitsById,
-      checkReceivedAt,
-    );
-    if (!told) {
-      if (promoted) await db.transaction((tx) => promoteIn(tx, row, promoted));
-      continue;
+    const promoted =
+      outcome.start && begun.has(outcome.start.key)
+        ? null
+        : await promotedStart(
+            row,
+            f,
+            outcome.start,
+            now,
+            zone,
+            judged,
+            heardOf,
+            unitsById,
+            checkReceivedAt,
+          );
+    if (promoted) {
+      await promote(row, promoted);
+      /// An end goes as its start went, and the start has just changed.
+      outcome = (await judge()) ?? outcome;
     }
+    if (!told) continue;
+    const { status, start, pull } = outcome;
     /// A camera end takes the key and the onset of the start it pairs with.
     const paired = f.pairs && start;
     const key = paired ? `${start.key}:end` : `alert:${row.id}:${f.t.id}`;
@@ -341,10 +337,11 @@ export async function writeFirings(
         .returning({ id: alertFiring.id });
       if (!firing) return false;
       await addActions(tx, firing.id, row, status, pull, at);
-      if (promoted) await promoteIn(tx, row, promoted);
       return true;
     });
-    if (made) written += 1;
+    if (!made) continue;
+    written += 1;
+    if (f.edge === 'start') begun.add(key);
   }
   return written;
 }

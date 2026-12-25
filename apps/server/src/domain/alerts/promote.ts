@@ -1,11 +1,13 @@
 // A start written late as a repeat while its own end was still in a later chunk of its recompute:
 // the end, once it arrives, is the boundary the repeat test lacked, so the start is judged again.
+import { and, eq, gte, lte, or } from 'drizzle-orm';
 import type { Judged } from '../../adapters/engine/index.js';
 import { alertTransition } from '../../adapters/engine/index.js';
-import type { AlertRow } from '../../db/schema.js';
+import { db } from '../../db/client.js';
+import { type AlertRow, alertFiring } from '../../db/schema.js';
 import type { Firing } from './fire.js';
 import { freshLate } from './late.js';
-import { repeatedEdge } from './repeat.js';
+import { beganAt, repeatedEdge, sameZone } from './repeat.js';
 import { statusOf } from './status.js';
 
 type Outcome = NonNullable<Awaited<ReturnType<typeof statusOf>>>;
@@ -14,16 +16,17 @@ type Outcome = NonNullable<Awaited<ReturnType<typeof statusOf>>>;
 export type Promoted = { id: string; at: Date; outcome: Outcome };
 
 /**
- * Whether a firing just written proves an earlier late start was a distinct episode of its own. A
- * repeat-suppressed start has a later told start and no end between them; the end now written is
- * that boundary, so the start is judged again with it in the batch: it fires or cools as any other
- * edge of its episode would. An end passed over as late or repeated proves nothing, a start late
- * for age or the live feed was not suppressed as a repeat, and one that pulled media already acted.
+ * Whether an engine end proves an earlier late start was a distinct episode of its own. A
+ * repeat-suppressed start has a later told start and no end between them; this end is that boundary
+ * whatever it comes to itself, so the start is judged again as if both had come in one chunk: it
+ * fires or cools as any other. A start late for age or the live feed comes out late again, one that
+ * pulled media already acted, an end written before had its start judged with it then, and a told
+ * start inside the end's own episode told that episode: a late message moved its start.
  */
 export async function promotedStart(
   row: AlertRow,
   f: Firing,
-  outcome: Outcome,
+  start: Outcome['start'],
   now: Date,
   zone: string,
   judged: Judged | undefined,
@@ -31,10 +34,29 @@ export async function promotedStart(
   units: Map<string, { ident: string }>,
   checkReceivedAt: boolean,
 ): Promise<Promoted | null> {
-  const start = outcome.start;
   if (f.edge !== 'end' || !alertTransition(f.t.type)) return null;
   if (start?.status !== 'late' || start.pulled) return null;
-  if (outcome.repeated || (outcome.status === 'late' && !outcome.pull)) return null;
+  /// The end's key names its episode's beginning alone, so one written at another moment is not it.
+  const [known] = await db
+    .select({ id: alertFiring.id })
+    .from(alertFiring)
+    .where(
+      or(
+        and(eq(alertFiring.key, `alert:${row.id}:${f.t.id}`), eq(alertFiring.at, f.t.timestamp)),
+        and(
+          eq(alertFiring.alertId, row.id),
+          eq(alertFiring.vehicleId, f.t.vehicleId),
+          eq(alertFiring.edge, 'start'),
+          eq(alertFiring.status, 'fired'),
+          gte(alertFiring.at, beganAt(f) ?? start.at),
+          gte(alertFiring.at, row.triggerEditedAt),
+          lte(alertFiring.at, f.t.timestamp),
+          sameZone(f),
+        ),
+      ),
+    )
+    .limit(1);
+  if (known) return null;
   const again: Firing = {
     t: {
       id: start.key,
