@@ -15,9 +15,13 @@ export interface Pick {
   destructive?: boolean;
 }
 
+interface AndroidPick extends Pick {
+  key: string;
+}
+
 interface AndroidRequest {
   title: string;
-  picks: Pick[];
+  picks: AndroidPick[];
   then: (at: number | null) => void;
   message?: string;
   nonce: number;
@@ -52,7 +56,14 @@ export function ask(
     );
     return;
   }
-  requested = { title, picks, then, message, nonce: ++nextNonce };
+  const nonce = ++nextNonce;
+  requested = {
+    title,
+    picks: picks.map((pick, index) => ({ ...pick, key: `${nonce}:${index}` })),
+    then,
+    message,
+    nonce,
+  };
   present?.(requested);
 }
 
@@ -104,10 +115,7 @@ export function SheetHost() {
           <ScrollView style={{ flexGrow: 0 }}>
             <Group title={request.title} note={request.message}>
               {request.picks.map((pick, at) => (
-                // Positions are the answers returned by ask, including duplicate labels.
-                // biome-ignore lint/suspicious/noArrayIndexKey: a request's positions never reorder
-                <ListRow
-                  key={`${request.nonce}:${at}`}
+                <ListRow key={pick.key}
                   title={pick.label}
                   tone={pick.destructive ? 'danger' : undefined}
                   onPress={() => answer(at)}
