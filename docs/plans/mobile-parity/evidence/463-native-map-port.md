@@ -102,9 +102,10 @@ a supported-capacity claim.
 | Offline start and failed tiles              | **unmeasured** — cold empty-cache and populated-cache runs, radios disabled, list/text fallback and failed-tile capture | **unmeasured** — the same separate cold/populated runs and captures                     |
 | Attribution                                 | **unmeasured** — visible/expanded © OpenStreetMap contributors and © CARTO capture plus link activation                 | **unmeasured** — visible/expanded attribution capture plus link activation              |
 
-No screenshot comparison is claimed. #458/#655 must supply exact-head before/after images for the
-existing Fleet, unit, Track/event, and Find map presentations, including the local-background hosted
-state. Those images prove layout only, not physical rendering or accessibility.
+No screenshot comparison is claimed. Open successor #660 must supply exact-head before/after images for
+#458/#655's remaining hosted evidence: existing Fleet, unit, Track/event, and Find map presentations,
+including the local-background hosted state. Those images prove layout only, not physical rendering
+or accessibility.
 
 ## Downstream feature dispositions
 
@@ -126,9 +127,10 @@ remove an existing map or prevent a later passed platform from enabling the map 
    exact app build, binding/native versions, sample/fixture, repeat steps and redacted artifacts.
    Include native request/cache inspection and provider/terms/key approval. A blocked row names the
    missing resource and remains blocked, never a pass by source reading.
-2. **#458 hosted evidence and each feature owner:** produce exact-head before/after and fallback
-   captures at the required route, state, theme, orientation and runtime. #482 supplies the seeded
-   300-unit workload; #469/#477/#482/#489/#491/#493 supply their accessible non-map equivalents.
+2. **#660 hosted evidence (the open remainder of #458/#655) and each feature owner:** produce
+   exact-head before/after and fallback captures at the required route, state, theme, orientation and
+   runtime. #482 supplies the seeded 300-unit workload; #469/#477/#482/#489/#491/#493 supply their
+   accessible non-map equivalents.
 3. **#562 acceptance (#503–#506 folded into the epic):** verify VoiceOver and TalkBack tasks, largest
    text, reduced motion, gestures, memory/frame times, offline/tile failure and UAT on physical
    phones. These cannot be closed by this pure-port pull request.
