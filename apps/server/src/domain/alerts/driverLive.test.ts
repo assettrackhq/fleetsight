@@ -1,0 +1,197 @@
+// Driver-scoped speed and sensor alerts hear the same messages as their unscoped equivalents. The
+// assignment at each message gates the trigger in live ingest, a stored-history recompute and a test.
+import type { AlertBody, IngestPosition } from '@routly/contract';
+import { asc, eq } from 'drizzle-orm';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { pendingReplays, requestReplay, runReplays } from '../../adapters/engine/index.js';
+import { db } from '../../db/client.js';
+import { alert, alertFiring, driver, driverAssignment, vehicle } from '../../db/schema.js';
+import { runSweeps } from '../../jobs/intervals.js';
+import { ingestBatch } from '../ingest/ingest.js';
+import { saveAlert, testAlert } from './index.js';
+
+const START = Date.UTC(2026, 4, 4, 8, 0, 0);
+const S = 1_000;
+const at = (second: number) => new Date(START + second * S);
+const TASK = { kind: 'task', assignee: null, note: '' } as const;
+
+type Kind = 'speed' | 'sensor';
+type Mode = 'live' | 'recompute' | 'test';
+
+function positions(id: string, kind: Kind, seconds = [0, 70, 140, 200, 260]): IngestPosition[] {
+  return seconds.map((second) => ({
+    ident: id,
+    timestamp: at(second).toISOString(),
+    receivedAt: at(second).toISOString(),
+    'position.latitude': 59.33 + second / 100_000,
+    'position.longitude': 18.06,
+    'position.speed': second === 70 || second === 140 ? 100 : 50,
+    'position.direction': 0,
+    'position.altitude': 20,
+    params: {
+      'position.valid': true,
+      'jt808.status': 1,
+      ...(kind === 'sensor' ? { 'io.temperature': second === 70 || second === 140 ? 9 : 5 } : {}),
+    },
+  }));
+}
+
+async function setup(id: string, kind: Kind, scoped: boolean) {
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
+  if (kind === 'sensor') {
+    const { createSensor } = await import('../sensors/index.js');
+    await createSensor(id, { name: 'Temperature', type: 'custom', formula: 'io.temperature' });
+  }
+  const driverId = `${id}-driver`;
+  if (scoped) {
+    await db.insert(driver).values({ id: driverId, name: driverId, status: 'active' });
+    await db.insert(driverAssignment).values({
+      id: `${id}-assignment`,
+      vehicleId: id,
+      driverId,
+      source: 'app',
+      beganAt: at(-1),
+      endedAt: at(300),
+    });
+  }
+  const template: AlertBody = {
+    name: 'Driver live',
+    level: 'high',
+    actions: [TASK],
+    edges: ['start', 'end'],
+    trigger:
+      kind === 'speed'
+        ? { kind: 'speed', test: 'above', above: 80 }
+        : { kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 },
+  };
+  const saved = await saveAlert(
+    {
+      ...template,
+      units: { unitIds: [id], groupIds: [], ...(scoped ? { driverIds: [driverId] } : {}) },
+    },
+    { id: null, name: 'Tester' },
+    undefined,
+    'operator',
+  );
+  if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+  await db
+    .update(alert)
+    .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, saved.id));
+  return { template, alertId: saved.id };
+}
+
+async function ingest(id: string, kind: Kind) {
+  vi.setSystemTime(at(265));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(265).toISOString(),
+    positions: positions(id, kind),
+  });
+}
+
+async function recompute(id: string) {
+  await requestReplay(id, new Date(0));
+  for (let n = 0; n < 50 && (await pendingReplays([id])).has(id); n += 1) await runReplays(at(300));
+}
+
+async function storedFirings(alertId: string) {
+  return (
+    await db
+      .select()
+      .from(alertFiring)
+      .where(eq(alertFiring.alertId, alertId))
+      .orderBy(asc(alertFiring.at), asc(alertFiring.id))
+  ).map((one) => [one.edge, (one.at.getTime() - START) / S]);
+}
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => vi.useRealTimers());
+
+const EXPECTED = [
+  ['start', 70],
+  ['end', 140],
+];
+
+it.each([
+  ...(['live', 'recompute', 'test'] as Mode[]).flatMap((mode) =>
+    (['speed', 'sensor'] as Kind[]).flatMap((kind) =>
+      [false, true].map((scoped) => ({ mode, kind, scoped })),
+    ),
+  ),
+])('$mode $kind alert with scoped=$scoped starts and ends', async ({ mode, kind, scoped }) => {
+  const id = `driver-${mode}-${kind}-${scoped}`;
+  const { template, alertId } = await setup(id, kind, scoped);
+  await ingest(id, kind);
+  if (mode === 'live') {
+    expect(await storedFirings(alertId)).toEqual(EXPECTED);
+  }
+  if (mode === 'recompute') {
+    const live = await storedFirings(alertId);
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+    await recompute(id);
+    expect(await storedFirings(alertId)).toEqual(live);
+  } else if (mode === 'test') {
+    const tested = await testAlert(template, id, 1, at(300));
+    if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+    expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+      EXPECTED,
+    );
+    expect(await storedFirings(alertId)).toEqual(EXPECTED);
+  } else {
+    expect(await storedFirings(alertId)).toEqual(EXPECTED);
+  }
+});
+
+// Another driver's trigger cannot reopen the selected driver's episode beyond the gap.
+it.each(['speed', 'sensor'] as Kind[])('%s ends when another driver takes over', async (kind) => {
+  const id = `driver-handover-${kind}`;
+  const { alertId } = await setup(id, kind, true);
+  await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
+  await db
+    .update(driverAssignment)
+    .set({ endedAt: at(71) })
+    .where(eq(driverAssignment.vehicleId, id));
+  await db.insert(driverAssignment).values({
+    id: `${id}-handover`,
+    vehicleId: id,
+    driverId: `${id}-next`,
+    source: 'app',
+    beganAt: at(71),
+    endedAt: at(300),
+  });
+  vi.setSystemTime(at(210));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(210).toISOString(),
+    positions: positions(id, kind, [1, 70, 71, 72, 73, 74, 75]).map((position) => ({
+      ...position,
+      'position.speed':
+        kind === 'speed' && position.timestamp !== at(1).toISOString()
+          ? 100
+          : position['position.speed'],
+      params: {
+        ...position.params,
+        ...(kind === 'sensor'
+          ? { 'io.temperature': position.timestamp === at(1).toISOString() ? undefined : 9 }
+          : {}),
+      },
+    })),
+  });
+  expect(await storedFirings(alertId)).toEqual([
+    ['start', 70],
+    ['end', 70],
+  ]);
+  vi.setSystemTime(at(400));
+  await runSweeps(at(400));
+  expect(await storedFirings(alertId)).toEqual([
+    ['start', 70],
+    ['end', 70],
+  ]);
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await recompute(id);
+  expect(await storedFirings(alertId)).toEqual([
+    ['start', 70],
+    ['end', 70],
+  ]);
+});

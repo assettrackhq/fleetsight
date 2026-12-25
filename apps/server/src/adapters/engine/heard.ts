@@ -170,9 +170,11 @@ export async function feedHeard(
   heardStates?: Map<string, unknown>,
 ): Promise<Transition[]> {
   const gap = gapMs(settings);
-  const groups = rows.some((row) => hasAlertDriverScope(row.units))
-    ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId)
-    : heardGroups(messages, rows, gap);
+  const groups = feederOf(new Set(rows.map((row) => alertSlug(row.id)))).annotate
+    ? heardGroups(messages, rows, gap)
+    : rows.some((row) => hasAlertDriverScope(row.units))
+      ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId)
+      : heardGroups(messages, rows, gap);
   const active = groups.filter((group) => group.messages.length > 0);
   const held =
     hold !== undefined &&
