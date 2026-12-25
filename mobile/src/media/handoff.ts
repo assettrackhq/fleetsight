@@ -69,6 +69,9 @@ const pendingFile = (destination: File, expiresAt: number) =>
 
 function publishExpiry(destination: File, pending: File, expiresAt: number): void {
   pendingFiles.set(destination.uri, pending);
+  // Recovery loses the settlement timer on restart. Keep its absolute expiry authoritative even
+  // when a repeated write or rename fails before the pruning pass considers the source itself.
+  memoryExpiries.set(destination.uri, expiresAt);
   pending.writeSync(String(expiresAt));
   // Both installed native implementations rename inside the same directory. The private name
   // carries enough recovery truth if either this write or the rename is interrupted or refused.

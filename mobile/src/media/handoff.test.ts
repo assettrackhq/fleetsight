@@ -8,6 +8,7 @@ const native = vi.hoisted(() => ({
   directoryCreate: vi.fn(),
   files: new Map<string, Uint8Array>(),
   writeSync: vi.fn<(uri: string, content: string) => void>(),
+  rename: vi.fn<(uri: string, name: string) => void>(),
   share: vi.fn<(uri: string, options: object) => Promise<void>>(),
 }));
 
@@ -77,10 +78,7 @@ vi.mock('expo-file-system', () => {
       const parts = this.uri.split('/');
       parts[parts.length - 1] = name;
       const uri = parts.join('/');
-      const bytes = native.files.get(this.uri);
-      if (bytes === undefined) throw new Error('file to rename does not exist');
-      native.files.delete(this.uri);
-      native.files.set(uri, bytes);
+      native.rename(this.uri, uri);
       this.uri = uri;
     }
 
@@ -101,6 +99,12 @@ beforeEach(() => {
   native.writeSync.mockImplementation((uri, content) => {
     native.files.set(uri, new TextEncoder().encode(content));
   });
+  native.rename.mockImplementation((oldUri, newUri) => {
+    const bytes = native.files.get(oldUri);
+    if (bytes === undefined) throw new Error('file to rename does not exist');
+    native.files.delete(oldUri);
+    native.files.set(newUri, bytes);
+  });
 });
 
 afterEach(() => {
@@ -108,6 +112,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   native.available.mockReset();
   native.directoryCreate.mockReset();
+  native.rename.mockReset();
   native.share.mockReset();
   native.writeSync.mockReset();
   native.directories.clear();
@@ -269,6 +274,28 @@ it('recovers an old handed-off source and incomplete pending metadata after rest
   expect(native.files.has(uri)).toBe(true);
   pruneHandoffFiles(expiresAt);
   expect(native.files.has(uri)).toBe(false);
+});
+
+it('preserves an old source while recovery publication keeps failing', () => {
+  const uri = `file:///cache/routly-shared/routly-${Date.now() - LIMITS.shareFileRetentionMs - 1}-79.csv`;
+  const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+  const pending = `${uri}.${expiresAt}.expiry.pending`;
+  const bytes = new Uint8Array([1, 2, 3]);
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, bytes);
+  native.files.set(pending, new Uint8Array());
+  native.rename.mockImplementation(() => {
+    throw new Error('recovery rename failed');
+  });
+  pruneHandoffFiles();
+  expect(native.files.get(uri)).toEqual(bytes);
+  expect(native.files.has(pending)).toBe(true);
+  // Repeated publication failure must not discard the recovered expiry before the source pass.
+  pruneHandoffFiles(expiresAt - 1);
+  expect(native.files.get(uri)).toEqual(bytes);
+  pruneHandoffFiles(expiresAt);
+  expect(native.files.has(uri)).toBe(false);
+  expect(native.files.has(pending)).toBe(false);
 });
 
 it('bounds recovery of an old source marked by an earlier incomplete pending file', () => {
