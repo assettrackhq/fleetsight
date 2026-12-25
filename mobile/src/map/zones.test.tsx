@@ -44,7 +44,9 @@ vi.mock('@maplibre/maplibre-react-native', () => ({
     );
     return <div />;
   }),
-  GeoJSONSource: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  GeoJSONSource: ({ data, children }: { data?: unknown; children?: ReactNode }) => (
+    <div data-source={JSON.stringify(data)}>{children}</div>
+  ),
   Layer: () => null,
 }));
 vi.mock('react-native', () => ({
@@ -144,6 +146,19 @@ describe('ZoneMap camera ownership', () => {
       );
     });
     expect(probe.commands).toHaveLength(1);
+
+    // A rename or recolour without a shape change repaints the layers but keeps the camera.
+    await act(async () => {
+      widget!.update(
+        <ZoneMap
+          zone={{ ...zone, name: 'Renamed yard', colour: '#ff3b30' }}
+          fallback={<span>{FALLBACK_TEXT}</span>}
+        />,
+      );
+    });
+    expect(probe.commands).toHaveLength(1);
+    expect(text(widget!)).toContain('Renamed yard');
+    expect(text(widget!)).toContain('#ff3b30');
 
     // A genuinely moved shape does get one new fit.
     await act(async () => {

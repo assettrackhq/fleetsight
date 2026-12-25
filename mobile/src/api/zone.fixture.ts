@@ -1,4 +1,4 @@
-// Zone, zone group and visit fixtures shared by the navigation evidence and zone screens.
+// Zone, zone group and visit fixtures for the zone screens and their read-only fixture answers.
 import type { UnitGroup, Zone, ZoneGroup, ZoneVisit } from './schema';
 
 const WHEN = '2026-12-25T06:00:00.000Z';

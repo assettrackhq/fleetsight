@@ -141,7 +141,44 @@ export const navigationReads: readonly FixtureRead[] = [
     answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read']),
   }),
   listed({ path: '/v1/vehicles', answer: <Units>{ vehicles: [1, 2, 3].map(fixtureUnit) } }),
+  // The Fleet root draws the zone layer, so this list is part of the hosted navigation flow.
   listed({ path: '/v1/zones', answer: { zones: ZONES } }),
+  listed({
+    path: '/v1/events/counts',
+    answer: { new: 0, in_review: 0, action_needed: 0, done: 0, mine: 0 },
+  }),
+  listed({
+    path: '/v1/events',
+    query: [
+      ['review', 'new'],
+      ['page', '1'],
+      ['pageSize', String(LIMITS.pageSize)],
+    ],
+    answer: EVENTS,
+  }),
+  listed({
+    path: '/v1/events',
+    query: [
+      ['review', 'new'],
+      ['page', '1'],
+      ['pageSize', '1'],
+    ],
+    answer: { ...EVENTS, pageSize: 1 },
+  }),
+  listed({
+    path: '/v1/media',
+    query: [
+      ['page', '1'],
+      ['pageSize', String(LIMITS.pageSize)],
+    ],
+    answer: { media: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
+  }),
+];
+
+// Screen-only reads: the hosted navigation flow never opens More -> Zones or a zone detail, so
+// these stay out of `navigationReads` and its expected request journal. They are still served in
+// the named fixture mode so the zone screens have exact answers in tests and manual runs.
+export const screenReads: readonly FixtureRead[] = [
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-yard' }, answer: ZONES[0] as Zone }),
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-road' }, answer: ZONES[1] as Zone }),
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-port' }, answer: ZONES[2] as Zone }),
@@ -179,37 +216,9 @@ export const navigationReads: readonly FixtureRead[] = [
     ],
     answer: <ZoneVisits>{ visits: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
   }),
-  listed({
-    path: '/v1/events/counts',
-    answer: { new: 0, in_review: 0, action_needed: 0, done: 0, mine: 0 },
-  }),
-  listed({
-    path: '/v1/events',
-    query: [
-      ['review', 'new'],
-      ['page', '1'],
-      ['pageSize', String(LIMITS.pageSize)],
-    ],
-    answer: EVENTS,
-  }),
-  listed({
-    path: '/v1/events',
-    query: [
-      ['review', 'new'],
-      ['page', '1'],
-      ['pageSize', '1'],
-    ],
-    answer: { ...EVENTS, pageSize: 1 },
-  }),
-  listed({
-    path: '/v1/media',
-    query: [
-      ['page', '1'],
-      ['pageSize', String(LIMITS.pageSize)],
-    ],
-    answer: { media: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
-  }),
 ];
+
+const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
 
 export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
   return fixtureTransport((url, init): FixtureResponse | null => {
@@ -233,15 +242,15 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
     }
     if (init?.method && init.method.toUpperCase() !== 'GET') return null; // Shared transport refuses writes.
     if (
-      navigationReads.some((fixture) => requestPath(fixture) === url.pathname) &&
-      !navigationReads.some((fixture) => read(url, fixture))
+      allReads.some((fixture) => requestPath(fixture) === url.pathname) &&
+      !allReads.some((fixture) => read(url, fixture))
     ) {
       return {
         status: 400,
         answer: { error: 'This exact fixture query is not listed for evidence.' },
       };
     }
-    for (const fixture of navigationReads) {
+    for (const fixture of allReads) {
       if (fixture.path === '/v1/auth/me' && read(url, fixture)) {
         const cookie = init?.headers ? new Headers(init.headers).get('Cookie') : null;
         // The process has no session flag after a native restart; SecureStore supplies this

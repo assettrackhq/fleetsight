@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { requestPath } from '@/api/fixtures';
-import { navigationReads } from '@/api/navigation.fixture';
+import { navigationReads, screenReads } from '@/api/navigation.fixture';
 import type { UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api/schema';
 import {
   UNITS_EVERY,
@@ -17,7 +17,7 @@ import {
 } from './zones';
 
 const fixtureAnswer = <T>(path: string): T => {
-  const fixture = navigationReads.find((entry) => requestPath(entry) === path);
+  const fixture = [...navigationReads, ...screenReads].find((entry) => requestPath(entry) === path);
   if (!fixture) throw new Error(`Missing fixture ${path}`);
   return fixture.answer as T;
 };

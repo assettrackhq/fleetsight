@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { LIMITS } from '../config/limits';
 import {
   FIXTURE_ORIGIN,
   type FixtureRequest,
@@ -7,7 +8,7 @@ import {
   read,
   requestPath,
 } from './fixtures';
-import { createFixtureTransport, navigationReads } from './navigation.fixture';
+import { createFixtureTransport, navigationReads, screenReads } from './navigation.fixture';
 
 const originalFetch = globalThis.fetch;
 beforeEach(() => {
@@ -117,6 +118,20 @@ describe('the transport refusal and provenance rules', () => {
     expect(fixture.requests).toEqual([
       { method: 'GET', path: '/v1/users/allowed', query: [], status: 200 },
     ]);
+  });
+
+  test('screen-only reads answer in fixture mode without joining the hosted expected list', async () => {
+    // The hosted navigation flow only opens Fleet, Events, Find and Videos; its journal must
+    // not require zone detail, group or visit answers no screen there requests.
+    for (const read of screenReads) {
+      expect(navigationReads.some((hosted) => hosted.path === read.path)).toBe(false);
+    }
+    const fixture = createFixtureTransport();
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/zones/fixture-yard`)).status).toBe(200);
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/unit-groups`)).status).toBe(200);
+    const visits = `/v1/zones/fixture-yard/visits?pageSize=${LIMITS.pageSize}`;
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}${visits}&page=1`)).status).toBe(200);
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}${visits}&page=9`)).status).toBe(400);
   });
 
   test('the persisted fixture cookie authenticates a new process', async () => {

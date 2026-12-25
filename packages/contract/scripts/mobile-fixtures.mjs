@@ -40,6 +40,8 @@ const expected = [
   // A cold native launch must ask for credentials; its successful session is a separate proof.
   request('GET', '/v1/auth/me', [], 401),
   request('POST', '/v1/auth/sign-in'),
+  // Only the reads the hosted navigation flow performs. Screen-only reads answer in fixture mode
+  // but stay out of this journal, or the evidence run fails on reads it never makes.
   ...navigationReads.map((read) => request('GET', requestPath(read), read.query)),
 ];
 writeFileSync(

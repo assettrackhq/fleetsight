@@ -87,19 +87,16 @@ export function ZoneMap({
   fallback?: ReactNode;
   height?: number;
 }) {
-  // The drawn geometry, not the polled object, owns the camera: an equal poll answer or a tick
-  // above this map must not hand it new seats and ease the camera away from where the reader panned.
+  // Seats follow the shape alone, not the polled object or its name and colour: an equal answer,
+  // a tick above this map or a rename must not hand the camera new seats and ease it away from
+  // where the reader panned.
   const geometry = JSON.stringify(zone.shape);
+  const shape = useMemo<Zone['shape']>(() => JSON.parse(geometry) as Zone['shape'], [geometry]);
+  const seats = useMemo(() => zoneSeats({ shape }), [shape]);
   const drawn = useMemo<DrawnZone>(
-    () => ({
-      id: zone.id,
-      name: zone.name,
-      colour: zone.colour,
-      shape: JSON.parse(geometry) as Zone['shape'],
-    }),
-    [geometry, zone.id, zone.name, zone.colour],
+    () => ({ id: zone.id, name: zone.name, colour: zone.colour, shape }),
+    [shape, zone.id, zone.name, zone.colour],
   );
-  const seats = useMemo(() => zoneSeats(drawn), [drawn]);
   const layers = useMemo(() => [drawn], [drawn]);
   return (
     <Bounded height={height}>

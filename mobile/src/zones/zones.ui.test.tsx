@@ -4,7 +4,7 @@ import { act, create } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { requestPath } from '@/api/fixtures';
-import { navigationReads } from '@/api/navigation.fixture';
+import { navigationReads, screenReads } from '@/api/navigation.fixture';
 import type { UnitGroup, Zone, ZoneGroup, ZoneVisits as ZoneVisitAnswer } from '@/api/schema';
 import { ThemeProvider } from '@/theme';
 import ZoneScreen from '../../app/(app)/(more)/more/zone/[id]';
@@ -45,7 +45,7 @@ const probe = vi.hoisted(() => ({
 }));
 
 const fixtureAnswer = <T,>(path: string): T => {
-  const fixture = navigationReads.find((entry) => requestPath(entry) === path);
+  const fixture = [...navigationReads, ...screenReads].find((entry) => requestPath(entry) === path);
   if (!fixture) throw new Error(`Missing fixture ${path}`);
   return fixture.answer as T;
 };
