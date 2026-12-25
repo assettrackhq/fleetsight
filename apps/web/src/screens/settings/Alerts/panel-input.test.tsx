@@ -54,8 +54,9 @@ describe('AlertPanel rename', () => {
         </FlatHost.Provider>
       </MemoryRouter>,
     );
-    expect(probe.onInput).toBeTypeOf('function');
-    probe.onInput?.('Renamed');
+    const onInput = probe.onInput;
+    if (!onInput) throw new Error('name field did not expose onInput');
+    onInput('Renamed');
     expect(onChange).toHaveBeenCalledWith({ name: 'Renamed' });
   });
 });

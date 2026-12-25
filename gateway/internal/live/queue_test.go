@@ -29,6 +29,7 @@ func queuedText(w *writer, from int) []string {
 
 // Room made by a healthy pump is used rather than dropping the frame immediately.
 func TestAFullQueueWaitsForPumpProgress(t *testing.T) {
+	t.Parallel()
 	w := fullQueueWriter()
 	done := make(chan error, 1)
 	go func() { done <- w.write([]byte("kept"), false, 4000) }()

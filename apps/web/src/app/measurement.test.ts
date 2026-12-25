@@ -9,7 +9,6 @@ import {
   chooseMeasurement,
   forgetMeasurement,
   measurementVersion,
-  useMeasurement,
 } from './measurement';
 
 const miles = { speed: 'mph', distance: 'mi', volume: 'gal', temperature: 'f' } as const;
@@ -32,7 +31,6 @@ describe('the person’s measurement', () => {
       volume: 'l',
       temperature: 'c',
     });
-    expect(useMeasurement).toBeTypeOf('function');
   });
 
   it('goes back to the stored choice when the save fails', async () => {

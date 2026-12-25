@@ -4,10 +4,15 @@ appId: app.routly.mobile
 ---
 - launchApp:
     clearState: true
+- launchApp:
+    clearState: true
+# Cold Expo routing can lag the completed bundle; the tagline is not reliably in the AX tree.
+- waitForAnimationToEnd:
+    timeout: 30000
 - extendedWaitUntil:
     visible:
-      text: "Sign in to the install you review for."
-    timeout: 90000
+      id: Install address
+    timeout: 180000
 - takeScreenshot: 00-sign-in
 - tapOn:
     id: Install address

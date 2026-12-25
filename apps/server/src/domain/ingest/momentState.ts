@@ -7,7 +7,7 @@ import type { StateAt } from '../alerts/index.js';
 import { compileSet, feeding, type SensorDefs, sensorsOf } from '../sensors/index.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
-import { alertReadings, askedOf, changeOf } from './sensorReadings.js';
+import { alertReadings, askedOf, derivedOf } from './sensorReadings.js';
 
 /// A unit's read at a moment, with its sensors read from `defs` when the batch already read them.
 export function stateAtWith(defs?: SensorDefs): StateAt {
@@ -45,7 +45,10 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
         [],
         asked.map((a) => a.def.id),
       ),
-      ...asked.filter((a) => a.changed).map((a) => changeOf(a.def)),
+      ...derivedOf(
+        asked,
+        all.map((d) => d.name),
+      ),
     ];
     const set = compileSet(fed);
     const rows = (await readRows(just(1), 1, false)).get(ident) ?? [];

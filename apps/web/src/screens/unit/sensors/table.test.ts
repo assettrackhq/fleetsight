@@ -19,7 +19,7 @@ describe('EditTable', () => {
       }),
     );
     const header = html.match(/<\w+[^>]*><\w+[^>]*>From<\/\w+>/)?.[0];
-    expect(header).toBeDefined();
+    if (!header) throw new Error('the table has no From header');
     expect(header).not.toContain('aria-hidden');
     // A div, as Chromium ignores subgrid on a fieldset.
     expect(html.match(/<div data-row="true" role="group"/g)).toHaveLength(2);

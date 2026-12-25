@@ -10,6 +10,7 @@ import (
 )
 
 func TestBFramesAreCutIntoSegments(t *testing.T) {
+	t.Parallel()
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg is not installed")

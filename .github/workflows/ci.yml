@@ -364,6 +364,8 @@ jobs:
           test -n "$app"
           xcrun simctl install "$SIMULATOR" "$app"
       - if: steps.scope.outputs.mobile == 'true'
+        name: Install the pinned UI driver
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/maestro.zip"
