@@ -25,7 +25,11 @@ type Reading = {
 type SendReading = { busy: boolean; error: string | null; send: ReturnType<typeof vi.fn> };
 
 const probe = vi.hoisted(() => ({
-  params: { id: 'unit-1', day: '2026-03-29', begin: '2026-03-28T22:45:00.000Z' },
+  params: { id: 'unit-1', day: '2026-03-29', begin: '2026-03-28T22:45:00.000Z' } as {
+    id: string;
+    day: string;
+    begin?: string;
+  },
   allowed: ['card.write'] as string[],
   reads: {} as Record<string, Reading>,
   writes: {} as Record<string, SendReading>,
@@ -411,6 +415,7 @@ describe('trip screen', () => {
     expect(probe.replace).toHaveBeenCalledTimes(1);
     await act(async () => screen.unmount());
     probe.params = { id: 'unit-1', day: '' };
+    expect(markup()).toContain('This trip is not on the install.');
     probe.params = { id: 'unit-1', day: '2026-03-29', begin: TRIP.begin };
     probe.reads[TRIPS] = reading(null, { error: 'The install is offline' });
     expect(markup()).toContain('The install could not be reached. Try again.');
