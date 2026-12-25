@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 // biome-ignore lint/correctness/useReactNativePlatformComponents: the Platform check is the guard
 import { ActionSheetIOS, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feel } from '@/lib/feel';
 import { GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
 import { Button } from './controls';
@@ -70,6 +71,7 @@ export function ask(
 /** The single non-iOS sheet host, mounted above the session's screens. */
 export function SheetHost() {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const [request, setRequest] = useState<AndroidRequest | null>(requested);
 
   useEffect(() => {
@@ -106,7 +108,8 @@ export function SheetHost() {
         <View
           style={{
             maxHeight: '85%',
-            paddingVertical: SPACE.md,
+            paddingTop: SPACE.md,
+            paddingBottom: SPACE.md + insets.bottom,
             backgroundColor: c.background,
             borderTopLeftRadius: RADIUS.lg,
             borderTopRightRadius: RADIUS.lg,
