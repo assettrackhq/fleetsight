@@ -11,6 +11,7 @@ describe('safe read failure', () => {
       new ApiError(410, 'postgres gone detail'),
       'This media has expired and is no longer available.',
     ],
+    [new ApiError(413, 'body too large'), 'The install could not be reached. Try again.'],
     [
       new Error('https://internal.example/key=secret'),
       'The install could not be reached. Try again.',

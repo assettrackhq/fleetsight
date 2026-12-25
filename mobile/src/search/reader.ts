@@ -127,6 +127,7 @@ export function searchReader(
     cancel() {
       for (const group of SEARCH_GROUPS) {
         turns[group]++;
+        if (requests.has(group)) publish(group, { busy: false });
         requests.get(group)?.abort();
         requests.delete(group);
       }

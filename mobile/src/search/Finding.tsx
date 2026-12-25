@@ -175,10 +175,8 @@ export function Finding({
       ),
     [base, lost],
   );
-  // Stop a request as soon as typing starts, not only when its debounce expires.
-  useEffect(() => {
-    if (needle !== q) reader.cancel();
-  }, [needle, q, reader]);
+  // The settled search owns request lifetime. Cancelling on an intermediate needle can leave the
+  // in-flight held query abandoned when the person returns to it before the debounce expires.
   useEffect(() => {
     reader.search(q, active);
     return () => reader.cancel();

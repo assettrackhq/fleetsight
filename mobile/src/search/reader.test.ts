@@ -110,12 +110,36 @@ describe('grouped search reader', () => {
     reader.search('old', ['units']);
     reader.cancel();
     expect(fixture.calls[0]?.signal.aborted).toBe(true);
+    expect(state.units.busy).toBe(false);
     const published = changed.mock.calls.length;
     pending.reject(new ApiError(401, 'signed out'));
     await settle();
     expect(changed).toHaveBeenCalledTimes(published);
     expect(state.units.rows).toEqual([]);
     expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('recovers a cancelled request by retrying the same debounced query', async () => {
+    const pending = deferred<SearchBatch<'units'>>();
+    const fixture = unitFetch([pending.promise, batch(['van'])]);
+    let state = searchIdle();
+    const reader = searchReader(
+      fixture.fetch,
+      (next) => {
+        state = next;
+      },
+      () => 'Unavailable',
+      vi.fn(),
+    );
+    reader.search('van', ['units']);
+    reader.cancel();
+    expect(state.units.busy).toBe(false);
+    reader.retry('units');
+    await settle();
+    expect(fixture.calls.map(({ query }) => query)).toEqual(['van', 'van']);
+    expect(fixture.calls[0]?.signal.aborted).toBe(true);
+    expect(state.units.rows).toEqual([unit('van')]);
+    expect(state.units.busy).toBe(false);
   });
 
   it('ends a live session once on a 401, without exposing its error detail', async () => {
