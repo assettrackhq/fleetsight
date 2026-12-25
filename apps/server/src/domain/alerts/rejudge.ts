@@ -11,7 +11,9 @@ import {
   type Partitioned,
   placedFix,
   stampedInTime,
+  stillMs,
   toRow,
+  tripSettingsOf,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -57,7 +59,7 @@ export async function judgedLive(
   const [unit] =
     f.edge === 'start'
       ? await db
-          .select({ ident: vehicle.ident })
+          .select({ ident: vehicle.ident, trip: vehicle.trip })
           .from(vehicle)
           .where(eq(vehicle.id, f.t.vehicleId))
           .limit(1)
@@ -115,7 +117,13 @@ export async function judgedLive(
       if (ended.some(({ end }) => end >= f.t.timestamp)) return true;
       if (ended.length === 0 && (await openAt(row, f, one.at))) return true;
       /// Only a genuinely vanished episode is gone; the same start also stays open under a new key.
+      const sameTrip =
+        row.trigger.kind === 'trip' &&
+        unit !== undefined &&
+        f.t.timestamp.getTime() - one.at.getTime() <= stillMs(tripSettingsOf(unit));
+      /// A replacement within a dropped trip's still allowance is that trip, not one after a close.
       const gone =
+        !sameTrip &&
         ended.length === 0 &&
         one.at < f.t.timestamp &&
         (await allArrived(row, unitIdent, one.at, f.t.timestamp, ownReceived));

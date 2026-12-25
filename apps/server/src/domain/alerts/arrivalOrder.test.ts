@@ -4,7 +4,7 @@ import type { AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, vehicle } = await import('../../db/schema.js');
+const { alert, alertAction, alertFiring, interval, vehicle } = await import('../../db/schema.js');
 const { apply, ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
@@ -298,6 +298,54 @@ it.each([{ kind: 'speed' }, { kind: 'sensor' }] as const)(
     ]);
   },
 );
+
+it('a replacement trip start dropped as too short does not notify again', async () => {
+  const id = 'arrival-dropped-replacement-trip';
+  const ident = `ident-${id}`;
+  await db.insert(vehicle).values({
+    id,
+    ident,
+    name: id,
+    protocol: 'jt808',
+    trip: { detection: 'speed', stillSeconds: 20, minMovingSeconds: 15, shortestSeconds: 300 },
+  });
+  const alertId = await made(id, 'speed', ['start']);
+  await db
+    .update(alert)
+    .set({ trigger: { kind: 'trip' } })
+    .where(eq(alert.id, alertId));
+  await requestReplay(id, new Date(0));
+  await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+  await ingest([fix(ident, 40, true, 40)], 41);
+  const told = (await firings(alertId)).find((row) => row.at.getTime() === at(40).getTime());
+  expect(told?.status).toBe('fired');
+  expect(await actionsOf(told?.id ?? '')).toHaveLength(1);
+  await ingest(
+    [15, 50, 60, 70, 80, 90, 100, 110, 120, 130].map((second) =>
+      fix(ident, second, second >= 50 && second < 100, 131),
+    ),
+    131,
+  );
+  await finish(id, 160);
+  const actual = [];
+  for (const row of await firings(alertId)) {
+    actual.push({
+      at: row.at.toISOString(),
+      status: row.status,
+      actions: (await actionsOf(row.id)).length,
+    });
+  }
+  expect(actual).toEqual([
+    { at: iso(40), status: 'fired', actions: 1 },
+    { at: iso(60), status: 'late', actions: 0 },
+  ]);
+  expect(
+    await db
+      .select()
+      .from(interval)
+      .where(eq(interval.type, `alert-${alertId}`)),
+  ).toEqual([]);
+});
 
 it('a trip start is told after a told trip that was dropped as too short', async () => {
   const id = 'arrival-dropped-trip';

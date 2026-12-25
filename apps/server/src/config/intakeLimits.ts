@@ -11,7 +11,7 @@ export const intakeLimits = {
     /// twelve tries span about an hour: a database away that long is an outage, not a bad batch.
     mostTries: num('FS_INTAKE_MOST_TRIES', 12),
     longestWait: num('FS_INTAKE_LONGEST_WAIT_SECONDS', 600) * SECOND_MS,
-    /// Batches the job looks at past one held back, looking for one of another unit.
+    /// A query reads at most this many queue rows. It reads further bounded pages past held units.
     scan: num('FS_INTAKE_SCAN', 200),
     /// Protects the server: four batches use at most four of the default ten pooled connections,
     /// leaving six for requests. More may be faster only while the database has connections spare.
