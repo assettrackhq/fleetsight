@@ -2,6 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "commands_tab_commands": "Commands",
   "commands_term_position_request": "Request position",
+  "commands_term_driver_message": "Driver display text",
   "commands_term_reboot": "Reboot",
   "commands_term_config_get": "Read settings",
   "commands_term_config_set": "Change settings",

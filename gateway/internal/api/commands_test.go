@@ -205,6 +205,9 @@ func TestTextMessageUsesUrgentOnly8300AndTheWholeJTBody(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("maximum text answered %d: %v", code, out)
 	}
+	if out["terminalResponse"] != "answered" || out["driverAction"] != "not_reported" {
+		t.Fatalf("terminal evidence was %v; no application acknowledgement may be inferred", out)
+	}
 	wire := r.cam.body(jt808.MsgTextMessage)
 	if len(wire) != 1023 {
 		t.Fatalf("0x8300 body has %d bytes, want the full 1023", len(wire))
@@ -222,6 +225,22 @@ func TestTextMessageUsesUrgentOnly8300AndTheWholeJTBody(t *testing.T) {
 	}
 	if after := r.cam.body(jt808.MsgTextMessage); !bytes.Equal(after, wire) {
 		t.Fatal("oversized text was sent instead of refused without truncation")
+	}
+}
+
+func TestStoredDriverTextUsesTheFittedTerminalResponse(t *testing.T) {
+	r := setup(t)
+	waitFor(t, func() bool { return r.cam.body(jt808.MsgTextMessage) != nil })
+	code, out := r.post(t, "/command", `{"name":"device.message","properties":{"text":"Replay exact text"}}`)
+	if code != http.StatusOK {
+		t.Fatalf("stored display message answered %d: %v", code, out)
+	}
+	if out["terminalResponse"] != "answered" || out["driverAction"] != "not_reported" {
+		t.Fatalf("stored display message returned unqualified evidence %v", out)
+	}
+	wire := r.cam.body(jt808.MsgTextMessage)
+	if wire[0] != jt808.TextUrgent || string(wire[2:]) != "Replay exact text" {
+		t.Fatalf("stored display message did not use urgent-only 0x8300: %v", wire)
 	}
 }
 

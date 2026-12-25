@@ -15,6 +15,7 @@ import {
   targetHref,
   targetLabel,
 } from './auditText';
+import { deliveryFailed, deliveryLabel, driverDeliveries } from './driverDelivery';
 
 /** A link or button inside a row that opens a run must not also open or close it. */
 const own = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -54,6 +55,28 @@ function Detail({ row }: { row: AuditRow }): ReactNode {
         </span>
       ))}
     </span>
+  );
+}
+
+function DriverDeliveries({ detail }: { detail: string | null }) {
+  const deliveries = driverDeliveries(detail);
+  if (!deliveries.length) return null;
+  return (
+    <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+      {deliveries.map((one) => (
+        <li key={one.key} className="flex max-w-full flex-wrap items-center gap-1.5">
+          <code>{one.driverId}</code>
+          <span title={m.settings_tip_driver_delivery_ack()}>
+            <Badge
+              tone={deliveryFailed(one.delivery?.state ?? null, one.error) ? 'danger' : 'neutral'}
+            >
+              {deliveryLabel(one.delivery?.state ?? null, one.error)}
+            </Badge>
+          </span>
+          {one.error ? <span className="text-destructive break-words">{one.error}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -98,7 +121,12 @@ export function auditColumns({
       key: 'action',
       header: m.settings_term_action(),
       sort: (row) => row.action,
-      cell: (row) => <Action row={row} open={open.has(row.id)} />,
+      cell: (row) => (
+        <div>
+          <Action row={row} open={open.has(row.id)} />
+          <DriverDeliveries detail={row.detail} />
+        </div>
+      ),
     },
     {
       key: 'target',

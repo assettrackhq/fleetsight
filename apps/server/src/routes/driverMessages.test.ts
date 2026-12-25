@@ -19,9 +19,18 @@ const gateway = createServer(async (req, res) => {
   });
   const ident = decodeURIComponent(req.url?.split('/')[3] ?? '');
   const failed = ident.includes('failure');
-  res.writeHead(failed ? 503 : 200, { 'content-type': 'application/json' });
+  res.writeHead(failed ? 409 : 200, { 'content-type': 'application/json' });
   res.end(
-    JSON.stringify(failed ? { error: 'terminal failed', code: 'failed' } : { state: 'sent' }),
+    JSON.stringify(
+      failed
+        ? { error: 'device: terminal refused verbatim', code: 'refused' }
+        : {
+            text: 'terminal responded',
+            rttMs: 8,
+            terminalResponse: 'answered',
+            driverAction: 'not_reported',
+          },
+    ),
   );
 });
 await new Promise<void>((ready) => gateway.listen(0, '127.0.0.1', ready));
@@ -42,14 +51,17 @@ const {
   driverGroupMember,
   organization,
   user,
+  unitCommand,
   vehicle,
 } = await import('../db/schema.js');
 const { withOrg, acrossOrgs } = await import('../db/org.js');
+const { eq } = await import('drizzle-orm');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { createApiKey } = await import('../access/apikey.js');
 const { messageDrivers } = await import('../domain/drivers/index.js');
+const { dispatchCommands } = await import('../domain/commands/index.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -106,12 +118,14 @@ await db.insert(vehicle).values([
     name: 'Accepted Van',
     plate: 'PLATE-SECRET',
     protocol: 'jt808',
+    connected: true,
   },
   {
     id: 'vehicle-failed',
     ident: 'message-terminal-failure',
     name: 'Failed Van',
     protocol: 'jt808',
+    connected: true,
   },
   {
     id: 'vehicle-unsupported',
@@ -179,6 +193,11 @@ it('resolves every direct outcome independently and audits no personal data or t
           driver: { name: 'Accepted Driver', employeeNumber: 'EMP-SECRET' },
           current: { vehicleId: 'vehicle-ok', plate: 'PLATE-SECRET', ident: 'message-terminal-ok' },
           outcome: 'accepted',
+          delivery: {
+            state: 'answered',
+            evidence: 'terminal_response',
+            driverAction: 'not_reported',
+          },
         },
       ],
     },
@@ -194,11 +213,15 @@ it('resolves every direct outcome independently and audits no personal data or t
     const response = await send(`/v1/drivers/${id}/message`);
     expect(response.status, id).toBe(200);
     expect('results' in response.body && response.body.results[0]?.outcome).toBe(outcome);
+    if (id === 'driver-failed')
+      expect('results' in response.body && response.body.results[0]?.error).toBe(
+        'device: terminal refused verbatim',
+      );
   }
   expect(calls.at(-1)).toMatchObject({
-    url: '/v1/devices/message-terminal-failure/message',
+    url: '/v1/devices/message-terminal-failure/command',
     token: 'Bearer gateway-test-token',
-    body: { text: 'Stop at the next depot', urgent: true, display: false, speak: false },
+    body: { name: 'device.message', properties: { text: 'Stop at the next depot' } },
   });
   const rows = await db.select().from(audit);
   const logged = rows.findLast(
@@ -259,18 +282,21 @@ it('uses one global current assignment across vehicles and sources', async () =>
       ident: 'message-terminal-manual-current',
       name: 'Current Manual',
       protocol: 'jt808',
+      connected: true,
     },
     {
       id: 'vehicle-manual-older',
       ident: 'message-terminal-manual-older',
       name: 'Older Manual',
       protocol: 'jt808',
+      connected: true,
     },
     {
       id: 'vehicle-manual-ended',
       ident: 'message-terminal-manual-ended',
       name: 'Ended Manual',
       protocol: 'jt808',
+      connected: true,
     },
   ]);
   const now = Date.now();
@@ -313,7 +339,7 @@ it('uses one global current assignment across vehicles and sources', async () =>
     current: { vehicleId: 'vehicle-manual-current', ident: 'message-terminal-manual-current' },
   });
   expect(calls.slice(before).map((one) => one.url)).toEqual([
-    '/v1/devices/message-terminal-manual-current/message',
+    '/v1/devices/message-terminal-manual-current/command',
   ]);
 });
 
@@ -345,11 +371,73 @@ it('refuses viewer and keys and never resolves another organisation into a targe
   expect('results' in foreign.body && foreign.body.results[0]?.outcome).toBe('unknown');
 });
 
+it('replays a queued message and resolves its old audit from durable command evidence', async () => {
+  await db.update(vehicle).set({ connected: false }).where(eq(vehicle.id, 'vehicle-ok'));
+  const queued = await send('/v1/drivers/driver-ok/message', 'Replay evidence');
+  const delivery = 'results' in queued.body ? queued.body.results[0]?.delivery : null;
+  expect(delivery).toMatchObject({
+    state: 'queued',
+    evidence: 'command_registry',
+    driverAction: 'not_reported',
+  });
+  expect(queued.status).toBe(200);
+  const before = calls.length;
+  await dispatchCommands();
+  expect(calls.length).toBe(before);
+
+  await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'vehicle-ok'));
+  await dispatchCommands();
+  const [command] = await db
+    .select()
+    .from(unitCommand)
+    .where(eq(unitCommand.id, delivery?.commandId ?? ''));
+  expect(command).toMatchObject({ name: 'device.message', state: 'answered', error: null });
+  expect(calls.at(-1)?.url).toBe('/v1/devices/message-terminal-ok/command');
+
+  const read = () =>
+    app.request('/v1/audit?action=drivers.message&target=driver-ok', {
+      headers: { cookie: asOwner },
+    });
+  const history = await read();
+  expect(history.status).toBe(200);
+  const body = (await history.json()) as {
+    entries: Array<{ action: string; detail: string | null }>;
+  };
+  const row = body.entries.find((entry) => entry.action === 'drivers.message');
+  expect(JSON.parse(row?.detail ?? '{}')).toMatchObject({
+    results: [
+      {
+        driverId: 'driver-ok',
+        error: null,
+        delivery: {
+          commandId: delivery?.commandId,
+          state: 'answered',
+          evidence: 'terminal_response',
+          driverAction: 'not_reported',
+        },
+      },
+    ],
+  });
+
+  await db
+    .update(unitCommand)
+    .set({ state: 'failed', error: 'device: exact replay error' })
+    .where(eq(unitCommand.id, delivery?.commandId ?? ''));
+  const reconciled = await read();
+  const failed = (await reconciled.json()) as typeof body;
+  expect(JSON.parse(failed.entries[0]?.detail ?? '{}')).toMatchObject({
+    results: [{ error: 'device: exact replay error', delivery: { state: 'failed' } }],
+  });
+  expect(
+    await app.request('/v1/audit?target=driver-ok', { headers: { cookie: asViewer } }),
+  ).toMatchObject({ status: 403 });
+});
+
 it('keeps the full non-ASCII exact JT body and refuses one byte more before dispatch', async () => {
   const exact = `${'é'.repeat(510)}a`;
   expect(Buffer.byteLength(exact)).toBe(1021);
   expect((await send('/v1/drivers/driver-ok/message', exact)).status).toBe(200);
-  expect(calls.at(-1)?.body.text).toBe(exact);
+  expect((calls.at(-1)!.body.properties as Record<string, unknown>).text).toBe(exact);
   const before = calls.length;
   const oversized = await send('/v1/drivers/driver-ok/message', 'é'.repeat(511));
   expect(oversized.status).toBe(400);

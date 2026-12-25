@@ -6,6 +6,8 @@ import type { Route } from './route.js';
 
 export const COMMAND_NAMES = [
   'output.set',
+  // Stored for its lifecycle; dispatched through the fitted terminal path, never the custom alias.
+  'device.message',
   'config.get',
   'config.set',
   'reboot',
@@ -26,6 +28,7 @@ export type CommandState = (typeof COMMAND_STATES)[number];
 /// Which action a command needs. output.set (the immobiliser) has its own, and so does anything
 /// that rewrites the device's configuration, raw text included, since raw text can do both.
 export const COMMAND_ACTION: Record<CommandName, Action> = {
+  'device.message': 'unit.control',
   'output.set': 'unit.output',
   'config.set': 'unit.configure',
   custom: 'unit.configure',
@@ -38,7 +41,7 @@ export const COMMAND_ACTION: Record<CommandName, Action> = {
 /// console reads this only to stop offering a button that would be refused.
 export const COMMANDS_BY_PROTOCOL: Record<DeviceProtocol, readonly CommandName[]> = {
   jt808: ['position.request', 'reboot', 'config.get'],
-  teltonika: COMMAND_NAMES,
+  teltonika: COMMAND_NAMES.filter((name) => name !== 'device.message'),
   // The gateway takes no command to a Howen or Streamax N9M recorder.
   howen: [],
   n9m: [],
@@ -63,6 +66,10 @@ export const unitCommandBody = z
     }),
     z.object({ name: z.literal('reboot') }),
     z.object({ name: z.literal('position.request') }),
+    z.object({
+      name: z.literal('device.message'),
+      properties: z.object({ text: z.string().min(1) }),
+    }),
     z.object({
       name: z.literal('custom'),
       properties: z.object({ text: z.string().min(1).max(512) }),

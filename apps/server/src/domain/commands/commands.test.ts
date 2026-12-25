@@ -177,6 +177,49 @@ it('keeps only one of two switches of one output asked at once', async () => {
   expect(states).toEqual(['cancelled', 'queued']);
 });
 
+it('keeps a driver display response and the exact text in the command registry', async () => {
+  gateway = () =>
+    json({
+      text: 'terminal responded',
+      rttMs: 12,
+      terminalResponse: 'answered',
+      driverAction: 'not_reported',
+    });
+  const made = await enqueueCommand(
+    'veh1',
+    { name: 'device.message', properties: { text: 'Exact display text' } },
+    null,
+  );
+  expect(made).toMatchObject({ state: 'answered', reply: 'terminal responded', rttMs: 12 });
+  expect(asked[0]?.url).toBe('http://gateway.test/v1/devices/cam-1/command');
+  expect(asked[0]?.body).toEqual({
+    name: 'device.message',
+    properties: { text: 'Exact display text' },
+  });
+});
+
+it('refuses a transport boolean as terminal evidence and never sends a settled failure again', async () => {
+  gateway = () => json({ state: 'sent' });
+  const made = await enqueueCommand(
+    'veh1',
+    { name: 'device.message', properties: { text: 'Uncorroborated' } },
+    null,
+  );
+  expect(made).toMatchObject({
+    state: 'failed',
+    error: 'gateway: missing terminal-response evidence',
+  });
+  const before = asked.length;
+  await dispatchCommands();
+  expect(asked).toHaveLength(before);
+  expect(
+    made && (await listCommands('veh1', all)).commands.find((one) => one.id === made.id),
+  ).toMatchObject({
+    state: 'failed',
+    error: 'gateway: missing terminal-response evidence',
+  });
+});
+
 it('keeps a switch cancelled when a newer one overtakes it on its way', async () => {
   let release!: (answer: Response) => void;
   gateway = () => new Promise<Response>((done) => (release = done)) as unknown as Response;

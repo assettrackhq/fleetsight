@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand } from '../../db/schema.js';
-import { askGateway, commandOutcome } from '../../infra/gateway.js';
+import { askGateway, commandOutcome, driverMessageOutcome } from '../../infra/gateway.js';
 
 type Change = Partial<typeof unitCommand.$inferInsert>;
 
@@ -35,9 +35,14 @@ export async function deliver(
     return current ?? row;
   }
 
-  const outcome = await commandOutcome(
-    await askGateway(ident, '/command', { name: row.name, properties: row.properties }),
-  );
+  const answer = await askGateway(ident, '/command', {
+    name: row.name,
+    properties: row.properties,
+  });
+  const outcome =
+    row.name === 'device.message'
+      ? await driverMessageOutcome(answer)
+      : await commandOutcome(answer);
   const change: Change =
     outcome.kind === 'answered'
       ? {

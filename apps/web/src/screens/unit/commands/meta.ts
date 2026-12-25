@@ -7,6 +7,7 @@ import type { Meta } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 
 export const COMMAND_LABEL: Record<CommandName, () => string> = {
+  'device.message': m.commands_term_driver_message,
   'position.request': m.commands_term_position_request,
   reboot: m.commands_term_reboot,
   'config.get': m.commands_term_config_get,
@@ -29,7 +30,9 @@ export const isOpen = (c: UnitCommand) => c.state === 'queued' || c.state === 's
 
 /** What the device takes. A unit that never connected has no protocol yet, so nothing is ruled out. */
 export const offered = (unit: Unit): readonly CommandName[] =>
-  unit.protocol ? COMMANDS_BY_PROTOCOL[unit.protocol] : COMMAND_NAMES;
+  unit.protocol
+    ? COMMANDS_BY_PROTOCOL[unit.protocol]
+    : COMMAND_NAMES.filter((name) => name !== 'device.message');
 
 /** Why this person cannot send `name` to this unit, or null when they can. */
 export function refusal(me: Me, unit: Unit, name: CommandName): string | null {
