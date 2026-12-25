@@ -15,7 +15,7 @@ import { SECOND_MS } from '@/domain/time';
 import { clockExact, mmss } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { StageControls, TileName } from './stage';
+import { CREDITS_UP, StageControls, TileName } from './stage';
 
 type Part = {
   id: string;
@@ -303,7 +303,7 @@ export function EventPlayer({
         {beside ? (
           <div
             style={spread('map')}
-            className={cn('relative min-h-0 min-w-0', hidden('map') && 'hidden')}
+            className={cn('relative min-h-0 min-w-0', CREDITS_UP, hidden('map') && 'hidden')}
           >
             {beside}
             <TileName

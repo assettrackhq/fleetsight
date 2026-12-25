@@ -11,7 +11,7 @@ import type { Hotspots } from './hotspot-layer';
 import { MapViewMenu } from './map-view-menu';
 
 /** Under this, a map is a thumbnail in a card and the buttons would cover what it shows. */
-const SMALLEST = 220;
+export const SMALLEST = 220;
 
 /** Under this much open map beside the panels, the buttons would sit on them instead. */
 const SMALLEST_FREE = 72;

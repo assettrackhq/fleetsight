@@ -6,6 +6,10 @@ import { Maximize2, Minimize2, Pause, Play, Tiles, Volume2, VolumeX } from '@/co
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
+/** Lifts a map tile's credits over StageControls, which lie on the tile's foot and take its clicks. */
+export const CREDITS_UP =
+  '[&_.maplibregl-ctrl-bottom-left]:bottom-20! [&_.maplibregl-ctrl-bottom-left]:max-w-full! [&_.maplibregl-ctrl-bottom-left]:leading-4!';
+
 export function StageControls({
   playing,
   muted,

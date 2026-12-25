@@ -13,6 +13,7 @@ import { useMeasurement } from '@/app/measurement';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
 import { tokenHex } from '@/styles/tokens';
+import { SMALLEST } from './map-controls';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
 export type { Theme };
@@ -124,6 +125,9 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
       new maplibregl.AttributionControl({ compact: true, customAttribution: townsCredit() }),
       'bottom-left',
     );
+    // MapLibre opens the credits on load; on a thumbnail they would cover the map, so they wait folded.
+    if (node.clientWidth < SMALLEST)
+      node.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
     const scaleControl = new maplibregl.ScaleControl({
       unit: scaleUnitRef.current,
       maxWidth: 88,
