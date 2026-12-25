@@ -1,5 +1,6 @@
 // A span of messages evaluated as one pass over the unit's whole history would: prev() at its first
 // message reads the valid message before it, not null.
+import type { SensorDef } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 import {
   type CompiledSet,
@@ -11,10 +12,22 @@ import {
   type SensorValue,
   usesPrev,
 } from '../sensors/index.js';
-import type { MessageRow } from './along.js';
-import { carry, holds, inputsFor, readPage, readRows } from './lookBack.js';
+import { FIX, type MessageRow, OVERLAY } from './along.js';
+import {
+  carry,
+  holds,
+  inputsFor,
+  nullBare,
+  needs as parametersOf,
+  readPage,
+  readRows,
+  readsNoPrev,
+} from './lookBack.js';
+import { lastCarried } from './paramsRead.js';
 
 type Run = ReturnType<typeof evaluateFrom>;
+/// A page of the walk back: the memory it ends in, whether it was full and where it starts.
+type Page = { state: EvalState; full: boolean; from: Date | undefined };
 const decided = (run: Run) => run.undecided.every((u) => u.size === 0);
 
 /**
@@ -55,11 +68,17 @@ export async function runSpan(
   let run = evaluateFrom(set, inputs, state);
   if (decided(run)) return { values: run.values, state };
   const needs = new Set([...run.missed.values()].flatMap((m) => [...m]));
-  const seed = await seedBefore(ident, set, start, needs, bounded, budget);
-  if (seed) {
+  /// What each page came to is kept, so needs that come up in turn cost one walk between them.
+  const pages: Page[] = [];
+  /// A value found can bring up a need the first run never reached, behind a `&&` or an `if`.
+  for (let asked = 0; asked < needs.size; ) {
+    asked = needs.size;
+    const seed = await seedBefore(ident, set, start, needs, pages, bounded, budget);
+    if (!seed) break;
     state = seed;
     run = evaluateFrom(set, inputs, state);
     if (decided(run)) return { values: run.values, state };
+    for (const missed of run.missed.values()) for (const key of missed) needs.add(key);
   }
   if (bounded) return { values: withoutUndecided(run), state };
   state = await replayTo(ident, set, start);
@@ -72,39 +91,98 @@ const withoutUndecided = (run: Run) =>
     return now;
   });
 
+/// The one parameter a sensor's value comes from, when a message without it reads null: its last
+/// value is then what the last message that carried the parameter gave it. A parameter kept in a
+/// column of the message has no stored changes to ask.
+function soleParameter(set: CompiledSet, def: SensorDef): string | undefined {
+  const [only, ...rest] = new Set(parametersOf(set, def));
+  return only !== undefined &&
+    rest.length === 0 &&
+    only !== FIX &&
+    !OVERLAY.includes(only) &&
+    readsNoPrev(set, def) &&
+    nullBare(set, def)
+    ? only
+    : undefined;
+}
+
 /**
- * The memory just before `before`, holding each need (`s:<sensor id>`, `p:<parameter>`), from pages
- * of 2, 20, 200, … up to `lookBackPageMost` read backwards; null when a need is undecided further
- * back or never found, which only a run from the first message settles, and with `bounded` when the
- * first page of `lookBackPageMost` has not found it.
+ * The needs an indexed read of stored changes answers, whatever the history's length: a sensor of
+ * one parameter reads what it was last sent, and one whose parameter was never sent is known to be
+ * null. A value the sensor reads as null, or one a `bounded` read cannot tell, leaves the need to
+ * the pages.
+ */
+async function lastReported(
+  ident: string,
+  set: CompiledSet,
+  before: Date,
+  needs: Set<string>,
+  bounded: boolean,
+): Promise<EvalState> {
+  const seed = midHistory();
+  const asked = [...needs].flatMap((key) => {
+    const def = key.startsWith('s:') ? set.byId.get(key.slice(2)) : undefined;
+    const parameter = def && soleParameter(set, def);
+    return parameter ? [{ id: def.id, parameter }] : [];
+  });
+  const sent = await lastCarried(
+    ident,
+    [...new Set(asked.map((a) => a.parameter))],
+    before,
+    bounded,
+  );
+  const told = [...sent].flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]));
+  const message = { at: before, params: Object.fromEntries(told), keys: new Set(sent.keys()) };
+  const [read] = evaluateFrom(set, [message], midHistory()).values;
+  for (const { id, parameter } of asked) {
+    const value = read?.get(id) ?? null;
+    if (value !== null || !sent.has(parameter)) seed.lastSensor.set(id, value);
+  }
+  return seed;
+}
+
+/**
+ * The memory just before `before`, holding each need (`s:<sensor id>`, `p:<parameter>`): from
+ * `lastReported` where that answers it, otherwise from pages of 2, 20, 200, … up to
+ * `lookBackPageMost` read backwards; null when a need is undecided further back or never found,
+ * which only a run from the first message settles. A `bounded` read also gets null when the
+ * first page of `lookBackPageMost` has not found it. `pages` holds the ones walked for earlier needs
+ * of the same span, which are neither read nor run again.
  */
 async function seedBefore(
   ident: string,
   set: CompiledSet,
   before: Date,
   needs: Set<string>,
+  pages: Page[],
   bounded: boolean,
   budget?: { left: number },
 ): Promise<EvalState | null> {
-  const seed = midHistory();
+  const seed = await lastReported(ident, set, before, needs, bounded);
+  if ([...needs].every((key) => holds(seed, key))) return seed;
   let bound = before;
   for (let k = 0; ; k += 1) {
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
-    if (budget && budget.left < size) return null;
-    const rows = [...((await readPage([{ ident, before: bound }], size)).get(ident) ?? [])];
-    if (budget) budget.left -= rows.length;
-    rows.reverse();
-    const full = rows.length === size;
-    const [inputs = []] = await inputsFor([{ ident, set, rows }]);
-    const state = full ? midHistory() : historyStart();
-    evaluateFrom(set, inputs, state);
+    let page = pages[k];
+    if (!page) {
+      if (budget && budget.left < size) return null;
+      const rows = [...((await readPage([{ ident, before: bound }], size)).get(ident) ?? [])];
+      if (budget) budget.left -= rows.length;
+      rows.reverse();
+      const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+      const full = rows.length === size;
+      page = { state: full ? midHistory() : historyStart(), full, from: rows[0]?.at };
+      evaluateFrom(set, inputs, page.state);
+      pages.push(page);
+    }
+    const { state, full, from } = page;
     // The first page reaching the first message is the whole history before the span.
     if (!full && k === 0) return state;
     for (const key of needs)
       if (!holds(seed, key) && carry(state, seed, key) === 'unsure') return null;
     if ([...needs].every((key) => holds(seed, key))) return seed;
     if (!full || (bounded && size === limits.sensors.lookBackPageMost)) return null;
-    bound = rows[0]?.at ?? bound;
+    bound = from ?? bound;
   }
 }
 

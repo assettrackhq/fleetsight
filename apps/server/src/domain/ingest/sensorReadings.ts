@@ -22,10 +22,10 @@ export function askedOf(defs: SensorDef[], refs: { ref: string; changed: boolean
 export const changeId = (def: SensorDef) => `change:${def.id}`;
 
 /// A sensor's change since the last message it had a value on, as one more sensor of the set.
-export const changeOf = (def: SensorDef): SensorDef => ({
+const changeOf = (def: SensorDef, name: string): SensorDef => ({
   ...def,
   id: changeId(def),
-  name: `change:${def.name}`,
+  name,
   type: 'custom',
   formula: `$[${def.name}] - prev($[${def.name}])`,
   calibration: [],
@@ -53,7 +53,7 @@ const held = (def: SensorDef) => HELD_FORMULAS.has(def.formula.trim());
 export const heldId = (def: SensorDef) => `held:${def.id}`;
 
 /// A held sensor's value: what it read now, or its last reported value when it read nothing.
-export const heldOf = (def: SensorDef, name = `held:${def.name}`): SensorDef => ({
+const heldOf = (def: SensorDef, name: string): SensorDef => ({
   ...def,
   id: heldId(def),
   name,
@@ -91,9 +91,8 @@ export function derivedOf(asked: Asked[], names: readonly string[]): SensorDef[]
   const out = new Map<string, SensorDef>();
   for (const { def, changed } of asked) {
     if (changed && !out.has(changeId(def))) {
-      const made = changeOf(def);
+      const made = changeOf(def, freeName(`change:${def.name}`, taken));
       out.set(made.id, made);
-      taken.add(made.name.toLowerCase());
     }
     if (held(def) && !out.has(heldId(def))) {
       const made = heldOf(def, freeName(`held:${def.name}`, taken));

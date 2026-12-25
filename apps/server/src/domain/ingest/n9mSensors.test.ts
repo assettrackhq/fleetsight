@@ -5,11 +5,15 @@ import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, alertFiring, event, vehicle } = await import('../../db/schema.js');
-const { ingestBatch } = await import('./ingest.js');
+const { alert, alertFiring, event, paramKeys, telemetry, vehicle, zone } = await import(
+  '../../db/schema.js'
+);
+const { apply, ingestBatch, settleOwed } = await import('./ingest.js');
+const { stateAt } = await import('./momentState.js');
 const { latestReadings, sensorSeries } = await import('./index.js');
 const { saveAlert } = await import('../alerts/index.js');
 const sensors = await import('../sensors/index.js');
+const { limits } = await import('../../config/limits.js');
 const { HANDLERS } = await import('../../mcp/handlers.js');
 const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await import(
   '../../adapters/engine/index.js'
@@ -20,6 +24,12 @@ vi.mock('./keptReadings.js', async (original) => {
   return { ...real, keepReadings: vi.fn(real.keepReadings) };
 });
 const { keepReadings } = await import('./keptReadings.js');
+
+vi.mock('./lookBack.js', async (original) => {
+  const real = await original<typeof import('./lookBack.js')>();
+  return { ...real, inputsFor: vi.fn(real.inputsFor), readPage: vi.fn(real.readPage) };
+});
+const { inputsFor, readPage } = await import('./lookBack.js');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
@@ -802,4 +812,187 @@ it('does not bring a deleted N9M sensor back when the unit opens a new session',
   expect(after?.sensors.some((s) => s.id === 'gnssFailure')).toBe(true);
   const unit = (await db.select().from(vehicle).where(eq(vehicle.id, 'n9m-delete')))[0];
   expect(unit?.protocol).toBe('n9m');
+});
+
+/// `count` ordinary messages stored before `START`, a second apart, that carry no alarm.
+async function history(ident: string, count: number) {
+  const [set] = await db
+    .insert(paramKeys)
+    .values({ ident, digest: 'plain', keys: ['engine.ignition.status'] })
+    .returning({ id: paramKeys.id });
+  for (let from = 0; from < count; from += 1_000)
+    await db.insert(telemetry).values(
+      Array.from({ length: Math.min(1_000, count - from) }, (_, i) => ({
+        ident,
+        at: at(from + i - count),
+        lat: 59.33,
+        lon: 18.06,
+        keysId: set?.id,
+      })),
+    );
+}
+
+/// How many messages the sensors were evaluated on since the last call.
+function evaluated(): number {
+  const calls = vi.mocked(inputsFor).mock.calls;
+  const count = calls.flatMap(([pages]) => pages).reduce((n, page) => n + page.rows.length, 0);
+  vi.mocked(inputsFor).mockClear();
+  return count;
+}
+
+/// Stores a late message as a turn does that stops right after the write, then pays it as the retry.
+async function stoppedThenRetried(
+  ident: string,
+  second: number,
+  received: number,
+  placed: boolean,
+) {
+  vi.setSystemTime(at(received + 5));
+  const { owed } = await apply({
+    gateway: 't',
+    sentAt: new Date().toISOString(),
+    positions: [
+      {
+        ...position(ident, second, { 'video.loss.alarm': false }, placed),
+        receivedAt: iso(received),
+      },
+    ],
+  });
+  await settleOwed(owed);
+}
+
+it('reads a late end the retry of a stored batch pays, not the alarm from before it', async () => {
+  await n9m('n9m-retry');
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-retry',
+  );
+  await send({ positions: [position('n9m-retry', 10, { 'video.loss.alarm': true })] }, 10);
+  for (let second = 20; second <= 60; second += 10)
+    await send({ positions: [position('n9m-retry', second)] }, second);
+  await stoppedThenRetried('n9m-retry', 35, 65, true);
+  await drained('n9m-retry', 65);
+  await send({ positions: [position('n9m-retry', 70)] }, 70);
+  await send({ positions: [position('n9m-retry', 80)] }, 80);
+  expect(await seen(alertId)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('drops the live memory for a late placeless end of an alert no recompute is owed for', async () => {
+  await n9m('n9m-retry-zone');
+  await db.insert(zone).values({
+    id: 'n9m-yard',
+    name: 'Yard',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 500,
+    colour: '#336699',
+  });
+  await made(
+    {
+      ...body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+      filters: [{ kind: 'zone', zoneIds: ['n9m-yard'], groupIds: [], inside: true }],
+    },
+    'n9m-retry-zone',
+  );
+  await send({ positions: [position('n9m-retry-zone', 10, { 'video.loss.alarm': true })] }, 10);
+  await send({ positions: [position('n9m-retry-zone', 60)] }, 60);
+  expect(spans.has(spanKey('n9m-retry-zone', 'live'))).toBe(true);
+  await stoppedThenRetried('n9m-retry-zone', 35, 65, false);
+  expect(spans.has(spanKey('n9m-retry-zone', 'live'))).toBe(false);
+});
+
+it('reads no history for a late alarm when an alert reads one the recorder never sent', async () => {
+  await n9m('n9m-cost');
+  await history('n9m-cost', 3_000);
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }),
+    'n9m-cost',
+  );
+  for (let second = 10; second <= 60; second += 10)
+    await send({ positions: [position('n9m-cost', second)] }, second);
+  evaluated();
+  await delayed('n9m-cost', 35, 65, { 'gnss.failure.alarm': true });
+  const late = evaluated();
+  await send({ positions: [position('n9m-cost', 70)] }, 70);
+  const next = evaluated();
+  expect(late).toBeLessThan(50);
+  expect(next).toBeLessThan(50);
+  // The recompute picks its own range; what its sensors read before that range is not paged for.
+  vi.mocked(readPage).mockClear();
+  await drained('n9m-cost', 75);
+  expect(readPage).not.toHaveBeenCalled();
+  expect(await seen(alertId)).toEqual([]);
+});
+
+it('keeps an alarm from far back on through a late report of another, reading no history', async () => {
+  await n9m('n9m-far');
+  await send({ positions: [position('n9m-far', -4_000, { 'video.loss.alarm': true })] }, -4_000);
+  await history('n9m-far', 3_000);
+  const alertId = await made(body({ kind: 'sensor', sensor: 'Video loss', test: 'on' }), 'n9m-far');
+  for (let second = 10; second <= 60; second += 10)
+    await send({ positions: [position('n9m-far', second)] }, second);
+  const before = await seen(alertId);
+  evaluated();
+  await delayed('n9m-far', 35, 65, { 'gnss.failure.alarm': true });
+  await send({ positions: [position('n9m-far', 70)] }, 70);
+  expect(evaluated()).toBeLessThan(100);
+  expect((await seen(alertId)).filter(([edge]) => edge === 'end')).toEqual([]);
+  expect(before.filter(([edge]) => edge === 'end')).toEqual([]);
+});
+
+it('reads an alarm older than the bounded look back as on at a camera moment, not unknown', async () => {
+  await n9m('n9m-moment');
+  const most = limits.sensors.lookBackPageMost;
+  (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 200;
+  try {
+    await send({ positions: [position('n9m-moment', -900, { 'video.loss.alarm': true })] }, -900);
+    await history('n9m-moment', 800);
+    const refs = [{ ref: 'Video loss', changed: false }];
+    expect(await stateAt('n9m-moment', at(0), refs, false)).toEqual({ 'sensor:Video loss': 1 });
+  } finally {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+  }
+});
+
+it('reads a sensor whose name an internal one would take, live and at a camera moment', async () => {
+  await n9m('n9m-change-name');
+  for (const name of ['CHANGE:Power', 'held:Video loss'])
+    await sensors.createSensor('n9m-change-name', {
+      name,
+      type: 'custom',
+      formula: 'gsm.signal.level',
+    });
+  const alertId = await made(
+    body({ kind: 'sensor', sensor: 'Power', test: 'changed', by: 5 }),
+    'n9m-change-name',
+  );
+  const namedId = await made(
+    body({ kind: 'sensor', sensor: 'CHANGE:Power', test: 'above', above: 5 }),
+    'n9m-change-name',
+  );
+  const params = (volts: number) => ({
+    'external.powersource.voltage': volts * 100,
+    'engine.ignition.status': true,
+    'video.loss.alarm': true,
+    'gsm.signal.level': 7,
+  });
+  await send({ positions: [position('n9m-change-name', 10, params(12))] }, 10);
+  await send({ positions: [position('n9m-change-name', 20, params(24))] }, 20);
+  expect((await seen(alertId)).map(([edge]) => edge)).toContain('start');
+  expect(await seen(namedId)).toEqual([['start', 10, 'fired']]);
+  const refs = ['Power', 'CHANGE:Power', 'Video loss', 'held:Video loss'].map((ref) => ({
+    ref,
+    changed: ref === 'Power',
+  }));
+  expect(await stateAt('n9m-change-name', at(20), refs, false)).toEqual({
+    'sensor:Power': 24,
+    'change:Power': 12,
+    'sensor:CHANGE:Power': 7,
+    'sensor:Video loss': 1,
+    'sensor:held:Video loss': 7,
+  });
 });

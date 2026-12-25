@@ -134,7 +134,7 @@ export interface Walk {
   legacy?: { above: Date; keyless: Set<string> };
 }
 
-/// Memory only holds non-null values, so a key it holds is a found value.
+/// A key memory holds is a found value; null is one only where the parameter was never sent.
 export const holds = (state: EvalState, key: string) =>
   key.startsWith('p:') ? state.lastParam.has(key.slice(2)) : state.lastSensor.has(key.slice(2));
 

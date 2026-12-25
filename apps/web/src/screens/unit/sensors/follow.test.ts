@@ -46,6 +46,25 @@ describe('clashes', () => {
   });
 });
 
+describe('an own Storage sensor', () => {
+  const card = { ...SENSOR_CONFIG.sensors[1], name: 'Card', type: 'storage', template: null };
+  const t = template([
+    ['Signal', 'custom'],
+    ['Storage', 'storage'],
+  ]);
+
+  it('stays on the N9M template and gives way to any other', () => {
+    expect(clashes([card as SensorDef], { ...t, id: 'n9m' })).toEqual([]);
+    expect(clashes([card as SensorDef], t)).toEqual(['Card']);
+  });
+
+  it('gives way on the N9M template to another entry of its name', () => {
+    expect(clashes([{ ...card, name: 'signal' } as SensorDef], { ...t, id: 'n9m' })).toEqual([
+      'signal',
+    ]);
+  });
+});
+
 describe('kept', () => {
   it('names the sensors of the template followed now that stay as own, not those the next replaces', () => {
     const from = { id: 'old', name: 'Old' };
