@@ -366,6 +366,52 @@ describe('report detail controls and refusals', () => {
     expect(probe.remove).not.toHaveBeenCalled();
   });
 
+  it('keeps the earlier result dates visible when the next period is not run yet', async () => {
+    fetched.mockResolvedValueOnce(Response.json(RESULT, { status: 200 }));
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(<ReportDetail id="r1" />);
+    });
+    await pressWhen('Run report');
+    expect(fetched).toHaveBeenCalledOnce();
+    const first = JSON.parse(String(fetched.mock.calls[0]?.[1]?.body)) as {
+      from: string;
+      to: string;
+    };
+    const beforeChange = JSON.stringify(tree.toJSON());
+    expect(beforeChange).toContain('Van 1');
+    expect(probe.rows.findLast((row) => row.subtitle === REPORT.name)?.title).toBe(
+      `${first.from} to ${first.to}`,
+    );
+
+    await act(async () => {
+      probe.segments.at(-1)?.onChoose('today');
+    });
+    expect(probe.segments.at(-1)?.chosen).toBe('today');
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(probe.rows.findLast((row) => row.subtitle === REPORT.name)?.title).toBe(
+      `${first.to} to ${first.to}`,
+    );
+    const nextPeriod = JSON.stringify(tree.toJSON());
+    expect(nextPeriod).toContain('Van 1');
+    expect(nextPeriod).toContain(`Results for ${first.from} to ${first.to}`);
+    expect(nextPeriod).not.toContain(`Results for ${first.to} to ${first.to}`);
+
+    const next: ReportResult = {
+      ...RESULT,
+      rows: [{ unit: 'Van 2' }],
+      ranAt: '2026-12-25T10:00:00.000Z',
+    };
+    fetched.mockResolvedValueOnce(Response.json(next, { status: 200 }));
+    await pressWhen('Run report');
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetched.mock.calls[1]?.[1]?.body)).from).toBe(first.to);
+    const afterRun = JSON.stringify(tree.toJSON());
+    expect(afterRun).toContain('Van 2');
+    expect(afterRun.slice(afterRun.indexOf('Results for'))).not.toContain('Van 1');
+    expect(afterRun).toContain(`Results for ${first.to} to ${first.to}`);
+  });
+
   it('runs without an editor and never creates or changes a saved report', async () => {
     fetched.mockResolvedValueOnce(Response.json(RESULT, { status: 200 }));
     let tree!: ReactTestRenderer;

@@ -36,6 +36,7 @@ export function ReportDetail({ id }: { id: string }) {
   const [period, setPeriod] = useState<PeriodKey>(DEFAULT_PERIOD);
   const [pick, setPick] = useState<ReportPick>(EMPTY_PICK);
   const [result, setResult] = useState<ReportResult | null>(null);
+  const [runPeriod, setRunPeriod] = useState<{ from: string; to: string } | null>(null);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -68,11 +69,14 @@ export function ReportDetail({ id }: { id: string }) {
   const startRun = async () => {
     setExported(null);
     setExportError(null);
-    const answer = await run.send({ query: { format: 'json' }, body: body() });
+    const sent = body();
+    const answer = await run.send({ query: { format: 'json' }, body: sent });
     if (answer === null) {
       feel.refused();
       return;
     }
+    // The selector may change while this request is in flight. Name the period actually sent.
+    setRunPeriod({ from: sent.from, to: sent.to });
     setResult(answer as ReportResult);
     feel.done();
     saved.reload();
@@ -211,7 +215,14 @@ export function ReportDetail({ id }: { id: string }) {
         </Inset>
       ) : null}
       <Refusal inset>{run.error ?? exportError}</Refusal>
-      {result ? <ResultView result={result} units={units} zone={zone} /> : null}
+      {result && runPeriod ? (
+        <>
+          <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>
+            {`Results for ${runPeriod.from} to ${runPeriod.to}`}
+          </Txt>
+          <ResultView result={result} units={units} zone={zone} />
+        </>
+      ) : null}
     </Page>
   );
 }
