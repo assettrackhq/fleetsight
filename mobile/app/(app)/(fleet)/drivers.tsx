@@ -54,7 +54,7 @@ export default function Drivers() {
         options={{
           title: 'Drivers',
           headerRight: () => (
-            <Tap onPress={go('/tacho')} label="Tachograph downloads">
+            <Tap onPress={go('/more/tacho')} label="Tachograph downloads">
               <Icon name="calendar.badge.clock" size={22} tone="accent" />
             </Tap>
           ),

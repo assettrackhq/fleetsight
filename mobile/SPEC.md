@@ -24,6 +24,8 @@ answering a question somebody asks while walking.
 A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
 way a long press does everywhere on iOS.
 
+A track link may carry a local `YYYY-MM-DD` day and a live link its camera channel. Both screens restore those parameters, write later choices back to the URL, and safely fall back to today or the first available channel. `/drivers`, `/tacho` and `/account` remain valid aliases of the canonical More destinations; they do not expose extra tabs.
+
 ## 2. Not in this app
 
 Deliberately absent, and not a first milestone:
