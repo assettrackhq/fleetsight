@@ -71,4 +71,12 @@ export const LIMITS = {
 
   /** Days a shared link stays open when nobody picks otherwise. */
   shareDays: num(process.env.EXPO_PUBLIC_FS_SHARE_DAYS, 7),
+
+  /** How long a file already handed to another app stays available through its granted URI. Expo's
+   * native share callback gives no recipient-consumption evidence; 24 hours matches its own
+   * incoming-share cache policy, after which the OS-managed cache copy is reclaimed. */
+  shareFileRetentionMs: num(
+    process.env.EXPO_PUBLIC_FS_SHARE_FILE_RETENTION_MS,
+    24 * 60 * 60 * 1000,
+  ),
 } as const;
