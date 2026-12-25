@@ -152,6 +152,7 @@ export async function insertBoundary(
   // A nonexistent wall has no instant to compare, so use its calendar wall. A missed reconstruction
   // may replace an elapsed recipient cancellation; a pending replacement still must be future.
   const localNow = new Date(wallAt(at.getTime(), zone)).toISOString().slice(0, 16);
+  const slotElapsed = atInstant === null ? wall <= localNow : atInstant.getTime() <= at.getTime();
   const replacement = {
     alertName: row.name,
     zone,
@@ -166,7 +167,7 @@ export async function insertBoundary(
     processingToken: null,
     updatedAt: at,
   };
-  if (!kept && replaceCancelled) {
+  if (!kept && replaceCancelled && (status === 'missed') === slotElapsed) {
     [kept] = await tx
       .update(timeOccurrence)
       .set(replacement)
@@ -185,6 +186,8 @@ export async function insertBoundary(
                 ? lte(timeOccurrence.wall, localNow)
                 : gt(timeOccurrence.wall, localNow),
             ),
+            // The candidate slot in the current zone decides elapsed versus future after a zone edit.
+            ne(timeOccurrence.zone, zone),
           ),
         ),
       )

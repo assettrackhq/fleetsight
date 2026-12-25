@@ -4,7 +4,7 @@ import { notifyLimits as limits } from '../../config/notifyLimits.js';
 import { db } from '../../db/client.js';
 import { timeAlert, timeOccurrence } from '../../db/schema.js';
 import { installZone } from '../settings/index.js';
-import { nextSlot, slotsBetween } from './calendar.js';
+import { nextSlot, type Slot, slotsBetween } from './calendar.js';
 import { insertCurrentBoundary } from './config.js';
 import { attemptTimeOccurrence } from './deliver.js';
 import { RECIPIENTS_CHANGED_RESULT } from './forget.js';
@@ -40,6 +40,11 @@ async function recoverClaims(now: Date) {
     });
 }
 
+function slotInZone(wall: string, zone: string): Slot {
+  const [instant] = instantsOf(Date.parse(`${wall}:00.000Z`), zone);
+  return { wall, instants: instant === undefined ? [] : [instant] };
+}
+
 /**
  * A pending boundary stored under the previous organisation zone moves to the current zone's instant
  * for its saved wall. The ordinary overdue, gap and eligible passes then decide whether that instant
@@ -57,7 +62,7 @@ async function reconcilePendingZones(now: Date, zone: string) {
       ),
     );
   for (const row of pending) {
-    const [instant] = instantsOf(Date.parse(`${row.wall}:00.000Z`), zone);
+    const [instant] = slotInZone(row.wall, zone).instants;
     const [moved] = await db
       .update(timeOccurrence)
       .set({
@@ -121,11 +126,7 @@ async function restoreMissedWalls(now: Date) {
       continue;
     }
     const changed = await db
-      .select({
-        wall: timeOccurrence.wall,
-        at: timeOccurrence.scheduledAt,
-        zone: timeOccurrence.zone,
-      })
+      .select({ wall: timeOccurrence.wall })
       .from(timeOccurrence)
       .where(
         and(
@@ -135,15 +136,13 @@ async function restoreMissedWalls(now: Date) {
         ),
       );
     for (const row of changed) {
-      const localNow = new Date(wallAt(now.getTime(), row.zone)).toISOString().slice(0, 16);
-      if (row.at ? row.at > now : row.wall > localNow) continue;
-      await insertCurrentBoundary(
-        alert,
-        { wall: row.wall, instants: row.at ? [row.at.getTime()] : [] },
-        'missed',
-        now,
-        true,
-      );
+      // Re-evaluate the saved wall in the current zone: a zone edit can move an old elapsed wall
+      // into the future or a former future wall into the past before recipients were restored.
+      const slot = slotInZone(row.wall, zone);
+      const localNow = new Date(wallAt(now.getTime(), zone)).toISOString().slice(0, 16);
+      const instant = slot.instants[0];
+      const elapsed = instant === undefined ? row.wall <= localNow : instant <= now.getTime();
+      await insertCurrentBoundary(alert, slot, elapsed ? 'missed' : 'pending', now, true);
     }
     const [last] = await db
       .select({ wall: timeOccurrence.wall, at: timeOccurrence.scheduledAt })
