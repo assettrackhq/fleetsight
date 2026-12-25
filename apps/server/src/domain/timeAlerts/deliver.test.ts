@@ -421,6 +421,31 @@ it('rebuilds a cancelled future wall for the healthy recipient after a deletion'
   });
 });
 
+it('rebuilds a future DST gap for a healthy recipient, then records a missed retryable wall', async () => {
+  const made = await make(new Date('2026-03-28T02:00:00Z'), {
+    wallTime: '02:30',
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const gap = (await rows(made.id))[0]!;
+  expect(gap).toMatchObject({ wall: '2026-03-29T02:30', scheduledAt: null, status: 'pending' });
+  await db.delete(user).where(eq(user.id, 'deliver-b'));
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await forgetTimeAlertPerson('deliver-b');
+  await maintainTimeAlerts(new Date('2026-03-28T02:00:00Z'));
+  expect((await rows(made.id)).find((row) => row.id === gap.id)).toMatchObject({
+    status: 'pending',
+    scheduledAt: null,
+    recipients: [{ userId: 'deliver-a', status: 'pending' }],
+  });
+  await maintainTimeAlerts(new Date('2026-03-29T08:00:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect((await rows(made.id)).find((row) => row.id === gap.id)).toMatchObject({
+    status: 'missed',
+    processingAt: null,
+    recipients: [{ userId: 'deliver-a', status: 'pending' }],
+  });
+});
+
 it('removes a saved recipient without cancelling an unrelated snapshot or resuming a paused schedule', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'), {
     recipientIds: ['deliver-a', 'deliver-b'],

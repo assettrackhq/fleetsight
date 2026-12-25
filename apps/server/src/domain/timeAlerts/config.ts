@@ -1,5 +1,6 @@
 import type { TimeAlert } from '@routly/contract';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { wallAt } from '@routly/contract/plain';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { DAY_MS } from '../../config/time.js';
 import { type Db, db, type Tx } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
@@ -145,8 +146,10 @@ export async function insertBoundary(
     .onConflictDoNothing()
     .returning({ id: timeOccurrence.id });
   let kept = inserted[0];
-  // The same wall after an edit is a reconfigured future, never a historical missed/failed row.
-  if (!kept && replaceCancelled) {
+  // A nonexistent future wall has no instant to compare. Check its calendar wall in
+  // the occurrence zone instead; neither branch may rewrite elapsed or historical work.
+  const localNow = new Date(wallAt(at.getTime(), zone)).toISOString().slice(0, 16);
+  if (!kept && replaceCancelled && wall > localNow) {
     [kept] = await tx
       .update(timeOccurrence)
       .set({
@@ -168,7 +171,7 @@ export async function insertBoundary(
           eq(timeOccurrence.alertId, row.id),
           eq(timeOccurrence.wall, wall),
           eq(timeOccurrence.status, 'cancelled'),
-          gt(timeOccurrence.scheduledAt, at),
+          or(gt(timeOccurrence.scheduledAt, at), isNull(timeOccurrence.scheduledAt)),
         ),
       )
       .returning({ id: timeOccurrence.id });
