@@ -238,6 +238,12 @@ func TestStoredDriverTextUsesTheFittedTerminalResponse(t *testing.T) {
 	if out["terminalResponse"] != "answered" || out["driverAction"] != "not_reported" {
 		t.Fatalf("stored display message returned unqualified evidence %v", out)
 	}
+	if _, invented := out["text"]; invented {
+		t.Fatalf("a general terminal acknowledgement invented reply text: %v", out)
+	}
+	if _, measured := out["rttMs"].(float64); !measured {
+		t.Fatalf("stored display message omitted measured response latency: %v", out)
+	}
 	wire := r.cam.body(jt808.MsgTextMessage)
 	if wire[0] != jt808.TextUrgent || string(wire[2:]) != "Replay exact text" {
 		t.Fatalf("stored display message did not use urgent-only 0x8300: %v", wire)

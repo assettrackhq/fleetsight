@@ -1,4 +1,4 @@
-import { and, asc, eq, lt, lte, or } from 'drizzle-orm';
+import { and, asc, eq, lt, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitCommand, vehicle } from '../../db/schema.js';
@@ -19,19 +19,14 @@ export async function dispatchCommands(
     .select(columns(unitCommand))
     .from(unitCommand)
     .where(
-      or(
-        and(
-          eq(unitCommand.state, 'sent'),
-          lt(unitCommand.sentAt, new Date(now.getTime() - limits.commands.stuckAfter)),
-        ),
-        // A failed attempt is terminal. It is inspected, never silently made queued again.
-        eq(unitCommand.state, 'failed'),
+      and(
+        eq(unitCommand.state, 'sent'),
+        lt(unitCommand.sentAt, new Date(now.getTime() - limits.commands.stuckAfter)),
       ),
-    )
-    .limit(limits.commands.perRun);
+    );
   let failed = 0;
   for (const row of stuck) {
-    const change = row.state === 'failed' ? { state: 'failed' as const } : retryOrFail(row);
+    const change = retryOrFail(row);
     // The attempt it saw, still unanswered: an answer that landed after the select stands.
     const taken = await db
       .update(unitCommand)
@@ -39,7 +34,7 @@ export async function dispatchCommands(
       .where(
         and(
           eq(unitCommand.id, row.id),
-          eq(unitCommand.state, row.state),
+          eq(unitCommand.state, 'sent'),
           eq(unitCommand.sentAt, row.sentAt!),
         ),
       )

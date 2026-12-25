@@ -25,7 +25,6 @@ const gateway = createServer(async (req, res) => {
       failed
         ? { error: 'device: terminal refused verbatim', code: 'refused' }
         : {
-            text: 'terminal responded',
             rttMs: 8,
             terminalResponse: 'answered',
             driverAction: 'not_reported',

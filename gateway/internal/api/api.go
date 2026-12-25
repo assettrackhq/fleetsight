@@ -293,7 +293,6 @@ func send(w http.ResponseWriter, o Options, r *http.Request, id jt808.MsgID, bod
 		out["terminalResponse"] = "answered"
 		out["driverAction"] = "not_reported"
 		if r.Pattern == "POST /v1/devices/{ident}/command" {
-			out["text"] = "terminal responded"
 			out["rttMs"] = int(time.Since(started).Milliseconds())
 		}
 	}
