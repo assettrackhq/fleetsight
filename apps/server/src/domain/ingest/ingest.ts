@@ -2,7 +2,7 @@
 // key, so a redelivered batch after a restart changes nothing.
 
 import type { IngestBatch } from '@routly/contract';
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import {
   alertsFor,
   isHeard,
@@ -13,7 +13,7 @@ import {
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import { type AlertRow, batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
+import { type AlertRow, media, type Vehicle, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
 import { publish } from '../../infra/stream.js';
 import { media as storage } from '../../ports/index.js';
@@ -27,8 +27,9 @@ import { writeLog } from './deviceLog.js';
 import { feedEngine, forgetLateHeld, replayOwed } from './feedEngine.js';
 import { writeHealth, writeUsage } from './health.js';
 import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
-import { writeEvents, writeMedia } from './ingestRows.js';
+import { keepOwed, writeEvents, writeMedia } from './ingestRows.js';
 import { stateAtWith } from './momentState.js';
+import { DeletedOrganization } from './owners.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
 
@@ -91,7 +92,10 @@ function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
   return verdicts;
 }
 
-/** Stores the batch's rows, and with them, when `seq` names its queue row, what it owes. */
+/**
+ * Stores the batch's rows, and with them, when `seq` names its queue row, what it owes. Throws
+ * `DeletedOrganization`, with nothing stored, when that row's organisation is deleted by then.
+ */
 export async function apply(
   batch: IngestBatch,
   seq?: number,
@@ -221,7 +225,7 @@ export async function apply(
       replays,
       learned,
     };
-    if (seq !== undefined) await tx.update(batchQueue).set({ owed }).where(eq(batchQueue.seq, seq));
+    if (seq !== undefined) await keepOwed(tx, seq, owed);
     const forgotten = forgetLateHeld(written.added, known);
     return { written, alarms, clips, owed, covering, forgotten };
   });
@@ -290,9 +294,7 @@ async function owedLanes(owed: Owed): Promise<string[]> {
 
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
-  if (!(await organizationIsLive())) {
-    return { positions: 0, events: 0, media: 0, unknownIdents: [] };
-  }
+  const nothing: Applied = { positions: 0, events: 0, media: 0, unknownIdents: [] };
   const batch = await toUtc(sanitize(sent));
   for (;;) {
     const { lanes, owners } = await batchLanes(batch);
@@ -303,6 +305,8 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
     /// ownership cannot change while this turn holds them; one that changed before they were taken
     /// shows here and the batch asks again with the lanes of its new owners.
     const ingested = await serially(lanes, async () => {
+      /// Asked inside the turn: the organisation can be deleted while the batch waits for it.
+      if (!(await organizationIsLive())) return nothing;
       if (!sameOwners(owners, await ownersNow([...owners.keys()]))) return undefined;
       const run = await readRunSettings();
       const written = await apply(batch, seq, run);
@@ -313,6 +317,9 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
       const moments = await feedEngine(written, seq, run, sensors);
       await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, false, run);
       return written;
+    }).catch((err: unknown) => {
+      if (err instanceof DeletedOrganization) return nothing;
+      throw err;
     });
     if (!ingested) continue;
     const { positions, events, media, unknownIdents } = ingested;
@@ -326,6 +333,7 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
  */
 export async function settleOwed(owed: Owed): Promise<void> {
   await serially(await owedLanes(owed), async () => {
+    if (!(await organizationIsLive())) return;
     const run = await readRunSettings();
     const units = [...new Set((owed.moments ?? []).map((one) => one.vehicleId))];
     const sensors = await sensorsOf(units);
