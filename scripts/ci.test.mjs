@@ -101,11 +101,11 @@ const LANE = {
 };
 // What runs whatever the scope says, and the traces of a run that failed.
 const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
-const isUngated = (step) =>
+const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
   step.if === 'failure()' ||
-  step.if?.startsWith('failure() && steps.scope.outputs.') ||
-  step.if?.startsWith('always() && steps.scope.outputs.');
+  step.if === `failure() && steps.scope.outputs.${lane} == 'true'` ||
+  step.if === `always() && steps.scope.outputs.${lane} == 'true'`;
 
 const workspace = ['console', 'node', 'tests'];
 const every = ['console', 'gateway', 'mobile', 'node', 'tests'];
@@ -151,7 +151,7 @@ for (const [name, github] of Object.entries(EVENTS)) {
       const context = { github, steps: { scope: { outputs } } };
       for (const [id, lane] of Object.entries(LANE)) {
         assert.equal(evaluate(jobs[id].if, context), true, `${id} runs for ${change}`);
-        const gated = jobs[id].steps.filter((step) => step.if && !isUngated(step));
+        const gated = jobs[id].steps.filter((step) => step.if && !isUngated(step, lane));
         const working = gated.filter((step) => evaluate(step.if, context));
         const wanted = expected.includes(lane) ? gated.length : 0;
         assert.equal(working.length, wanted, `${change}: ${id}`);
@@ -205,7 +205,7 @@ test('a scoped job skips step by step and never as a whole', () => {
     assert.deepEqual(scope, { id: 'scope', uses: './.github/actions/scope' }, id);
     for (const step of rest) {
       assert.equal(step['continue-on-error'], undefined, id);
-      if (isUngated(step)) continue;
+      if (isUngated(step, LANE[id])) continue;
       assert.equal(step.if, `steps.scope.outputs.${LANE[id]} == 'true'`, id);
     }
   }

@@ -11,29 +11,29 @@ appId: app.routly.mobile
     timeout: 30000
 - extendedWaitUntil:
     visible:
-      id: Install address
+      text: Install address
     timeout: 180000
 - takeScreenshot: 00-sign-in
 - tapOn:
-    id: Install address
+    text: Install address
 - inputText: http://localhost:5189
 - tapOn:
-    id: Email
+    text: Email
 - inputText: e2e@example.com
 - hideKeyboard
 - tapOn:
-    id: Password
+    text: Password
 - inputText: e2e smoke password
 - hideKeyboard
 - tapOn:
-    id: Sign in
+    text: Sign in
 - extendedWaitUntil:
     visible:
-      id: Fleet
+      text: Fleet
     timeout: 90000
 - takeScreenshot: 01-fleet
 - tapOn:
-    id: Events
+    text: Events
 # A tab's label is shared by its button and header. Wait for this screen's own content instead.
 - extendedWaitUntil:
     visible: "Review state"
@@ -43,13 +43,13 @@ appId: app.routly.mobile
     timeout: 30000
 - takeScreenshot: 02-events
 - tapOn:
-    id: Find
+    text: Find
 - extendedWaitUntil:
     visible: "Find who passed"
     timeout: 30000
 - takeScreenshot: 03-find
 - tapOn:
-    id: Videos
+    text: Videos
 - extendedWaitUntil:
     visible:
       text: "Name of a story"
