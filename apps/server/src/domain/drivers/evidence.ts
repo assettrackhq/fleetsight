@@ -56,13 +56,15 @@ export async function annotateFleetDrivers(
     [...byUnit].map(async ([unitId, scope]) => {
       const periods = scope.map((row) => period(row, source));
       const bounds = periods.filter(([from, to]) => Number.isFinite(from) && Number.isFinite(to));
-      const spans = bounds.length
-        ? await evidence(
-            unitId,
-            Math.min(...bounds.map(([start]) => start)),
-            Math.max(...bounds.map(([, end]) => end)),
-          )
-        : [];
+      let spans: Awaited<ReturnType<DriverEvidence>> = [];
+      if (bounds.length > 0) {
+        const first = Math.min(...bounds.map(([start]) => start));
+        const last = Math.max(...bounds.map(([, end]) => end));
+        const finalPoint = bounds.some(([start, end]) => start === end && end === last);
+        /// The evidence end is exclusive; one millisecond covers a final point without widening
+        /// the row's own period, so assignment ends and handovers keep their original meaning.
+        spans = await evidence(unitId, first, finalPoint ? last + 1 : last);
+      }
       return scope.map((row, index) => decorate(row, periods[index]!, spans));
     }),
   );

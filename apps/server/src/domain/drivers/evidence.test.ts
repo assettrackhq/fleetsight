@@ -39,3 +39,28 @@ it('attributes a point at handover to the incoming driver only', async () => {
     },
   ]);
 });
+
+it('keeps an ended assignment out and a final handover point with the incoming driver', async () => {
+  const rows = [
+    { unitId: 'unit', at: at(8), events: 1 },
+    { unitId: 'unit', at: at(9), events: 1 },
+  ];
+  const evidence = async (withIncoming: boolean, start: number, end: number) =>
+    (withIncoming ? spans : spans.slice(0, 1))
+      .filter((span) => span.from < end && span.to > start)
+      .map((span) => ({
+        ...span,
+        from: Math.max(start, span.from),
+        to: Math.min(end, span.to),
+      }));
+  const ended = await annotateFleetDrivers(rows, 'events', (_unit, start, end) =>
+    evidence(false, start, end),
+  );
+  expect(ended[1]?.driverSpans).toEqual([]);
+  const handover = await annotateFleetDrivers(rows, 'events', (_unit, start, end) =>
+    evidence(true, start, end),
+  );
+  expect(handover[1]?.driverSpans).toEqual([
+    { id: 'incoming', name: 'Incoming', from: at(9), to: at(9), groupIds: [] },
+  ]);
+});
