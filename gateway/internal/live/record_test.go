@@ -38,10 +38,33 @@ func push(t *testing.T, conn net.Conn, kind uint8, seq uint16, payload string) {
 	if _, err := conn.Write(frame(kind, 1, seq, payload)); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(25 * time.Millisecond)
+}
+
+// flushStream waits until the connection's reader has handled every packet written before
+// it: Grab hands over a key frame on another channel only after the earlier packets' frames
+// have been queued on channel 1, so a record order cannot overtake them. The barrier's codec
+// is unsupported, so it opens no writer on its own channel.
+func flushStream(t *testing.T, srv *live.Server, conn net.Conn, seq uint16) {
+	t.Helper()
+	const barrierChannel = 3
+	key, cancel := srv.Grab(camera, barrierChannel)
+	defer cancel()
+	p := stream.Packet{
+		Seq: seq, SIM: stream.Number("951030000001"), Channel: barrierChannel, Type: stream.FrameI,
+		Subpacket: stream.Atomic, Timestamp: uint64(seq), PT: 1, Payload: []byte("barrier"),
+	}
+	if _, err := conn.Write(p.AppendTo(nil)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-key:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream reader did not reach the barrier frame")
+	}
 }
 
 func TestRecordingStartsAtAKeyFrameAndIsOneFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -52,6 +75,7 @@ func TestRecordingStartsAtAKeyFrameAndIsOneFile(t *testing.T) {
 	defer conn.Close()
 
 	push(t, conn, stream.FrameI, 1, "live-starts")
+	flushStream(t, srv, conn, 2)
 	if _, err := srv.Record(camera, 1, true); err != nil {
 		t.Fatalf("record: %v", err)
 	}
@@ -63,6 +87,7 @@ func TestRecordingStartsAtAKeyFrameAndIsOneFile(t *testing.T) {
 	push(t, conn, stream.FrameP, 2, "mid-picture")
 	push(t, conn, stream.FrameI, 3, "RECORD-FROM-HERE")
 	push(t, conn, stream.FrameP, 4, "-and-this")
+	flushStream(t, srv, conn, 5)
 
 	rec, err := srv.Record(camera, 1, false)
 	if err != nil {
@@ -99,6 +124,7 @@ func TestRecordingStartsAtAKeyFrameAndIsOneFile(t *testing.T) {
 // The camera hanging up is the ordinary way a session ends. What was recorded up to that
 // point is what the person asked for, and it has to be kept rather than left on disk.
 func TestAHangUpStillHandsOverTheRecording(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -107,10 +133,12 @@ func TestAHangUpStillHandsOverTheRecording(t *testing.T) {
 		t.Fatal(err)
 	}
 	push(t, conn, stream.FrameI, 1, "live-starts")
+	flushStream(t, srv, conn, 2)
 	if _, err := srv.Record(camera, 1, true); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 	push(t, conn, stream.FrameI, 2, "KEPT")
+	flushStream(t, srv, conn, 3)
 	_ = conn.Close()
 
 	select {
@@ -124,6 +152,7 @@ func TestAHangUpStillHandsOverTheRecording(t *testing.T) {
 }
 
 func TestRecordingAChannelNobodyIsWatchingIsRefused(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := recording(t, t.TempDir(), fakeFFmpeg(t))
 	if _, err := srv.Record(camera, 3, true); err == nil {
 		t.Fatal("want a refusal rather than an empty file")
@@ -137,6 +166,7 @@ func TestRecordingAChannelNobodyIsWatchingIsRefused(t *testing.T) {
 // waits, and the first key frame is what starts the recording — one call instead
 // of start-then-record and its race.
 func TestArmedRecordStartsWhenTheStreamOpens(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -154,6 +184,7 @@ func TestArmedRecordStartsWhenTheStreamOpens(t *testing.T) {
 	push(t, conn, stream.FrameP, 1, "before-the-key-frame")
 	push(t, conn, stream.FrameI, 2, "KEPT-FROM-HERE")
 	push(t, conn, stream.FrameP, 3, "-and-this")
+	flushStream(t, srv, conn, 4)
 	_ = conn.Close()
 
 	select {
@@ -180,6 +211,7 @@ func TestArmedRecordStartsWhenTheStreamOpens(t *testing.T) {
 // Stopping before the camera dialled drops the intent instead of failing: the
 // person changed their mind, and nothing was ever written.
 func TestStoppingAnArmedChannelDisarmsIt(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -197,6 +229,7 @@ func TestStoppingAnArmedChannelDisarmsIt(t *testing.T) {
 	}
 	defer conn.Close()
 	push(t, conn, stream.FrameI, 1, "NOT-KEPT")
+	flushStream(t, srv, conn, 2)
 	_ = conn.Close()
 
 	select {
@@ -209,6 +242,7 @@ func TestStoppingAnArmedChannelDisarmsIt(t *testing.T) {
 // Close ends the sessions still being recorded, and what the process stops next may be
 // what the collector publishes to: the hand-over has to be over by the time Close returns.
 func TestCloseWaitsForTheRecordingToBeHandedOver(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -230,10 +264,12 @@ func TestCloseWaitsForTheRecordingToBeHandedOver(t *testing.T) {
 	}
 	defer conn.Close()
 	push(t, conn, stream.FrameI, 1, "live-starts")
+	flushStream(t, srv, conn, 2)
 	if _, err := srv.Record(camera, 1, true); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 	push(t, conn, stream.FrameI, 2, "KEPT")
+	flushStream(t, srv, conn, 3)
 
 	_ = srv.Close()
 	if !handedOver.Load() {
@@ -244,6 +280,7 @@ func TestCloseWaitsForTheRecordingToBeHandedOver(t *testing.T) {
 // A pull's own timer ends that pull and no other: the next pull on the channel has its own
 // window, and the old timer firing must not cut it short.
 func TestEndPullEndsOnlyItsOwnPull(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srv, addr, kept := recording(t, dir, fakeFFmpeg(t))
 
@@ -259,6 +296,7 @@ func TestEndPullEndsOnlyItsOwnPull(t *testing.T) {
 	}
 	defer conn.Close()
 	push(t, conn, stream.FrameI, 1, "PULL")
+	flushStream(t, srv, conn, 2)
 	if !srv.Pulling(camera, 1) {
 		t.Fatal("the armed pull did not start recording at the first key frame")
 	}

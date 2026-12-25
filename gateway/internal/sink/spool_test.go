@@ -555,28 +555,69 @@ func TestSpoolCountersFollowTheFiles(t *testing.T) {
 
 func TestTheRetryWaitDoublesUpToTheCapAndResets(t *testing.T) {
 	r := newRetryClock(time.Second, 30*time.Second)
-	now := time.Now()
+	// A fixed fake time keeps these scheduling checks independent of wall time.
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	r.arm(now)
-	if at := r.at.Sub(now); at < 500*time.Millisecond || at > 1500*time.Millisecond {
-		t.Fatalf("first retry in %v, want about a second", at)
+	first := r.at
+	if at := first.Sub(now); at < 500*time.Millisecond || at >= 1500*time.Millisecond {
+		t.Fatalf("first retry in %v, want [500ms, 1.5s)", at)
 	}
-	var waits []time.Duration
-	for range 7 {
-		r.failed(now)
-		waits = append(waits, r.wait)
+	r.arm(now.Add(time.Second))
+	if !r.at.Equal(first) {
+		t.Fatalf("arming an already scheduled retry moved it from %v to %v", first, r.at)
 	}
-	want := []time.Duration{2, 4, 8, 16, 30, 30, 30}
+	if r.due(first.Add(-time.Nanosecond)) || !r.due(first) || !r.due(first.Add(time.Nanosecond)) {
+		t.Fatalf("due at %v: before, at and after the schedule %v", now, first)
+	}
+
+	want := []time.Duration{2, 4, 8, 16, 30}
 	for i, w := range want {
-		if waits[i] != w*time.Second {
-			t.Fatalf("waits %v, want doubling to the 30 s cap", waits)
+		r.failed(now)
+		if r.wait != w*time.Second {
+			t.Fatalf("failure %d wait = %v, want %v", i+1, r.wait, w*time.Second)
+		}
+		checkRetrySchedule(t, i+1, r, r.at.Sub(now))
+	}
+	// At the cap every failure keeps the wait at 30 s and schedules within the
+	// capped spread [15 s, 30 s], never past the max.
+	for i := range 32 {
+		later := now.Add(time.Duration(i+1) * time.Minute)
+		r.failed(later)
+		if r.wait != 30*time.Second {
+			t.Fatalf("capped failure %d wait = %v, want 30s", i+1, r.wait)
+		}
+		if at := r.at.Sub(later); at < 15*time.Second || at > 30*time.Second {
+			t.Fatalf("capped failure %d schedules retry in %v from the failure time, want [15s, 30s]", i+1, at)
 		}
 	}
-	if at := r.at.Sub(now); at < 15*time.Second || at > 45*time.Second {
-		t.Fatalf("capped retry in %v", at)
-	}
+	later := now.Add(time.Hour)
 	r.clear()
-	if r.wait != time.Second || !r.at.IsZero() {
+	if r.wait != time.Second || !r.at.IsZero() || r.due(later) {
 		t.Fatalf("a cleared backlog left the clock at %v / %v", r.wait, r.at)
+	}
+}
+
+func checkRetrySchedule(t *testing.T, failure int, r *retryClock, at time.Duration) {
+	t.Helper()
+	upper := min(3*r.wait/2, r.max)
+	if at < r.wait/2 || at > upper || (at == upper && upper < r.max) {
+		t.Fatalf("failure %d schedules retry in %v, want within [%v, %v]", failure, at, r.wait/2, upper)
+	}
+}
+
+func TestJitteredSpreadsWithinItsRange(t *testing.T) {
+	d := time.Second
+	below, above := false, false
+	for range 256 {
+		got := jittered(d)
+		if got < d/2 || got >= 3*d/2 {
+			t.Fatalf("jittered(%v) = %v, want [%v, %v)", d, got, d/2, 3*d/2)
+		}
+		below = below || got < d
+		above = above || got >= d
+	}
+	if !below || !above {
+		t.Fatalf("jittered(%v) did not vary across its range", d)
 	}
 }
 

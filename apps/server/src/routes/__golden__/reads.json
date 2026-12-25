@@ -4997,6 +4997,240 @@
               "unavailable": null,
               "unit": "V",
               "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "gnss.failure.alarm"
+              ],
+              "icon": "power",
+              "id": "gnssFailure",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "GPS failure",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "shutdown.alarm ?? false"
+              ],
+              "icon": "power",
+              "id": "shutdown",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Power off",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "video.loss.alarm"
+              ],
+              "icon": "power",
+              "id": "videoLoss",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Video loss",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "video.blind.alarm"
+              ],
+              "icon": "power",
+              "id": "videoBlind",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Camera covered",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "low.voltage.alarm"
+              ],
+              "icon": "power",
+              "id": "lowVoltage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Low voltage",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "emergency.alarm"
+              ],
+              "icon": "power",
+              "id": "emergency",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Emergency",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "OK"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Fault"
+                }
+              },
+              "formulas": [
+                "storage.media.malfunction"
+              ],
+              "icon": "hardDrive",
+              "id": "storage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Storage",
+              "shown": true,
+              "type": "storage",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "storage.media.free.size.1 / storage.media.total.size.1 * 100"
+              ],
+              "icon": "hardDrive",
+              "id": "card1Free",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Card 1 free space",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "%",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "storage.media.free.size.2 / storage.media.total.size.2 * 100"
+              ],
+              "icon": "hardDrive",
+              "id": "card2Free",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Card 2 free space",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "%",
+              "validator": null
             }
           ],
           "id": "n9m",

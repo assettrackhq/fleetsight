@@ -130,7 +130,6 @@ describe('ReportList URL filters', () => {
   it('keeps the filters when another template is chosen', () => {
     state.params = new URLSearchParams('q=alar&source=events');
     show();
-    expect(state.table?.onRowClick).toBeTypeOf('function');
     state.table?.onRowClick?.(alarms);
     expect(state.go).toHaveBeenCalledWith(`/reports/${alarms.id}?q=alar&source=events`);
   });

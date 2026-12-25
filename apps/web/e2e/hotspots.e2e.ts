@@ -1,19 +1,36 @@
 import { expect, test } from '@playwright/test';
 import type { EventHotspots } from '@routly/contract';
+import { EVENT_TYPES } from '@routly/contract/plain';
 import { read } from './read.ts';
 
 test('a failed question shows its failure, not the answer before it', async ({ page }) => {
   // A phone, where the pane is the shortest.
   await page.setViewportSize({ width: 375, height: 800 });
   // No calendar has the first day, so the span falls back to the last 30 days.
+  const first = page.waitForRequest(/\/v1\/events\/hotspots\?/);
   await page.goto('/?hotspots=2026-99-01..2026-12-10');
+  const everyType = (await first).url();
   const pane = page.getByRole('region', { name: 'Event hotspots' });
   await expect(pane.getByRole('listitem').first()).toBeVisible();
 
-  const typed = /\/v1\/events\/hotspots\?.*type=/;
+  // The demo draws each day's events from its date, so the type to pick is one it has in this span.
+  let picked = -1;
+  for (const [i, type] of EVENT_TYPES.entries()) {
+    const { hotspots } = await read<EventHotspots>(page, `${everyType}&type=${type}`);
+    if (hotspots.length === 0) continue;
+    picked = i;
+    break;
+  }
+  expect(picked, 'the demo fleet has an event with a position').not.toBe(-1);
+
+  const typed = new RegExp(`/v1/events/hotspots\\?.*type=${EVENT_TYPES[picked]}`);
   await page.route(typed, (route) => route.fulfill({ status: 500, json: { error: 'down' } }));
   await pane.getByRole('combobox', { name: 'Event type' }).click();
-  await page.getByRole('option').nth(1).click();
+  // The field offers "All events", then every type in the contract's order.
+  await page
+    .getByRole('option')
+    .nth(picked + 1)
+    .click();
   const retry = pane.getByRole('button', { name: 'Try again' });
   await expect(retry).toBeInViewport();
   await expect(pane.getByRole('listitem')).toHaveCount(0);

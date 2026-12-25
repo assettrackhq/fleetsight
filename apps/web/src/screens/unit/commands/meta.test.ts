@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Me, Unit, UnitCommand } from '@/api';
+import { m } from '@/paraglide/messages.js';
 import { keysOf } from './forms';
 import { carried, refusal, replyOf } from './meta';
 
@@ -8,22 +9,21 @@ const me = (role: Me['role']) => ({ role }) as Me;
 
 test('a JT/T 808 camera is offered only what its protocol takes', () => {
   expect(refusal(me('owner'), unit('jt808'), 'reboot')).toBeNull();
-  expect(refusal(me('owner'), unit('jt808'), 'output.set')).not.toBeNull();
+  expect(refusal(me('owner'), unit('jt808'), 'output.set')).toBe(m.commands_tip_unsupported());
   expect(refusal(me('owner'), unit(null), 'output.set')).toBeNull();
 });
 
 test('a Streamax N9M recorder takes no command', () => {
-  expect(refusal(me('owner'), unit('n9m'), 'reboot')).not.toBeNull();
-  expect(refusal(me('owner'), unit('n9m'), 'position.request')).not.toBeNull();
+  expect(refusal(me('owner'), unit('n9m'), 'reboot')).toBe(m.commands_tip_unsupported());
+  expect(refusal(me('owner'), unit('n9m'), 'position.request')).toBe(m.commands_tip_unsupported());
 });
 
 test('an operator may reboot but not switch an output, and the hint says who may', () => {
   expect(refusal(me('operator'), unit('teltonika'), 'reboot')).toBeNull();
   const why = refusal(me('operator'), unit('teltonika'), 'output.set');
   const viewer = refusal(me('viewer'), unit('teltonika'), 'reboot');
-  expect(why).not.toBeNull();
-  expect(viewer).not.toBeNull();
-  expect(why).not.toBe(viewer);
+  expect(why).toBe(m.commands_tip_owner_only());
+  expect(viewer).toBe(m.commands_tip_not_allowed());
 });
 
 test('a history row names what the command carried', () => {

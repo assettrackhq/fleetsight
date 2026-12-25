@@ -51,8 +51,7 @@ describe('wheeled', () => {
 
   it('zooms in on a scroll up and out on a scroll down, around the pointer', () => {
     const inward = wheeled(view, { ...wheel, deltaY: -100 }, 0.25, 1000, nav);
-    expect(inward).not.toBeNull();
-    if (!inward) return;
+    if (!inward) throw new Error('scroll up did not zoom');
     expect(inward.to - inward.from).toBeLessThan(200_000);
     expect(inward.from + 0.25 * (inward.to - inward.from)).toBeCloseTo(450_000);
     const outward = wheeled(view, { ...wheel, deltaY: 100 }, 0.5, 1000, nav);

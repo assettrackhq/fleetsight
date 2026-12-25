@@ -13,7 +13,7 @@ func fullQueueWriter() *writer {
 	w := &writer{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	w.cond = sync.NewCond(&w.qmu)
 	for i := 0; i < queueBound; i++ {
-		w.queue = append(w.queue, queued{frame: heldFrame{data: []byte("queued"), key: true, at: uint64(i)}})
+		w.queue = append(w.queue, queued{frame: &pendingFrame{heldFrame: heldFrame{data: []byte("queued"), key: true, at: uint64(i)}}})
 	}
 	w.frames = queueBound
 	return w
@@ -29,6 +29,7 @@ func queuedText(w *writer, from int) []string {
 
 // Room made by a healthy pump is used rather than dropping the frame immediately.
 func TestAFullQueueWaitsForPumpProgress(t *testing.T) {
+	t.Parallel()
 	w := fullQueueWriter()
 	done := make(chan error, 1)
 	go func() { done <- w.write([]byte("kept"), false, 4000) }()

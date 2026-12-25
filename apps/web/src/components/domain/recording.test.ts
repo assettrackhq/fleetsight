@@ -221,7 +221,8 @@ it('restarts a running recording as a new clip on a switch instead of discarding
   );
   record(unit, [1]);
   await vi.advanceTimersByTimeAsync(0);
-  expect(runningFor('v8')).toBeDefined();
+  const rec = runningFor('v8');
+  if (!rec) throw new Error('recording did not start');
   post.mockClear();
   const switching = setQuality('v8', 1, false);
   await vi.advanceTimersByTimeAsync(2100);
@@ -235,8 +236,7 @@ it('restarts a running recording as a new clip on a switch instead of discarding
   expect(starts).toHaveLength(1);
   expect(starts[0]![1]).toMatchObject({ channel: 1, sub: false, record: true });
   expect(runningFor('v8')?.endedAt).toBeNull();
-  const rec = runningFor('v8');
-  if (rec) stop(rec.key);
+  stop(rec.key);
   await vi.advanceTimersByTimeAsync(0);
 });
 
