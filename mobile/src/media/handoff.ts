@@ -9,7 +9,12 @@ const namespace = 'routly-shared';
 const extensionPattern = /^\.[a-z0-9]{1,10}$/i;
 // Keep reclaiming the original media prefix while new callers use the extension-neutral name.
 const timestampPattern = /^routly-(?:media-)?(\d+)-\d+(?:\.[a-z0-9]{1,10})?$/i;
-const expirySuffix = '.expiry';
+const expirySuffix = '-expiry';
+const pendingSuffix = '.expiry.pending';
+// Interrupted copy/delete publication on Android below 26 can leave a positive numeric prefix.
+// A 2001 floor and canonical safe-integer syntax reject such fragments without rejecting a
+// legitimate expired deadline when the process reads it long after its source was shared.
+const expiryFloor = 1_000_000_000_000;
 // Android timers use a signed 32-bit delay. This is a platform ceiling, not a product retention.
 const timerLimitMs = 2_147_483_647;
 const disposals = new Map<string, ReturnType<typeof setTimeout>>();
@@ -46,18 +51,24 @@ export function removeHandoffFile(destination: File): void {
   }
 }
 
-// A present unreadable, blank, malformed or non-positive record never means already expired.
-function readExpiry(destination: File): number | null | undefined {
-  const expiry = expiryFile(destination);
+// Missing, unreadable, blank, malformed and implausibly early records never mean already expired.
+function expiryValue(text: string): number | null {
+  if (!/^[1-9]\d*$/.test(text.trim())) return null;
+  const value = Number(text);
+  return Number.isSafeInteger(value) && value >= expiryFloor ? value : null;
+}
+
+function readFileExpiry(expiry: File): number | null | undefined {
   if (!expiry.exists) return undefined;
   try {
-    const text = expiry.textSync().trim();
-    if (text === '') return null;
-    const value = Number(text);
-    return Number.isFinite(value) && value > 0 ? value : null;
+    return expiryValue(expiry.textSync());
   } catch {
     return null;
   }
+}
+
+function readExpiry(destination: File): number | null | undefined {
+  return readFileExpiry(expiryFile(destination));
 }
 
 // The positive absolute deadline is encoded before the private temporary is created. Even an
@@ -65,7 +76,7 @@ function readExpiry(destination: File): number | null | undefined {
 const pendingPattern =
   /^(routly-(?:media-)?\d+-\d+(?:\.[a-z0-9]{1,10})?)\.(\d+)\.expiry\.pending$/i;
 const pendingFile = (destination: File, expiresAt: number) =>
-  new File(`${destination.uri}.${expiresAt}${expirySuffix}.pending`);
+  new File(`${destination.uri}.${expiresAt}${pendingSuffix}`);
 
 function publishExpiry(destination: File, pending: File, expiresAt: number): void {
   pendingFiles.set(destination.uri, pending);
@@ -73,8 +84,8 @@ function publishExpiry(destination: File, pending: File, expiresAt: number): voi
   // when a repeated write or rename fails before the pruning pass considers the source itself.
   memoryExpiries.set(destination.uri, expiresAt);
   pending.writeSync(String(expiresAt));
-  // Both installed native implementations rename inside the same directory. The private name
-  // carries enough recovery truth if either this write or the rename is interrupted or refused.
+  // Both implementations rename in one directory. Android below 26 copies then deletes, so a
+  // caller must not take a partial destination as authoritative over the private pending name.
   pending.rename(expiryFile(destination).name);
   pendingFiles.delete(destination.uri);
   memoryExpiries.delete(destination.uri);
@@ -119,9 +130,9 @@ export function pruneHandoffFiles(now = Date.now()): void {
       if (timestampPattern.test(sourceName) && !source.exists) removeHandoffFile(source);
       continue;
     }
-    if (entry.name.endsWith(`${expirySuffix}.pending`)) {
+    if (entry.name.endsWith(pendingSuffix)) {
       const match = entry.name.match(pendingPattern);
-      const sourceName = match?.[1] ?? entry.name.slice(0, -`${expirySuffix}.pending`.length);
+      const sourceName = match?.[1] ?? entry.name.slice(0, -pendingSuffix.length);
       if (!timestampPattern.test(sourceName)) continue;
       const source = new File(directory, sourceName);
       if (activeFiles.has(source.uri)) continue;
@@ -136,36 +147,47 @@ export function pruneHandoffFiles(now = Date.now()): void {
         continue;
       }
       const durable = readExpiry(source);
-      if (durable !== undefined) {
-        // A final record is authoritative. An invalid existing target can make synchronous rename
-        // fail on iOS, so leave that complete marker intact and retain its source conservatively.
-        if (durable !== null) {
-          try {
-            entry.delete();
-          } catch {
-            // The final expiry is sufficient to keep or reclaim the source.
-          }
-        }
-        continue;
+      const encoded = match?.[2] === undefined ? undefined : expiryValue(match[2]);
+      const stored = readFileExpiry(entry);
+      // A pending marker outranks the rename target: on Android 24--25 the latter can be a partial
+      // copy. Its numeric payload also preserves the first deadline of an earlier unencoded marker.
+      let expiresAt =
+        encoded ?? stored ?? memoryExpiries.get(source.uri) ?? durable ?? undefined;
+      if (expiresAt === undefined) {
+        // An unencoded legacy marker with no recoverable payload gets exactly one in-process
+        // deadline. Once its synchronous payload write succeeds, the same deadline survives cold
+        // recovery and subsequent publication failures instead of advancing on every prune.
+        expiresAt = now + LIMITS.shareFileRetentionMs;
       }
-      // An encoded deadline remains truthful even if its payload is empty or damaged. A marker
-      // from the earlier format gets a bounded deadline on first observation, not creation age.
-      const encoded = Number(match?.[2]);
-      const expiresAt =
-        Number.isFinite(encoded) && encoded > 0 ? encoded : now + LIMITS.shareFileRetentionMs;
-      if (expiresAt <= now) removeHandoffFile(source);
-      else {
+      memoryExpiries.set(source.uri, expiresAt);
+      if (expiresAt <= now) {
+        removeHandoffFile(source);
+        try {
+          // Cold recovery has no pendingFiles entry for removeHandoffFile to discover.
+          entry.delete();
+        } catch {
+          // The next use sees the missing source and retries this cache cleanup.
+        }
+      } else if (durable === expiresAt) {
+        try {
+          entry.delete();
+          pendingFiles.delete(source.uri);
+          memoryExpiries.delete(source.uri);
+        } catch {
+          // The matching complete expiry remains sufficient for the source pass.
+        }
+      } else {
         try {
           publishExpiry(source, entry, expiresAt);
         } catch {
-          // The identifiable pending marker still prevents unsafe legacy-fallback deletion.
+          // Preserve the absolute expiry above even when a malformed target blocks this rename.
         }
       }
     }
   }
   for (const entry of directory.list()) {
     if (!(entry instanceof File) || activeFiles.has(entry.uri)) continue;
-    if (entry.name.endsWith(expirySuffix) || entry.name.endsWith(`${expirySuffix}.pending`)) {
+    if (entry.name.endsWith(expirySuffix) || entry.name.endsWith(pendingSuffix)) {
       continue;
     }
     const record = readExpiry(entry);
@@ -225,8 +247,8 @@ export async function handoffFile(
   // The memory expiry is authoritative too: a cache bookkeeping failure cannot erode retention.
   memoryExpiries.set(destination.uri, expiresAt);
   try {
-    // Publish the whole positive expiry by renaming a temporary file. An interrupted write cannot
-    // turn the shared source into an immediately expired file, and the granted URI never changes.
+    // Publish a whole validated expiry using a pending name containing its authoritative deadline.
+    // The rename may copy then delete on older Android, but its source and granted URI never move.
     const pending = pendingFile(destination, expiresAt);
     publishExpiry(destination, pending, expiresAt);
     memoryExpiries.delete(destination.uri);

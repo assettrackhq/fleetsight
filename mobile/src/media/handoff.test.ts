@@ -151,11 +151,30 @@ it('hands a generic file URI to the system and retains its backing file', async 
   expect(native.files.has(file.uri)).toBe(false);
 });
 
+it('keeps a valid .expiry source separate from its private metadata lifecycle', async () => {
+  const file = createHandoffFile('.expiry');
+  const bytes = new TextEncoder().encode('saved bytes');
+  native.files.set(file.uri, bytes);
+  await handoffFile(file, 'video/mp4', 'Clip.expiry');
+  expect(native.share).toHaveBeenCalledWith(file.uri, {
+    mimeType: 'video/mp4',
+    dialogTitle: 'Clip.expiry',
+  });
+  expect(native.files.has(`${file.uri}-expiry`)).toBe(true);
+  pruneHandoffFiles();
+  expect(native.files.get(file.uri)).toEqual(bytes);
+  pruneHandoffFiles(Date.now() + LIMITS.shareFileRetentionMs - 1);
+  expect(native.files.get(file.uri)).toEqual(bytes);
+  await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs);
+  expect(native.files.has(file.uri)).toBe(false);
+  expect(native.files.has(`${file.uri}-expiry`)).toBe(false);
+});
+
 it('preserves the full handoff-based expiry when only the metadata survives a restart', async () => {
   const file = createHandoffFile('.csv');
   vi.advanceTimersByTime(60_000);
   await handoffFile(file, 'text/csv', 'Report.csv');
-  const expiry = new TextDecoder().decode(native.files.get(`${file.uri}.expiry`));
+  const expiry = new TextDecoder().decode(native.files.get(`${file.uri}-expiry`));
   expect(Number(expiry)).toBe(Date.now() + LIMITS.shareFileRetentionMs);
   // No in-memory timer survives a process restart; the next-use pruner reads the durable record.
   vi.clearAllTimers();
@@ -163,7 +182,7 @@ it('preserves the full handoff-based expiry when only the metadata survives a re
   expect(native.files.has(file.uri)).toBe(true);
   pruneHandoffFiles(Number(expiry));
   expect(native.files.has(file.uri)).toBe(false);
-  expect(native.files.has(`${file.uri}.expiry`)).toBe(false);
+  expect(native.files.has(`${file.uri}-expiry`)).toBe(false);
 });
 
 it('reschedules a long configured retention without deleting at the native timer limit', async () => {
@@ -216,9 +235,9 @@ async function rejectedHandoffWithInvalidExpiry(value: string, sequence: number)
   const bytes = new TextEncoder().encode('saved bytes');
   native.directories.add('file:///cache/routly-shared');
   native.files.set(uri, bytes);
-  native.files.set(`${uri}.expiry`, new TextEncoder().encode(value));
+  native.files.set(`${uri}-expiry`, new TextEncoder().encode(value));
   expect(native.files.has(uri)).toBe(true);
-  expect(native.files.has(`${uri}.expiry`)).toBe(true);
+  expect(native.files.has(`${uri}-expiry`)).toBe(true);
   pruneHandoffFiles(Date.now() + LIMITS.shareFileRetentionMs + 1_000_000);
   expect(native.files.get(uri), value).toEqual(bytes);
 }
@@ -268,7 +287,7 @@ it('recovers an old handed-off source and incomplete pending metadata after rest
   native.files.set(`${uri}.${expiresAt}.expiry.pending`, new Uint8Array());
   pruneHandoffFiles();
   expect(native.files.get(uri)).toEqual(bytes);
-  expect(new TextDecoder().decode(native.files.get(`${uri}.expiry`))).toBe(String(expiresAt));
+  expect(new TextDecoder().decode(native.files.get(`${uri}-expiry`))).toBe(String(expiresAt));
   expect(native.files.has(`${uri}.${expiresAt}.expiry.pending`)).toBe(false);
   pruneHandoffFiles(expiresAt - 1);
   expect(native.files.has(uri)).toBe(true);
@@ -305,13 +324,60 @@ it('bounds recovery of an old source marked by an earlier incomplete pending fil
   native.files.set(`${uri}.expiry.pending`, new Uint8Array());
   pruneHandoffFiles();
   expect(native.files.has(uri)).toBe(true);
-  const expiresAt = Number(new TextDecoder().decode(native.files.get(`${uri}.expiry`)));
+  const expiresAt = Number(new TextDecoder().decode(native.files.get(`${uri}-expiry`)));
   expect(expiresAt).toBe(Date.now() + LIMITS.shareFileRetentionMs);
   expect(native.files.has(`${uri}.expiry.pending`)).toBe(false);
   pruneHandoffFiles(expiresAt - 1);
   expect(native.files.has(uri)).toBe(true);
   pruneHandoffFiles(expiresAt);
   expect(native.files.has(uri)).toBe(false);
+});
+
+it('preserves the first legacy deadline when cold recovery publication keeps failing', async () => {
+  const uri = `file:///cache/routly-shared/routly-${Date.now() - LIMITS.shareFileRetentionMs - 1}-89.csv`;
+  const pending = `${uri}.expiry.pending`;
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, new Uint8Array([1, 2, 3]));
+  native.files.set(pending, new Uint8Array());
+  native.rename.mockImplementation(() => {
+    throw new Error('recovery rename failed');
+  });
+  const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+  pruneHandoffFiles();
+  expect(new TextDecoder().decode(native.files.get(pending))).toBe(String(expiresAt));
+  // A fresh module models a cold process: no memory expiry can carry the first observation.
+  vi.resetModules();
+  const secondRecovery = await import('./handoff');
+  secondRecovery.pruneHandoffFiles(expiresAt - 1);
+  expect(new TextDecoder().decode(native.files.get(pending))).toBe(String(expiresAt));
+  expect(native.files.has(uri)).toBe(true);
+  vi.resetModules();
+  const finalRecovery = await import('./handoff');
+  finalRecovery.pruneHandoffFiles(expiresAt);
+  expect(native.files.has(uri)).toBe(false);
+  expect(native.files.has(pending)).toBe(false);
+});
+
+it.each(['17', ''])('respects the pending expiry over a partial final record: %j', (partial) => {
+  const uri = `file:///cache/routly-shared/routly-${Date.now()}-90.csv`;
+  const pending = `${uri}.${Date.now() + LIMITS.shareFileRetentionMs}.expiry.pending`;
+  const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, new Uint8Array([1, 2, 3]));
+  native.files.set(`${uri}-expiry`, new TextEncoder().encode(partial));
+  native.files.set(pending, new Uint8Array());
+  native.rename.mockImplementation(() => {
+    throw new Error('destination of interrupted copy exists');
+  });
+  pruneHandoffFiles();
+  expect(native.files.has(uri)).toBe(true);
+  expect(native.files.has(pending)).toBe(true);
+  pruneHandoffFiles(expiresAt - 1);
+  expect(native.files.has(uri)).toBe(true);
+  pruneHandoffFiles(expiresAt);
+  expect(native.files.has(uri)).toBe(false);
+  expect(native.files.has(`${uri}-expiry`)).toBe(false);
+  expect(native.files.has(pending)).toBe(false);
 });
 
 it('prunes generic and legacy timestamps by age while protecting unrelated files', () => {
