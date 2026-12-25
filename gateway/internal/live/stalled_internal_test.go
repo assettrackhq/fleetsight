@@ -81,4 +81,5 @@ func TestStopInterruptsAStalledSinkWithoutWaitingForFeedWait(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the segmenter was not reaped after its pipe closed")
 	}
+	waitRemoved(t, filepath.Join(dir, "cam", "1"))
 }

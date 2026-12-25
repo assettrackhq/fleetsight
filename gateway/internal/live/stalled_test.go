@@ -77,13 +77,17 @@ func TestAStalledSinkDoesNotBlockTheReaderOrStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dir := t.TempDir()
 	srv := live.New(live.Options{
-		Dir: t.TempDir(), FFmpeg: ffmpeg, Linger: time.Millisecond,
+		Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 		Ident:  func(sim string) string { return "8699" + sim },
 	})
 	go func() { _ = srv.Serve(l) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	t.Cleanup(func() {
+		_ = srv.Close()
+		waitGone(t, filepath.Join(dir, "8699951030000001", "1"))
+	})
 
 	conn, err := net.Dial("tcp", l.Addr().String())
 	if err != nil {

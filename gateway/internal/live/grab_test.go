@@ -10,6 +10,7 @@ import (
 )
 
 func TestGrabTakesOneKeyFrameAndLetsGo(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Addr: "127.0.0.1:0"})
 	got, cancel := s.Grab("2081107352", 1)
 	defer cancel()
@@ -34,6 +35,7 @@ func TestGrabTakesOneKeyFrameAndLetsGo(t *testing.T) {
 }
 
 func TestCancelledGrabIsForgotten(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Addr: "127.0.0.1:0"})
 	_, cancel := s.Grab("1", 1)
 	cancel()
@@ -44,6 +46,7 @@ func TestCancelledGrabIsForgotten(t *testing.T) {
 
 // A frame that makes ffmpeg complain endlessly still keeps only the end of its error output.
 func TestJPEGKeepsOnlyTheEndOfFFmpegErrors(t *testing.T) {
+	t.Parallel()
 	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\ncat >/dev/null\ni=0\nwhile [ $i -lt 2000 ]; do\n" +
 		"echo 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' >&2\n" +
@@ -60,6 +63,7 @@ func TestJPEGKeepsOnlyTheEndOfFFmpegErrors(t *testing.T) {
 }
 
 func TestCardKeepsWholePlaylist(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Dir: t.TempDir()})
 	args := func() string {
 		s.mu.Lock()
@@ -80,6 +84,7 @@ func TestCardKeepsWholePlaylist(t *testing.T) {
 }
 
 func TestCardAskedUntilItsStreamOrAStop(t *testing.T) {
+	t.Parallel()
 	s := New(Options{Dir: t.TempDir()})
 	s.PlayingCard("cam", 2, true)
 	if !s.CardAsked("cam", 2) || s.CardAsked("cam", 1) {

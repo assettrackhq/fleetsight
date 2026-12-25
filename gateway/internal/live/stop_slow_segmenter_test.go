@@ -55,11 +55,15 @@ func newSlowSteadySegmenter(t *testing.T) *slowSteadySegmenter {
 		"esac\n"
 	execstub.Write(t, ffmpeg, script)
 	kept := make(chan live.Recording, 1)
+	liveDir := t.TempDir()
 	srv := live.New(live.Options{
-		Dir: t.TempDir(), FFmpeg: ffmpeg, Linger: time.Second,
+		Dir: liveDir, FFmpeg: ffmpeg, Linger: time.Millisecond,
 		Recorded: func(r live.Recording) { kept <- r },
 	})
-	t.Cleanup(func() { _ = srv.Close() })
+	t.Cleanup(func() {
+		_ = srv.Close()
+		waitGone(t, filepath.Join(liveDir, "cam", "1"))
+	})
 	return &slowSteadySegmenter{srv: srv, kept: kept, segmented: segmented, started: started, release: release, done: done}
 }
 
