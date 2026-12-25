@@ -1,4 +1,4 @@
-// One item from the library: watch it, name the story it tells, share it, or delete it.
+// One story from the library: every camera's file, playback, discussion and the story's actions.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useAccess } from '@/api/access';
@@ -11,6 +11,9 @@ import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { Clip, useShareLink } from '@/media';
+import { MediaComments } from '@/media/comments';
+import { FileDetails, fileLabel } from '@/media/files';
+import { ShareOptions } from '@/media/shareOptions';
 import { useBack } from '@/navigation/back';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
@@ -31,7 +34,6 @@ import {
 
 const filesOf = (item: MediaItem): MediaRow[] => (item.parts?.length ? item.parts : [item]);
 const waiting = (item: MediaItem) => filesOf(item).some((file) => file.status === 'pending');
-const fileLabel = (file: MediaRow) => (file.channel === null ? 'File' : `Channel ${file.channel}`);
 
 /** The library item once it has loaded, so the name field starts from the title it holds. */
 function Item({ id, item }: { id: string; item: MediaItem }) {
@@ -51,6 +53,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
   const link = useShareLink();
   const access = useAccess();
   const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const title = mediaTitle(item);
   const back = useBack('/videos');
 
@@ -78,12 +81,17 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
     <Page>
       <Stack.Screen options={{ title }} />
       <Inset gap={SPACE.md}>
-        {!chosen ? null : chosen.status === 'pending' ? (
-          <Empty icon="hourglass">The file is still on its way from the camera.</Empty>
-        ) : chosen.status === 'gone' ? (
-          <Empty icon="trash">This file is no longer on the install.</Empty>
+        {!chosen ? (
+          <Empty icon="film">This story has no files.</Empty>
         ) : (
-          <Clip key={chosen.id} mediaId={chosen.id} kind={chosen.kind} />
+          <Clip
+            key={chosen.id}
+            mediaId={chosen.id}
+            kind={chosen.kind}
+            contentType={chosen.contentType}
+            status={chosen.status}
+            label={files.length > 1 ? fileLabel(chosen) : undefined}
+          />
         )}
         {files.length > 1 ? (
           <Segments
@@ -113,20 +121,15 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
         </Inset>
       ) : null}
       <Group>
-        <ListRow
-          title="Recorded"
-          value={dateTime(item.startedAt, readerTimezone ?? undefined)}
-          chevron={false}
-        />
-        {shareable.length > 0 && access.can('media.share') ? (
-          <ListRow
-            title="Share a link"
-            icon="link"
-            iconTone="info"
-            onPress={() =>
+        <ListRow title="Recorded" value={dateTime(item.startedAt, zone)} chevron={false} />
+        {shareable.length > 0 && access.can('media.share') && access.can('media.download') ? (
+          <ShareOptions
+            busy={link.busy}
+            onShare={(preferences) =>
               link.share(
                 shareable.map((file) => file.id),
                 name || title,
+                preferences,
               )
             }
           />
@@ -143,6 +146,15 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
         ) : null}
       </Group>
       <Refusal inset>{rename.error ?? drop.error ?? link.error ?? access.error}</Refusal>
+      {files.map((file) => (
+        <FileDetails
+          key={file.id}
+          file={file}
+          zone={zone}
+          canDownload={access.can('media.download')}
+        />
+      ))}
+      <MediaComments id={id} zone={zone} canWrite={access.can('card.write')} />
     </Page>
   );
 }

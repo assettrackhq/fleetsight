@@ -31,16 +31,22 @@ export async function download<P extends Readable>(
       options.progress?.(received, total);
     };
 
+    const complete = () => {
+      if (total !== null && received !== total) {
+        throw new Error('The connection ended before the whole file arrived.');
+      }
+      return { received, total };
+    };
     if (!answer.body) {
       const one = new Uint8Array(await answer.arrayBuffer());
       await write(one);
-      return { received, total };
+      return complete();
     }
     const reader = answer.body.getReader();
     try {
       for (;;) {
         const { done, value } = await reader.read();
-        if (done) return { received, total };
+        if (done) return complete();
         if (value) await write(value);
       }
     } catch (reason) {

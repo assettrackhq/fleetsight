@@ -66,6 +66,15 @@ describe('raw media download', () => {
     expect(logging).not.toHaveBeenCalled();
   });
 
+  it('rejects an early end of a known-length body', async () => {
+    fetched.mockResolvedValue(
+      new Response('cut', { status: 200, headers: { 'Content-Length': '8' } }),
+    );
+    await expect(
+      download(BASE, '/v1/media/{id}/file', { params: { id: 'media-1' }, write }),
+    ).rejects.toThrow('The connection ended before the whole file arrived.');
+  });
+
   it('cancels the body read without storing anything else', async () => {
     const owner = new AbortController();
     fetched.mockImplementation((_url, init) => {
