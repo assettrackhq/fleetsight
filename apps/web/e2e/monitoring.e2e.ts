@@ -20,7 +20,9 @@ test('monitoring lists the fleet and opens a unit', async ({ page }) => {
   await expect(page.getByText('Trips and stops')).toBeVisible();
 });
 
-test('the map credits its basemap and GeoNames, also after a change of style', async ({ page }) => {
+test('the map keeps its credits folded behind their button, also after a change of style', async ({
+  page,
+}) => {
   // Each style credits its own source, so the second check cannot pass on the first style's credits.
   await page.route('**/style.json', (route) => {
     const roads = route.request().url().includes('voyager');
@@ -31,7 +33,7 @@ test('the map credits its basemap and GeoNames, also after a change of style', a
           base: {
             type: 'geojson',
             data: { type: 'FeatureCollection', features: [] },
-            attribution: `<a href="https://www.openstreetmap.org/copyright">${roads ? 'Roads' : 'Plain'}</a>`,
+            attribution: `© <a href="https://www.openstreetmap.org/copyright">${roads ? 'Roads' : 'Plain'}</a> contributors, © <a href="https://carto.com">CARTO</a>`,
           },
         },
         layers: [{ id: 'base', type: 'fill', source: 'base' }],
@@ -51,16 +53,29 @@ test('the map credits its basemap and GeoNames, also after a change of style', a
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', href);
     }
+    await expect(credits.locator('p')).toHaveText([
+      `© ${basemap} contributors`,
+      '© CARTO',
+      'Place names by GeoNames, CC BY 4.0',
+    ]);
   };
-  await shown('Plain');
+  // Folded only counts once the style's own credit has arrived.
+  const folded = async (basemap: string) => {
+    await expect(credits).toContainText(basemap);
+    await expect(credits.locator('summary')).toBeVisible();
+    for (const link of await credits.locator('a').all()) await expect(link).toBeHidden();
+  };
+  await folded('Plain');
 
   await page.getByRole('button', { name: 'Map view' }).click();
   await page.getByText('Roads', { exact: true }).click();
-  await shown('Roads');
+  await folded('Roads');
 
   const info = credits.locator('summary');
   await info.click();
-  await expect(credits.getByRole('link').first()).toBeHidden();
+  await shown('Roads');
   await info.click();
+  await folded('Roads');
+  await info.press('Enter');
   await shown('Roads');
 });

@@ -3,7 +3,6 @@
 // Markers are DOM elements, so they take the theme's own oklch tokens; layers need plain hex.
 
 import type { Measurement } from '@routly/contract';
-import { TOWNS_LICENCE_URL, TOWNS_URL } from '@routly/contract/plain';
 import type { Map as GlMap } from 'maplibre-gl';
 import * as maplibregl from 'maplibre-gl';
 import mapWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -11,9 +10,8 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useMeasurement } from '@/app/measurement';
 import type { Tone } from '@/components/ui/tone';
-import { m } from '@/paraglide/messages.js';
 import { tokenHex } from '@/styles/tokens';
-import { SMALLEST } from './map-controls';
+import { addCredits } from './map-credits';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
 export type { Theme };
@@ -57,12 +55,6 @@ function useDocumentTheme(): Theme {
   }, []);
   return theme;
 }
-
-/** The links GeoNames' licence asks for where its towns are shown. MapLibre keeps a custom credit
- *  beside the basemap's own through every restyle. */
-const townsCredit = () =>
-  `<a href="${TOWNS_URL}" target="_blank" rel="noreferrer">${m.parts_text_towns_credit()}</a>, ` +
-  `<a href="${TOWNS_LICENCE_URL}" target="_blank" rel="noreferrer">${m.parts_text_towns_licence()}</a>`;
 
 export interface MapOptions {
   center?: [number, number];
@@ -121,13 +113,7 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
     }
     // The credits take the corner the console's buttons leave free; the scale sits under those
     // buttons, which MapControls lifts by the bar's height.
-    gl.addControl(
-      new maplibregl.AttributionControl({ compact: true, customAttribution: townsCredit() }),
-      'bottom-left',
-    );
-    // MapLibre opens the credits on load; on a thumbnail they would cover the map, so they wait folded.
-    if (node.clientWidth < SMALLEST)
-      node.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
+    addCredits(gl);
     const scaleControl = new maplibregl.ScaleControl({
       unit: scaleUnitRef.current,
       maxWidth: 88,

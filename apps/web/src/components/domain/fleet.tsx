@@ -126,7 +126,8 @@ export function FleetMap({
   // Read when a track arrives, which must not refit just because a pane opened or closed.
   const cover = useRef(covered);
   cover.current = covered;
-  // The credits stand in the map left clear; a strip too narrow for them leaves them under the panes.
+  // The credits' button stands in the map left clear; a strip too narrow to open them in leaves it
+  // under the panes.
   useEffect(() => {
     if (!map) return;
     const place = () => {

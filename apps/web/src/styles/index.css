@@ -335,19 +335,44 @@
 .maplibregl-ctrl-bottom-right {
   z-index: 0;
 }
-/* On a narrow map the credits wrap beside the scale (88px, 10px off the edge), not over it. */
+/* Opened, the credits stand beside the scale (88px, 10px off the edge) and never wider than the map
+   left clear, and a long list scrolls beside its button, which stays where it was pressed. */
 .maplibregl-ctrl-bottom-left {
   margin-left: var(--covered, 0px);
   max-width: calc(100% - 100px - var(--covered, 0px));
 }
-/* A map among the player's tiles has the controls over its foot, so its credits go to the top,
-   beside the tile's name: several cameras leave the tile no room under it. */
+.maplibregl-ctrl-attrib-inner {
+  max-height: 8rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  line-height: 1rem;
+}
+.maplibregl-ctrl-attrib-inner > p + p {
+  margin-top: 0.25rem;
+}
+/* Over pins and street names, a list to read needs a ground of its own. */
+.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  background: var(--card) !important;
+}
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-button {
+  top: auto;
+  bottom: 0;
+}
+/* A map among the player's tiles has the controls over its foot, so its button goes to the top,
+   beside the tile's name, and the list ends above the controls. */
 .map-tile .maplibregl-ctrl-bottom-left {
   top: 0;
   bottom: auto;
   left: 2.5rem;
   max-width: calc(100% - 2.5rem);
-  line-height: 1rem;
+}
+.map-tile .maplibregl-ctrl-attrib-inner {
+  max-height: 4.5rem;
+}
+.map-tile .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-button {
+  top: 0;
+  bottom: auto;
 }
 .maplibregl-marker,
 .maplibregl-popup {
