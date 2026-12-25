@@ -15,10 +15,10 @@ appId: app.routly.mobile
 - takeScreenshot: 00-sign-in
 - tapOn:
     id: Install address
-- inputText: http://localhost:5189
+- inputText: http://routly-fixture.invalid
 - assertVisible:
     id: Install address
-    text: http://localhost:5189
+    text: http://routly-fixture.invalid
 - tapOn:
     id: Email
 - inputText: evidence@fixture.invalid
