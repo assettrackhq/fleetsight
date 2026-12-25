@@ -2,22 +2,8 @@
 // job takes the batches out in the order they came.
 
 import type { IngestBatch } from '@routly/contract';
-import {
-  and,
-  arrayContained,
-  asc,
-  eq,
-  gt,
-  isNotNull,
-  isNull,
-  lt,
-  ne,
-  not,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, arrayContained, asc, eq, gt, isNotNull, isNull, ne, not, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { deleteInBites } from '../../db/bites.js';
 import { changed, db } from '../../db/client.js';
 import { acrossOrgs, withOrg } from '../../db/org.js';
 import { batchQueue, organization } from '../../db/schema.js';
@@ -200,6 +186,11 @@ async function runHead(head: Head): Promise<boolean> {
     try {
       await applyHead(head);
     } catch (err) {
+      /// The row waits for a restore, passed by meanwhile, and the turn it lost was not a try.
+      if (err instanceof DeletedOrganization) {
+        await db.update(batchQueue).set({ tries: head.tries }).where(eq(batchQueue.seq, head.seq));
+        return false;
+      }
       await db
         .update(batchQueue)
         .set({
@@ -297,16 +288,6 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
   } finally {
     cancelWakeAfter(signal);
   }
-}
-
-/** Deletes the batches set aside before `cut`, and says how many. */
-export function dropSetAside(cut: Date): Promise<number> {
-  return deleteInBites(
-    (bite) => sql`
-      delete from ${batchQueue} where ${batchQueue.seq} in (
-        select seq from ${batchQueue} where ${lt(batchQueue.failedAt, cut)} limit ${bite}
-      )`,
-  );
 }
 
 /**

@@ -1,10 +1,13 @@
 // The rows one part of a gateway batch writes, each inside `apply`'s transaction.
 import type { IngestBatch } from '@routly/contract';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
+import { db } from '../../db/client.js';
 import { batchQueue, event, media, organization, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { failed } from '../../infra/log.js';
+import { media as storage } from '../../ports/index.js';
 import type { Moment } from '../alerts/index.js';
 import type { Tx } from '../fleet/index.js';
 import { recordingForClip, recordingForPull } from '../media/index.js';
@@ -256,6 +259,26 @@ export async function writeMedia(
       where ${vehicle.ident} = u.ident`);
   }
   return written;
+}
+
+/**
+ * Removes the files of clips no row was written for. The key is the gateway's word for which file to
+ * delete, and a batch that named a clip someone keeps would otherwise take that clip's file with it:
+ * a key any row still points at stays.
+ */
+export async function dropFiles(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  const rows = await db
+    .select({ key: media.storageKey })
+    .from(media)
+    .where(inArray(media.storageKey, keys));
+  const kept = new Set(rows.map((row) => row.key));
+  for (const key of keys) {
+    if (kept.has(key)) continue;
+    void storage()
+      .remove(key)
+      .catch((err: unknown) => failed('dropping a thrown-away file', err, { key }));
+  }
 }
 
 /**
