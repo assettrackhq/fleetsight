@@ -335,14 +335,20 @@
 .maplibregl-ctrl-bottom-right {
   z-index: 0;
 }
-/* Opened, the credits stand beside the scale (88px, 10px off the edge) and never wider than the map
-   left clear, and a long list scrolls beside its button, which stays where it was pressed. */
+/* Opened, the credits stand beside the scale (88px, 10px off the edge), never wider than the map left
+   clear. Their corner is as high as the map, so a long list scrolls within a low one too. */
 .maplibregl-ctrl-bottom-left {
+  top: 0;
+  right: 100px;
   margin-left: var(--covered, 0px);
-  max-width: calc(100% - 100px - var(--covered, 0px));
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
 }
 .maplibregl-ctrl-attrib-inner {
-  max-height: 8rem;
+  max-height: min(8rem, 100cqh - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
@@ -355,6 +361,7 @@
 .maplibregl-ctrl-attrib.maplibregl-compact-show {
   background: var(--card) !important;
 }
+/* The button stays where it was pressed. */
 .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-button {
   top: auto;
   bottom: 0;
@@ -362,13 +369,12 @@
 /* A map among the player's tiles has the controls over its foot, so its button goes to the top,
    beside the tile's name, and the list ends above the controls. */
 .map-tile .maplibregl-ctrl-bottom-left {
-  top: 0;
-  bottom: auto;
+  right: 0;
   left: 2.5rem;
-  max-width: calc(100% - 2.5rem);
+  justify-content: flex-start;
 }
 .map-tile .maplibregl-ctrl-attrib-inner {
-  max-height: 4.5rem;
+  max-height: min(4.5rem, 100cqh - 24px);
 }
 .map-tile .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-button {
   top: 0;

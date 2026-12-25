@@ -25,6 +25,7 @@ function onePerLine(box: Element) {
   };
   for (const node of [...box.childNodes]) {
     if (node.nodeType !== Node.TEXT_NODE) {
+      if (node.textContent?.startsWith('©')) open = false;
       add(node);
       continue;
     }
