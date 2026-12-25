@@ -39,7 +39,8 @@ vi.mock('react-native', () => ({
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'media-1' }),
-  router: {},
+  useCanGoBack: () => false,
+  router: { back: vi.fn(), replace: vi.fn() },
 }));
 vi.mock('@/media', () => ({
   useShareLink: () => ({ share: vi.fn(), busy: false, error: null }),
