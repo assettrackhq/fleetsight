@@ -263,7 +263,23 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
           wakes.push(new Promise((resolve) => (timer = setTimeout(resolve, wait))));
         }
       }
-      await Promise.race(wakes).finally(() => clearTimeout(timer));
+      let abortWait: (() => void) | undefined;
+      if (signal && !signal.aborted) {
+        wakes.push(
+          new Promise<void>((resolve) => {
+            abortWait = resolve;
+            signal.addEventListener('abort', resolve, { once: true });
+            /// An abort between the guard and registering the listener must still wake the race.
+            if (signal.aborted) resolve();
+          }),
+        );
+      }
+      try {
+        await Promise.race(wakes);
+      } finally {
+        clearTimeout(timer);
+        if (abortWait) signal?.removeEventListener('abort', abortWait);
+      }
     }
     return applied;
   } catch (error) {

@@ -402,6 +402,33 @@ it('starts a retry when it is due with no other batch running', async () => {
   }
 });
 
+it('stops an idle retry wait when cancelled', async () => {
+  const due = Date.now() + 60_000;
+  await db.insert(batchQueue).values({
+    batch: batch(49, OTHER),
+    units: [OTHER],
+    tries: 1,
+    retryAt: new Date(due),
+  });
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  try {
+    const running = drainQueue(controller.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
+    /// Neither the due timer nor the queue-arrival notification fires.
+    controller.abort();
+    expect(await running).toBe(0);
+    expect(Date.now()).toBeLessThan(due);
+    expect(vi.getTimerCount()).toBe(0);
+    const [waiting] = await queued();
+    expect(waiting).toMatchObject({ tries: 1, retryAt: new Date(due) });
+  } finally {
+    controller.abort();
+    vi.useRealTimers();
+  }
+});
+
 it('runs no more batches at once than the limit when they arrive one by one', async () => {
   const slow = deferred();
   const { atOnce } = limits.intake;
