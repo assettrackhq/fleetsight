@@ -173,7 +173,7 @@ function cached<K, V>(make: (key: K) => V): (key: K) => V {
 }
 
 /**
- * One row per unit per day of the window, whether or not that day said anything: a camera's health
+ * One row per unit with a camera per day of the window, whether or not that day said anything: a camera's health
  * is read off the hours it was quiet, and a day with no telemetry is the day that matters most.
  */
 async function health(query: Query, { units, ids, start, end, zone }: Scope): Promise<Raw[]> {
@@ -263,6 +263,11 @@ export function fleetLoaders(
     stops: (scope) => stopRows(query, addresses, scope),
   };
 }
+
+/// A camera's health is asked of units with a camera, the ones that answer with a camera status.
+export const fleetCovers: Partial<Record<FleetSource, (unit: Unit) => boolean>> = {
+  health: (unit) => unit.attrs.cameraStatus !== undefined,
+};
 
 /// Every vehicle the ids name, or all of them, as the units a report is about, each with the names
 /// of the groups it is in, and the camera status every unit answers with, from the contract's rule,

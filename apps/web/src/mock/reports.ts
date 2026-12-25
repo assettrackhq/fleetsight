@@ -4,6 +4,7 @@
 // out here, a few rows a unit.
 
 import type { ReportResult, ReportTemplate, RunReportBody } from '@/api';
+import { hasCamera } from '@/domain/camera';
 import { answer } from './dashboards/answer';
 import { catalog, columnsOf } from './fields';
 import { units as fleet, saved, scopeIds } from './fixtures';
@@ -87,7 +88,9 @@ export function runTemplate(
 ): ReportResult {
   const keys = template.columns ?? [];
   const grouped = (template.groupBy?.length ?? 0) > 0 || (template.metrics?.length ?? 0) > 0;
-  const chosen = ids ? fleet.filter((one) => ids.includes(one.id)) : fleet;
+  const chosen = fleet.filter(
+    (one) => (!ids || ids.includes(one.id)) && (template.source !== 'health' || hasCamera(one)),
+  );
   const base = grouped
     ? answer({ ...template, window: { from, to } }, ids).rows
     : chosen.flatMap((unit) =>

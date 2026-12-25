@@ -10,12 +10,13 @@ import {
   localAt,
   MINUTES_PER_DAY,
 } from '@routly/contract';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notExists, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { compile } from 'fleet-telematics-engine';
 import { alertExpression, alertsFor, placeIds } from '../../adapters/engine/index.js';
 import { DAY_MS, MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import { type AlertRow, type Vehicle, vehicle } from '../../db/schema.js';
+import { type AlertRow, alert, alertFiring, type Vehicle, vehicle } from '../../db/schema.js';
 import { installZone, type RunSettings } from '../settings/index.js';
 import { type Firing, writeFirings } from './fire.js';
 import { type PlaceContext, placeContext, zoneAt } from './places.js';
@@ -78,7 +79,8 @@ function clearedAt(code: CameraReason, row: Vehicle, fallback: Date): Date {
  * The reasons that began and cleared between each unit's row `before` and `after`, as the camera
  * status reads them: from a unit's sensors where it has them, from its camera's notices where not,
  * so one onset is one moment whichever said it. A start is dated at its onset, an end when its
- * reason cleared; `heard` says when the server could first know, where that is later.
+ * reason cleared; `heard` says when the server could first know, where that is later. A unit without
+ * a camera has no reasons: `cameraless` ends what was open.
  */
 export function cameraMoments(
   before: Map<string, Facts>,
@@ -89,7 +91,7 @@ export function cameraMoments(
   const out: Camera[] = [];
   for (const row of after) {
     const was = before.get(row.id);
-    if (!was) continue;
+    if (!was || row.cameraChannels === null) continue;
     const then = cameraHealthOf(was).reasons;
     const now = cameraHealthOf(row).reasons;
     const push = (r: CameraHealthReason, edge: Camera['edge'], at: Date) => {
@@ -113,6 +115,47 @@ export function cameraMoments(
         push(r, 'end', clearedAt(r.code, row, fallback(row, r)));
   }
   return out;
+}
+
+/**
+ * The ends of camera alerts still open on units that have no camera any more, at `now`: whichever
+ * way a unit lost it, no reason of its clears again. A start with its end told is not found again.
+ */
+export async function cameraless(now: Date): Promise<Camera[]> {
+  const ends = alias(alertFiring, 'ends');
+  const open = await db
+    .selectDistinct({
+      vehicleId: vehicle.id,
+      reason: sql<CameraReason>`${alertFiring.trigger} ->> 'reason'`,
+      channel: sql<number | null>`${alertFiring.trigger} -> 'channel'`,
+      onset: sql<string>`${alertFiring.trigger} ->> 'since'`,
+    })
+    .from(alertFiring)
+    .innerJoin(vehicle, and(eq(vehicle.id, alertFiring.vehicleId), isNull(vehicle.cameraChannels)))
+    .innerJoin(alert, and(eq(alert.id, alertFiring.alertId), alert.enabled))
+    .where(
+      and(
+        eq(alertFiring.edge, 'start'),
+        sql`${alert.trigger} ->> 'kind' = 'camera'`,
+        sql`${alert.edges} @> '["end"]'`,
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(ends)
+            .where(
+              and(
+                eq(ends.alertId, alertFiring.alertId),
+                eq(ends.vehicleId, alertFiring.vehicleId),
+                eq(ends.edge, 'end'),
+                sql`${ends.trigger} -> 'reason' = ${alertFiring.trigger} -> 'reason'`,
+                sql`${ends.trigger} -> 'channel' = ${alertFiring.trigger} -> 'channel'`,
+                sql`${ends.at} >= ${alertFiring.at}`,
+              ),
+            ),
+        ),
+      ),
+    );
+  return open.map((one) => ({ kind: 'camera', edge: 'end', at: now.toISOString(), ...one }));
 }
 
 /// Whether a schedule holds at `ms` in `zone`: on the moment's own weekday, its end exclusive.
