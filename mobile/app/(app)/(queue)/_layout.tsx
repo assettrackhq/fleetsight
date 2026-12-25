@@ -7,7 +7,7 @@ import { to } from '@/navigation/routes';
 import { useTheme } from '@/theme';
 import { stackLook } from '@/ui/stack';
 
-const back = () => <ColdLinkBack fallback={to('events')} />;
+const back = () => <ColdLinkBack fallback={to('events', {})} />;
 
 export default function QueueStack() {
   const { c } = useTheme();

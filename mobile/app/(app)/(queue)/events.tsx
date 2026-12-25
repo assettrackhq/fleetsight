@@ -1,15 +1,21 @@
-// The review queue: newest card first, grouped by day, filtered by where it stands. A page arrives
-// and is appended, page one replaces everything, and reaching the end of the list asks for more.
-// A long press on a card moves it without opening it. A chip narrows every state, to the cards the
-// signed-in person owns or to the severe ones; counts follow severity, and Mine has none to show.
-import { Stack } from 'expo-router';
+// The review queue: review state plus the exact shared event filters. Router parameters survive
+// opening a card and Back; page one replaces the list and later pages append without duplicates.
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
-import { usePoll } from '@/api/hooks';
-import type { CardStatus } from '@/api/schema';
+import { accessDecision, useAccess } from '@/api/access';
+import { useLoad, usePoll } from '@/api/hooks';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
-import { CARD_ORDER, LEVEL } from '@/domain/meta';
+import { CARD_ORDER } from '@/domain/meta';
+import { activeEventFilters, EventFiltersSheet } from '@/events/filters';
+import {
+  countsQuery,
+  eventFilters,
+  type FilterParams,
+  filterParams,
+  wireParams,
+} from '@/events/query';
 import { go } from '@/flows/go';
 import { useReview } from '@/flows/review';
 import { byDay } from '@/lib/format';
@@ -18,7 +24,7 @@ import { to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
   Busy,
-  Chips,
+  Button,
   Empty,
   EventRow,
   Icon,
@@ -30,33 +36,24 @@ import {
   Txt,
 } from '@/ui';
 
-// The segment's room fits four words, not "Action needed 12"; Done counts every card ever closed,
-// a number nobody acts on.
-const SHORT: Record<CardStatus, string> = {
-  new: 'New',
-  in_review: 'Review',
-  action_needed: 'Action',
-  done: 'Done',
-};
-type Narrow = 'mine' | 'high';
+const SHORT = { new: 'New', in_review: 'Review', action_needed: 'Action', done: 'Done' } as const;
 
 export default function Events() {
   const { c } = useTheme();
-  const [review, setReview] = useState<CardStatus>('new');
-  const [narrowed, setNarrowed] = useState<Narrow | null>(null);
+  const linked = useLocalSearchParams<FilterParams>();
+  const filters = eventFilters(linked);
+  const [filtering, setFiltering] = useState(false);
   const { me, readerTimezone } = useSession();
-  const assignee = narrowed === 'mine' && me ? me.id : undefined;
-  const severity = narrowed === 'high' ? String(LEVEL.high.floor) : undefined;
-  const counts = usePoll('/v1/events/counts', { query: { severity }, skip: narrowed === 'mine' });
-  const paging = usePaging(`${review}:${narrowed ?? ''}`);
+  const access = useAccess();
+  const canWrite = access.can('card.write');
+  const units = useLoad('/v1/vehicles', { skip: !filtering });
+  const groups = useLoad('/v1/unit-groups', { skip: !filtering });
+  const people = useLoad('/v1/users', { skip: !filtering });
+  const counts = usePoll('/v1/events/counts', { query: countsQuery(filters) });
+  const shape = JSON.stringify(filters);
+  const paging = usePaging(shape);
   const load = usePoll('/v1/events', {
-    query: {
-      review,
-      assignee,
-      severity,
-      page: String(paging.page),
-      pageSize: String(LIMITS.pageSize),
-    },
+    query: { ...wireParams(filters), page: String(paging.page), pageSize: String(LIMITS.pageSize) },
   });
   const { rows, more, pulling, pull, reload, next } = usePaged(
     paging,
@@ -66,18 +63,18 @@ export default function Events() {
     counts.reload,
   );
   const moved = useReview(reload);
-  const choices = CARD_ORDER.map((status) => {
-    const n = status === 'done' || narrowed === 'mine' ? 0 : counts.data?.[status];
-    return { value: status, label: n ? `${SHORT[status]} ${n}` : SHORT[status] };
-  });
-  const narrows: { value: Narrow; label: string }[] = [
-    ...(me ? [{ value: 'mine' as const, label: 'Mine' }] : []),
-    { value: 'high', label: 'High and critical' },
-  ];
+  const apply = (next: typeof filters) =>
+    router.setParams({ ...filterParams(filters, true), ...filterParams(next) });
+  const choices = CARD_ORDER.map((status) => ({
+    value: status,
+    label: `${SHORT[status]}${counts.data ? ` ${counts.data[status]}` : ''}`,
+  }));
   const sections = useMemo(
     () => byDay(rows, (card) => card.event.occurredAt, readerTimezone ?? undefined),
     [rows, readerTimezone],
   );
+  const readonly = accessDecision(access, 'card.write');
+  const searchError = filtering ? (units.error ?? groups.error ?? people.error) : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -96,9 +93,9 @@ export default function Events() {
           ),
         }}
       />
-      {load.error || moved.error ? (
+      {load.error || moved.error || counts.error ? (
         <View style={{ padding: GUTTER }}>
-          <Refusal>{load.error ?? moved.error}</Refusal>
+          <Refusal>{load.error ?? moved.error ?? counts.error}</Refusal>
         </View>
       ) : null}
       {load.loading ? (
@@ -115,12 +112,34 @@ export default function Events() {
             <View style={{ paddingVertical: SPACE.md, gap: SPACE.sm }}>
               <Segments
                 choices={choices}
-                chosen={review}
-                onChoose={setReview}
+                chosen={filters.review}
+                onChoose={(review) => apply({ ...filters, review })}
                 label="Review state"
                 style={{ marginHorizontal: GUTTER }}
               />
-              <Chips choices={narrows} chosen={narrowed} onChoose={setNarrowed} label="Narrow" />
+              <Button
+                label={`Filters${activeEventFilters(filters) ? ` (${activeEventFilters(filters)})` : ''}`}
+                icon="slider.horizontal.3"
+                kind="plain"
+                onPress={() => setFiltering((shown) => !shown)}
+              />
+              <EventFiltersSheet
+                visible={filtering}
+                close={() => setFiltering(false)}
+                filters={filters}
+                onApply={apply}
+                units={units.data}
+                groups={groups.data}
+                people={people.data}
+                self={me ? { id: me.id, name: me.name } : null}
+              />
+              {searchError ? <Refusal inset>{searchError}</Refusal> : null}
+              {!canWrite ? (
+                <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>
+                  {readonly.message ?? 'Read-only: card.write is required to review events.'} Cards
+                  and comments remain readable.
+                </Txt>
+              ) : null}
             </View>
           }
           renderSectionHeader={({ section }) => (
@@ -136,26 +155,24 @@ export default function Events() {
           )}
           ListEmptyComponent={
             load.error || moved.error ? undefined : (
-              <Empty icon="checkmark.circle">
-                {narrowed === 'mine'
-                  ? 'Nothing of yours in this state.'
-                  : 'Nothing waiting under this filter.'}
-              </Empty>
+              <Empty icon="checkmark.circle">Nothing waiting under this filter.</Empty>
             )
           }
           ListFooterComponent={
             more ? <Busy label="Older cards…" /> : <View style={{ height: SPACE.xxl }} />
           }
-          // Half a screen ahead, so the next page is already there when the thumb arrives.
           onEndReachedThreshold={0.5}
           onEndReached={next}
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>
               <MenuLink
                 href={{ pathname: '/event/[id]', params: { id: item.event.id } }}
-                items={moved.items(item.event.id, item.event.reviewStatus)}
+                items={canWrite ? moved.items(item) : []}
               >
-                <Pressable accessibilityLabel={item.event.type}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.event.type}, ${CARD_ORDER.includes(item.event.reviewStatus) ? item.event.reviewStatus : 'unknown'}`}
+                >
                   <EventRow card={item} told zone={readerTimezone ?? undefined} />
                 </Pressable>
               </MenuLink>

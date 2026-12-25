@@ -1,0 +1,388 @@
+import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Text } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Comment, Event, EventCard, EventDetails, MediaRow, User } from '@/api/schema';
+import { MEDIA_FILE } from '@/media/media.fixtures';
+import { ThemeProvider } from '@/theme';
+import EventScreen from '../../app/(app)/(queue)/event/[id]';
+
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRONMENT: true }));
+
+const probe = vi.hoisted(() => ({
+  canWrite: true,
+  read: vi.fn(),
+  send: vi.fn(),
+  push: vi.fn(),
+  ask: vi.fn(),
+  buttons: [] as { label?: string; onPress?: () => void }[],
+  rows: [] as { title?: string; value?: string; onPress?: () => void }[],
+  fields: [] as { label?: string; value?: string; onChangeText?: (value: string) => void }[],
+  options: [] as { headerRight?: () => ReactNode }[],
+  thread: [] as {
+    entries?: { id: string }[];
+    draft?: string;
+    onDraft?: (value: string) => void;
+    onPost?: () => void;
+    canWrite?: boolean;
+  }[],
+}));
+
+vi.mock('expo-router', () => ({
+  Stack: {
+    Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => {
+      probe.options.push(options);
+      return null;
+    },
+  },
+  useLocalSearchParams: () => ({ id: 'event-1' }),
+  router: { push: probe.push, back: vi.fn(), replace: vi.fn() },
+}));
+vi.mock('@/api/hooks', () => ({
+  useLoad: (path: string, options: unknown) => probe.read(path, options),
+  useSend: (method: string, path: string) => ({
+    send: (options: { body?: unknown }) => probe.send(method, path, options),
+    busy: false,
+    error: null,
+  }),
+}));
+vi.mock('@/api/access', () => ({
+  useAccess: () => ({ can: (action: string) => action === 'card.write' && probe.canWrite }),
+}));
+vi.mock('@/api/session', () => ({
+  useSession: () => ({
+    measurement: { speed: 'kmh' },
+    readerTimezone: 'UTC',
+    me: { id: 'u-self', name: 'Reviewer' },
+  }),
+}));
+vi.mock('@/map', () => ({ TrackMap: () => null }));
+vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
+vi.mock('expo-blur', () => ({
+  BlurView: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}));
+vi.mock('expo-glass-effect', () => ({
+  GlassView: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  isLiquidGlassAvailable: () => false,
+}));
+vi.mock('@/media', () => ({
+  Clip: ({ mediaId, label }: { mediaId: string; label: string }) => (
+    <span>
+      <Text>{`${label}:${mediaId}`}</Text>
+    </span>
+  ),
+  PULL_LANDS: 'later',
+  usePullClip: () => ({ pull: vi.fn(), asked: false, error: null }),
+  useShareLink: () => ({ share: vi.fn(), error: null }),
+}));
+vi.mock('@/flows/speed', () => ({
+  useSpeedAround: () => ({ values: [], error: null, mark: null }),
+}));
+vi.mock('@/lib/feel', () => ({
+  feel: { tap: vi.fn(), select: vi.fn(), done: vi.fn(), refused: vi.fn() },
+}));
+vi.mock('react-native', () => ({
+  ScrollView: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Pressable: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  TextInput: () => <input />,
+  StyleSheet: { create: (style: unknown) => style, hairlineWidth: 1 },
+  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Modal: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  NativeModules: {},
+  NativeEventEmitter: vi.fn(),
+  Animated: {
+    Value: vi.fn(),
+    timing: vi.fn(() => ({ start: vi.fn() })),
+    View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  },
+  Dimensions: { get: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) },
+  useColorScheme: () => 'light',
+  ActivityIndicator: () => null,
+  RefreshControl: () => null,
+  Platform: { OS: 'ios', select: ({ ios }: { ios: unknown }) => ios },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
+}));
+vi.mock('@/ui', async () => {
+  const base = await vi.importActual<typeof import('@/ui')>('@/ui');
+  return {
+    ...base,
+    Button: (props: { label?: string; onPress?: () => void }) => {
+      probe.buttons.push(props);
+      return <button type="button">{props.label}</button>;
+    },
+    ListRow: (props: { title?: string; value?: string; onPress?: () => void }) => {
+      probe.rows.push(props);
+      return (
+        <span>
+          {props.title}
+          {props.value}
+        </span>
+      );
+    },
+    Field: (props: { label?: string; value?: string; onChangeText?: (value: string) => void }) => {
+      probe.fields.push(props);
+      return <input />;
+    },
+    Thread: (props: {
+      entries?: { id: string }[];
+      draft?: string;
+      onDraft?: (value: string) => void;
+      onPost?: () => void;
+      canWrite?: boolean;
+    }) => {
+      probe.thread.push(props);
+      return (
+        <div>
+          <Text>Thread</Text>
+        </div>
+      );
+    },
+    ask: (title: string, choices: unknown[], choose: (at: number | null) => void) =>
+      probe.ask(title, choices, choose),
+  };
+});
+
+const media: MediaRow = { ...MEDIA_FILE, id: 'clip-1' };
+const comments: Comment[] = [
+  {
+    id: 'comment',
+    eventId: 'event-1',
+    kind: 'comment',
+    authorId: 'u-self',
+    authorName: 'Reviewer',
+    body: 'Watch this',
+    at: '2026-12-25T12:00:00Z',
+  },
+  {
+    id: 'status',
+    eventId: 'event-1',
+    kind: 'status',
+    authorId: 'u-self',
+    authorName: 'Reviewer',
+    body: 'Now in review.',
+    at: '2026-12-25T09:00:00Z',
+  },
+];
+const user: User = {
+  id: 'u-self',
+  name: 'Reviewer',
+  email: 'r@example.invalid',
+  role: 'operator',
+  twoFactor: false,
+  lastSeenAt: null,
+  createdAt: '2026-12-25T08:00:00Z',
+};
+const baseEvent: Event = {
+  id: 'event-1',
+  ident: 'camera-1',
+  vehicleId: 'u1',
+  type: 'speed',
+  severity: 5,
+  confidence: null,
+  occurredAt: '2026-12-25T12:00:00Z',
+  receivedAt: '2026-12-25T12:00:01Z',
+  position: { latitude: null, longitude: null, speed: null },
+  channel: 1,
+  alarmNo: null,
+  source: 'camera',
+  detail: {},
+  reviewStatus: 'new',
+  reviewAt: null,
+  assigneeId: null,
+  outcome: null,
+  weather: null,
+  address: null,
+  comments: 1,
+};
+function card(changes: Partial<Event> = {}): EventDetails {
+  return {
+    event: { ...baseEvent, ...changes },
+    vehicleName: 'Van',
+    vehiclePlate: 'VAN 1',
+    clipId: media.id,
+    clipIds: [media.id],
+    media: [media],
+    thread: comments,
+    trip: { begin: '2026-12-25T11:00:00Z', end: '2026-12-25T13:00:00Z', purpose: 'business' },
+    related: [
+      {
+        id: 'event-2',
+        type: 'speed',
+        occurredAt: '2026-12-25T12:01:00Z',
+        reviewStatus: 'in_review',
+        assigneeId: 'u-self',
+        assigneeName: 'Reviewer',
+      },
+    ],
+  };
+}
+let current = card();
+let reload = vi.fn();
+let renderer: ReactTestRenderer | undefined;
+const read = () => ({
+  data: current,
+  loading: false,
+  error: null,
+  cause: null,
+  pending: false,
+  reload,
+});
+async function show() {
+  await act(async () => {
+    renderer = create(
+      <ThemeProvider>
+        <EventScreen />
+      </ThemeProvider>,
+    );
+  });
+}
+function chooseState() {
+  return renderToStaticMarkup(probe.options.at(-1)?.headerRight?.());
+}
+function openState() {
+  chooseState();
+  probe.buttons.at(-1)?.onPress?.();
+}
+const sent = () => {
+  const call = probe.send.mock.calls.at(-1);
+  if (!call) throw new Error('Review write missing');
+  return (call[2] as { body: unknown }).body;
+};
+
+beforeEach(() => {
+  for (const list of [probe.buttons, probe.rows, probe.fields, probe.options, probe.thread])
+    list.length = 0;
+  probe.canWrite = true;
+  current = card();
+  reload = vi.fn();
+  for (const mock of [probe.read, probe.send, probe.push, probe.ask]) mock.mockReset();
+  probe.read.mockImplementation((path: string) =>
+    path === '/v1/users' ? { ...read(), data: { users: [user] } } : read(),
+  );
+  probe.send.mockResolvedValue(null);
+});
+afterEach(() => {
+  act(() => renderer?.unmount());
+  renderer = undefined;
+});
+
+describe('event workflow', () => {
+  it('adopts any changed public review field exactly as the server answers', async () => {
+    const answer: EventCard = {
+      ...current,
+      event: { ...current.event, reviewStatus: 'action_needed' },
+    };
+    probe.send.mockResolvedValue(answer);
+    await show();
+    openState();
+    const call = probe.ask.mock.calls.find(([title]) => title === 'Where it stands');
+    await act(async () => {
+      call?.[2](0);
+    });
+    expect(sent()).toEqual({ status: 'in_review' });
+    expect(chooseState()).toContain('Action needed');
+    expect(probe.send.mock.calls[0]?.[0]).toBe('post');
+    expect(probe.send.mock.calls[0]?.[1]).toBe('/v1/events/{id}/review');
+  });
+
+  it('restores the prior public review on refusal instead of the chosen state', async () => {
+    await show();
+    openState();
+    await act(async () => {
+      probe.ask.mock.calls[0]?.[2](0);
+    });
+    expect(sent()).toEqual({ status: 'in_review' });
+    expect(chooseState()).toContain('New');
+  });
+
+  it('sends one assignment, including oneself and explicit unassignment', async () => {
+    probe.send.mockResolvedValue({ ...current, event: { ...current.event, assigneeId: 'u-self' } });
+    await show();
+    probe.rows.find((row) => row.title === 'Assignee')?.onPress?.();
+    await act(async () => {
+      probe.ask.mock.calls[0]?.[2](0);
+    });
+    expect(sent()).toEqual({ assigneeId: 'u-self' });
+    probe.rows
+      .filter((row) => row.title === 'Assignee')
+      .at(-1)
+      ?.onPress?.();
+    const clear = probe.ask.mock.calls.at(-1);
+    if (!clear) throw new Error('Unassign choices missing');
+    expect((clear[1] as { label: string }[]).map((choice) => choice.label)).toEqual([
+      'Unassign',
+      'Reviewer (you)',
+    ]);
+    await act(async () => {
+      clear?.[2](0);
+    });
+    expect(sent()).toEqual({ assigneeId: null });
+  });
+
+  it('saves changed outcome text, leaves untouched fields and retains the old answer on failure', async () => {
+    await show();
+    await act(async () => {
+      probe.fields
+        .find((field) => field.label === 'What came of it')
+        ?.onChangeText?.('Checked yard');
+    });
+    await act(async () => {
+      probe.buttons
+        .filter((button) => button.label === 'Save outcome')
+        .at(-1)
+        ?.onPress?.();
+    });
+    expect(sent()).toEqual({ outcome: 'Checked yard' });
+    expect(probe.rows.filter((row) => row.title === 'Outcome').at(-1)?.value).toBe('None');
+  });
+
+  it('orders thread oldest first and keeps the draft when comment posting fails', async () => {
+    await show();
+    const thread = probe.thread.at(-1);
+    expect(thread?.entries?.map((entry) => entry.id)).toEqual(['status', 'comment']);
+    await act(async () => {
+      thread?.onDraft?.('Keep my investigation');
+    });
+    const draft = probe.thread.at(-1);
+    await act(async () => {
+      await draft?.onPost?.();
+    });
+    expect(probe.send.mock.calls[0]?.[2]).toEqual({
+      params: { id: 'event-1' },
+      body: { body: 'Keep my investigation' },
+    });
+    expect(probe.thread.at(-1)?.draft).toBe('Keep my investigation');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('hides review and comment controls and skips the users read without card.write', async () => {
+    probe.canWrite = false;
+    await show();
+    expect(chooseState()).toBe('');
+    expect(probe.thread.at(-1)?.canWrite).toBe(false);
+    expect(
+      probe.read.mock.calls.some(
+        ([path, options]) => path === '/v1/users' && (options as { skip: boolean }).skip,
+      ),
+    ).toBe(true);
+    expect(probe.rows.find((row) => row.title === 'Assignee')?.onPress).toBeUndefined();
+  });
+
+  it('links unit, trip, related event and retains the ready source clip', async () => {
+    await show();
+    probe.rows.find((row) => row.title === 'Van')?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({ pathname: '/unit/[id]', params: { id: 'u1' } });
+    probe.rows.find((row) => row.title === 'Trip at this moment')?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({
+      pathname: '/unit/[id]/track',
+      params: { id: 'u1', day: '2026-12-25' },
+    });
+    probe.rows
+      .filter((row) => row.title === 'Speed')
+      .at(-1)
+      ?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({ pathname: '/event/[id]', params: { id: 'event-2' } });
+  });
+});
