@@ -100,7 +100,7 @@ func TestASplitPullKeepsBothParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := make(pullSink, 2)
+	rows := make(pullSink, 3)
 	b.opts.Recorded = Collector{Files: media.Keeper{Store: store, Sink: rows}}.Keep
 	filmed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	b.ArmPull("cam", 1, Arm{RequestID: "pull", FootageAt: filmed})
@@ -129,30 +129,58 @@ func TestASplitPullKeepsBothParts(t *testing.T) {
 	if second == nil || second == first {
 		t.Fatal("the next key frame did not start a new stream")
 	}
-	b.EndFeed("cam", 1)
+
+	// A repeated live failure counts from the same origin, not from the part
+	// whose camera timestamp happened to precede it.
+	select {
+	case <-second.seg.launched:
+	case <-time.After(promptly):
+		t.Fatal("the second live segmenter never started")
+	}
+	second.onError(errors.New("second live segmenter exited"))
 	var secondPart contract.Media
 	select {
 	case secondPart = <-rows:
 	case <-time.After(promptly):
 		t.Fatal("the second pull part was not stored")
 	}
-
-	if firstPart.RequestID != "pull" || secondPart.RequestID != "pull" {
-		t.Fatalf("the parts lost their pull: %q and %q", firstPart.RequestID, secondPart.RequestID)
+	b.at += 2000
+	thirdAt := b.at
+	b.feed(30, true)
+	third := b.writers[chanKey("cam", 1)]
+	if third == nil || third == second {
+		t.Fatal("the third live failure did not start another stream")
 	}
-	if !firstPart.StartedAt.Equal(filmed) {
-		t.Fatalf("the first part starts at %s, want %s", firstPart.StartedAt, filmed)
+	b.EndFeed("cam", 1)
+	var thirdPart contract.Media
+	select {
+	case thirdPart = <-rows:
+	case <-time.After(promptly):
+		t.Fatal("the third pull part was not stored")
 	}
-	if firstPart.SizeBytes == 0 || secondPart.SizeBytes == 0 {
-		t.Fatalf("the store published an empty part: %+v and %+v", firstPart, secondPart)
+	parts := []struct {
+		part contract.Media
+		want time.Time
+	}{
+		{firstPart, filmed},
+		{secondPart, filmed.Add(time.Duration(secondAt) * time.Millisecond)},
+		{thirdPart, filmed.Add(time.Duration(thirdAt) * time.Millisecond)},
 	}
-	wantSecondStart := filmed.Add(time.Duration(secondAt) * time.Millisecond)
-	if !secondPart.StartedAt.Equal(wantSecondStart) {
-		t.Fatalf("the second part starts at %s, want its camera-clock position %s", secondPart.StartedAt, wantSecondStart)
-	}
-	if firstPart.Key == secondPart.Key || !secondPart.StartedAt.After(firstPart.StartedAt) {
-		t.Fatalf("split parts share an identity or start: first key %q at %s, second key %q at %s",
-			firstPart.Key, firstPart.StartedAt, secondPart.Key, secondPart.StartedAt)
+	for i, a := range parts {
+		if a.part.RequestID != "pull" {
+			t.Fatalf("part %d lost its pull: %q", i+1, a.part.RequestID)
+		}
+		if a.part.SizeBytes == 0 {
+			t.Fatalf("part %d is empty: %+v", i+1, a.part)
+		}
+		if !a.part.StartedAt.Equal(a.want) {
+			t.Fatalf("part %d starts at %s, want its camera-clock position %s", i+1, a.part.StartedAt, a.want)
+		}
+		for j, b := range parts[:i] {
+			if a.part.Key == b.part.Key {
+				t.Fatalf("parts %d and %d share storage key %q", j+1, i+1, a.part.Key)
+			}
+		}
 	}
 }
 
