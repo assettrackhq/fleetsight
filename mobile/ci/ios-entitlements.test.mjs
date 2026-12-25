@@ -15,6 +15,7 @@ test('the installed app has a substituted application prefix in both keychain id
 
 for (const [label, plist] of [
   ['unsigned simulator output', '<?xml version="1.0"?><plist><dict /></plist>'],
+  ['an empty application prefix', valid('')],
   [
     'an unexpanded prefix',
     '<key>application-identifier</key><string>$(AppIdentifierPrefix)app.routly.mobile</string>',

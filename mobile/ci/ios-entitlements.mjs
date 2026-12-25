@@ -15,7 +15,9 @@ export function assertKeychainEntitlements(plist) {
   const group = plist.match(
     /<key>keychain-access-groups<\/key>\s*<array>\s*<string>([^<]+)<\/string>/,
   )?.[1];
-  assert.equal(identifier.slice(0, -suffix.length), group?.slice(0, -suffix.length));
+  const prefix = identifier.slice(0, -suffix.length);
+  assert.ok(prefix.length > 0, 'Xcode must substitute a non-empty application prefix.');
+  assert.equal(group, identifier);
   assert.ok(group?.endsWith(suffix), 'The signed app needs its own keychain-access-group.');
 }
 
