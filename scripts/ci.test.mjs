@@ -98,9 +98,13 @@ const LANE = {
   gateway: 'gateway',
   'mobile-linux': 'mobile',
 };
-// What runs whatever the scope says, and the traces of a run that failed.
+// What runs whatever the scope says, the traces of a run that failed, and the evidence a finished
+// console run produced. The latter's hash is false without a console step, so GitHub skips it too.
 const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
-const isUngated = (step) => UNGATED.includes(step.run) || step.if === 'failure()';
+const isEvidence = (step) =>
+  step.if?.includes("hashFiles('apps/web/test-results/command-template-evidence/**')");
+const isUngated = (step) =>
+  UNGATED.includes(step.run) || step.if === 'failure()' || isEvidence(step);
 
 const workspace = ['console', 'node', 'tests'];
 const every = ['console', 'gateway', 'mobile', 'node', 'tests'];

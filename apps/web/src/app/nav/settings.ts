@@ -67,10 +67,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     group: GROUP_TEMPLATES,
   },
   {
-    to: '/settings/commands',
+    to: '/settings/templates/commands',
     label: m.settings_nav_commands(),
     group: GROUP_TEMPLATES,
-    disabled: true,
   },
 ];
 

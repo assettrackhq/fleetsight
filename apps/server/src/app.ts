@@ -22,6 +22,7 @@ import { apiRequests } from './routes/apiRequests.js';
 import { auditLog } from './routes/audit.js';
 import { auth } from './routes/auth.js';
 import { commands } from './routes/commands.js';
+import { commandTemplates } from './routes/commandTemplates.js';
 import { dashboards, sharedScreens } from './routes/dashboards.js';
 import { device } from './routes/device.js';
 import { discovery } from './routes/discovery.js';
@@ -203,6 +204,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/vehicles', trips);
   app.route('/v1/vehicles', sensors);
   app.route('/v1/vehicles', sdCard);
+  app.route('/v1/commands', commandTemplates);
   app.route('/v1/vehicles', commands);
   app.route('/v1/sensors', fleetSensors);
   app.route('/v1/sensor-templates', sensorTemplates);

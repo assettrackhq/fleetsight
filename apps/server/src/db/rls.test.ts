@@ -9,7 +9,16 @@ ports.install({ ...ports.deps(), org: undefined });
 
 const { db, rowsOf } = await import('./client.js');
 const { acrossOrgs, withOrg } = await import('./org.js');
-const { event, organization, paramKeys, user, vehicle } = await import('./schema.js');
+const {
+  event,
+  organization,
+  paramKeys,
+  user,
+  vehicle,
+  commandTemplate,
+  commandTemplateRun,
+  commandTemplateTarget,
+} = await import('./schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
 const { makeInvite } = await import('../access/invite.js');
@@ -29,6 +38,37 @@ for (const org of ORGS) {
       passwordHash: await hashPassword(PASSWORD),
     });
     await db.insert(vehicle).values({ id: `v-${org}`, ident: `cam-${org}`, name: `Van ${org}` });
+    await db.insert(commandTemplate).values({
+      id: `ct-${org}`,
+      name: 'Reboot',
+      profile: 'JT board',
+      command: 'reboot',
+      protocol: 'jt808',
+      properties: {},
+      ownerId: `u-${org}`,
+      ownerName: 'Owner',
+    });
+    await db.insert(commandTemplateRun).values({
+      id: `ctr-${org}`,
+      templateId: `ct-${org}`,
+      templateName: 'Reboot',
+      profile: 'JT board',
+      templateRevision: 1,
+      groupId: `g-${org}`,
+      unitIds: [`v-${org}`],
+      actorId: `u-${org}`,
+      actorName: 'Owner',
+      command: 'reboot',
+      protocol: 'jt808',
+      properties: {},
+    });
+    await db.insert(commandTemplateTarget).values({
+      id: `ctt-${org}`,
+      runId: `ctr-${org}`,
+      unitId: `v-${org}`,
+      unitName: 'Van',
+      compatible: true,
+    });
     await db.insert(event).values({
       id: `ev-${org}`,
       key: `key-${org}`,
