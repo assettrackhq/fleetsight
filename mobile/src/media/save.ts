@@ -1,4 +1,4 @@
-// Whole-file preparation within the current transport. A completion is memory-only, never saved.
+// A completed body is handed to the native save/share sheet, never reported as an external save.
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import type { MediaRow } from '@/api/schema';
@@ -10,6 +10,7 @@ export function useFileDownload() {
   const { base, lost } = useSession();
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [received, setReceived] = useState(0);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,19 +28,27 @@ export function useFileDownload() {
     const mine = new AbortController();
     active.current = mine;
     setBusy(true);
+    setSheetOpen(false);
     setReceived(0);
     setTotal(null);
     setError(null);
     setDone(null);
     try {
-      const result = await prepareFile(base, file, mine.signal, (now, all) => {
-        if (mine.signal.aborted) return;
-        setReceived(now);
-        setTotal(all);
-      });
+      const result = await prepareFile(
+        base,
+        file,
+        mine.signal,
+        (now, all) => {
+          if (mine.signal.aborted) return;
+          setReceived(now);
+          setTotal(all);
+        },
+        () => {
+          if (!mine.signal.aborted) setSheetOpen(true);
+        },
+      );
       if (mine.signal.aborted) return;
-      setDone(result.received);
-      feel.done();
+      setDone(result);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) lost();
       if (!mine.signal.aborted) setError(downloadFailure(reason));
@@ -47,6 +56,7 @@ export function useFileDownload() {
     } finally {
       if (active.current === mine) {
         active.current = null;
+        setSheetOpen(false);
         setBusy(false);
       }
     }
@@ -56,5 +66,5 @@ export function useFileDownload() {
     setError(downloadFailure(new ApiError(0, '', true)));
     active.current?.abort();
   };
-  return { start, cancel, busy, received, total, error, done };
+  return { start, cancel, busy, sheetOpen, received, total, error, done };
 }

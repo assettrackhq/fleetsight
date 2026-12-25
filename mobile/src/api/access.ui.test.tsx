@@ -26,6 +26,8 @@ vi.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light' },
   NotificationFeedbackType: { Success: 'success', Error: 'error' },
 }));
+vi.mock('expo-file-system', () => ({ File: vi.fn(), Paths: { cache: {} } }));
+vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
 
 vi.mock('react-native', () => ({
   View: forwardRef((props: object, ref) => createElement('div', { ...props, ref })),
@@ -159,7 +161,7 @@ describe('capability-gated screens', () => {
     expect(markup).not.toContain('Share a link');
     expect(markup).not.toContain('Delete');
     expect(markup).not.toContain('Say something');
-    expect(markup).not.toContain('Download file');
+    expect(markup).not.toContain('Save or share file');
   });
 
   it('hides only media.delete for the operator fixture and keeps the 403 exact', () => {
@@ -173,14 +175,14 @@ describe('capability-gated screens', () => {
     expect(markup).toContain('Save name');
     expect(markup).toContain('Share a link');
     expect(markup).toContain('Say something');
-    expect(markup).toContain('Download file');
+    expect(markup).toContain('Save or share file');
     expect(markup).toContain(denial);
   });
 
   it('allows sharing without granting file downloads', () => {
     const markup = show(MEDIA_STORY, 'operator', ['media.share']);
     expect(markup).toContain('Share a link');
-    expect(markup).not.toContain('Download file');
+    expect(markup).not.toContain('Save or share file');
     expect(markup).toContain('Downloading requires media.download.');
   });
 

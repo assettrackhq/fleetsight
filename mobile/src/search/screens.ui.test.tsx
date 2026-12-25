@@ -82,6 +82,8 @@ vi.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light' },
   NotificationFeedbackType: { Success: 'success', Error: 'error' },
 }));
+vi.mock('expo-file-system', () => ({ File: vi.fn(), Paths: { cache: {} } }));
+vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
 vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null }));
 vi.mock('@/media', () => ({
   Clip: () => null,
