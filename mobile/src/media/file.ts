@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client';
 import { download } from '@/api/download';
 import { readFailure } from '@/api/failure';
 import type { MediaRow } from '@/api/schema';
-import { createHandoffFile, handoffFile, removeHandoffFile } from './handoff';
+import { createHandoffFile, HandoffError, handoffFile, removeHandoffFile } from './handoff';
 
 const incomplete = () => new Error('The whole file did not arrive. Nothing was saved or shared.');
 
@@ -20,6 +20,7 @@ export async function prepareFile(
   const destination = createHandoffFile(extension);
   let pendingWrites = Promise.resolve();
   let handedOff = false;
+  let acceptingBody = true;
   try {
     const result = await download(base, '/v1/media/{id}/file', {
       params: { id: file.id },
@@ -27,8 +28,12 @@ export async function prepareFile(
       signal,
       progress,
       write: (bytes) => {
+        if (!acceptingBody) return;
         // Abort can reject receive's read before its already-delivered chunk callback has settled.
-        const next = pendingWrites.then(() => destination.write(bytes, { append: true }));
+        const next = pendingWrites.then(() => {
+          if (!acceptingBody) return;
+          return destination.write(bytes, { append: true });
+        });
         pendingWrites = next.catch(() => {});
         return next;
       },
@@ -38,12 +43,15 @@ export async function prepareFile(
       throw incomplete();
     if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
     handoff?.();
-    await handoffFile(destination, file.contentType, file.fileName ?? undefined);
+    await handoffFile(destination, file.contentType, file.fileName ?? undefined, signal);
     handedOff = true;
     return result.received;
   } finally {
-    // A native append may still be pending when receive rejects. It must finish before deletion so
-    // no late completion can recreate a cancelled or partial file. A granted URI instead retains
+    // Close synchronously before yielding: receive may leave a consumer alive whose later read
+    // otherwise enqueues after this cleanup and recreates the deleted file.
+    acceptingBody = false;
+    // An append may still be pending when receive rejects. It must finish before deletion so no
+    // late completion can recreate a cancelled or partial file. A granted URI instead retains
     // its backing copy until the bounded retention expires.
     await pendingWrites;
     if (!handedOff) removeHandoffFile(destination);
@@ -51,6 +59,7 @@ export async function prepareFile(
 }
 
 export const downloadFailure = (reason: unknown): string => {
+  if (reason instanceof HandoffError) return `${reason.message} Nothing was saved or shared.`;
   if (reason instanceof ApiError && reason.status === 410) {
     return 'The install no longer keeps this file. Nothing was saved or shared.';
   }

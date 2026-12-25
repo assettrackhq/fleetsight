@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, cancelRequests, holdCookie } from '@/api/client';
+import { download } from '@/api/download';
 import { LIMITS } from '@/config/limits';
 import { downloadFailure, prepareFile } from './file';
+import { HandoffError } from './handoff';
 import { MEDIA_FILE } from './media.fixtures';
 
 const BASE = 'https://fleet.example.com';
@@ -71,8 +73,16 @@ vi.mock('expo-file-system', () => {
       native.wrote();
     }
 
+    textSync() {
+      return new TextDecoder().decode(native.files.get(this.uri));
+    }
+
+    writeSync(content: string) {
+      native.files.set(this.uri, new TextEncoder().encode(content));
+    }
+
     delete() {
-      native.delete();
+      native.delete(this.uri);
       native.files.delete(this.uri);
     }
   }
@@ -108,11 +118,17 @@ vi.mock('expo-file-system', () => {
   };
 });
 vi.mock('expo-sharing', () => ({ isAvailableAsync: native.available, shareAsync: native.share }));
+vi.mock('@/api/download', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/download')>()),
+  download: vi.fn(),
+}));
 
 // Server rendering needs no simulator or native module loader.
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
 
-beforeEach(() => {
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/api/download')>('@/api/download');
+  vi.mocked(download).mockImplementation(actual.download);
   vi.stubGlobal('fetch', fetched);
   holdCookie('fs_session=not-for-a-file');
   native.available.mockResolvedValue(true);
@@ -123,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   fetched.mockReset();
+  vi.mocked(download).mockReset();
   native.available.mockReset();
   native.create.mockReset();
   native.directoryCreate.mockReset();
@@ -168,7 +185,7 @@ describe('media download preparation', () => {
     expect(options).toEqual({ append: true });
     expect(native.available).toHaveBeenCalledOnce();
     expect(handoff).toHaveBeenCalledOnce();
-    const uri = native.instances.at(-1)?.uri ?? '';
+    const uri = native.share.mock.calls[0]?.[0] ?? '';
     expect(native.share).toHaveBeenCalledWith(uri, {
       mimeType: 'video/mp4',
       dialogTitle: 'one.mp4',
@@ -181,7 +198,8 @@ describe('media download preparation', () => {
     expect(native.files.has(uri)).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect(native.files.has(uri)).toBe(false);
-    expect(native.delete).toHaveBeenCalledOnce();
+    expect(native.delete).toHaveBeenCalledTimes(2);
+    expect(native.delete).toHaveBeenCalledWith(uri);
     expect(
       (native.share.mock.invocationCallOrder[0] ?? 0) > (handoff.mock.invocationCallOrder[0] ?? 0),
     ).toBe(true);
@@ -259,20 +277,95 @@ describe('media download preparation', () => {
     expect(native.share).not.toHaveBeenCalled();
   });
 
+  it('skips a queued append once cleanup closes the writer', async () => {
+    const owner = new AbortController();
+    let release!: () => void;
+    const firstAppend = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    native.write.mockReturnValue(firstAppend);
+    vi.mocked(download).mockImplementation(async (_base, _path, options) => {
+      // Both reads arrive while the writer is open; the second waits behind the first.
+      void options.write?.(new TextEncoder().encode('first'));
+      void options.write?.(new TextEncoder().encode('second'));
+      owner.abort();
+      throw new ApiError(0, 'The request was cancelled.', true);
+    });
+    const pending = prepareFile(BASE, MEDIA_FILE, owner.signal);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(native.write).toHaveBeenCalledOnce();
+    expect(native.delete).not.toHaveBeenCalled();
+    release();
+    await expect(pending).rejects.toMatchObject({ cancelled: true });
+    expect(native.write).toHaveBeenCalledOnce();
+    expect(native.files.size).toBe(0);
+    expect(native.share).not.toHaveBeenCalled();
+  });
+
+  it('rejects a detached body read delivered after cancellation cleanup', async () => {
+    const owner = new AbortController();
+    let lateWrite: ((bytes: Uint8Array) => void | Promise<void>) | undefined;
+    vi.mocked(download).mockImplementation(async (_base, _path, options) => {
+      lateWrite = options.write;
+      // receive can reject without joining the body consumer it started.
+      owner.abort();
+      throw new ApiError(0, 'The request was cancelled.', true);
+    });
+    const pending = prepareFile(BASE, MEDIA_FILE, owner.signal);
+    await expect(pending).rejects.toMatchObject({ cancelled: true });
+    expect(native.files.size).toBe(0);
+    expect(native.write).not.toHaveBeenCalled();
+    // This read settles after the already-completed cleanup. The closed sink must never write it.
+    await lateWrite?.(new TextEncoder().encode('late'));
+    expect(lateWrite).toBeDefined();
+    await expect(pending).rejects.toMatchObject({ cancelled: true });
+    expect(native.write).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
+    expect(native.share).not.toHaveBeenCalled();
+  });
+
   it('does not hand off when the platform share sheet is unavailable', async () => {
     native.available.mockResolvedValue(false);
     fetched.mockResolvedValue(new Response('x'.repeat(MEDIA_FILE.sizeBytes)));
-    await expect(prepareFile(BASE, MEDIA_FILE)).rejects.toThrow(
-      'The system save or share sheet is unavailable.',
+    const reason = await prepareFile(BASE, MEDIA_FILE).catch((error: unknown) => error);
+    expect(reason).toBeInstanceOf(HandoffError);
+    expect(downloadFailure(reason)).toBe(
+      'The system save or share sheet is unavailable. Nothing was saved or shared.',
     );
     expect(native.share).not.toHaveBeenCalled();
     expect(native.files.size).toBe(0);
   });
 
-  it('deletes the completed cache file when the native handoff rejects', async () => {
+  it('cancels while sheet availability is pending instead of opening the sheet', async () => {
+    const owner = new AbortController();
+    let available!: () => void;
+    native.available.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        available = () => resolve(true);
+      }),
+    );
+    fetched.mockResolvedValue(new Response('x'.repeat(MEDIA_FILE.sizeBytes)));
+    const pending = prepareFile(BASE, MEDIA_FILE, owner.signal);
+    await vi.waitFor(() => expect(native.available).toHaveBeenCalledOnce());
+    owner.abort();
+    available();
+    const reason = await pending.catch((error: unknown) => error);
+    expect(reason).toBeInstanceOf(ApiError);
+    expect(reason).toMatchObject({ cancelled: true });
+    expect(downloadFailure(reason)).toBe('Download cancelled. Nothing was saved or shared.');
+    expect(native.share).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
+  });
+
+  it('reports and removes a rejected native sheet without claiming a transport failure', async () => {
     native.share.mockRejectedValue(new Error('The system sheet could not open.'));
     fetched.mockResolvedValue(new Response('x'.repeat(MEDIA_FILE.sizeBytes)));
-    await expect(prepareFile(BASE, MEDIA_FILE)).rejects.toThrow('The system sheet could not open.');
+    const reason = await prepareFile(BASE, MEDIA_FILE).catch((error: unknown) => error);
+    expect(reason).toBeInstanceOf(HandoffError);
+    expect(downloadFailure(reason)).toBe(
+      'The system sheet could not open. Nothing was saved or shared.',
+    );
+    expect(downloadFailure(reason)).not.toContain('could not be reached');
     expect(native.share).toHaveBeenCalledOnce();
     expect(native.files.size).toBe(0);
   });
@@ -286,7 +379,7 @@ describe('media download preparation', () => {
     fetched.mockResolvedValue(new Response('x'.repeat(MEDIA_FILE.sizeBytes)));
     await prepareFile(BASE, MEDIA_FILE);
     expect(native.files.has(expired)).toBe(false);
-    const retained = native.instances.at(-1)?.uri ?? '';
+    const retained = native.share.mock.calls[0]?.[0] ?? '';
     expect(retained).not.toBe(expired);
     expect(native.files.get(retained)).toHaveLength(MEDIA_FILE.sizeBytes);
   });

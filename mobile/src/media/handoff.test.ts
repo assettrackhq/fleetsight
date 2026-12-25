@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
-import { createHandoffFile, handoffFile } from './handoff';
+import { createHandoffFile, handoffFile, pruneHandoffFiles } from './handoff';
 
 const native = vi.hoisted(() => ({
   available: vi.fn<() => Promise<boolean>>(),
@@ -57,10 +57,19 @@ vi.mock('expo-file-system', () => {
       return native.files.has(this.uri);
     }
 
-    create() {
+    create(options?: { overwrite: boolean }) {
+      if (this.exists && !options?.overwrite) throw new Error('already exists');
       const parent = this.uri.split('/').slice(0, -1).join('/');
       if (!native.directories.has(parent)) throw new Error('missing parent');
       native.files.set(this.uri, new Uint8Array());
+    }
+
+    writeSync(content: string) {
+      native.files.set(this.uri, new TextEncoder().encode(content));
+    }
+
+    textSync() {
+      return new TextDecoder().decode(native.files.get(this.uri));
     }
 
     delete() {
@@ -81,6 +90,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   native.available.mockReset();
   native.directoryCreate.mockReset();
   native.share.mockReset();
@@ -117,6 +127,32 @@ it('hands a generic file URI to the system and retains its backing file', async 
   // OnActivityResult-style settlement is not recipient completion: the backing URI remains.
   expect(native.files.get(file.uri)).toHaveLength(bytes.byteLength);
   await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs);
+  expect(native.files.has(file.uri)).toBe(false);
+});
+
+it('preserves the full handoff-based expiry when only the metadata survives a restart', async () => {
+  const file = createHandoffFile('.csv');
+  vi.advanceTimersByTime(60_000);
+  await handoffFile(file, 'text/csv', 'Report.csv');
+  const expiry = new TextDecoder().decode(native.files.get(`${file.uri}.expiry`));
+  expect(Number(expiry)).toBe(Date.now() + LIMITS.shareFileRetentionMs);
+  // No in-memory timer survives a process restart; the next-use pruner reads the durable record.
+  vi.clearAllTimers();
+  pruneHandoffFiles(Number(expiry) - 1);
+  expect(native.files.has(file.uri)).toBe(true);
+  pruneHandoffFiles(Number(expiry));
+  expect(native.files.has(file.uri)).toBe(false);
+  expect(native.files.has(`${file.uri}.expiry`)).toBe(false);
+});
+
+it('reschedules a long configured retention without deleting at the native timer limit', async () => {
+  const timerLimitMs = 2_147_483_647;
+  vi.spyOn(LIMITS, 'shareFileRetentionMs', 'get').mockReturnValue(timerLimitMs + 1_000);
+  const file = createHandoffFile('.csv');
+  await handoffFile(file);
+  await vi.advanceTimersByTimeAsync(timerLimitMs);
+  expect(native.files.has(file.uri)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(native.files.has(file.uri)).toBe(false);
 });
 

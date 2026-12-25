@@ -2,16 +2,26 @@
 // completion, so a granted URI keeps its backing file until the bounded retention expires.
 import { Directory, File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
+import { ApiError } from '@/api/client';
 import { LIMITS } from '@/config/limits';
 
 const namespace = 'routly-shared';
 const extensionPattern = /^\.[a-z0-9]{1,10}$/i;
 // Keep reclaiming the original media prefix while new callers use the extension-neutral name.
 const timestampPattern = /^routly-(?:media-)?(\d+)-\d+(?:\.[a-z0-9]{1,10})?$/i;
+const expirySuffix = '.expiry';
+// Android timers use a signed 32-bit delay. This is a platform ceiling, not a product retention.
+const timerLimitMs = 2_147_483_647;
 const disposals = new Map<string, ReturnType<typeof setTimeout>>();
 let sequence = 0;
 
 const cacheDirectory = () => new Directory(Paths.cache, namespace);
+const expiryFile = (destination: File) => new File(`${destination.uri}${expirySuffix}`);
+
+/** A local system-sheet or cache-handoff failure, not evidence of a transport failure. */
+export class HandoffError extends Error {
+  name = 'HandoffError';
+}
 
 export function removeHandoffFile(destination: File): void {
   const disposal = disposals.get(destination.uri);
@@ -19,9 +29,41 @@ export function removeHandoffFile(destination: File): void {
   disposals.delete(destination.uri);
   try {
     if (destination.exists) destination.delete();
+    const expiry = expiryFile(destination);
+    if (expiry.exists) expiry.delete();
   } catch {
     // The caller's original transport or handoff error takes precedence over best-effort cleanup.
   }
+}
+
+// Missing metadata needs the legacy timestamp fallback, but a present unreadable or invalid record
+// must not turn a still-handed-off file into a creation-time deletion.
+function readExpiry(destination: File): number | null | undefined {
+  const expiry = expiryFile(destination);
+  if (!expiry.exists) return undefined;
+  try {
+    return Number(expiry.textSync());
+  } catch {
+    return null;
+  }
+}
+
+function scheduleExpiry(destination: File, expiresAt: number): void {
+  if (expiresAt <= Date.now()) {
+    removeHandoffFile(destination);
+    return;
+  }
+  const previous = disposals.get(destination.uri);
+  if (previous !== undefined) clearTimeout(previous);
+  const timer = setTimeout(
+    () => {
+      disposals.delete(destination.uri);
+      if (Date.now() >= expiresAt) removeHandoffFile(destination);
+      else scheduleExpiry(destination, expiresAt);
+    },
+    Math.min(expiresAt - Date.now(), timerLimitMs),
+  );
+  disposals.set(destination.uri, timer);
 }
 
 /** Reclaims only our own timestamped files, whatever their validated extension may be. */
@@ -30,6 +72,20 @@ export function pruneHandoffFiles(now = Date.now()): void {
   if (!directory.exists) return;
   for (const entry of directory.list()) {
     if (!(entry instanceof File)) continue;
+    if (entry.name.endsWith(expirySuffix)) {
+      const sourceName = entry.name.slice(0, -expirySuffix.length);
+      const source = new File(directory, sourceName);
+      if (timestampPattern.test(sourceName) && !source.exists) removeHandoffFile(source);
+      continue;
+    }
+    const expiresAt = readExpiry(entry);
+    if (expiresAt !== undefined) {
+      if (expiresAt !== null && Number.isFinite(expiresAt) && expiresAt <= now) {
+        removeHandoffFile(entry);
+      }
+      continue;
+    }
+    // Files from before expiry records retain the original suffix-independent cleanup.
     const createdAt = Number(entry.name.match(timestampPattern)?.[1]);
     if (createdAt > 0 && createdAt + LIMITS.shareFileRetentionMs <= now) {
       removeHandoffFile(entry);
@@ -55,15 +111,29 @@ export async function handoffFile(
   destination: File,
   mimeType?: string,
   dialogTitle?: string,
+  signal?: AbortSignal,
 ): Promise<void> {
-  if (!(await isAvailableAsync())) {
-    throw new Error('The system save or share sheet is unavailable.');
+  try {
+    if (!(await isAvailableAsync())) {
+      throw new HandoffError('The system save or share sheet is unavailable.');
+    }
+    if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
+    await shareAsync(destination.uri, { mimeType, dialogTitle });
+    const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+    // Persist expiry without changing the granted URI. Supported synchronous file IO keeps next-use
+    // pruning synchronous for all callers and survives a process restart without a live JS timer.
+    const expiry = expiryFile(destination);
+    expiry.create({ overwrite: true });
+    expiry.writeSync(String(expiresAt));
+    // Android resolves from OnActivityResult after granting content-URI access, not after the
+    // recipient consumes it. Full configured retention starts only after that handoff settles.
+    scheduleExpiry(destination, expiresAt);
+  } catch (reason) {
+    if (reason instanceof HandoffError || reason instanceof ApiError) throw reason;
+    throw new HandoffError(
+      reason instanceof Error && reason.message !== ''
+        ? reason.message
+        : 'The system save or share sheet did not complete its handoff.',
+    );
   }
-  await shareAsync(destination.uri, { mimeType, dialogTitle });
-  const createdAt = Number(destination.name.match(timestampPattern)?.[1]) || Date.now();
-  const delay = Math.max(0, createdAt + LIMITS.shareFileRetentionMs - Date.now());
-  // Android resolves from OnActivityResult after granting content-URI access, not after the chosen
-  // recipient has consumed it. Expiry is a bounded cache lifecycle, never external-save evidence.
-  const timer = setTimeout(() => removeHandoffFile(destination), delay);
-  disposals.set(destination.uri, timer);
 }
