@@ -52,7 +52,7 @@ const sameDriver = (base: Driver, next: Driver) =>
 export type DriverPersonEvent =
   | { kind: 'edit'; draft: DriverDraft }
   | { kind: 'adopt'; driver: Driver }
-  | { kind: 'refresh'; driver: Driver };
+  | { kind: 'refresh'; driver: Driver; draft: DriverDraft };
 
 export function driverPersonReducer(
   held: DriverPersonState,
@@ -62,7 +62,7 @@ export function driverPersonReducer(
   if (event.kind === 'adopt') return { base: event.driver, draft: driverDraft(event.driver) };
   // A refresh never overwrites a person's edits. Unchanged poll data retains its state identity.
   if (held.base === event.driver || sameDriver(held.base, event.driver)) return held;
-  if (driverDirty(held.draft, held.base)) return held;
+  if (driverDirty(event.draft, held.base)) return held;
   return { base: event.driver, draft: driverDraft(event.driver) };
 }
 

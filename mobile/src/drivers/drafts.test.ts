@@ -58,18 +58,36 @@ describe('driver form drafts', () => {
     const edited = { name: 'Unsaved person', employeeNumber: 'E-9', trackingSince: '2026-01-01' };
     const held = { base: driver, draft: edited };
     expect(
-      driverPersonReducer(held, { kind: 'refresh', driver: { ...driver, name: 'Server person' } }),
+      driverPersonReducer(held, {
+        kind: 'refresh',
+        driver: { ...driver, name: 'Server person' },
+        draft: edited,
+      }),
     ).toBe(held);
-    const clean = {
-      base: driver,
-      draft: { name: 'Ada Driver', employeeNumber: 'E-7', trackingSince: '2025-01-02' },
-    };
+    const clean = { base: driver, draft: driverDraft(driver) };
+    const answer = { ...driver, status: 'left' as const };
     expect(
-      driverPersonReducer(clean, { kind: 'refresh', driver: { ...driver, status: 'left' } }),
-    ).toEqual({
-      base: { ...driver, status: 'left' },
-      draft: clean.draft,
-    });
+      driverPersonReducer(clean, { kind: 'refresh', driver: answer, draft: clean.draft }),
+    ).toEqual({ base: answer, draft: clean.draft });
+  });
+
+  it('adopts a changed held response when an edit reverts to the old clean state', () => {
+    const held = {
+      base: driver,
+      draft: { ...driverDraft(driver), name: 'Unsaved person' },
+    };
+    const latest = { ...driver, name: 'Server person', status: 'left' as const };
+    expect(driverPersonReducer(held, { kind: 'refresh', driver: latest, draft: held.draft })).toBe(
+      held,
+    );
+    const reverted = driverPersonReducer(held, { kind: 'edit', draft: driverDraft(driver) });
+    expect(
+      driverPersonReducer(reverted, {
+        kind: 'refresh',
+        driver: latest,
+        draft: reverted.draft,
+      }),
+    ).toEqual({ base: latest, draft: driverDraft(latest) });
   });
 
   it('preserves an edited draft through equal and changed answers', () => {
@@ -78,19 +96,28 @@ describe('driver form drafts', () => {
       kind: 'edit',
       draft: { ...initial.draft, name: 'Unsaved person' },
     });
-    expect(driverPersonReducer(edited, { kind: 'refresh', driver: driver })).toBe(edited);
+    expect(driverPersonReducer(edited, { kind: 'refresh', driver, draft: edited.draft })).toBe(
+      edited,
+    );
     expect(
-      driverPersonReducer(edited, { kind: 'refresh', driver: { ...driver, status: 'left' } }),
+      driverPersonReducer(edited, {
+        kind: 'refresh',
+        driver: { ...driver, status: 'left' },
+        draft: edited.draft,
+      }),
     ).toBe(edited);
   });
 
   it('keeps one clean form state through repeated identical poll responses', () => {
     const initial = { base: driver, draft: driverDraft(driver) };
-    expect(driverPersonReducer(initial, { kind: 'refresh', driver })).toBe(initial);
-    const changed = { ...initial, draft: { ...initial.draft, name: 'Unsaved person' } };
+    expect(driverPersonReducer(initial, { kind: 'refresh', driver, draft: initial.draft })).toBe(
+      initial,
+    );
+    const dirty = { ...initial, draft: { ...initial.draft, name: 'Unsaved person' } };
+    const answer = { ...driver, status: 'left' as const };
     expect(
-      driverPersonReducer(changed, { kind: 'refresh', driver: { ...driver, status: 'left' } }),
-    ).toBe(changed);
+      driverPersonReducer(dirty, { kind: 'refresh', driver: answer, draft: dirty.draft }),
+    ).toBe(dirty);
   });
 
   it('requires a name and trims the create body without inventing optional fields', () => {

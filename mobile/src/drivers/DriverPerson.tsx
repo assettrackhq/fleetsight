@@ -29,7 +29,8 @@ export function DriverPerson({
   const dirty = writable && driverDirty(draft, base);
   useUnsavedChanges(dirty);
 
-  useEffect(() => change({ kind: 'refresh', driver }), [driver]);
+  // Reconcile clean edits too: the latest held response wins when a person undoes local typing.
+  useEffect(() => change({ kind: 'refresh', driver, draft }), [driver, draft]);
 
   const write = async (body: DriverPatch) => {
     const answer = await save.send({ params: { id: driver.id }, body });

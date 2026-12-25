@@ -449,10 +449,20 @@ describe('driver detail reads and writes', () => {
     expect(name()?.value).toBe('Unsaved person');
     expect(probe.preventRemove).toBe(true);
     await act(async () => {
-      widget.update(render({ ...driver, status: 'left' }));
+      widget.update(render({ ...driver, name: 'Server person', status: 'left' }));
     });
     expect(name()?.value).toBe('Unsaved person');
     expect(probe.preventRemove).toBe(true);
+    await act(async () => {
+      name()?.onChangeText('Ada Driver');
+    });
+    await vi.waitFor(() => expect(name()?.value).toBe('Server person'));
+    expect(probe.preventRemove).toBe(false);
+    expect(probe.buttons.find((button) => button.label === 'Save')?.disabled).toBe(true);
+    await act(async () => {
+      widget.update(render({ ...driver, name: 'Server person', status: 'left' }));
+    });
+    expect(name()?.value).toBe('Server person');
     await act(async () => widget.unmount());
     vi.unstubAllGlobals();
   });
