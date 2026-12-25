@@ -268,9 +268,10 @@ type recorder struct {
 	// grey blocks in every player there is.
 	waiting bool
 	arm     Arm
-	// first and last are the camera's timestamps of the first and last frame written.
-	first, last uint64
-	fps         int
+	// first is published to the live-failure path; the recorder owns last.
+	first atomic.Uint64
+	last  uint64
+	fps   int
 	// result and err are what became of the recording, readable once finished is closed:
 	// the file handed over, ErrNothingToRecord when no key frame came, or why there is no file.
 	result   *Recording
@@ -454,15 +455,16 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) (*Recording,
 		return nil, errors.New("the recording failed: ffmpeg wrote no file")
 	}
 
+	first := rec.first.Load()
 	footageAt := rec.arm.FootageAt
-	if rec.arm.RequestID != "" && rec.arm.continued && rec.first >= rec.arm.first {
-		footageAt = footageAt.Add(time.Duration(rec.first-rec.arm.first) * time.Millisecond)
+	if rec.arm.RequestID != "" && rec.arm.continued && first >= rec.arm.first {
+		footageAt = footageAt.Add(time.Duration(first-rec.arm.first) * time.Millisecond)
 	}
 	out := Recording{Ident: rec.ident, Channel: rec.channel, UTC: rec.utc, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),
 		SizeBytes: info.Size(), RequestID: rec.arm.RequestID, FootageAt: footageAt}
-	if rec.fps > 0 && rec.last >= rec.first {
+	if rec.fps > 0 && rec.last >= first {
 		// The last frame lasts one frame's time, as the file plays it.
-		out.FilmedMs = int64(rec.last-rec.first) + msPerSecond/int64(rec.fps)
+		out.FilmedMs = int64(rec.last-first) + msPerSecond/int64(rec.fps)
 	}
 	if done != nil {
 		done(out)
@@ -477,7 +479,7 @@ func (rec *recorder) write(in io.Writer, f heldFrame) error {
 			return nil
 		}
 		rec.waiting = false
-		rec.first = f.at
+		rec.first.Store(f.at)
 	}
 	if f.at > rec.last {
 		rec.last = f.at

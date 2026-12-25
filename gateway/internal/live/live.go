@@ -403,7 +403,7 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 			// Only the first live failure establishes the camera-clock origin. Every
 			// later part counts from the same beginning of this request.
 			if !arm.continued {
-				arm.first = w.rec.first
+				arm.first = w.rec.first.Load()
 				arm.continued = true
 			}
 			s.pending[key], s.pendingFrom[key] = arm, w
