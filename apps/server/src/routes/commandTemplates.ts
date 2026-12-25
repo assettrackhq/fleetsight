@@ -1,7 +1,6 @@
 // Saved commands for the console. The key guard in `may`/`signedIn` deliberately leaves this
 // surface unavailable to API keys, and no corresponding MCP write tool is registered.
 import {
-  COMMAND_ACTION,
   type CommandTemplateRun,
   commandTemplatePatch,
   commandTemplateRunBody,
@@ -11,7 +10,6 @@ import {
   templateResultsQuery,
 } from '@routly/contract';
 import { Hono } from 'hono';
-import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
 import {
   listTemplates,
@@ -20,6 +18,7 @@ import {
   runTemplate,
   saveTemplate,
   TemplateConflictError,
+  TemplatePermissionError,
   TemplateTargetLimitError,
   templateAnswer,
   templateResults,
@@ -151,14 +150,10 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
   const me = c.get('user')!;
-  const template = await readTemplate(c.req.param('id'));
-  if (!template) return c.json({ error: 'no such template' }, 404);
-  const action = COMMAND_ACTION[template.command];
-  if (!can(me.role, action)) return c.json({ error: `not allowed: ${action}` }, 403);
   try {
-    const submitted = await runTemplate(template.id, parsed.data, parsed.data.revision, me);
+    const submitted = await runTemplate(c.req.param('id'), parsed.data, parsed.data.revision, me);
     if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
-    const { run, audit } = submitted;
+    const { run, audit, template } = submitted;
     await audited(c, 'commands.template.run', run.id, {
       templateId: template.id,
       templateName: template.name,
@@ -188,6 +183,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   } catch (error) {
     if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
     if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
+    if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
     throw error;
   }
 });

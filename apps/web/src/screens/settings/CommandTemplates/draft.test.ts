@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { commandOf, emptyQuestion, paramsText, questionOf, validQuestion } from './draft';
+import {
+  chooseCommand,
+  commandOf,
+  emptyQuestion,
+  paramsText,
+  questionOf,
+  validQuestion,
+} from './draft';
 
 // A saved question is the command handler's exact vocabulary, not a free-form transport payload.
 describe('command template questions', () => {
@@ -45,6 +52,24 @@ describe('command template questions', () => {
         properties: { keys: [] },
       }),
     ).toBe(false);
+  });
+
+  it('makes the displayed output defaults a complete teltonika command', () => {
+    const chosen = chooseCommand(
+      { command: 'reboot', protocol: 'teltonika', profile: 'FMB tracker' },
+      'output.set',
+    );
+    expect(chosen).toEqual({
+      command: 'output.set',
+      protocol: 'teltonika',
+      profile: 'FMB tracker',
+      properties: { index: 1, on: true },
+    });
+    expect(commandOf(chosen)).toMatchObject({
+      success: true,
+      data: { name: 'output.set', properties: { index: 1, on: true } },
+    });
+    expect(validQuestion(chosen)).toBe(true);
   });
 
   it('preserves the fields read from a template into a subsequent edit', () => {

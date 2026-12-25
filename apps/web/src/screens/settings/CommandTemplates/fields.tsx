@@ -11,7 +11,7 @@ import { Select } from '@/components/ui/field/select';
 import { Input, Textarea } from '@/components/ui/field/text';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL } from '@/screens/unit/commands/meta';
-import { outputOf, type Question, textOf, valuesOf } from './draft';
+import { chooseCommand, outputOf, type Question, textOf, valuesOf } from './draft';
 
 /** The same six commands and typed parameters as a unit, never an arbitrary request payload. */
 export function CommandFields({
@@ -56,11 +56,7 @@ export function CommandFields({
         <Select
           value={question.command}
           onChange={(e) =>
-            change({
-              command: e.currentTarget.value as Question['command'],
-              profile: question.profile,
-              protocol: question.protocol,
-            })
+            change(chooseCommand(question, e.currentTarget.value as Question['command']))
           }
         >
           {COMMAND_NAMES.filter((name) =>
@@ -94,7 +90,9 @@ export function CommandFields({
               onChange={(e) => set({ index: Number(e.currentTarget.value), on: output.on })}
             >
               {Array.from({ length: OUTPUT_COUNT }, (_, i) => i + 1).map((index) => (
-                <option key={index}>{index}</option>
+                <option key={index} value={index}>
+                  {index}
+                </option>
               ))}
             </Select>
           </Row>

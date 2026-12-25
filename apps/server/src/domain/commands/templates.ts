@@ -3,7 +3,7 @@
 import type { SupportedProtocol, UnitCommandBody } from '@routly/contract';
 import { unitCommandBody } from '@routly/contract';
 import { and, count, desc, eq, ilike } from 'drizzle-orm';
-import { columns, db } from '../../db/client.js';
+import { columns, db, type Tx } from '../../db/client.js';
 import { commandTemplate } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { putInTrash, registerTrashKind } from '../trash/index.js';
@@ -16,9 +16,15 @@ registerTrashKind({
 });
 
 export class TemplateConflictError extends Error {}
+export class TemplatePermissionError extends Error {
+  constructor(action: string) {
+    super(`not allowed: ${action}`);
+  }
+}
 export class TemplateTargetLimitError extends Error {}
 export type TemplateRow = Omit<typeof commandTemplate.$inferSelect, 'orgId'>;
 export type Actor = { id: string; name: string };
+
 export type TemplateInput = {
   name: UnitCommandBody['name'];
   templateName: string;
@@ -48,6 +54,16 @@ export async function listTemplates(page: number, pageSize: number, q?: string) 
     db.select({ n: count() }).from(commandTemplate).where(filter),
   ]);
   return { templates, total: total?.n ?? 0, page, pageSize };
+}
+
+/// Read the current template while holding the run transaction's row lock.
+export async function lockedTemplate(tx: Tx, id: string): Promise<TemplateRow | null> {
+  const [row] = await tx
+    .select()
+    .from(commandTemplate)
+    .where(eq(commandTemplate.id, id))
+    .for('update');
+  return row ?? null;
 }
 
 export async function saveTemplate(input: TemplateInput, actor: Actor) {

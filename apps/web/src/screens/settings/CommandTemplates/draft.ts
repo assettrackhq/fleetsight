@@ -10,6 +10,12 @@ export const commandOf = (question: Question) =>
     ...(question.properties === undefined ? {} : { properties: question.properties }),
   });
 export const validQuestion = (question: Question) => commandOf(question).success;
+export const chooseCommand = (question: Question, command: Question['command']): Question => ({
+  command,
+  profile: question.profile,
+  protocol: question.protocol,
+  ...(command === 'output.set' ? { properties: { index: 1, on: true } } : {}),
+});
 export const emptyQuestion = (): Question => ({
   command: 'reboot',
   protocol: 'jt808',

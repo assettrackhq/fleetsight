@@ -1,17 +1,20 @@
 // Submit the immutable target snapshot first. Only compatible targets enter the existing command
 // queue; an incompatible target is an outcome in its own right and never stops the other units.
 import {
+  COMMAND_ACTION,
   COMMANDS_BY_PROTOCOL,
+  type CommandName,
   type CommandState,
   type DeviceProtocol,
+  type Role,
   type UnitCommandBody,
 } from '@routly/contract';
 import { count, desc, eq, inArray } from 'drizzle-orm';
+import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import type { Tx } from '../../db/client.js';
 import { db } from '../../db/client.js';
 import {
-  commandTemplate,
   commandTemplateRun,
   commandTemplateTarget,
   unitCommand,
@@ -23,7 +26,9 @@ import { newId } from '../../infra/id.js';
 import { enqueueCommand } from './queue.js';
 import {
   type Actor,
+  lockedTemplate,
   TemplateConflictError,
+  TemplatePermissionError,
   TemplateTargetLimitError,
   templateBody,
 } from './templates.js';
@@ -80,14 +85,13 @@ export async function runTemplate(
   templateId: string,
   target: Target,
   revision: number,
-  actor: Actor,
+  actor: Actor & { role: Role },
 ) {
   const prepared = await db.transaction(async (tx) => {
-    const [template] = await tx
-      .select()
-      .from(commandTemplate)
-      .where(eq(commandTemplate.id, templateId));
+    const template = await lockedTemplate(tx, templateId);
     if (!template) return { error: 'missing' as const };
+    const action = COMMAND_ACTION[template.command as CommandName];
+    if (!can(actor.role, action)) throw new TemplatePermissionError(action);
     if (template.revision !== revision) return { error: 'conflict' as const };
     const body = templateBody(template);
     const missing =
@@ -135,14 +139,14 @@ export async function runTemplate(
       };
     });
     if (targets.length) await tx.insert(commandTemplateTarget).values(targets);
-    return { data: { runId, body, targets } };
+    return { data: { runId, template, body, targets } };
   });
   if ('error' in prepared) {
     if (prepared.error === 'conflict')
       throw new TemplateConflictError('this template was changed; read its new revision');
     return null;
   }
-  const { body, targets } = prepared.data;
+  const { body, targets, template } = prepared.data;
   for (const row of targets.filter((one) => one.compatible)) {
     try {
       const sent = await enqueueCommand(row.unitId, body, actor, new Date(), row.id);
@@ -171,7 +175,7 @@ export async function runTemplate(
   }
   const audit = await completeTemplateRun(prepared.data.runId);
   const run = await templateRun(prepared.data.runId);
-  return run && audit ? { run, audit } : null;
+  return run && audit ? { run, audit, template, target } : null;
 }
 
 /** Audit covers every submitted target; the HTTP answer and console remain deliberately paged. */
