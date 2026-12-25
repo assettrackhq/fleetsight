@@ -93,6 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       outstanding = mine;
       await retryPending();
       const saved = await lastInstall();
+      if (!alive) return;
       setBase(saved);
       keep(null);
       setTrouble(null);

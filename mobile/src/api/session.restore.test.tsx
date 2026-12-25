@@ -28,6 +28,49 @@ afterEach(() => {
   delete process.env.EXPO_PUBLIC_ROUTLY_URL;
 });
 
+it('does not let a cancelled restore clear a newer cookie', async () => {
+  process.env.EXPO_PUBLIC_ROUTLY_URL = 'https://fleet.example.com';
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'person' })));
+  store.set.mockResolvedValue(undefined);
+  store.remove.mockResolvedValue(undefined);
+  const firstInstall = Promise.withResolvers<string | null>();
+  const installs: Array<Promise<string | null> | string | null> = [
+    firstInstall.promise,
+    'https://fleet.example.com',
+  ];
+  store.get.mockImplementation(async (key: string) => {
+    if (key === 'routly.install') return installs.shift() ?? firstInstall.promise;
+    if (key === 'routly.cookie') return 'session-secret';
+    return null;
+  });
+  let mounted: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      mounted = create(
+        <SessionProvider>
+          <Capture />
+        </SessionProvider>,
+      );
+    });
+    await act(async () => {
+      held?.retry();
+      await tick();
+    });
+    expect(held?.phase).toBe('in');
+    expect(held?.headers).toEqual({ Cookie: 'fs_session=session-secret' });
+    await act(async () => {
+      firstInstall.resolve('https://fleet.example.com');
+      await tick();
+    });
+    expect(held?.headers).toEqual({ Cookie: 'fs_session=session-secret' });
+    expect(held?.phase).toBe('in');
+  } finally {
+    await act(async () => {
+      mounted?.unmount();
+    });
+  }
+});
+
 it('keeps a failed session read visible and retries it before asking the install', async () => {
   process.env.EXPO_PUBLIC_ROUTLY_URL = 'https://fleet.example.com';
   const fetched = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'person' }));
