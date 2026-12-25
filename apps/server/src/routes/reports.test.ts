@@ -398,6 +398,117 @@ it('refuses every driver-field template to a viewer, even without explicit selec
   ]);
 });
 
+it('driver-scoped day reports keep the loader day, including interior health days', async () => {
+  await addVehicle('v-driver-day-event', 'Driver day event');
+  await addVehicle('v-driver-day-trip', 'Driver day trip');
+  await addVehicle('v-driver-day-health', 'Driver day health');
+  await db.insert(driver).values([
+    { id: 'driver-day-event', name: 'Event Driver', status: 'active' },
+    { id: 'driver-day-trip', name: 'Trip Driver', status: 'active' },
+    { id: 'driver-day-health', name: 'Health Driver', status: 'active' },
+  ]);
+  await db.insert(driverAssignment).values([
+    {
+      id: 'driver-day-event-assignment',
+      vehicleId: 'v-driver-day-event',
+      driverId: 'driver-day-event',
+      source: 'app',
+      beganAt: new Date('2026-05-04T22:00:00Z'),
+      endedAt: new Date('2026-05-04T23:00:00Z'),
+    },
+    {
+      id: 'driver-day-trip-assignment',
+      vehicleId: 'v-driver-day-trip',
+      driverId: 'driver-day-trip',
+      source: 'app',
+      beganAt: new Date('2026-05-09T22:00:00Z'),
+      endedAt: new Date('2026-05-10T02:00:00Z'),
+    },
+    {
+      id: 'driver-day-health-assignment',
+      vehicleId: 'v-driver-day-health',
+      driverId: 'driver-day-health',
+      source: 'app',
+      beganAt: new Date('2026-05-04T20:00:00Z'),
+      endedAt: new Date('2026-05-08T00:00:00Z'),
+    },
+  ]);
+  await addEvent('v-driver-day-event', 'cam-v-driver-day-event', '2026-05-04T22:30:00Z');
+  await addInterval(
+    'v-driver-day-trip',
+    'trip',
+    '2026-05-09T23:00:00Z',
+    '2026-05-10T01:00:00Z',
+    10,
+    50,
+  );
+  await addFix('cam-v-driver-day-health', '2026-05-04T22:30:00Z');
+  await addFix('cam-v-driver-day-health', '2026-05-06T22:30:00Z');
+  await addFix('cam-v-driver-day-health', '2026-05-06T23:30:00Z');
+
+  const kyiv = appFor({
+    ...owner,
+    id: 'u-driver-day-kyiv',
+    email: 'driver-day-kyiv@example.com',
+    timezone: 'Europe/Kyiv',
+  });
+  const eventBody = (driverIds?: string[]) => ({
+    spec: {
+      source: 'events',
+      groupBy: [{ field: 'day' }],
+      columns: ['day', 'events'],
+      metrics: [{ field: 'events', agg: 'sum' }],
+      dense: true,
+      ...(driverIds ? { driverIds } : {}),
+    },
+    from: '2026-05-05',
+    to: '2026-05-05',
+    unitIds: ['v-driver-day-event'],
+  });
+  expect((await run(eventBody(), kyiv)).rows).toEqual([{ day: '2026-05-05', events: 1 }]);
+  expect((await run(eventBody(['driver-day-event']), kyiv)).rows).toEqual([
+    { day: '2026-05-05', events: 1 },
+  ]);
+
+  const tripBody = (driverIds?: string[]) => ({
+    spec: {
+      source: 'trips',
+      groupBy: [{ field: 'day' }],
+      columns: ['day', 'durationMin'],
+      metrics: [{ field: 'durationMin', agg: 'sum' }],
+      ...(driverIds ? { driverIds } : {}),
+    },
+    from: '2026-05-10',
+    to: '2026-05-10',
+    unitIds: ['v-driver-day-trip'],
+  });
+  expect((await run(tripBody())).rows).toEqual([{ day: '2026-05-10', durationMin: 60 }]);
+  expect((await run(tripBody(['driver-day-trip']))).rows).toEqual([
+    { day: '2026-05-10', durationMin: 60 },
+  ]);
+
+  const healthBody = (driverIds?: string[]) => ({
+    spec: {
+      source: 'health',
+      groupBy: [{ field: 'day' }],
+      columns: ['day', 'onlineHours'],
+      metrics: [{ field: 'onlineHours', agg: 'sum' }],
+      dense: true,
+      ...(driverIds ? { driverIds } : {}),
+    },
+    from: '2026-05-05',
+    to: '2026-05-07',
+    unitIds: ['v-driver-day-health'],
+  });
+  const days = [
+    { day: '2026-05-05', onlineHours: 1 },
+    { day: '2026-05-06', onlineHours: 0 },
+    { day: '2026-05-07', onlineHours: 2 },
+  ];
+  expect((await run(healthBody(), kyiv)).rows).toEqual(days);
+  expect((await run(healthBody(['driver-day-health']), kyiv)).rows).toEqual(days);
+});
+
 it('reads rows kept before templates as the templates they ask, and leaves the rows as they were', async () => {
   const canned = {
     template: 'utilization',

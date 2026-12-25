@@ -201,8 +201,8 @@ function arm(unitId: string, channel: number) {
   keepRecording(unitId, channel, streaming, () => {
     const rec = runningFor(unitId);
     if (rec) {
-      stop(rec.key, true);
-      say(m.parts_receipt_recording_ended());
+      dropChannel(unitId, channel, true);
+      if (runningFor(unitId) === undefined) say(m.parts_receipt_recording_ended());
     }
   });
 }
@@ -247,11 +247,11 @@ function release(unitId: string, channel: number) {
 }
 
 /** A camera leaves the recording; the last one leaving ends it. */
-export function dropChannel(unitId: string, channel: number) {
+export function dropChannel(unitId: string, channel: number, byItself = false) {
   const rec = runningFor(unitId);
   if (!rec?.channels.includes(channel)) return;
   const channels = rec.channels.filter((n) => n !== channel);
-  if (channels.length === 0) return stop(rec.key);
+  if (channels.length === 0) return stop(rec.key, byItself);
   release(unitId, channel);
   set(rec.key, { channels });
 }

@@ -120,6 +120,23 @@ describe('a running recording', () => {
     ]);
   });
 
+  it('drops only the camera whose recorder has ended', async () => {
+    record(unit, [1, 2]);
+    await vi.advanceTimersByTimeAsync(0);
+    post.mockClear();
+    post.mockImplementation((path: string, body?: { channel?: number; stop?: boolean }) =>
+      Promise.resolve(
+        path === '/live/v7/record' && !body?.stop ? { recording: body?.channel === 1 } : {},
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    expect(runningFor('v7')?.channels).toEqual([1]);
+    expect(post).toHaveBeenCalledWith('/live/v7/record', { channel: 2, stop: true });
+    expect(post).not.toHaveBeenCalledWith('/live/v7/record', { channel: 1, stop: true });
+    expect(post).not.toHaveBeenCalledWith('/live/v7/recordings/r7/stop', {});
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it('frees the unit and its cameras when the server refuses the recording', async () => {
     post.mockImplementation((path: string) =>
       path === '/live/v7/recordings'
