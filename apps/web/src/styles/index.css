@@ -345,8 +345,8 @@
 .map-tile .maplibregl-ctrl-bottom-left {
   top: 0;
   bottom: auto;
-  left: 40px;
-  max-width: calc(100% - 40px);
+  left: 2.5rem;
+  max-width: calc(100% - 2.5rem);
   line-height: 1rem;
 }
 .maplibregl-marker,
