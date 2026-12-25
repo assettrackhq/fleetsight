@@ -103,7 +103,9 @@ it('tells the end of an outage that outlives several retention sweeps, then expi
   }
 });
 
-it('expires the original start when a sensor replay shortened its later end duration', async () => {
+it('expires the original start when a sensor replay shortened its later end duration', {
+  timeout: 20_000,
+}, async () => {
   const kept = (await readSettings()).retentionDays;
   await updateSettings({ retentionDays: 1 });
   try {
@@ -131,27 +133,31 @@ it('expires the original start when a sensor replay shortened its later end dura
       receivedAt: at(received).toISOString(),
       params: { 'position.valid': true, 'io.alarm': alarm },
     });
-    await ingestBatch({
-      gateway: 'test',
-      sentAt: at(2 * DAY + 5_000).toISOString(),
-      positions: Array.from({ length: 289 }, (_, hour) =>
-        report(hour * 10 * 60_000, 1, 2 * DAY + 5_000),
-      ),
-    });
+    for (let ms = 0; ms <= 2 * DAY; ms += 10 * 60_000) {
+      vi.setSystemTime(at(ms + 5_000));
+      await ingestBatch({
+        gateway: 'test',
+        sentAt: at(ms + 5_000).toISOString(),
+        positions: [report(ms, 1)],
+      });
+    }
     await sweep(at(2 * DAY));
+    vi.setSystemTime(at(2 * DAY + 30 * 60_000));
     await ingestBatch({
       gateway: 'test',
-      sentAt: at(2 * DAY + 5_000).toISOString(),
-      positions: [report(2 * DAY - 30 * 60_000, 1)],
+      sentAt: at(2 * DAY + 30 * 60_000).toISOString(),
+      positions: [report(2 * DAY - 29 * 60_000, 1, 2 * DAY + 30 * 60_000)],
     });
     expect((await pendingReplays(['sensor'])).has('sensor')).toBe(true);
     while ((await pendingReplays(['sensor'])).has('sensor')) await runReplays(at(3 * DAY));
 
+    vi.setSystemTime(at(2 * DAY + 3_600_000 + 5_000));
     await ingestBatch({
       gateway: 'test',
-      sentAt: at(2 * DAY + 3_600_000).toISOString(),
+      sentAt: at(2 * DAY + 3_600_000 + 5_000).toISOString(),
       positions: [report(2 * DAY + 3_600_000, 0)],
     });
+    await runSweeps(at(4 * DAY));
     const before = await db.select().from(alertFiring).where(eq(alertFiring.alertId, saved.id));
     expect(before.some((f) => f.edge === 'start' && f.at.getTime() === START)).toBe(true);
     expect(before.filter((f) => f.edge === 'end')).not.toEqual([]);
