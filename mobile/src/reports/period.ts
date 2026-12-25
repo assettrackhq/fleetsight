@@ -28,5 +28,6 @@ export function periodRange(
   zone?: string,
   today = dayStamp(0, zone),
 ): { from: string; to: string } {
-  return { from: shiftDay(today, -BACK[key]), to: today };
+  const from = shiftDay(today, -BACK[key]);
+  return { from, to: key === 'yesterday' ? from : today };
 }

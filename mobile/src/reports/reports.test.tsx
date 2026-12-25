@@ -182,7 +182,7 @@ describe('report request body and period', () => {
     });
     expect(periodRange('yesterday', 'Europe/Berlin', '2026-03-29')).toEqual({
       from: '2026-03-28',
-      to: '2026-03-29',
+      to: '2026-03-28',
     });
     expect(periodRange('week', 'Europe/Berlin', '2026-03-30')).toEqual({
       from: '2026-03-24',
