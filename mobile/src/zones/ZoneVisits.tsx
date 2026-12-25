@@ -6,6 +6,7 @@ import { usePoll, useWatching } from '@/api/hooks';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { VISITS_OVERLAP_NOTE, visitDurationMs, visitIsOpen } from '@/domain/zones';
+import { useDebounced } from '@/lib/debounced';
 import { dateTime, dayChoices, dayOf, duration, time } from '@/lib/format';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Button, Chips, Empty, Group, ListRow, Refusal, Row, Search } from '@/ui';
@@ -16,20 +17,26 @@ export function ZoneVisits({ zoneId }: { zoneId: string }) {
   const zone = readerTimezone ?? undefined;
   const [day, setDay] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const filter = `${day ?? ''}|${text}`;
+  // The field stays immediate; only the settled needle asks the install, so a name is one request.
+  const settled = useDebounced(text, LIMITS.searchPauseMs).trim();
+  const filter = `${day ?? ''}|${settled}`;
   const [at, setAt] = useState({ filter, page: 1 });
   const page = at.filter === filter ? at.page : 1;
   const setPage = (next: number) => setAt({ filter, page: next });
   const days = dayChoices(LIMITS.historyDays, zone);
-  const query = visitQuery({ page, pageSize: LIMITS.pageSize, day, zone, q: text });
+  const query = visitQuery({ page, pageSize: LIMITS.pageSize, day, zone, q: settled });
   const reading = usePoll('/v1/zones/{id}/visits', { params: { id: zoneId }, query });
-  // As with the zone itself, a pending or failed first answer for another id must not reuse the
-  // previous id's visits; a later poll failure over the same id may keep its last-known list.
+  // The route id and the settled query together identify the answer. While page two or a changed
+  // filter is pending or has failed, page one's rows are not that request's answer; only a later
+  // read of the same key may keep showing its last-known list.
+  const key = JSON.stringify({ id: zoneId, query });
   const committed = useRef<string | null>(null);
-  if (!reading.pending && reading.data && !reading.error) committed.current = zoneId;
+  if (!reading.pending && reading.data && !reading.error) committed.current = key;
   const data =
-    reading.pending || (reading.error && committed.current !== zoneId) ? null : reading.data;
-  const failure = reading.error ? readFailure(reading.error, reading.cause) : null;
+    reading.pending || (reading.error && committed.current !== key) ? null : reading.data;
+  // An error held from the previous request is not this request's refusal.
+  const failure =
+    !reading.pending && reading.error ? readFailure(reading.error, reading.cause) : null;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const watching = useWatching();
   const hasOpen = data?.visits.some(visitIsOpen) ?? false;

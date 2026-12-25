@@ -72,7 +72,9 @@ const bandAtZoom0 = (widthM: number, lat: number) =>
   (widthM * TILE_PX) / (EQUATOR_M * Math.cos(rad(lat)));
 
 /** Outlines, a feature each, coloured by `colour`; a line carries `band`, its width at zoom 0. */
-export function zoneOutlines(zones: Zone[]): GeoJSON.FeatureCollection {
+export function zoneOutlines(
+  zones: readonly Pick<Zone, 'id' | 'colour' | 'shape'>[],
+): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: zones.map(({ id, colour, shape }) => ({
@@ -94,7 +96,9 @@ export function zoneOutlines(zones: Zone[]): GeoJSON.FeatureCollection {
 }
 
 /** One point per zone, where its name is drawn. */
-export function zoneNames(zones: Zone[]): GeoJSON.FeatureCollection {
+export function zoneNames(
+  zones: readonly Pick<Zone, 'id' | 'name' | 'colour' | 'shape'>[],
+): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: zones.map(({ id, name, colour, shape }) => {

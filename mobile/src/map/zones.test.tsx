@@ -1,24 +1,31 @@
-import { forwardRef, type ReactNode, useEffect } from 'react';
+import { forwardRef, type ReactNode, useEffect, useImperativeHandle } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Zone } from '@/api/schema';
 import { ZoneMap } from './zones';
 
-const probe = vi.hoisted(() => ({ fail: true }));
+const probe = vi.hoisted(() => ({
+  fail: true,
+  heights: [] as number[],
+  commands: [] as string[],
+}));
 const FALLBACK_TEXT = 'The map is unavailable. The shape is still described below.';
 const MAP_MARKER = 'map-ready';
 
 vi.mock('@maplibre/maplibre-react-native', () => ({
   Map: ({
+    onDidFinishLoadingMap,
     onDidFailLoadingMap,
     children,
   }: {
+    onDidFinishLoadingMap?: (event: object) => void;
     onDidFailLoadingMap?: (event: object) => void;
     children?: ReactNode;
   }) => {
     useEffect(() => {
       if (probe.fail) onDidFailLoadingMap?.({});
-    }, [onDidFailLoadingMap]);
+      else onDidFinishLoadingMap?.({});
+    }, [onDidFinishLoadingMap, onDidFailLoadingMap]);
     return (
       <div>
         {MAP_MARKER}
@@ -26,7 +33,17 @@ vi.mock('@maplibre/maplibre-react-native', () => ({
       </div>
     );
   },
-  Camera: forwardRef(() => <div />),
+  Camera: forwardRef((_props, ref) => {
+    useImperativeHandle(
+      ref,
+      () => ({
+        easeTo: () => probe.commands.push('ease'),
+        fitBounds: () => probe.commands.push('fit'),
+      }),
+      [],
+    );
+    return <div />;
+  }),
   GeoJSONSource: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Layer: () => null,
 }));
@@ -36,11 +53,20 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('@/theme', () => ({
   LIFT: {},
+  GUTTER: 16,
+  RADIUS: { lg: 12 },
   SPACE: { md: 4, xl: 8, xxl: 12 },
   TOUCH: 44,
-  useTheme: () => ({ mode: 'light', c: { card: '#ffffff' } }),
+  useTheme: () => ({
+    mode: 'light',
+    c: { card: '#ffffff', accent: '#007aff', success: '#34c759', danger: '#ff3b30' },
+  }),
 }));
 vi.mock('@/ui', () => ({
+  Frame: ({ height, children }: { height: number; children?: ReactNode }) => {
+    probe.heights.push(height);
+    return <div data-frame-height={height}>{children}</div>;
+  },
   Glass: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Tap: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Icon: () => null,
@@ -63,27 +89,72 @@ const text = (widget: ReactTestRenderer) => JSON.stringify(widget.toJSON());
 
 beforeEach(() => {
   probe.fail = true;
+  probe.heights.length = 0;
+  probe.commands.length = 0;
 });
 
 describe('ZoneMap map unavailability', () => {
-  it('shows the caller text equivalent when the native map cannot load', async () => {
+  it('shows the caller text equivalent in the bounded section when the native map cannot load', async () => {
     let widget: ReactTestRenderer;
     await act(async () => {
       widget = create(<ZoneMap zone={zone} fallback={<span>{FALLBACK_TEXT}</span>} />);
     });
+    expect(probe.heights).toContain(230);
+    expect(text(widget!)).toContain('"data-frame-height":230');
     expect(text(widget!)).toContain('The map is unavailable. The shape is still described below.');
     expect(text(widget!)).not.toContain(MAP_MARKER);
     await act(async () => widget!.unmount());
   });
 
-  it('draws the map when loading succeeds and keeps the fallback out of view', async () => {
+  it('draws the map in the bounded section when loading succeeds and keeps the fallback out of view', async () => {
     probe.fail = false;
     let widget: ReactTestRenderer;
     await act(async () => {
       widget = create(<ZoneMap zone={zone} fallback={<span>{FALLBACK_TEXT}</span>} />);
     });
+    expect(probe.heights).toContain(230);
     expect(text(widget!)).toContain(MAP_MARKER);
     expect(text(widget!)).not.toContain('The map is unavailable');
+    await act(async () => widget!.unmount());
+  });
+});
+
+describe('ZoneMap camera ownership', () => {
+  it('frames the zone once and issues no new camera command for a re-render with the same geometry', async () => {
+    probe.fail = false;
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<ZoneMap zone={zone} fallback={<span>{FALLBACK_TEXT}</span>} />);
+    });
+    expect(probe.commands).toHaveLength(1);
+
+    // A poll answer with another count or a tick above the map replaces the zone object but not
+    // the drawn geometry: the camera stays where the reader left it.
+    await act(async () => {
+      widget!.update(
+        <ZoneMap zone={{ ...zone, unitsInside: 3 }} fallback={<span>{FALLBACK_TEXT}</span>} />,
+      );
+    });
+    await act(async () => {
+      widget!.update(
+        <ZoneMap
+          zone={{ ...zone, shape: { kind: 'circle', lat: 36.72, lon: -4.52, radiusM: 180 } }}
+          fallback={<span>{FALLBACK_TEXT}</span>}
+        />,
+      );
+    });
+    expect(probe.commands).toHaveLength(1);
+
+    // A genuinely moved shape does get one new fit.
+    await act(async () => {
+      widget!.update(
+        <ZoneMap
+          zone={{ ...zone, shape: { kind: 'circle', lat: 36.72, lon: -4.52, radiusM: 420 } }}
+          fallback={<span>{FALLBACK_TEXT}</span>}
+        />,
+      );
+    });
+    expect(probe.commands).toHaveLength(2);
     await act(async () => widget!.unmount());
   });
 });

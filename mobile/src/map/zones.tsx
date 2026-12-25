@@ -5,15 +5,18 @@ import { type ReactNode, useMemo } from 'react';
 import type { Zone } from '@/api/schema';
 import { zoneNames, zoneOutlines, zoneSeats } from '@/domain/zones';
 import { useTheme } from '@/theme';
+import { Frame as Bounded } from '@/ui';
 import { Frame } from './frame';
 import type { ZoneShapes } from './port';
+
+type DrawnZone = Pick<Zone, 'id' | 'name' | 'colour' | 'shape'>;
 
 /** The deepest zoom a band is scaled to; MapLibre interpolates its width between 0 and this. */
 const MAX_ZOOM = 24;
 /** Below this the names crowd the fleet's dots, so only the outlines are drawn. */
 const NAMES_ZOOM = 10;
 
-export function ZoneLayer({ zones }: { zones: Zone[] }) {
+export function ZoneLayer({ zones }: { zones: readonly DrawnZone[] }) {
   const { c } = useTheme();
   const outlines = useMemo<ZoneShapes>(() => zoneOutlines(zones), [zones]);
   const names = useMemo<ZoneShapes>(() => zoneNames(zones), [zones]);
@@ -84,15 +87,25 @@ export function ZoneMap({
   fallback?: ReactNode;
   height?: number;
 }) {
+  // The drawn geometry, not the polled object, owns the camera: an equal poll answer or a tick
+  // above this map must not hand it new seats and ease the camera away from where the reader panned.
+  const geometry = JSON.stringify(zone.shape);
+  const drawn = useMemo<DrawnZone>(
+    () => ({
+      id: zone.id,
+      name: zone.name,
+      colour: zone.colour,
+      shape: JSON.parse(geometry) as Zone['shape'],
+    }),
+    [geometry, zone.id, zone.name, zone.colour],
+  );
+  const seats = useMemo(() => zoneSeats(drawn), [drawn]);
+  const layers = useMemo(() => [drawn], [drawn]);
   return (
-    <Frame
-      seats={zoneSeats(zone)}
-      refit
-      fitLabel="Fit the zone"
-      fallback={fallback}
-      style={{ height }}
-    >
-      <ZoneLayer zones={[zone]} />
-    </Frame>
+    <Bounded height={height}>
+      <Frame seats={seats} refit fitLabel="Fit the zone" fallback={fallback}>
+        <ZoneLayer zones={layers} />
+      </Frame>
+    </Bounded>
   );
 }

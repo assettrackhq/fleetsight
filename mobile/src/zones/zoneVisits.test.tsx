@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { ZoneVisit, ZoneVisits as ZoneVisitAnswer } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
 import { dateTime, dayWindow, time } from '@/lib/format';
 import { ThemeProvider } from '@/theme';
 import { ZoneVisits } from './ZoneVisits';
@@ -145,7 +146,7 @@ describe('ZoneVisits live query', () => {
     };
     let respond: () => Promise<ZoneVisitAnswer> = pending;
     callMock.mockImplementation(() => respond());
-    let widget: ReactTestRenderer;
+    let widget: ReactTestRenderer | undefined;
     await act(async () => {
       widget = create(
         <ThemeProvider>
@@ -182,6 +183,11 @@ describe('ZoneVisits live query', () => {
     respond = () => Promise.resolve(answer);
     await act(async () => {
       probe.search[probe.search.length - 1]?.onChangeText(' Ada ');
+    });
+    // The typed field asks nothing until the pause; then one read for the settled needle.
+    expect(callMock).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.searchPauseMs);
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -213,8 +219,12 @@ describe('ZoneVisits live query', () => {
       to: window.to,
       q: 'Ada',
     });
+    // Page one's rows are not the pending page-two request's answer.
+    const pageTwoPending = JSON.stringify(widget?.toJSON());
+    expect(pageTwoPending).toContain('Asking the install for visits…');
+    expect(pageTwoPending).not.toContain('Ada unit');
     await act(async () => {
-      widget.unmount();
+      widget?.unmount();
     });
   });
 
@@ -341,6 +351,146 @@ describe('ZoneVisits live query', () => {
     expect(missingText).not.toContain('Ada unit');
     await act(async () => {
       widget?.unmount();
+    });
+  });
+
+  it('waits for the search pause and never asks the install for an intermediate needle', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    callMock.mockResolvedValue({ visits: [open], total: 2, page: 1, pageSize: 25 });
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(
+        <ThemeProvider>
+          <ZoneVisits zoneId="z1" />
+        </ThemeProvider>,
+      );
+    });
+    expect(callMock).toHaveBeenCalledTimes(1);
+    const field = () => probe.search.at(-1);
+    await act(async () => {
+      field()?.onChangeText('A');
+    });
+    expect(field()?.value).toBe('A');
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    await act(async () => {
+      field()?.onChangeText('Ad');
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    await act(async () => {
+      field()?.onChangeText('Ada');
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.searchPauseMs - 1);
+    });
+    expect(callMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(callMock).toHaveBeenCalledTimes(2);
+    expect(callMock.mock.calls.map((entry) => entry[3]?.query)).toEqual([
+      { page: '1', pageSize: '25' },
+      { page: '1', pageSize: '25', q: 'Ada' },
+    ]);
+    await act(async () => {
+      widget.unmount();
+    });
+  });
+
+  it('hides page one while page two or a changed filter is pending and keeps only a same-key answer', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const deferred = () => {
+      let resolve: (answer: ZoneVisitAnswer) => void = () => {};
+      let reject: (reason: Error) => void = () => {};
+      const promise = new Promise<ZoneVisitAnswer>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return {
+        promise,
+        resolve: (answer: ZoneVisitAnswer) => resolve(answer),
+        reject: (reason: Error) => reject(reason),
+      };
+    };
+    const pageOne = deferred();
+    let next = pageOne;
+    callMock.mockImplementation(() => next.promise);
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(
+        <ThemeProvider>
+          <ZoneVisits zoneId="z1" />
+        </ThemeProvider>,
+      );
+    });
+    await act(async () => {
+      pageOne.resolve({ visits: [open], total: 30, page: 1, pageSize: 25 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const rendered = () => JSON.stringify(widget.toJSON());
+    expect(rendered()).toContain('Ada unit');
+
+    const pageTwo = deferred();
+    next = pageTwo;
+    await act(async () => {
+      probe.buttons.find((button) => button.label === 'Next page')?.onPress?.();
+    });
+    expect(callMock.mock.calls.at(-1)?.[3].query).toMatchObject({ page: '2' });
+    expect(rendered()).toContain('Asking the install for visits…');
+    expect(rendered()).not.toContain('Ada unit');
+    await act(async () => {
+      pageTwo.resolve({
+        visits: [{ ...closed, unitId: 'u9', unitName: 'Page two unit' }],
+        total: 30,
+        page: 2,
+        pageSize: 25,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(rendered()).toContain('Page two unit');
+
+    // A later poll failure over the same settled request may keep its own last-known rows.
+    const failedPoll = deferred();
+    next = failedPoll;
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.pollMs);
+    });
+    await act(async () => {
+      failedPoll.reject(new ApiError(0, 'offline'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(rendered()).toContain('Page two unit');
+    expect(rendered()).toContain('The install could not be reached. Try again.');
+
+    // A changed filter is another request: its pending read must not show page two as current.
+    const changed = deferred();
+    next = changed;
+    await act(async () => {
+      const chip = probe.chips.find((entry) => entry.label === 'Day');
+      chip?.onChoose(chip?.choices[0]?.value ?? null);
+    });
+    expect(callMock.mock.calls.at(-1)?.[3].query).toMatchObject({ page: '1' });
+    expect(rendered()).toContain('Asking the install for visits…');
+    expect(rendered()).not.toContain('Page two unit');
+    expect(rendered()).not.toContain('The install could not be reached. Try again.');
+    await act(async () => {
+      changed.resolve({ visits: [], total: 0, page: 1, pageSize: 25 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(rendered()).toContain('No visits match this filter.');
+    await act(async () => {
+      widget.unmount();
     });
   });
 });
