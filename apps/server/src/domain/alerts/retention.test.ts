@@ -5,7 +5,9 @@ const { db } = await import('../../db/client.js');
 const { alert, alertFiring, telemetry, vehicle } = await import('../../db/schema.js');
 const { asc, eq } = await import('drizzle-orm');
 const { ingestBatch } = await import('../ingest/ingest.js');
-const { pendingReplays, requestReplay, runReplays } = await import('../../adapters/engine/index.js');
+const { pendingReplays, requestReplay, runReplays } = await import(
+  '../../adapters/engine/index.js'
+);
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { sweep } = await import('../../jobs/retention.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
@@ -150,10 +152,7 @@ it('expires the original start when a sensor replay shortened its later end dura
       sentAt: at(2 * DAY + 3_600_000).toISOString(),
       positions: [report(2 * DAY + 3_600_000, 0)],
     });
-    const before = await db
-      .select()
-      .from(alertFiring)
-      .where(eq(alertFiring.alertId, saved.id));
+    const before = await db.select().from(alertFiring).where(eq(alertFiring.alertId, saved.id));
     expect(before.some((f) => f.edge === 'start' && f.at.getTime() === START)).toBe(true);
     expect(before.filter((f) => f.edge === 'end')).not.toEqual([]);
     await sweep(at(40 * DAY));
