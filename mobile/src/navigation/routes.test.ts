@@ -58,6 +58,11 @@ describe('destination registry', () => {
       pathname: '/events',
       params: { units: 'unit-7,unit-8', review: 'in_review' },
     });
+    expect(to('reports')).toEqual({ pathname: '/more/reports' });
+    expect(to('report', { id: 'r1' })).toEqual({
+      pathname: '/more/report/[id]',
+      params: { id: 'r1' },
+    });
   });
 
   test('Back pops a pushed route and replaces a cold link with its owner', () => {
