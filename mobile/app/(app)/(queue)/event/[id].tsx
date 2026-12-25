@@ -1,7 +1,7 @@
 // The review keeps its evidence, related timeline and comments together. A refused edit leaves the
 // published card untouched; the returned event is the only review state this screen adopts.
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
@@ -94,6 +94,8 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
   const { can } = useAccess();
   const canWrite = can('card.write');
   const [held, setHeld] = useState<EventDetails>(card);
+  // Comments and focus reload through the parent; accepted writes still adopt their returned card.
+  useEffect(() => setHeld(card), [card]);
   const adopt = useCallback((answer: EventCard) => {
     setHeld((previous) => ({ ...previous, ...answer }));
   }, []);

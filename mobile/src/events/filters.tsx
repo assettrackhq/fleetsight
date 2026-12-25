@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
 import type { People, UnitGroups, Units } from '@/api/schema';
 import { CARD_ORDER, CARD_STATUS, LEVEL, LEVEL_ORDER } from '@/domain/meta';
@@ -108,7 +108,7 @@ export function EventFilterFields({
       <RowField
         label="Unit IDs"
         value={filterValues(filters.units ?? filters.unit).join(',')}
-        onChangeText={set('units')}
+        onChangeText={(units) => change({ ...filters, units, unit: undefined })}
         placeholder="Or select known units below"
       />
       <Many
@@ -207,8 +207,12 @@ export function EventFiltersSheet({
 } & FilterData) {
   const { c } = useTheme();
   const [draft, setDraft] = useState(filters);
+  const route = useRef({ open: visible, filters: JSON.stringify(filters) });
   useEffect(() => {
-    if (visible) setDraft(filters);
+    const incoming = JSON.stringify(filters);
+    // A poll creates an equal filters object; only an opening or changed route resets a draft.
+    if (visible && (!route.current.open || route.current.filters !== incoming)) setDraft(filters);
+    route.current = { open: visible, filters: incoming };
   }, [visible, filters]);
   const reset = () =>
     ask(

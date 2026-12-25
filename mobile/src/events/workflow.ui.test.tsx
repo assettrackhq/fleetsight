@@ -219,7 +219,7 @@ function card(changes: Partial<Event> = {}): EventDetails {
   };
 }
 let current = card();
-let reload = vi.fn();
+const reload = vi.fn();
 let renderer: ReactTestRenderer | undefined;
 const read = () => ({
   data: current,
@@ -256,7 +256,7 @@ beforeEach(() => {
     list.length = 0;
   probe.canWrite = true;
   current = card();
-  reload = vi.fn();
+  reload.mockReset();
   for (const mock of [probe.read, probe.send, probe.push, probe.ask]) mock.mockReset();
   probe.read.mockImplementation((path: string) =>
     path === '/v1/users' ? { ...read(), data: { users: [user] } } : read(),
@@ -368,6 +368,80 @@ describe('event workflow', () => {
       ),
     ).toBe(true);
     expect(probe.rows.find((row) => row.title === 'Assignee')?.onPress).toBeUndefined();
+  });
+
+  it('adopts a posted comment and another person’s review returned by reload', async () => {
+    await show();
+    await act(async () => {
+      probe.thread.at(-1)?.onDraft?.('Investigation ready');
+    });
+    const refreshed = card({
+      reviewStatus: 'action_needed',
+      assigneeId: 'someone-else',
+      comments: 2,
+    });
+    refreshed.thread = [
+      ...comments,
+      {
+        id: 'new-comment',
+        eventId: 'event-1',
+        kind: 'comment',
+        authorId: 'someone-else',
+        authorName: 'Second reviewer',
+        body: 'Another move and a reply',
+        at: '2026-12-25T11:00:00Z',
+      },
+    ];
+    probe.send.mockResolvedValue({ id: 'new-comment' });
+    reload.mockImplementation(() => {
+      current = refreshed;
+      renderer?.update(
+        <ThemeProvider>
+          <EventScreen />
+        </ThemeProvider>,
+      );
+    });
+    const thread = probe.thread.at(-1);
+    await act(async () => {
+      thread?.onPost?.();
+      await Promise.resolve();
+    });
+    expect(probe.send).toHaveBeenCalledOnce();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(reload).toHaveBeenCalledOnce();
+    expect(probe.thread.at(-1)?.draft).toBe('');
+    expect(probe.thread.at(-1)?.entries?.map((entry) => entry.id)).toEqual([
+      'status',
+      'new-comment',
+      'comment',
+    ]);
+    expect(chooseState()).toContain('Action needed');
+    expect(probe.rows.filter((row) => row.title === 'Assignee').at(-1)?.value).toBe('someone-else');
+  });
+
+  it('keeps a comment draft while a focus refresh replaces the published card', async () => {
+    await show();
+    await act(async () => {
+      probe.thread.at(-1)?.onDraft?.('Unsent investigation');
+    });
+    const refreshed = card({ outcome: 'Another reviewer’s outcome', reviewStatus: 'done' });
+    refreshed.thread = comments.slice(0, 1);
+    current = refreshed;
+    await act(async () => {
+      renderer?.update(
+        <ThemeProvider>
+          <EventScreen />
+        </ThemeProvider>,
+      );
+    });
+    expect(probe.thread.at(-1)?.draft).toBe('Unsent investigation');
+    expect(probe.fields.filter((field) => field.label === 'What came of it').at(-1)?.value).toBe(
+      'Another reviewer’s outcome',
+    );
+    expect(probe.thread.at(-1)?.entries?.map((entry) => entry.id)).toEqual(['comment']);
+    expect(chooseState()).toContain('Done');
   });
 
   it('links unit, trip, related event and retains the ready source clip', async () => {

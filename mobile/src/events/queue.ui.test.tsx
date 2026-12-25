@@ -246,6 +246,39 @@ describe('queue filters', () => {
     expect(query('/v1/events/counts')).toEqual({});
   });
 
+  it('preserves an open unchanged-route draft and replaces a singular unit link', async () => {
+    probe.search = { unit: 'u1' };
+    await show();
+    await opening();
+    await act(async () => {
+      probe.text
+        .filter((input) => input.label === 'Unit IDs')
+        .at(-1)
+        ?.onChangeText?.('u2');
+    });
+    await act(async () => {
+      probe.text
+        .filter((input) => input.label === 'Search')
+        .at(-1)
+        ?.onChangeText?.('yard');
+    });
+    await act(async () => {
+      renderer?.update(
+        <ThemeProvider>
+          <EventScreen />
+        </ThemeProvider>,
+      );
+    });
+    // No composer text is lost while a neutral/background refresh creates equivalent filters.
+    expect(probe.text.filter((input) => input.label === 'Unit IDs').at(-1)?.value).toBe('u2');
+    expect(probe.text.filter((input) => input.label === 'Search').at(-1)?.value).toBe('yard');
+    await apply();
+    // Apply, not typing in the sheet, is what publishes durable route state.
+    expect(probe.search).toMatchObject({ unit: undefined, units: ['u2'], q: 'yard' });
+    expect(query('/v1/events').unit).toBeUndefined();
+    expect(query('/v1/events')).toMatchObject({ units: 'u2', q: 'yard', review: 'new' });
+  });
+
   it('preserves authoritative counts and filters one exact event type', async () => {
     probe.search = { type: 'camera_status_heartbeat', units: ['u1'] };
     await show();
