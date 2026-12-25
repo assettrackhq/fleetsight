@@ -89,6 +89,8 @@ export async function updateTemplate(
   revision: number,
   actor: Actor,
 ) {
+  // Properties belong to the command, so parameters from the previous command never survive.
+  const properties = input.properties ?? (input.name === undefined ? undefined : {});
   const found = await db.transaction(async (tx) => {
     const [updated] = await tx
       .update(commandTemplate)
@@ -97,7 +99,7 @@ export async function updateTemplate(
         ...(input.profile === undefined ? {} : { profile: input.profile }),
         ...(input.name === undefined ? {} : { command: input.name }),
         ...(input.protocol === undefined ? {} : { protocol: input.protocol }),
-        ...(input.properties === undefined ? {} : { properties: input.properties }),
+        ...(properties === undefined ? {} : { properties }),
         ownerId: actor.id,
         ownerName: actor.name,
         revision: revision + 1,

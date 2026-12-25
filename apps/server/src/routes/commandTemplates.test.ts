@@ -444,6 +444,60 @@ it('checks revisions, snapshots missing hardware and keeps trashed run history',
   );
 });
 
+it('clears parameters when a command becomes parameterless and keeps supplied ones', async () => {
+  const made = await make('output.set', { index: 1, on: true });
+  const patched = await call('PATCH', `/v1/commands/templates/${made.id}`, cookies.owner, {
+    question: question('position.request', undefined, 'jt808'),
+    revision: 1,
+  });
+  expect(patched.status).toBe(200);
+  const changed = await patched.json();
+  expect(changed).toMatchObject({ command: 'position.request', revision: 2 });
+  expect(changed.properties).toEqual({});
+  const written = await db
+    .select()
+    .from(audit)
+    .where(and(eq(audit.action, 'commands.template.write'), eq(audit.target, made.id)));
+  const updateLog = written.find(
+    (row) => (row.detail as { template?: string }).template === 'updated',
+  );
+  const updateDetail = (updateLog?.detail ?? {}) as { command?: unknown; properties?: unknown };
+  expect(updateDetail).toMatchObject({ command: 'position.request' });
+  expect(updateDetail.properties).toEqual({});
+  const submitted = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
+    kind: 'unit',
+    unitId: 'jt',
+    revision: 2,
+  });
+  expect(submitted.status).toBe(201);
+  const run = commandTemplateRun.parse(await submitted.json());
+  expect(run.command).toBe('position.request');
+  expect(run.properties).toEqual({});
+  expect((await readRun(run.id)).properties).toEqual({});
+  const runLog = await db
+    .select()
+    .from(audit)
+    .where(and(eq(audit.action, 'commands.template.run'), eq(audit.target, run.id)));
+  const runDetail = (runLog[0]?.detail ?? {}) as { command?: unknown; properties?: unknown };
+  expect(runDetail).toMatchObject({ command: 'position.request' });
+  expect(runDetail.properties).toEqual({});
+  const keys = await call('PATCH', `/v1/commands/templates/${made.id}`, cookies.owner, {
+    question: question('config.get', { keys: ['ignition'] }, 'teltonika'),
+    revision: 2,
+  });
+  expect(keys.status).toBe(200);
+  expect((await keys.json()).properties).toEqual({ keys: ['ignition'] });
+  const output = await call('PATCH', `/v1/commands/templates/${made.id}`, cookies.owner, {
+    question: question('output.set', { index: 2, on: false }, 'teltonika'),
+    revision: 3,
+  });
+  expect(output.status).toBe(200);
+  expect(await output.json()).toMatchObject({
+    command: 'output.set',
+    properties: { index: 2, on: false },
+  });
+});
+
 it('refuses an oversized group and bounds an accepted submission, not its audit snapshot', async () => {
   await db.insert(vehicle).values(
     Array.from({ length: limits.commandTemplateGroup }, (_, index) => ({
