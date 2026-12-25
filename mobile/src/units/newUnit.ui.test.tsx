@@ -264,6 +264,32 @@ describe('new unit submission', () => {
     },
   );
 
+  it('keeps an untouched camera default unselected and marks an explicit no camera', async () => {
+    let widget: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<NewUnitScreen />);
+    });
+    expect(row('Camera channels')?.value).toBe('Default');
+    await act(async () => {
+      row('Camera channels')?.onPress?.();
+    });
+    const choices = probe.rows.filter(
+      (item) => item.title === 'No camera' || /^\d+$/.test(item.title ?? ''),
+    );
+    expect(choices).toHaveLength(17);
+    expect(choices.every((item) => item.value === undefined)).toBe(true);
+    await act(async () => {
+      row('No camera')?.onPress?.();
+    });
+    expect(row('Camera channels')?.value).toBe('No camera');
+    await act(async () => {
+      row('Camera channels')?.onPress?.();
+    });
+    expect(row('No camera')?.value).toBe('Current');
+    expect(row('3')?.value).toBeUndefined();
+    await act(async () => widget.unmount());
+  });
+
   it('sends an explicit no-camera count after picking it on Android', async () => {
     probe.send.mockResolvedValue({ id: 'unit-no-camera' });
     let widget: ReactTestRenderer;

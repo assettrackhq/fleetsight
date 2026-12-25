@@ -239,6 +239,7 @@ describe('newly added unit without a report', () => {
   it('reads as never reported and stays off the map until it has a position', () => {
     const fresh: Unit = {
       ...fixtureUnit(1),
+      id: 'secret-record-id',
       status: 'offline',
       position: { latitude: 0, longitude: 0, speed: 0, direction: 0, satellites: 0 },
       address: null,

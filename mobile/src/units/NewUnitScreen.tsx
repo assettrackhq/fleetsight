@@ -136,7 +136,7 @@ function NewUnitForm() {
       </Group>
       {picking ? (
         <CameraCountPicker
-          selected={draft.cameraChannels ?? null}
+          selected={draft.cameraChannels}
           onSelect={chooseChannels}
           onCancel={() => setPicking(false)}
         />

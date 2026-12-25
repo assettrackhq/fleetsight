@@ -8,7 +8,7 @@ export function CameraCountPicker({
   onSelect,
   onCancel,
 }: {
-  selected: number | null;
+  selected: number | null | undefined;
   onSelect: (count: number | null) => void;
   onCancel: () => void;
 }) {
