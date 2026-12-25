@@ -79,8 +79,7 @@ export function createReports<C = undefined, S extends string = string>(
     const byId = new Map(scope.units.map((unit) => [unit.id, attrsOf(unit)]));
     const selected = spec[DRIVER_SELECTION];
     const scoped =
-      selected !== undefined ||
-      (spec.filter ?? []).flatMap(leavesIn).some((one) => one.field.startsWith('driver'));
+      selected !== undefined || [...fieldsRead(spec)].some((field) => field.startsWith('driver'));
     const loaded = await load(scope, ctx);
     if (selected?.size === 0 || (scoped && !driverRows)) return [];
     const values = scoped && driverRows ? await driverRows(loaded, source, selected, ctx) : loaded;
