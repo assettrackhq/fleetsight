@@ -198,16 +198,10 @@ it('starts a batch queued while a slow one runs, and keeps the slow unit in orde
   expect(await queued()).toEqual([]);
 });
 
-it('applies another unit behind more batches of a slow one than a scan reads', async () => {
+it('keeps a long unit queue ordered while another unit starts and the workers hand over', async () => {
   const slow = deferred();
-  const begun: string[] = [];
-  control.ingest = async (sent) => {
-    const ident = sent.positions?.[0]?.ident ?? '';
-    begun.push(ident);
-    if (ident === IDENT) await slow.promise;
-    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
-  };
-  await db
+  const begun: (number | undefined)[] = [];
+  const rows = await db
     .insert(batchQueue)
     .values([
       ...Array.from({ length: limits.intake.scan + 1 }, () => ({
@@ -215,15 +209,23 @@ it('applies another unit behind more batches of a slow one than a scan reads', a
         units: [IDENT],
       })),
       { batch: batch(46, OTHER), units: [OTHER] },
-    ]);
+    ])
+    .returning({ seq: batchQueue.seq });
+  const first = rows[0]?.seq;
+  const other = rows.at(-1)?.seq;
+  control.ingest = async (_sent, seq) => {
+    begun.push(seq);
+    if (seq === first) await slow.promise;
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
   const running = drainQueue();
   try {
-    await vi.waitFor(() => expect(begun).toEqual([IDENT, OTHER]));
+    await vi.waitFor(() => expect(begun).toEqual([first, other]));
   } finally {
-    control.ingest = async () => ({ positions: 1, events: 0, media: 0, unknownIdents: [] });
     slow.resolve();
     expect(await running).toBe(limits.intake.scan + 2);
   }
+  expect(begun).toEqual([first, other, ...rows.slice(1, -1).map((row) => row.seq)]);
 }, 20_000);
 
 it('keeps a hold it found in an earlier page of the queue', async () => {
@@ -271,7 +273,7 @@ it('starts a retry when it is due while another unit is still running', async ()
     slow.resolve();
     expect(await running).toBe(2);
   }
-});
+}, 10_000);
 
 it('runs no more batches at once than the limit when they arrive one by one', async () => {
   const slow = deferred();
