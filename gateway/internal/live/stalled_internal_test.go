@@ -42,9 +42,9 @@ func TestStopInterruptsAStalledSinkWithoutWaitingForFeedWait(t *testing.T) {
 	// blocked in a pipe write whose deadline is feedWait away.
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		w.qmu.Lock()
-		queued := w.frames
-		w.qmu.Unlock()
+		w.seg.mu.Lock()
+		queued := len(w.seg.queue)
+		w.seg.mu.Unlock()
 		if queued >= queueBound {
 			break
 		}

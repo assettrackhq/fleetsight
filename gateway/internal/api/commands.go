@@ -202,11 +202,15 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, refusal{Error: err.Error(), Code: CodeNotFound, Ident: ident})
 		return
 	}
-	if err != nil {
+	writing := errors.Is(err, live.ErrStillWriting)
+	if err != nil && !writing {
 		fail(w, ident, err)
 		return
 	}
 	answer := map[string]any{"ident": ident, "channel": in.Channel, "recording": !in.Stop}
+	if writing {
+		answer["writing"] = true
+	}
 	if rec != nil {
 		answer["startedAt"] = rec.StartedAt
 		answer["endedAt"] = rec.EndedAt
