@@ -4,7 +4,6 @@
 import { useState } from 'react';
 import { can } from '@/access';
 import { useLoad, useSend, type Zone, type ZoneGroup, type Zones } from '@/api';
-import { FindBar } from '@/components/domain/FindBar';
 import { Layers, MapPin } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
 import { Card } from '@/components/ui/card';
@@ -14,7 +13,7 @@ import { type Column, DataTable } from '@/components/ui/table';
 import { useZoneGroups } from '@/domain/zoneGroups';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
-import { GroupPanel, Members } from '../groups';
+import { GroupFind, GroupPanel, Members } from '../groups';
 import { useMe } from '../Shell';
 import { kindName, ZoneName } from '../Zones/look';
 
@@ -132,19 +131,11 @@ export function ZoneGroupsPage() {
           />
         ) : (
           <div className="grid gap-3">
-            <FindBar
-              placeholder={m.objects_field_search_groups()}
-              chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
-              picks={[]}
+            <GroupFind
+              q={q}
               onText={(text) => set('q', text)}
-              {...(mayWrite
-                ? {
-                    create: {
-                      label: m.objects_button_new_group(),
-                      onSelect: () => setOpen({ id: null, zoneIds: [] }),
-                    },
-                  }
-                : {})}
+              mayWrite={mayWrite}
+              onCreate={() => setOpen({ id: null, zoneIds: [] })}
             />
             <Card className="overflow-hidden p-0">
               <DataTable

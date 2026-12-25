@@ -58,6 +58,7 @@ it('links each row to the page its target lives on', () => {
   expect(href('report.save', 'r1', { name: 'Idle' })).toBe('/reports/r1');
   expect(href('report.save', 'r1', { report: 'deleted' })).toBeNull();
   expect(href('agent.list_unit_events', 'u1')).toBe('/units/u1');
+  expect(href('driver-groups.restore', 'dg1')).toBe('/objects/drivers/groups?group=dg1');
 });
 
 it('keeps paging an export when the server caps the page below what was asked', async () => {
@@ -65,6 +66,17 @@ it('keeps paging an export when the server caps the page below what was asked', 
   get.mockImplementation(async () => ({ entries: [entry, entry], total: 4, pageSize: 2 }));
   await exportAudit(new URLSearchParams(), names);
   expect(save.mock.calls[0]?.[0]).toHaveLength(5);
+});
+
+it('names driver-group audit actions and targets', () => {
+  expect(actionLabel('driver-groups.create')).toBe('Driver group created');
+  expect(actionLabel('driver-groups.update')).toBe('Driver group changed');
+  expect(actionLabel('driver-groups.delete')).toBe('Driver group deleted');
+  expect(actionLabel('driver-groups.restore')).toBe('Driver group restored');
+  expect(targetLabel(row('driver-groups.update', 'abcdefg'), names)).toBe('Driver groups abcdefg');
+  expect(targetLabel(row('driver-groups.update', 'abcdefghi'), names)).toBe(
+    'Driver groups abcdef…',
+  );
 });
 
 it('has words for clock configurations, snapshots, retries and outcomes', () => {
