@@ -195,3 +195,113 @@ it.each(['speed', 'sensor'] as Kind[])('%s ends when another driver takes over',
     ['end', 70],
   ]);
 });
+
+it.each(['live', 'recompute'] as const)(
+  '%s handover evidence does not advance an unscoped alert on the same unit',
+  async (mode) => {
+    const id = `driver-handover-unscoped-${mode}`;
+    const { template, alertId: scopedId } = await setup(id, 'speed', true);
+    const unscoped = await saveAlert(
+      { ...template, units: { unitIds: [id], groupIds: [] } },
+      { id: null, name: 'Tester' },
+      undefined,
+      'operator',
+    );
+    if (!unscoped || 'error' in unscoped) throw new Error(JSON.stringify(unscoped));
+    const unscopedId = unscoped.id;
+    await db
+      .update(alert)
+      .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+      .where(eq(alert.id, unscopedId));
+    const expected = [
+      ['start', 70],
+      ['end', 70],
+    ];
+    // The next retained fix is beyond the handover; only driver evidence marks the boundary.
+    await db
+      .update(driverAssignment)
+      .set({ endedAt: at(71) })
+      .where(eq(driverAssignment.vehicleId, id));
+    vi.setSystemTime(at(210));
+    await ingestBatch({
+      gateway: 't',
+      sentAt: at(210).toISOString(),
+      positions: positions(id, 'speed', [1, 70, 72, 140]).map((position) => ({
+        ...position,
+        'position.speed': position.timestamp === at(70).toISOString() ? 100 : 50,
+      })),
+    });
+    expect(await storedFirings(scopedId)).toEqual(expected);
+    expect(await storedFirings(unscopedId)).toEqual(expected);
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, scopedId));
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, unscopedId));
+    if (mode === 'recompute') {
+      await recompute(id);
+      expect(await storedFirings(scopedId)).toEqual(expected);
+      expect(await storedFirings(unscopedId)).toEqual(expected);
+    }
+  },
+);
+
+it.each(['live', 'recompute'] as const)(
+  '%s handover does not start a newly incoming driver with outgoing telemetry',
+  async (mode) => {
+    const id = `driver-handover-incoming-${mode}`;
+    const { template, alertId: outgoingId } = await setup(id, 'speed', true);
+    await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
+    await db
+      .update(driverAssignment)
+      .set({ endedAt: at(71) })
+      .where(eq(driverAssignment.vehicleId, id));
+    await db.insert(driverAssignment).values({
+      id: `${id}-handover`,
+      vehicleId: id,
+      driverId: `${id}-next`,
+      source: 'app',
+      beganAt: at(71),
+      endedAt: at(300),
+    });
+    const incoming = await saveAlert(
+      { ...template, units: { unitIds: [id], groupIds: [], driverIds: [`${id}-next`] } },
+      { id: null, name: 'Tester' },
+      undefined,
+      'operator',
+    );
+    if (!incoming || 'error' in incoming) throw new Error(JSON.stringify(incoming));
+    await db
+      .update(alert)
+      .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+      .where(eq(alert.id, incoming.id));
+    vi.setSystemTime(at(210));
+    await ingestBatch({
+      gateway: 't',
+      sentAt: at(210).toISOString(),
+      positions: positions(id, 'speed', [1, 70, 72, 100, 140]).map((position) => ({
+        ...position,
+        'position.speed':
+          position.timestamp === at(70).toISOString() ||
+          position.timestamp === at(100).toISOString()
+            ? 100
+            : 50,
+      })),
+    });
+    const expected = [
+      ['start', 70],
+      ['end', 70],
+    ];
+    expect(await storedFirings(outgoingId)).toEqual(expected);
+    expect(await storedFirings(incoming.id)).toEqual([
+      ['start', 100],
+      ['end', 100],
+    ]);
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, outgoingId));
+    if (mode === 'recompute') {
+      await recompute(id);
+      expect(await storedFirings(outgoingId)).toEqual(expected);
+      expect(await storedFirings(incoming.id)).toEqual([
+        ['start', 100],
+        ['end', 100],
+      ]);
+    }
+  },
+);
