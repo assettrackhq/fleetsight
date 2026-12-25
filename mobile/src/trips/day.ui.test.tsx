@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dayWindow } from '@/lib/readerTime';
+import { dayLabel, dayOf, dayWindow } from '@/lib/readerTime';
 import Track from '../../app/(app)/(fleet)/unit/[id]/track';
 import { TRIP } from './fixtures';
 
@@ -22,7 +22,11 @@ const probe = vi.hoisted(() => ({
   rows: [] as Row[],
   maps: [] as Array<{ points: unknown[] }>,
   keyed: {} as Record<string, Record<string, Reading>>,
-  chips: [] as Array<{ chosen: string | null; onChoose: (value: string | null) => void }>,
+  chips: [] as Array<{
+    chosen: string | null;
+    onChoose: (value: string | null) => void;
+    choices: unknown[];
+  }>,
   push: vi.fn(),
   setParams: vi.fn(),
 }));
@@ -153,6 +157,44 @@ describe('trip day navigation and states', () => {
     expect(page).toContain('Track is offline');
     expect(page).toContain('42 km · 6 min idling');
     expect(page).not.toContain('It did not move on this day.');
+  });
+
+  it('retains an event-linked day outside history through the real Track selection', async () => {
+    const begin = '2026-02-28T23:45:00.000Z';
+    probe.day = dayOf(new Date(begin), 'Europe/Berlin');
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, begin }] });
+    let screen!: ReactTestRenderer;
+    await act(async () => {
+      screen = create(<Track />);
+    });
+    expect(probe.day).toBe('2026-03-01');
+    expect(probe.chips.at(-1)?.chosen).toBe(probe.day);
+    expect(probe.chips.at(-1)?.choices).toContainEqual({
+      value: probe.day,
+      label: dayLabel(probe.day, 'Europe/Berlin'),
+    });
+    expect(probe.setParams).not.toHaveBeenCalled();
+    expect(probe.loads.filter((entry) => entry.path === TRIPS).at(-1)?.options).toEqual({
+      params: { id: 'unit-1' },
+      query: { day: probe.day },
+      resetOnKeyChange: true,
+    });
+    expect(probe.loads.filter((entry) => entry.path === TRACK).at(-1)?.options).toEqual({
+      params: { id: 'unit-1' },
+      query: dayWindow(probe.day, 'Europe/Berlin'),
+      resetOnKeyChange: true,
+    });
+    await act(async () => probe.rows.at(-1)?.onPress?.());
+    expect(probe.push).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/unit/[id]/trip',
+      params: { id: 'unit-1', day: probe.day, begin },
+    });
+    await act(async () => {
+      probe.day = '2026-03-29';
+      screen.update(<Track />);
+    });
+    expect(probe.chips.at(-1)?.chosen).toBe('2026-03-29');
+    await act(async () => screen.unmount());
   });
 
   it('does not show a successful day after its selected successor fails to load', async () => {
