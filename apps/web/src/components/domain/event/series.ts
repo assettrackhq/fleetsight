@@ -46,9 +46,11 @@ export function trackOf(
   span: Span,
 ): Fix[] {
   if (!series)
-    return (rows ?? [])
-      .filter((row) => row.params['position.valid'] === true && within(row.timestamp, span))
-      .map((row) => ({ at: row.timestamp, position: row.position }));
+    return (rows ?? []).flatMap((row) =>
+      row.position && row.params['position.valid'] === true && within(row.timestamp, span)
+        ? [{ at: row.timestamp, position: row.position }]
+        : [],
+    );
   return series.points.filter((p) => within(p.at, span)).flatMap(fixOfPoint);
 }
 

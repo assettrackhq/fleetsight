@@ -336,7 +336,7 @@ func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arri
 			s.position(ln, pos, f)
 		} else {
 			if st.Ignition != nil {
-				ln.addParam("engine.ignition.status", *st.Ignition)
+				ln.addParam(decode.N9MEngineIgnition, *st.Ignition)
 			}
 			ln.mergeParams(s.opts.Decoder.N9MInputs(st.Inputs))
 		}
@@ -369,14 +369,16 @@ func (s *Server) messageLocked(ln *link, typ n9m.FrameType, payload []byte, arri
 		}
 		last := ln.last
 		last.Ident = ln.ident
+		params := s.opts.Decoder.N9MAlarmParams(a)
 		if e, ok := s.opts.Decoder.N9MAlarm(last, a); ok {
+			e.Detail = params
 			s.opts.Sink.Event(e)
 			s.door.Count(ln, ln.ident, 0, 1)
 		} else if !s.opts.Decoder.N9MAlarmKnown(a) && a.Start {
 			s.opts.Raw.Note("alarm", ln.ident, uint32(a.Type)<<16|uint32(a.CmdType), m.Raw())
 		}
 		pos := s.opts.Decoder.N9MAlarmPosition(ln.ident, ln.lastFix, a)
-		for k, v := range s.opts.Decoder.N9MAlarmParams(a) {
+		for k, v := range params {
 			pos.Params[k] = v
 		}
 		if ln.satellites != nil {

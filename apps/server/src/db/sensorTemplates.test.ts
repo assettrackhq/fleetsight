@@ -152,7 +152,7 @@ const N9M = [
   ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
   ['Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug', null],
   ['GPS failure', 'customDigital', 'gnss.failure.alarm', '', 'power', null],
-  ['Power off', 'customDigital', 'shutdown.alarm ?? false', '', 'power', null],
+  ['Power off', 'customDigital', 'if(shutdown.alarm, 1, shutdown.alarm)', '', 'power', null],
   ['Video loss', 'customDigital', 'video.loss.alarm', '', 'power', null],
   ['Camera covered', 'customDigital', 'video.blind.alarm', '', 'power', null],
   ['Low voltage', 'customDigital', 'low.voltage.alarm', '', 'power', null],

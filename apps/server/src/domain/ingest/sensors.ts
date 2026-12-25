@@ -6,6 +6,7 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { paramKeys, vehicle } from '../../db/schema.js';
 import { compileSet, draftOf, midHistory, readingOf, sensorsOf } from '../sensors/index.js';
+import { usesCaptured } from './capturedInputs.js';
 import { carriedBy } from './carried.js';
 import {
   answered,
@@ -19,6 +20,7 @@ import {
   type Walk,
   walkBack,
 } from './lookBack.js';
+import { momentReader } from './momentPages.js';
 import { replayForward } from './replay.js';
 import { evaluateSpan } from './seed.js';
 
@@ -31,6 +33,17 @@ export async function identOf(id: string): Promise<string | null> {
 }
 
 /** Every parameter name the unit's camera has sent, sorted: the union of its key sets. */
+export async function unitSource(id: string) {
+  return (
+    (
+      await db
+        .select({ ident: vehicle.ident, protocol: vehicle.protocol })
+        .from(vehicle)
+        .where(eq(vehicle.id, id))
+    )[0] ?? null
+  );
+}
+
 export async function parametersOf(id: string): Promise<string[]> {
   const ident = await identOf(id);
   if (!ident) return [];
@@ -44,7 +57,7 @@ export async function parametersOf(id: string): Promise<string[]> {
 /** `null` when the unit does not exist; no message yet is an empty list. */
 export async function latestReadings(id: string): Promise<Sensor[] | null> {
   const units = await db
-    .select({ id: vehicle.id, ident: vehicle.ident })
+    .select({ id: vehicle.id, ident: vehicle.ident, protocol: vehicle.protocol })
     .from(vehicle)
     .where(eq(vehicle.id, id));
   if (units.length === 0) return null;
@@ -68,7 +81,7 @@ export async function fleetReadings(
   const pageSize = limits.sensors.units;
   const where = ids ? inArray(vehicle.id, ids) : undefined;
   const units = await db
-    .select({ id: vehicle.id, ident: vehicle.ident })
+    .select({ id: vehicle.id, ident: vehicle.ident, protocol: vehicle.protocol })
     .from(vehicle)
     .where(where)
     .orderBy(asc(vehicle.name), asc(vehicle.id))
@@ -92,13 +105,14 @@ export async function fleetReadings(
  * whose newest value reads back past its page through `prev()` is replayed from the first message.
  */
 export async function readingsOf(
-  units: { id: string; ident: string }[],
-  read: PageReader = readPage,
+  units: { id: string; ident: string; protocol?: string | null }[],
+  reader?: PageReader,
 ): Promise<Map<string, Sensor[]>> {
+  const telemetryRead = reader ?? readPage;
   const out = new Map<string, Sensor[]>();
   if (units.length === 0) return out;
   const size = limits.sensors.latestPage;
-  const first = await read(
+  let first = await telemetryRead(
     units.map((u) => ({ ident: u.ident, before: null })),
     size,
   );
@@ -109,7 +123,7 @@ export async function readingsOf(
     const all = defs.get(u.id) ?? [];
     const shown = all.filter((d) => d.shown);
     const set = compileSet(all);
-    if (!first.get(u.ident)?.length) out.set(u.id, []);
+    if (!first.get(u.ident)?.length && (u.protocol !== 'n9m' || 'error' in set)) out.set(u.id, []);
     // A stored set that does not compile cannot come through the API; every sensor reads N/A.
     else if ('error' in set)
       out.set(
@@ -119,6 +133,7 @@ export async function readingsOf(
     else {
       const walk = {
         ident: u.ident,
+        captured: u.protocol === 'n9m' && usesCaptured(set),
         set,
         open: shown,
         blocked: [],
@@ -134,6 +149,16 @@ export async function readingsOf(
       walks.push({ id: u.id, shown, walk });
     }
   }
+  const captured = new Set(walks.filter((w) => w.walk.captured).map((w) => w.walk.ident));
+  const read = momentReader(telemetryRead);
+  // Definitions decide whether evidence belongs in the first page, without reading telemetry twice.
+  if (captured.size > 0)
+    first = await momentReader(async (asked) =>
+      Promise.resolve(new Map(asked.map((u) => [u.ident, first.get(u.ident) ?? []]))),
+    )(
+      units.map((u) => ({ ident: u.ident, before: null, captured: captured.has(u.ident) })),
+      size,
+    );
   await evaluatePages(
     walks.map((w) => w.walk),
     first,
@@ -172,7 +197,13 @@ export async function readingsOf(
         };
       w.done = answered(w);
     }
-    await walkBack(open, read);
+    await walkBack(open, (asked, count, fixed) =>
+      read(
+        asked.map((u) => ({ ...u, captured: captured.has(u.ident) })),
+        count,
+        fixed,
+      ),
+    );
   }
   await replayForward(walks.map((w) => w.walk));
 
@@ -193,8 +224,9 @@ export async function previewSensor(
   vehicleId: string,
   body: unknown,
 ): Promise<SensorPreview | { error: string } | null> {
-  const ident = await identOf(vehicleId);
-  if (!ident) return null;
+  const unit = await unitSource(vehicleId);
+  if (!unit) return null;
+  const { ident, protocol } = unit;
   // The body is a sensor's and the id of the one it replaces; the sensor's part admits no other field.
   const { id: named, ...fields } = (body ?? {}) as { id?: unknown };
   const draft = draftOf(fields);
@@ -209,8 +241,12 @@ export async function previewSensor(
       []),
   ];
   rows.reverse();
-  const [inputs = []] = await inputsFor([{ ident, set, rows }]);
-  const values = await evaluateSpan(ident, set, inputs);
+  const [inputs = []] = await inputsFor([
+    { ident, set, rows, captured: protocol === 'n9m' && usesCaptured(set) },
+  ]);
+  const values = await evaluateSpan(ident, set, inputs, {
+    captured: protocol === 'n9m' && usesCaptured(set),
+  });
   return {
     points: inputs.map((m, i) => {
       const value = values[i]?.get(def.id) ?? null;

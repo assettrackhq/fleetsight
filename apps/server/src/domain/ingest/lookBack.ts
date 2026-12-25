@@ -10,31 +10,42 @@ import { paramKeys, telemetry } from '../../db/schema.js';
 import {
   type CompiledSet,
   type EvalState,
-  evaluateAlong,
   evaluateFrom,
   historyStart,
-  type Input,
   midHistory,
   readingOf,
 } from '../sensors/index.js';
-import { FIXED, inputsOf, type MessageRow, OVERLAY } from './along.js';
+import {
+  type DerivedInput,
+  inputsOf,
+  type MessageRow,
+  type Moment,
+  type MomentBound,
+  momentAt,
+  momentCursor,
+  OVERLAY,
+} from './along.js';
+import { capturedInputs } from './capturedInputs.js';
+import { fromFixOnly } from './fixedOnly.js';
 import { paramsAlongMany } from './paramsRead.js';
+
+export { fromFixOnly, needs, nullBare, readsNoPrev } from './fixedOnly.js';
 
 /**
  * Per ident, its newest `size` messages older than `before` (all when null), newest first; with
  * `fixed`, only messages with a fix.
  */
 export type PageReader = (
-  units: { ident: string; before: Date | null }[],
+  units: { ident: string; before: MomentBound | null; captured?: boolean }[],
   size: number,
   fixed?: boolean,
-) => Promise<Map<string, MessageRow[]>>;
+) => Promise<Map<string, Moment[]>>;
 
 /// One statement for every unit: a lateral walk along the primary key (ident, at) per unit, then
 /// the key set of each row found by param_keys' primary key. Backward it answers newest first,
 /// forward oldest first. With `fixed` the walk is along `telemetry_fixed` instead.
 export async function readRows(
-  units: { ident: string; bound: Date | null }[],
+  units: { ident: string; bound: Date | null; inclusive?: boolean }[],
   size: number,
   forward: boolean,
   fixed = false,
@@ -44,11 +55,16 @@ export async function readRows(
     .select({
       ident: sql<string>`u.ident`.as('asked_ident'),
       bound: sql<string>`u.bound`.as('asked_bound'),
+      inclusive: sql<boolean>`u.inclusive`.as('asked_inclusive'),
     })
     .from(
       sql`jsonb_to_recordset(${JSON.stringify(
-        units.map((u) => ({ ident: u.ident, bound: u.bound?.toISOString() ?? open })),
-      )}::jsonb) as u(ident text, bound timestamptz)`,
+        units.map((u) => ({
+          ident: u.ident,
+          bound: u.bound?.toISOString() ?? open,
+          inclusive: u.inclusive === true,
+        })),
+      )}::jsonb) as u(ident text, bound timestamptz, inclusive boolean)`,
     )
     .as('asked');
   const page = db
@@ -61,7 +77,9 @@ export async function readRows(
         // A bare comparison ('infinity' for the first page), which the plan takes into the index
         // condition; an OR or a coalesce here stayed a filter, and each page would scan past every
         // row of the pages before it again.
-        forward ? sql`${telemetry.at} > ${asked.bound}` : sql`${telemetry.at} < ${asked.bound}`,
+        forward
+          ? sql`${telemetry.at} > ${asked.bound}`
+          : sql`(${telemetry.at} < ${asked.bound} or (${asked.inclusive} and ${telemetry.at} = ${asked.bound}))`,
       ),
     )
     .orderBy(forward ? asc(telemetry.at) : desc(telemetry.at))
@@ -85,7 +103,7 @@ export async function readRows(
 
 export const readPage: PageReader = (units, size, fixed = false) =>
   readRows(
-    units.map((u) => ({ ident: u.ident, bound: u.before })),
+    units.map((u) => ({ ident: u.ident, bound: momentAt(u.before) })),
     size,
     false,
     fixed,
@@ -94,28 +112,60 @@ export const readPage: PageReader = (units, size, fixed = false) =>
 /// Each page's rows, oldest first, as the set reads them: the parameters beyond the columns cost
 /// nothing when no formula reads one.
 export async function inputsFor(
-  pages: { ident: string; set: CompiledSet; rows: MessageRow[] }[],
-): Promise<Input[][]> {
+  pages: {
+    ident: string;
+    set: CompiledSet;
+    rows: Moment[];
+    captured?: boolean;
+    merged?: boolean;
+  }[],
+): Promise<DerivedInput[][]> {
   const keys = [...new Set(pages.flatMap((p) => p.set.parameters))].filter(
     (k) => !OVERLAY.includes(k),
   );
-  const params = await paramsAlongMany(
-    pages.map((p) => ({ ident: p.ident, times: p.rows.map((r) => r.at) })),
-    keys,
-  );
-  return pages.map((p, i) => inputsOf(p.rows, params[i] ?? []));
+  const [params, captured] = await Promise.all([
+    paramsAlongMany(
+      pages.map((p) => ({
+        ident: p.ident,
+        times: p.rows.filter((r) => !('captured' in r)).map((r) => r.at),
+      })),
+      keys,
+    ),
+    capturedInputs(
+      pages
+        .filter((p) => p.captured === true && p.merged !== true)
+        .flatMap((p) => {
+          const first = p.rows[0]?.at;
+          const last = p.rows.at(-1)?.at;
+          return first && last && p.captured
+            ? [{ ident: p.ident, from: first, to: last, keys: p.set.parameters, forward: true }]
+            : [];
+        }),
+    ),
+  ]);
+  return pages.map((p, i) => {
+    const present = new Set(p.rows.flatMap((r) => ('captured' in r ? [r.id] : [])));
+    // A merged page is already bounded exactly. Only telemetry-only pages need event evidence
+    // fetched over their time window; evaluating a merged page's siblings twice would advance
+    // prev() twice when a cursor reaches them on a later page.
+    const extra = (captured.get(p.ident) ?? []).filter((e) => !present.has(e.id));
+    const teleParams = p.rows.filter((r) => !('captured' in r)).map((_, j) => params[i]?.[j] ?? {});
+    return inputsOf(p.rows, teleParams, extra);
+  });
 }
 
 /** One unit's look-back: what it found so far and where the next page starts. */
 export interface Walk {
   ident: string;
+  /** Event evidence is demand-driven: N9M provenance and a compiled field must both ask for it. */
+  captured: boolean;
   set: CompiledSet;
   /** Shown sensors without a value yet. */
   open: SensorDef[];
   /** Shown sensors whose newest value read past the page it was in (`prev()` across the edge). */
   blocked: SensorDef[];
   found: Map<string, Sensor>;
-  before: Date | null;
+  before: MomentBound | null;
   done: boolean;
   /** What the blocked values read from before their page (`s:<id>`, `p:<name>`). */
   needs: Set<string>;
@@ -169,12 +219,18 @@ export const answered = (w: Walk) =>
  */
 export async function evaluatePages(
   walks: Walk[],
-  pages: Map<string, MessageRow[]>,
+  pages: Map<string, Moment[]>,
   size: number,
 ): Promise<void> {
   const pageRows = walks.map((w) => [...(pages.get(w.ident) ?? [])].reverse());
   const inputs = await inputsFor(
-    walks.map((w, i) => ({ ident: w.ident, set: w.set, rows: pageRows[i] ?? [] })),
+    walks.map((w, i) => ({
+      ident: w.ident,
+      set: w.set,
+      rows: pageRows[i] ?? [],
+      captured: w.captured,
+      merged: w.captured,
+    })),
   );
   walks.forEach((w, i) => {
     const rows = pageRows[i] ?? [];
@@ -209,7 +265,7 @@ export async function evaluatePages(
       // the replay starts at the first message instead.
       if (!full && !seeded(w)) w.fromFirst = true;
     }
-    w.before = rows[0]?.at ?? null;
+    w.before = rows[0] ? momentCursor(rows[0]) : null;
     w.done = !full || answered(w);
   });
 }
@@ -229,8 +285,10 @@ export async function walkBack(walks: Walk[], read: PageReader): Promise<void> {
       w.fixedOnly ||= free && w.open.every((d) => fromFixOnly(w.set, d));
       // Keyed rows are all newer than legacy ones and give these sensors nothing: skip them.
       const l = w.legacy;
-      if (l && free && w.open.every((d) => l.keyless.has(d.id)))
-        if (w.before === null || w.before > l.above) w.before = l.above;
+      if (l && free && w.open.every((d) => l.keyless.has(d.id))) {
+        const before = momentAt(w.before);
+        if (before === null || before > l.above) w.before = l.above;
+      }
     }
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
     for (const fixed of [false, true])
@@ -253,51 +311,4 @@ export function inGroups<T>(list: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += per) out.push(list.slice(i, i + per));
   return out;
-}
-
-/** Every parameter a sensor's value can come from: its formula's, and those of what it reads. */
-export function needs(set: CompiledSet, def: SensorDef, seen = new Set<string>()): string[] {
-  if (seen.has(def.id)) return [];
-  seen.add(def.id);
-  const refs = set.formulas.get(def.id)?.references;
-  const read = [...(refs?.sensors ?? []), ...(refs?.previous ?? [])]
-    .map((n) => set.byName.get(n.toLowerCase()))
-    .concat(def.validator ? [set.byId.get(def.validator.sensorId)] : []);
-  return [...(refs?.parameters ?? []), ...read.flatMap((d) => (d ? needs(set, d, seen) : []))];
-}
-
-/**
- * A sensor whose every parameter comes from a fix, that reads no earlier message, and that is null
- * when none of its parameters is carried: every message without a fix gives it null, so skipping
- * them to the newest message with one finds the same value.
- */
-export function fromFixOnly(set: CompiledSet, def: SensorDef): boolean {
-  const p = needs(set, def);
-  if (p.length === 0 || !p.every((k) => FIXED.includes(k))) return false;
-  return readsNoPrev(set, def) && nullBare(set, def);
-}
-
-/** Whether the sensor, and every sensor it reads, reads no earlier message. */
-export function readsNoPrev(set: CompiledSet, def: SensorDef): boolean {
-  const seen = new Set<string>();
-  const stack = [def];
-  for (let d = stack.pop(); d; d = stack.pop()) {
-    if (seen.has(d.id)) continue;
-    seen.add(d.id);
-    const f = set.formulas.get(d.id);
-    if (!f || f.references.previous.length > 0 || /\bprev\s*\(/.test(f.source)) return false;
-    for (const n of f.references.sensors) {
-      const r = set.byName.get(n.toLowerCase());
-      if (r) stack.push(r);
-    }
-    const v = d.validator ? set.byId.get(d.validator.sensorId) : undefined;
-    if (v) stack.push(v);
-  }
-  return true;
-}
-
-/** Whether the sensor reads null on a message that carries no key at all. */
-export function nullBare(set: CompiledSet, def: SensorDef): boolean {
-  const bare = evaluateAlong(set, [{ at: new Date(0), params: {}, keys: new Set() }]);
-  return (bare[0]?.get(def.id) ?? null) === null;
 }

@@ -33,28 +33,20 @@ const n9mDeviceFault = "device_fault"
 // another is open, and event.uuid tells them apart. The codes other than 105, and the 1-based DSM ST numbering, are
 // unconfirmed by a capture.
 var n9mAlarmNames = map[n9mAlarmKey]string{
-	{code: 0}:   "video.loss.alarm",                // video loss
-	{code: 1}:   "video.blind.alarm",               // camera covered / blind
 	{code: 2}:   "motion.alarm",                    // motion detection
-	{code: 3}:   "storage.media.malfunction",       // storage abnormal
-	{code: 7}:   "emergency.alarm",                 // emergency
 	{code: 8}:   "speed.alarm.status",              // speed
-	{code: 9}:   "low.voltage.alarm",               // low voltage
 	{code: 17}:  "geofence.alarm",                  // geofence entry/exit
 	{code: 18}:  "acc.alarm",                       // ACC
 	{code: 21}:  "gnss.antenna.disconnected.alarm", // GPS antenna
 	{code: 33}:  "fatigue.driving.alarm",           // fatigue
 	{code: 34}:  "overtime.parking.alarm",          // timeout parking
 	{code: 37}:  "illegal.ignition.alarm",          // illegal ignition
-	{code: 38}:  "shutdown.alarm",                  // illegal shutdown
 	{code: 39}:  "external.alarm.status",           // custom external input
 	{code: 42}:  "fuel.alarm",                      // oil
 	{code: 46}:  "temperature.alarm",               // temperature abnormal
 	{code: 47}:  "temperature.alarm",               // temperature change abnormal
 	{code: 51}:  "speed.alarm.status",              // speed (second code)
 	{code: 54}:  "dsm.driver.phone.event",          // phone call
-	{code: 55}:  "gnss.failure.alarm",              // GPS fault
-	{code: 105}: "gnss.failure.alarm",              // Truck GPS Alarm / GPS fault
 	{code: 124}: "accelerometer.alarm.event",       // G-sensor abnormal
 
 	{code: 56, sub: 1}:  "dsm.fatigue.event",                 // DSM fatigue
@@ -79,6 +71,15 @@ var n9mAlarmNames = map[n9mAlarmKey]string{
 	{code: 56, sub: 23}: "dsm.driver.glasses.event",          // DSM glasses blocking
 	{code: 56, sub: 24}: "adas.blindspot.event",              // ADAS blind spot left
 	{code: 56, sub: 25}: "dsm.driver.abnormal.event",         // DSM passengers interfering with driver
+}
+
+// The canonical alarm rows come from the one source map, not a second code table here.
+func init() {
+	for _, src := range n9mCanonical {
+		for _, code := range src.Codes {
+			n9mAlarmNames[n9mAlarmKey{code: code}] = src.Name
+		}
+	}
 }
 
 // n9mATypeNames are the standard parameter names the ATYPE extra raises on codes 8 and 51.
@@ -148,7 +149,7 @@ func (d *Decoder) N9MPosition(ident string, p *n9m.Position, ignition *bool, inp
 func (d *Decoder) N9MInputs(inputs []n9m.Input) map[string]any {
 	out := make(map[string]any, len(inputs))
 	for _, in := range inputs {
-		out["din."+strconv.Itoa(in.No)] = in.State
+		out[N9MInputName(in.No)] = in.State
 	}
 	return out
 }
@@ -194,7 +195,7 @@ func (d *Decoder) n9mPosition(ident string, at time.Time, lat, lon, speed, headi
 	}
 	params := map[string]any{"position.valid": valid}
 	if ignition != nil {
-		params["engine.ignition.status"] = *ignition
+		params[N9MEngineIgnition] = *ignition
 	}
 	pos := contract.Position{
 		Ident: ident, OccurredAt: at, ReceivedAt: now,
@@ -259,7 +260,7 @@ func (d *Decoder) N9MTelemetry(m *n9m.Message) (map[string]any, *int, error) {
 	var satellites *int
 	if raw.PowerInfo != nil {
 		if raw.PowerInfo.AccStatus != nil {
-			out["engine.ignition.status"] = *raw.PowerInfo.AccStatus != 0
+			out[N9MEngineIgnition] = *raw.PowerInfo.AccStatus != 0
 		}
 		if raw.PowerInfo.PowerOffReason != nil {
 			out["power.off.reason"] = *raw.PowerInfo.PowerOffReason
