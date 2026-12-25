@@ -70,7 +70,6 @@ export function splitDriverIntervals(
   const timeLevel = levels.find(
     (level) => level.field === 'day' || fields.get(level.field)?.shape === 'stamp',
   );
-  const attributionDay = (at: number) => new Date(at).toISOString().slice(0, 10);
   return rows.flatMap((row): Raw[] => {
     const spans = (Array.isArray(row.driverSpans) ? row.driverSpans : []) as DriverSpan[];
     const from = Number(row.begin);
@@ -124,10 +123,11 @@ export function splitDriverIntervals(
         out.driverGroupId = [];
         out.driverGroup = [];
       }
-      if (timeLevel && out[timeLevel.field] !== undefined) {
+      /// A loader-stamped day stays as the loader filed it; only stamp levels move to the split
+      /// boundary, so driver attribution cannot refile a row in another day (or zone).
+      if (timeLevel && timeLevel.field !== 'day' && out[timeLevel.field] !== undefined) {
         const at = Number(row.begin);
-        if (timeLevel.field === 'day') out.day = attributionDay(at);
-        else if (out[timeLevel.field] === from) out[timeLevel.field] = at;
+        if (out[timeLevel.field] === from) out[timeLevel.field] = at;
         else if (out[timeLevel.field] === to) out[timeLevel.field] = at + part;
       }
       if (spec[DRIVER_SELECTION]) {
