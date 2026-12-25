@@ -1,0 +1,18 @@
+// Shared HTTP write for one driver or a current group; audits snapshots and outcomes but never text or PII.
+import type { Context } from 'hono';
+import { type DriverScope, messageDrivers } from '../domain/drivers/index.js';
+import { audited, bodyOf, type Vars } from './kit.js';
+
+export async function postDriverMessage(c: Context<Vars>, scope: DriverScope, target: string) {
+  const body = await bodyOf<{ text?: unknown }>(c);
+  const sent = await messageDrivers(scope, body.text);
+  if ('error' in sent) return c.json({ error: sent.error }, 400);
+  await audited(c, 'drivers.message', target, {
+    selected: sent.results
+      .filter((one) => one.current)
+      .map((one) => ({ driverId: one.driverId, vehicleId: one.current?.vehicleId })),
+    results: sent.results.map((one) => ({ driverId: one.driverId, outcome: one.outcome })),
+    payloadBytes: sent.payloadBytes,
+  });
+  return c.json(sent);
+}

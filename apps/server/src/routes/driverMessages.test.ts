@@ -1,0 +1,283 @@
+// Driver display text through buildApp: contract drift, RBAC, live assignment, independent fanout,
+// a real HTTP stand-in for the gateway, and an audit record without personal text or profile data.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { ACTIONS, KEY_ACTIONS, MCP_TOOLS } from '@routly/contract';
+import { afterAll, expect, it } from 'vitest';
+import type { User } from '../db/schema.js';
+
+type Call = { url: string; token: string; body: Record<string, unknown> };
+const calls: Call[] = [];
+const gateway = createServer(async (req, res) => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>;
+  calls.push({
+    url: req.url ?? '',
+    token: req.headers.authorization ?? '',
+    body,
+  });
+  const ident = decodeURIComponent(req.url?.split('/')[3] ?? '');
+  const failed = ident.includes('failure');
+  res.writeHead(failed ? 503 : 200, { 'content-type': 'application/json' });
+  res.end(
+    JSON.stringify(failed ? { error: 'terminal failed', code: 'failed' } : { state: 'sent' }),
+  );
+});
+await new Promise<void>((ready) => gateway.listen(0, '127.0.0.1', ready));
+const port = (gateway.address() as AddressInfo).port;
+process.env.FS_GATEWAY_URL = `http://127.0.0.1:${port}`;
+process.env.FS_GATEWAY_TOKEN = 'gateway-test-token';
+afterAll(() => {
+  gateway.closeAllConnections();
+  gateway.close();
+});
+
+const { db } = await import('../db/client.js');
+const {
+  audit,
+  driver,
+  driverAssignment,
+  driverGroup,
+  driverGroupMember,
+  organization,
+  user,
+  vehicle,
+} = await import('../db/schema.js');
+const { withOrg, acrossOrgs } = await import('../db/org.js');
+const { hashPassword } = await import('../auth/password.js');
+const { deps } = await import('../ports/index.js');
+const { buildApp } = await import('../app.js');
+const { createApiKey } = await import('../access/apikey.js');
+const { messageDrivers } = await import('../domain/drivers/index.js');
+
+const PASSWORD = 'a password long enough';
+const HASH = await hashPassword(PASSWORD);
+const person = (id: string, role: User['role']): User => ({
+  id,
+  email: `${id}@example.com`,
+  name: id,
+  role,
+  firstName: '',
+  lastName: '',
+  passwordHash: HASH,
+  totpSecret: null,
+  totpBackupHashes: null,
+  signInVersion: 1,
+  appearance: null,
+  measurement: null,
+  timezone: null,
+  notifying: null,
+  createdAt: new Date(0),
+  lastSeenAt: null,
+});
+await db
+  .insert(user)
+  .values([
+    person('message-owner', 'owner'),
+    person('message-operator', 'operator'),
+    person('message-viewer', 'viewer'),
+  ]);
+const app = buildApp(deps());
+async function signIn(id: string) {
+  const res = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `${id}@example.com`, password: PASSWORD }),
+  });
+  return res.headers.get('set-cookie') ?? '';
+}
+const asOwner = await signIn('message-owner');
+const asOperator = await signIn('message-operator');
+const asViewer = await signIn('message-viewer');
+
+await db.insert(driver).values([
+  { id: 'driver-ok', name: 'Accepted Driver', employeeNumber: 'EMP-SECRET' },
+  { id: 'driver-failed', name: 'Failed Driver' },
+  { id: 'driver-none', name: 'No Assignment' },
+  { id: 'driver-unsupported', name: 'Unsupported Driver' },
+  { id: 'driver-left', name: 'Left Driver', status: 'left' },
+  { id: 'driver-erased', name: '', status: 'left', erasedAt: new Date() },
+]);
+await db.insert(vehicle).values([
+  {
+    id: 'vehicle-ok',
+    ident: 'message-terminal-ok',
+    name: 'Accepted Van',
+    plate: 'PLATE-SECRET',
+    protocol: 'jt808',
+  },
+  {
+    id: 'vehicle-failed',
+    ident: 'message-terminal-failure',
+    name: 'Failed Van',
+    protocol: 'jt808',
+  },
+  {
+    id: 'vehicle-unsupported',
+    ident: 'message-terminal-teltonika',
+    name: 'Teltonika Van',
+    protocol: 'teltonika',
+  },
+]);
+await db.insert(driverAssignment).values([
+  {
+    id: 'assignment-ok',
+    driverId: 'driver-ok',
+    vehicleId: 'vehicle-ok',
+    beganAt: new Date(Date.now() - 60_000),
+    source: 'manual',
+  },
+  {
+    id: 'assignment-failed',
+    driverId: 'driver-failed',
+    vehicleId: 'vehicle-failed',
+    beganAt: new Date(Date.now() - 60_000),
+    source: 'manual',
+  },
+  {
+    id: 'assignment-unsupported',
+    driverId: 'driver-unsupported',
+    vehicleId: 'vehicle-unsupported',
+    beganAt: new Date(Date.now() - 60_000),
+    source: 'manual',
+  },
+]);
+await db.insert(driverGroup).values({ id: 'message-group', name: 'Dispatch', revision: 1 });
+await db.insert(driverGroupMember).values([
+  { groupId: 'message-group', driverId: 'driver-ok' },
+  { groupId: 'message-group', driverId: 'driver-failed' },
+  { groupId: 'message-group', driverId: 'driver-none' },
+  { groupId: 'message-group', driverId: 'driver-unsupported' },
+  { groupId: 'message-group', driverId: 'driver-left' },
+]);
+
+async function send(path: string, text = 'Stop at the next depot', cookie = asOperator) {
+  const response = await app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ text }),
+  });
+  return {
+    status: response.status,
+    body: (await response.json()) as
+      | import('@routly/contract').DriverMessageResponse
+      | { error: string },
+  };
+}
+
+it('resolves every direct outcome independently and audits no personal data or text', async () => {
+  const text = 'PRIVATE MESSAGE TEXT';
+  const accepted = await send('/v1/drivers/driver-ok/message', text);
+  expect(accepted).toMatchObject({
+    status: 200,
+    body: {
+      payloadBytes: Buffer.byteLength(text),
+      results: [
+        {
+          driverId: 'driver-ok',
+          driver: { name: 'Accepted Driver', employeeNumber: 'EMP-SECRET' },
+          current: { vehicleId: 'vehicle-ok', plate: 'PLATE-SECRET', ident: 'message-terminal-ok' },
+          outcome: 'accepted',
+        },
+      ],
+    },
+  });
+  for (const [id, outcome] of [
+    ['missing', 'unknown'],
+    ['driver-left', 'left'],
+    ['driver-erased', 'erased'],
+    ['driver-none', 'no_assignment'],
+    ['driver-unsupported', 'unsupported'],
+    ['driver-failed', 'send_failed'],
+  ] as const) {
+    const response = await send(`/v1/drivers/${id}/message`);
+    expect(response.status, id).toBe(200);
+    expect('results' in response.body && response.body.results[0]?.outcome).toBe(outcome);
+  }
+  expect(calls.at(-1)).toMatchObject({
+    url: '/v1/devices/message-terminal-failure/message',
+    token: 'Bearer gateway-test-token',
+    body: { text: 'Stop at the next depot', urgent: true, display: false, speak: false },
+  });
+  const rows = await db.select().from(audit);
+  const logged = rows.findLast(
+    (row) => row.target === 'driver-ok' && row.action === 'drivers.message',
+  );
+  expect(logged).toBeDefined();
+  const detail = JSON.stringify(logged?.detail);
+  for (const forbidden of [
+    text,
+    'Accepted Driver',
+    'EMP-SECRET',
+    'PLATE-SECRET',
+    'message-terminal-ok',
+  ])
+    expect(detail).not.toContain(forbidden);
+  expect(logged?.detail).toMatchObject({ payloadBytes: Buffer.byteLength(text) });
+});
+
+it('expands current groups, skips dormant people and deduplicates a direct union', async () => {
+  const response = await send('/v1/driver-groups/message-group/message', 'Group text');
+  expect(response.status).toBe(200);
+  const results = 'results' in response.body ? response.body.results : [];
+  expect(results.map((one) => [one.driverId, one.outcome])).toEqual([
+    ['driver-failed', 'send_failed'],
+    ['driver-none', 'no_assignment'],
+    ['driver-ok', 'accepted'],
+    ['driver-unsupported', 'unsupported'],
+  ]);
+  expect(results.some((one) => one.driverId === 'driver-left')).toBe(false);
+  const before = calls.length;
+  const union = await messageDrivers(
+    { driverIds: ['driver-ok', 'driver-ok'], driverGroupIds: ['message-group'] },
+    'Union text',
+  );
+  expect(
+    'results' in union && union.results.filter((one) => one.driverId === 'driver-ok'),
+  ).toHaveLength(1);
+  expect(calls.length - before).toBe(2);
+  expect((await send('/v1/driver-groups/missing/message', 'Missing group', asOwner)).status).toBe(
+    404,
+  );
+});
+
+it('refuses viewer and keys and never resolves another organisation into a target', async () => {
+  expect((await send('/v1/drivers/driver-ok/message', 'Viewer', asViewer)).status).toBe(403);
+  expect((await send('/v1/driver-groups/message-group/message', 'Viewer', asViewer)).status).toBe(
+    403,
+  );
+  const key = await createApiKey({
+    name: 'Driver text',
+    owner: { id: 'message-owner', name: 'Owner', role: 'owner' },
+  });
+  const keyed = await app.request('/v1/drivers/driver-ok/message', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key.token}` },
+    body: JSON.stringify({ text: 'Key text' }),
+  });
+  expect(keyed.status).toBe(401);
+  expect(ACTIONS).toContain('drivers.message');
+  expect(KEY_ACTIONS).not.toContain('drivers.message');
+  expect(MCP_TOOLS.some((tool) => tool.action === 'drivers.message')).toBe(false);
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: 'other', name: 'Other organisation' }),
+  );
+  await withOrg('other', async () => {
+    await db.insert(driver).values({ id: 'foreign-driver', name: 'Foreign Driver' });
+  });
+  const foreign = await send('/v1/drivers/foreign-driver/message', 'Foreign text', asOwner);
+  expect('results' in foreign.body && foreign.body.results[0]?.outcome).toBe('unknown');
+});
+
+it('keeps the full non-ASCII exact JT body and refuses one byte more before dispatch', async () => {
+  const exact = `${'é'.repeat(510)}a`;
+  expect(Buffer.byteLength(exact)).toBe(1021);
+  expect((await send('/v1/drivers/driver-ok/message', exact)).status).toBe(200);
+  expect(calls.at(-1)?.body.text).toBe(exact);
+  const before = calls.length;
+  const oversized = await send('/v1/drivers/driver-ok/message', 'é'.repeat(511));
+  expect(oversized.status).toBe(400);
+  expect(oversized.body).toEqual({ error: 'text is at most 1021 UTF-8 bytes' });
+  expect(calls.length).toBe(before);
+});

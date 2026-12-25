@@ -17,6 +17,7 @@ import {
   updateAssignment,
   updateDriver,
 } from '../domain/drivers/index.js';
+import { postDriverMessage } from './driverMessage.js';
 import { audited, bodyOf, may, pageOf, type Vars, viewed } from './kit.js';
 
 export const drivers = new Hono<Vars>();
@@ -71,6 +72,10 @@ drivers.post('/:id/erase', may('drivers.write'), async (c) => {
   await audited(c, 'drivers.erase', erased.id);
   return c.json(erased);
 });
+
+drivers.post('/:id/message', may('drivers.message'), async (c) =>
+  postDriverMessage(c, { driverIds: [c.req.param('id')] }, c.req.param('id')),
+);
 
 drivers.post('/:id/idents', may('drivers.write'), async (c) => {
   const id = c.req.param('id');

@@ -5,10 +5,12 @@ import {
   createDriverGroup,
   DriverGroupError,
   deleteDriverGroup,
+  getDriverGroup,
   listDriverGroups,
   restoreDriverGroup,
   updateDriverGroup,
 } from '../domain/drivers/index.js';
+import { postDriverMessage } from './driverMessage.js';
 import { audited, bodyOf, may, type Vars } from './kit.js';
 
 export const driverGroups = new Hono<Vars>();
@@ -64,6 +66,13 @@ driverGroups.delete('/:id', may('drivers.write'), async (c) => {
   } catch (error) {
     return refused(c, error);
   }
+});
+
+driverGroups.post('/:id/message', may('drivers.message'), async (c) => {
+  const id = c.req.param('id');
+  const group = await getDriverGroup(id);
+  if (!group || group.deletedAt) return c.json(NONE, 404);
+  return postDriverMessage(c, { driverGroupIds: [id] }, id);
 });
 
 driverGroups.post('/:id/restore', may('drivers.write'), async (c) => {

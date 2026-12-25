@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -190,6 +191,37 @@ func TestAPhotoIsOrderedAndItsFileIdsComeBack(t *testing.T) {
 	}
 	if order.Channel != 1 || order.Shots != 1 || order.Quality != 5 {
 		t.Fatalf("the camera was told %+v", order)
+	}
+}
+
+func TestTextMessageUsesUrgentOnly8300AndTheWholeJTBody(t *testing.T) {
+	r := setup(t)
+	// Ignore the time-zone question sent on connect; this checks only the caller's display text.
+	waitFor(t, func() bool { return r.cam.body(jt808.MsgTextMessage) != nil })
+
+	text := strings.Repeat("é", 510) + "a" // 1021 UTF-8 bytes: all but flags and kind in 1023.
+	body := fmt.Sprintf(`{"text":%q,"urgent":true,"display":false,"speak":false}`, text)
+	code, out := r.post(t, "/message", body)
+	if code != http.StatusOK {
+		t.Fatalf("maximum text answered %d: %v", code, out)
+	}
+	wire := r.cam.body(jt808.MsgTextMessage)
+	if len(wire) != 1023 {
+		t.Fatalf("0x8300 body has %d bytes, want the full 1023", len(wire))
+	}
+	if wire[0] != jt808.TextUrgent || wire[1] != 1 {
+		t.Fatalf("0x8300 flags and kind are %v, want urgent-only and type 1", wire[:2])
+	}
+	if string(wire[2:]) != text {
+		t.Fatal("0x8300 did not carry the exact non-ASCII text to the referenced terminal")
+	}
+
+	code, out = r.post(t, "/message", fmt.Sprintf(`{"text":%q,"urgent":true}`, strings.Repeat("é", 511)))
+	if code != http.StatusBadRequest {
+		t.Fatalf("1022 text bytes answered %d: %v", code, out)
+	}
+	if after := r.cam.body(jt808.MsgTextMessage); !bytes.Equal(after, wire) {
+		t.Fatal("oversized text was sent instead of refused without truncation")
 	}
 }
 

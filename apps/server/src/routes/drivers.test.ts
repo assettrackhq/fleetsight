@@ -241,11 +241,14 @@ it('leaves every agent table without a driver-group surface and refuses live or 
   expect(ACTIONS.filter((action) => action.startsWith('drivers.'))).toEqual([
     'drivers.read',
     'drivers.write',
+    'drivers.message',
   ]);
   expect(ALLOW['drivers.read']).toEqual(['owner', 'operator']);
   expect(ALLOW['drivers.write']).toEqual(['owner', 'operator']);
+  expect(ALLOW['drivers.message']).toEqual(['owner', 'operator']);
   expect(KEY_ACTIONS).not.toContain('drivers.read');
   expect(KEY_ACTIONS).not.toContain('drivers.write');
+  expect(KEY_ACTIONS).not.toContain('drivers.message');
   expect(MCP_TOOLS.some((tool) => tool.name.toLowerCase().includes('driver'))).toBe(false);
   expect(MCP_TOOLS.some((tool) => tool.action?.startsWith('drivers.'))).toBe(false);
 
