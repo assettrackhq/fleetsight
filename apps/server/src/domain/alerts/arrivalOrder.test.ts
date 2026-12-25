@@ -379,3 +379,37 @@ it.each([1, 5000])(
     }
   },
 );
+
+/// Late messages split the episode told live from 10 to 100 s: its first half ends at 40, under the
+/// key of the end told at 100.
+it.each([1, 5000])(
+  'an episode split by late messages tells its first half in chunks of %d',
+  async (chunk) => {
+    const units = limits.units as { replayChunk: number };
+    const was = units.replayChunk;
+    try {
+      units.replayChunk = chunk;
+      const id = `arrival-split-${chunk}`;
+      const ident = await unit(id, 'speed');
+      const alertId = await made(id, 'speed', ['start', 'end']);
+      await db
+        .update(alert)
+        .set({ timing: { forAtLeastS: 15, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null } })
+        .where(eq(alert.id, alertId));
+      await ingest([fix(ident, 10, true, 101), fix(ident, 100, true, 101)], 101);
+      await ingest([fix(ident, 110, false, 111)], 111);
+      await ingest(
+        [30, 40, 50].map((second) => fix(ident, second, second !== 50, 121)),
+        121,
+      );
+      await finish(id, 122);
+      const first = (await firings(alertId)).find(
+        (row) => row.edge === 'start' && row.at.getTime() === at(30).getTime(),
+      );
+      expect(first?.status).toBe('fired');
+      expect(await actionsOf(first?.id ?? '')).toHaveLength(1);
+    } finally {
+      units.replayChunk = was;
+    }
+  },
+);

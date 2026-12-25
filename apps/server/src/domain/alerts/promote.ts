@@ -49,6 +49,7 @@ export async function promotedStart(
           eq(alertFiring.edge, 'start'),
           eq(alertFiring.status, 'fired'),
           gte(alertFiring.at, beganAt(f) ?? start.at),
+          gte(alertFiring.at, row.triggerEditedAt),
           lte(alertFiring.at, f.t.timestamp),
           sameZone(f),
         ),
