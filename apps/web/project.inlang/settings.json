@@ -23,6 +23,7 @@
       "./messages/dashboards/{locale}.json",
       "./messages/reports/{locale}.json",
       "./messages/objects/{locale}.json",
+      "./messages/driverGroups/{locale}.json",
       "./messages/tacho/{locale}.json",
       "./messages/settings/{locale}.json",
       "./messages/timeAlerts/{locale}.json",

@@ -2620,6 +2620,12 @@
     },
     "status": 404
   },
+  "/v1/driver-groups": {
+    "body": {
+      "groups": []
+    },
+    "status": 200
+  },
   "/v1/drivers": {
     "body": {
       "drivers": [
@@ -2636,7 +2642,8 @@
             "name": "Anna Nowak",
             "status": "active",
             "trackingSince": "2026-06-14"
-          }
+          },
+          "groups": []
         },
         {
           "current": {
@@ -2651,7 +2658,8 @@
             "name": "Ewa Wiśniewska",
             "status": "active",
             "trackingSince": "2026-06-14"
-          }
+          },
+          "groups": []
         },
         {
           "current": {
@@ -2666,7 +2674,8 @@
             "name": "Piotr Kowalski",
             "status": "active",
             "trackingSince": "2026-06-14"
-          }
+          },
+          "groups": []
         }
       ],
       "page": 1,
@@ -2690,6 +2699,7 @@
         "status": "active",
         "trackingSince": "2026-06-14"
       },
+      "groups": [],
       "idents": [
         {
           "expiresOn": "2026-07-05",

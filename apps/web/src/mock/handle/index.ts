@@ -5,6 +5,7 @@
 import { handleAlerts } from './alerts.js';
 import { handleAuth } from './auth.js';
 import { handleBoards } from './boards.js';
+import { handleDriverGroups } from './driverGroups.js';
 import { handleDrivers } from './drivers.js';
 import { handleEvents } from './events.js';
 import { handleFleet } from './fleet.js';
@@ -26,6 +27,7 @@ const PARTS = [
   handleFleet,
   handleZones,
   handleDrivers,
+  handleDriverGroups,
   handleTacho,
   handleAlerts,
   handleEvents,

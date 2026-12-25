@@ -1,0 +1,18 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "driverGroups_badge_deleted": "Deleted",
+  "driverGroups_button_new": "New driver group",
+  "driverGroups_dialog_delete_body": "The group is hidden from new choices. Its current members stay linked and return when you restore it.",
+  "driverGroups_empty_none": "No driver groups yet",
+  "driverGroups_empty_no_members": "No current members",
+  "driverGroups_error_deleted_filter": "This saved group is deleted. Its name stays here so the filter remains readable, but it is not offered for a new filter.",
+  "driverGroups_field_group": "Driver group",
+  "driverGroups_field_search_members": "Search active drivers",
+  "driverGroups_panel_deleted_warning": "This group is deleted. Current members are shown for reference; restore it before renaming or changing members.",
+  "driverGroups_receipt_restored": "Driver group restored",
+  "driverGroups_select_all": "All driver groups",
+  "driverGroups_tab_groups": "Driver groups",
+  "driverGroups_table_current_members": "Current members",
+  "driverGroups_text_deleted_membership": "{name} (deleted)",
+  "driverGroups_text_unknown_group": "Unavailable group"
+}

@@ -48,6 +48,8 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       grant all on all tables in schema drizzle to held_owner;
       grant all on all sequences in schema drizzle to held_owner;
       grant create on database postgres to held_owner;
+      -- The new member foreign key needs REFERENCES on a table this restricted migrator does not own.
+      grant references on driver to held_owner;
       alter table "user" owner to held_owner;
       alter table organization owner to held_owner;
       set session authorization held_owner;
@@ -56,13 +58,13 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       'select id from drizzle.__drizzle_migrations',
     );
     await migrate(database, { migrationsFolder: through() });
-    // 0064 adds the reader zone; Clock alerts' generated 0065 follows it on this branch.
+    // 0064 adds the reader zone; Clock alerts' 0065 and driver groups' 0066 follow it.
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 2,
+      before.rows.length + 3,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 2,
+      before.rows.length + 3,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([

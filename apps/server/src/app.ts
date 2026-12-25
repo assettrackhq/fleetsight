@@ -27,6 +27,7 @@ import { dashboards, sharedScreens } from './routes/dashboards.js';
 import { device } from './routes/device.js';
 import { discovery } from './routes/discovery.js';
 import { checkContract, DriftError } from './routes/drift.js';
+import { driverGroups } from './routes/driverGroups.js';
 import { drivers } from './routes/drivers.js';
 import { events } from './routes/events.js';
 import { ingest } from './routes/ingest.js';
@@ -234,6 +235,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/unit-groups', unitGroups);
   app.route('/v1/zones', zones);
   app.route('/v1/drivers', drivers);
+  app.route('/v1/driver-groups', driverGroups);
   app.route('/v1/tacho/sync', tachoSync);
   app.route('/v1/tacho', tacho);
   app.route('/v1/zone-groups', zoneGroups);

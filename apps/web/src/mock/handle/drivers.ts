@@ -11,6 +11,7 @@ import {
 import type { Driver, DriverAssignment, DriverIdent, DriverRow } from '@/api';
 import { assignments, drivers, idents, type StoredIdent } from '../fixtures/drivers.js';
 import { units } from '../fixtures/units.js';
+import { membershipsOf } from './driverGroups.js';
 import type { Body } from './index.js';
 
 const refuse = (error: string) =>
@@ -62,10 +63,12 @@ const SPAN = 'the span runs into another manual assignment of this driver or of 
 function list(query: URLSearchParams) {
   const q = query.get('q')?.trim().toLowerCase();
   const status = query.get('status');
+  const groupId = query.get('groupId');
   const found = drivers
     .filter(
       (d) =>
         (!status || d.status === status) &&
+        (!groupId || membershipsOf(d.id).some((group) => group.id === groupId)) &&
         (!q || d.name.toLowerCase().includes(q) || d.employeeNumber?.toLowerCase().includes(q)),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -73,7 +76,7 @@ function list(query: URLSearchParams) {
   const page = Math.max(1, Number(query.get('page')) || 1);
   const rows: DriverRow[] = found
     .slice((page - 1) * pageSize, page * pageSize)
-    .map((driver) => ({ driver, current: currentOf(driver.id) }));
+    .map((driver) => ({ driver, current: currentOf(driver.id), groups: membershipsOf(driver.id) }));
   return { drivers: rows, total: found.length, page, pageSize };
 }
 
@@ -212,6 +215,7 @@ export function handleDrivers(
       return {
         driver,
         current: currentOf(driver.id),
+        groups: membershipsOf(driver.id),
         idents: idents
           .filter((i) => i.driverId === driver.id)
           .sort(

@@ -34,6 +34,12 @@ describe('ObjectsShell', () => {
     expect(shell(owner, '/objects/units/views')).not.toContain('<output>');
   });
 
+  it('shows the Drivers and Driver groups tabs to the same roles that may read drivers', () => {
+    expect(shell(owner, '/objects/drivers/groups')).toContain('Driver groups');
+    expect(shell(owner, '/objects/drivers')).toContain('Driver groups');
+    expect(shell(viewer, '/objects/drivers/groups')).toContain('<output>/objects/units</output>');
+  });
+
   it('gates the views address whatever its letter case', () => {
     expect(shell(viewer, '/objects/units/Views')).toContain('<output>/objects/units</output>');
     expect(shell(owner, '/objects/units/Views')).not.toContain('<output>');

@@ -10,6 +10,7 @@ export * from './commandTemplates.js';
 export * from './countries.js';
 export * from './dashboards.js';
 export * from './device.js';
+export * from './driverGroups.js';
 export * from './drivers.js';
 export * from './events.js';
 export * from './fleet.js';

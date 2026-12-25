@@ -9,6 +9,7 @@ import { COMMAND_ROUTES } from './commands.js';
 import { COMMAND_TEMPLATE_ROUTES } from './commandTemplates.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
 import { DEVICE_ROUTES } from './device.js';
+import { DRIVER_GROUP_ROUTES } from './driverGroups.js';
 import { DRIVER_ROUTES } from './drivers.js';
 import { EVENT_ROUTES } from './events.js';
 import { FLEET_ROUTES } from './fleet.js';
@@ -58,6 +59,7 @@ export const ROUTES: Route[] = [
   ...UNIT_GROUP_ROUTES,
   ...ZONE_ROUTES,
   ...ZONE_GROUP_ROUTES,
+  ...DRIVER_GROUP_ROUTES,
   ...DRIVER_ROUTES,
   ...TACHO_ROUTES,
   ...TACHO_DUE_ROUTES,

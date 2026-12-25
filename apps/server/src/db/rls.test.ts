@@ -13,6 +13,9 @@ const {
   commandTemplate,
   commandTemplateRun,
   commandTemplateTarget,
+  driver,
+  driverGroup,
+  driverGroupMember,
   event,
   organization,
   paramKeys,
@@ -69,6 +72,9 @@ for (const org of ORGS) {
       ],
     });
     await db.insert(vehicle).values({ id: `v-${org}`, ident: `cam-${org}`, name: `Van ${org}` });
+    await db.insert(driver).values({ id: `d-${org}`, name: `Driver ${org}` });
+    await db.insert(driverGroup).values({ id: `dg-${org}`, name: `Crew ${org}` });
+    await db.insert(driverGroupMember).values({ groupId: `dg-${org}`, driverId: `d-${org}` });
     await db.insert(commandTemplate).values({
       id: `ct-${org}`,
       name: 'Reboot',
@@ -191,6 +197,23 @@ it('reads only the organisation in force, even from a query that names none', as
     expect(seen).toEqual([{ id: `v-${org}` }]);
   }
   expect(await db.select().from(vehicle)).toEqual([]);
+});
+
+it('keeps driver groups and their member links inside the organisation in force', async () => {
+  for (const org of ORGS) {
+    expect(await withOrg(org, () => db.select({ id: driverGroup.id }).from(driverGroup))).toEqual([
+      { id: `dg-${org}` },
+    ]);
+    expect(
+      await withOrg(org, () =>
+        db
+          .select({ group: driverGroupMember.groupId, driver: driverGroupMember.driverId })
+          .from(driverGroupMember),
+      ),
+    ).toEqual([{ group: `dg-${org}`, driver: `d-${org}` }]);
+  }
+  expect(await db.select().from(driverGroup)).toEqual([]);
+  expect(await db.select().from(driverGroupMember)).toEqual([]);
 });
 
 it('keeps clock definitions and recipient snapshots in their organisation under RLS', async () => {
