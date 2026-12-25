@@ -7,19 +7,23 @@ const native = vi.hoisted(() => ({
   alert: vi.fn(),
   platform: 'android',
 }));
+const elements = vi.hoisted(() => ({
+  Modal: ({ children }: { children?: ReactNode }) => children,
+  ScrollView: ({ children }: { children?: ReactNode }) => children,
+}));
 
 vi.hoisted(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
 vi.mock('react-native', () => ({
   ActionSheetIOS: { showActionSheetWithOptions: native.action },
   Alert: { alert: native.alert },
-  Modal: 'modal',
+  Modal: elements.Modal,
   Platform: {
     get OS() {
       return native.platform;
     },
   },
   Pressable: 'pressable',
-  ScrollView: 'scroll-view',
+  ScrollView: elements.ScrollView,
   View: 'view',
 }));
 vi.mock('@/lib/feel', () => ({ feel: { tap: vi.fn() } }));
@@ -48,7 +52,7 @@ const mount = () => {
 };
 const show = (title: string, picks: Pick[], then: (at: number | null) => void, message?: string) =>
   act(() => ask(title, picks, then, message));
-const modals = () => host?.root.findAllByType('modal') ?? [];
+const modals = () => host?.root.findAllByType(elements.Modal) ?? [];
 const rows = () => host?.root.findAllByType(ListRow) ?? [];
 const cancel = () => host?.root.findByType(Button);
 
@@ -69,7 +73,7 @@ describe('hosted Android choices', () => {
     show('Assign event', picks, then, 'Every person remains reachable');
     expect(native.alert).not.toHaveBeenCalled();
     expect(modals()).toHaveLength(1);
-    expect(host?.root.findAllByType('scroll-view')).toHaveLength(1);
+    expect(host?.root.findAllByType(elements.ScrollView)).toHaveLength(1);
     expect(rows().map((row) => row.props.title)).toEqual(picks.map((pick) => pick.label));
     const last = rows().at(-1);
     const stale = last?.props.onPress;
