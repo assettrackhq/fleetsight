@@ -10,7 +10,7 @@ const { alert, alertFiring, event, organization, paramKeys, telemetry, vehicle, 
   await import('../../db/schema.js');
 const { apply, ingestBatch, settleOwed } = await import('./ingest.js');
 const { stateAt } = await import('./momentState.js');
-const { latestReadings, readingsOf, sensorSeries } = await import('./index.js');
+const { latestReadings, messagesBetween, readingsOf, sensorSeries } = await import('./index.js');
 const { saveAlert } = await import('../alerts/index.js');
 const sensors = await import('../sensors/index.js');
 const { limits } = await import('../../config/limits.js');
@@ -20,7 +20,7 @@ const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await impo
 );
 const { capturedWindow } = await import('./capturedPage.js');
 const { forwardMoments, readMoments, momentReader } = await import('./momentPages.js');
-const { momentCursor } = await import('./along.js');
+const { compareMoments, momentCursor } = await import('./along.js');
 
 vi.mock('./keptReadings.js', async (original) => {
   const real = await original<typeof import('./keptReadings.js')>();
@@ -220,6 +220,21 @@ it('replays the evidence of a positionless GPS alarm without inventing its other
   await drained('n9m-event', 45);
   expect(await readingOf('n9m-event', 'gnssFailure')).toMatchObject({ raw: 1, state: 'Active' });
   expect(await readingOf('n9m-event', 'storage')).toMatchObject({ raw: 0, state: 'OK' });
+});
+
+it('returns the PostgreSQL event receipt time through the real messages read', async () => {
+  await n9m('n9m-received');
+  await send({ events: [alarm('n9m-received', 20, { 'gnss.failure.alarm': true })] }, 30);
+
+  const result = await messagesBetween('n9m-received', START, START + 40 * S);
+  expect(result?.messages).toEqual([
+    expect.objectContaining({
+      timestamp: iso(20),
+      receivedAt: iso(20),
+      kind: 'n9m/105',
+      position: null,
+    }),
+  ]);
 });
 
 it('does not read another event source as N9M evidence', async () => {
@@ -1272,6 +1287,64 @@ it('keeps equal-time events and telemetry exactly once across size-one replay pa
   // The actual sensor reader carries those page cursors through evaluation and keeps event b's
   // true value, rather than dropping it or evaluating either equal-time sibling twice.
   expect(await readingOf('n9m-ties', 'videoLoss')).toMatchObject({ state: 'Active', raw: 1 });
+});
+
+it('keeps mixed-case equal-time events once in size-one mixed pages', async () => {
+  const ident = 'n9m-collation';
+  const ids = [`${ident}:Z`, `${ident}:a`];
+  expect(ids[0]?.localeCompare(ids[1] ?? '')).toBeGreaterThan(0);
+  expect(ids).toEqual([...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+  await n9m(ident);
+  await send({ positions: [position(ident, 20)] }, 20);
+  await db.insert(event).values(
+    ids.toReversed().map((id) => ({
+      id,
+      key: id,
+      ident,
+      type: 'device_fault',
+      source: 'n9m/105',
+      occurredAt: at(20),
+      receivedAt: at(20),
+      detail: { 'alarm.type': 105, 'event.uuid': id, 'video.loss.alarm': true },
+    })),
+  );
+  const name = (row: import('./along.js').Moment) => ('captured' in row ? row.id : 'telemetry');
+
+  const forward: import('./along.js').Moment[] = [];
+  let after: ReturnType<typeof momentCursor> | null = null;
+  for (let n = 0; n < 4; n += 1) {
+    const page = (await forwardMoments([{ ident, before: after }], 1)).get(ident) ?? [];
+    forward.push(...page);
+    const last = page.at(-1);
+    if (!last) break;
+    after = momentCursor(last);
+  }
+  expect(
+    [
+      { id: ids[1] ?? '', at: at(20), captured: 'n9m/105' as const },
+      { id: ids[0] ?? '', at: at(20), captured: 'n9m/105' as const },
+    ]
+      .sort(compareMoments)
+      .map((row) => row.id),
+  ).toEqual(ids);
+  expect(forward.map(name)).toEqual(['telemetry', ...ids]);
+  expect((await forwardMoments([{ ident, before: after }], 1)).get(ident)).toEqual([]);
+
+  const backward: typeof forward = [];
+  let before: ReturnType<typeof momentCursor> | null = null;
+  const read = momentReader((await import('./lookBack.js')).readPage);
+  for (let n = 0; n < 4; n += 1) {
+    const page = (await read([{ ident, before, captured: true }], 1)).get(ident) ?? [];
+    backward.push(...page);
+    const first = page[0];
+    if (!first) break;
+    before = momentCursor(first);
+  }
+  expect(backward.map(name)).toEqual([...ids].reverse().concat('telemetry'));
+  expect((await read([{ ident, before, captured: true }], 1)).get(ident)).toEqual([]);
+  expect(
+    new Set([...forward, ...backward].filter((row) => 'captured' in row).map((row) => row.id)),
+  ).toEqual(new Set(ids));
 });
 
 it('keeps raw telemetry aligned across an earlier event and preserves named columns on export', async () => {

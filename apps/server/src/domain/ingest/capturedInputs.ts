@@ -79,7 +79,7 @@ export async function lastCaptured(
           select from sensor_change s
           where s.ident = e.ident and s.key = k.key and s.at >= e.occurred_at and s.at < ${before}
         )
-      order by e.occurred_at desc, e.id desc
+      order by e.occurred_at desc, e.id collate "C" desc
       limit 1
     ) e`);
   return new Map(rows.map((r) => [r.key, r.value]));
@@ -111,35 +111,35 @@ export async function capturedInputs(pages: CapturedPage[]): Promise<Map<string,
     };
   });
   const rows = await rowsOf<Row>(sql`
-    select w.i, c.id, c.at, c.received_at, c.detail
+    select w.i, c.id, c.at, c."receivedAt", c.detail
     from jsonb_to_recordset(${JSON.stringify(asked)}::jsonb)
       as w(i integer, ident text, org text, "from" timestamptz, "to" timestamptz,
            received timestamptz, "limit" integer, forward boolean, exclusive_from boolean,
            composite boolean, event_cursor boolean, cursor_id text)
     cross join lateral (
-      select e.id, e.occurred_at as at, e.received_at, e.detail
+      select e.id, e.occurred_at as at, e.received_at as "receivedAt", e.detail
       from event e
       where e.ident = w.ident and e.org_id = w.org and e.source = 'n9m/105'
         and e.detail ->> 'alarm.type' = '105'
         and (case
           when w.forward and w.composite and w.event_cursor
-            then e.occurred_at > w.from or (e.occurred_at = w.from and e.id > w.cursor_id)
+            then e.occurred_at > w.from or (e.occurred_at = w.from and e.id collate "C" > w.cursor_id)
           when w.forward and w.composite then e.occurred_at >= w.from
           when w.exclusive_from then e.occurred_at > w.from
           else e.occurred_at >= w.from end)
         and (case
           when not w.forward and w.composite and w.event_cursor
-            then e.occurred_at < w.to or (e.occurred_at = w.to and e.id < w.cursor_id)
+            then e.occurred_at < w.to or (e.occurred_at = w.to and e.id collate "C" < w.cursor_id)
           when not w.forward and w.composite then e.occurred_at < w.to
           when not w.forward then e.occurred_at < w.to
           else e.occurred_at <= w.to end)
         and e.received_at <= w.received
       order by case when w.forward then e.occurred_at end,
-        case when w.forward then e.id end,
+        case when w.forward then e.id collate "C" end,
         case when not w.forward then e.occurred_at end desc,
-        case when not w.forward then e.id end desc
+        case when not w.forward then e.id collate "C" end desc
       limit w."limit") c
-    order by w.i, c.at, c.id`);
+    order by w.i, c.at, c.id collate "C"`);
   for (const row of rows) {
     const page = pages[row.i];
     if (!page || typeof row.detail !== 'object' || row.detail === null) continue;

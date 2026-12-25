@@ -49,20 +49,18 @@ export const momentCursor = (moment: Moment): MomentCursor =>
     ? { at: moment.at, id: moment.id, captured: moment.captured }
     : { at: moment.at, captured: null };
 
-/** Telemetry precedes event ids at one millisecond; the same total order is reversed on back pages. */
+/** Telemetry precedes event ids at one millisecond; back pages reverse the same total order.
+ * Event ids use explicit binary comparisons, matching the captured SQL's C collation. */
 export const compareMoments = (
   a: { at: Date; id?: string; captured?: CapturedInput['captured'] },
   b: { at: Date; id?: string; captured?: CapturedInput['captured'] },
 ) => {
   const at = a.at.getTime() - b.at.getTime();
   const source = Number('captured' in a) - Number('captured' in b);
-  return (
-    at ||
-    source ||
-    (a.captured !== undefined && a.captured === b.captured
-      ? (a.id ?? '').localeCompare(b.id ?? '')
-      : 0)
-  );
+  const left = a.id ?? '';
+  const right = b.id ?? '';
+  const ids = left === right ? 0 : left < right ? -1 : 1;
+  return at || source || (a.captured !== undefined && a.captured === b.captured ? ids : 0);
 };
 
 /// The device's own fix, kept in `telemetry.fix` from the `position.valid` it sent.
