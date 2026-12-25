@@ -20,8 +20,10 @@ export interface Load<T> {
    * not landed. `data` is kept meanwhile, so a screen that must not show it asks for this.
    */
   pending: boolean;
-  /** Monotonic count of completed, non-cancelled reads of this lifecycle. */
+  /** Start generation of the latest completed, non-cancelled read. */
   revision: number;
+  /** Read starts update synchronously before React commits their answers. */
+  generation: () => number;
   reload: () => void;
 }
 
@@ -75,6 +77,7 @@ export function useLoad<P extends Readable>(
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const generation = useRef(0);
   const owned = useRef<string | null>(null);
   const { skip } = options;
   const resetOnKeyChange = options.resetOnKeyChange === true;
@@ -107,6 +110,7 @@ export function useLoad<P extends Readable>(
       // answer cannot land over a newer one.
       inflight?.abort();
       const mine = new AbortController();
+      const begun = ++generation.current;
       inflight = mine;
       try {
         const { params, query } = asked.current;
@@ -115,7 +119,7 @@ export function useLoad<P extends Readable>(
         // An equal poll answer is the same screen: keeping the held object spares every list and
         // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
-        setRevision((was) => was + 1);
+        setRevision(begun);
         setError(null);
         setCause(null);
         owned.current = key;
@@ -125,7 +129,7 @@ export function useLoad<P extends Readable>(
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
-        setRevision((was) => was + 1);
+        setRevision(begun);
         owned.current = key;
         setAnswered(key);
       }
@@ -145,6 +149,7 @@ export function useLoad<P extends Readable>(
     loading: data === null && error === null && !skip,
     pending: !skip && answered !== key,
     revision,
+    generation: useCallback(() => generation.current, []),
     reload: useCallback(() => setTurn((n) => n + 1), []),
   };
 }

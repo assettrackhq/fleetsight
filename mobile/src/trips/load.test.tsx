@@ -30,6 +30,7 @@ let current: {
   error: string | null;
   pending: boolean;
   revision: number;
+  generation: () => number;
   reload: () => void;
 } | null = null;
 
@@ -44,6 +45,7 @@ function Harness({ day, reset }: { day: string; reset: boolean }) {
     error: read.error,
     pending: read.pending,
     revision: read.revision,
+    generation: read.generation,
     reload: read.reload,
   };
   return null;
@@ -58,7 +60,9 @@ async function loadThenChange(reset: boolean) {
   await act(async () => replies.get('2026-03-29')?.resolve(answer));
   expect(current?.data).toEqual(answer);
   expect(current?.revision).toBe(1);
+  expect(current?.generation()).toBe(1);
   await act(async () => screen?.update(<Harness day="2026-03-28" reset={reset} />));
+  expect(current?.generation()).toBe(2);
   return { screen: screen!, answer };
 }
 
@@ -117,6 +121,7 @@ describe('key-specific trip reads', () => {
     expect(current?.data).toEqual({ trips: [] });
     expect(current?.error).toBe('Reload failed');
     expect(current?.revision).toBe(4);
+    expect(current?.generation()).toBe(4);
     expect(answer).not.toEqual(current?.data);
     await act(async () => screen.unmount());
   });

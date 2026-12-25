@@ -21,6 +21,7 @@ type Reading = {
   loading: boolean;
   pending: boolean;
   revision: number;
+  generation: () => number;
   reload: ReturnType<typeof vi.fn>;
 };
 type SendReading = { busy: boolean; error: string | null; send: ReturnType<typeof vi.fn> };
@@ -44,17 +45,22 @@ const probe = vi.hoisted(() => ({
   replace: vi.fn(),
   setParams: vi.fn(),
 }));
+let readGeneration: number | null = null;
 let readRevision = 0;
-const reading = (data: unknown, overrides: Partial<Reading> = {}): Reading => ({
-  data,
-  error: null,
-  cause: null,
-  loading: false,
-  pending: false,
-  revision: ++readRevision,
-  reload: vi.fn(),
-  ...overrides,
-});
+const reading = (data: unknown, overrides: Partial<Reading> = {}): Reading => {
+  const revision = ++readRevision;
+  return {
+    data,
+    error: null,
+    cause: null,
+    loading: false,
+    pending: false,
+    revision,
+    generation: () => readGeneration ?? revision,
+    reload: vi.fn(),
+    ...overrides,
+  };
+};
 
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
@@ -165,6 +171,8 @@ const press = async (label: string) => {
 };
 
 beforeEach(() => {
+  readGeneration = null;
+  readRevision = 0;
   probe.params = { id: 'unit-1', day: '2026-03-29', begin: TRIP.begin };
   probe.allowed = ['card.write'];
   probe.loads.length = 0;
@@ -393,11 +401,11 @@ describe('trip screen', () => {
     );
     await open();
     await act(async () => probe.purposes.at(-1)?.onChoose('private'));
-    // A focus or poll begun before the acknowledgement can replace the held read first.
+    // A focus or poll begun before the acknowledgement can complete before its state commits.
     probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: 'business' }] });
-    await act(async () => screen.update(<TripScreen />));
-    expect(probe.purposes.at(-1)?.chosen).toBe('business');
+    readGeneration = probe.reads[TRIPS]!.revision;
     await act(async () => acknowledge({ purpose: 'private' }));
+    await act(async () => screen.update(<TripScreen />));
     expect(probe.purposes.at(-1)?.chosen).toBe('private');
     probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: 'business' }] }, { pending: true });
     await act(async () => screen.update(<TripScreen />));
@@ -409,6 +417,40 @@ describe('trip screen', () => {
     await act(async () => screen.update(<TripScreen />));
     expect(probe.purposes.at(-1)?.chosen).toBe('private');
     probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: null }] });
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('unset');
+  });
+
+  it('keeps a purpose through a pre-ack read completion and a failed following refresh', async () => {
+    let acknowledge!: (answer: { purpose: 'private' }) => void;
+    probe.writes[PURPOSE]!.send.mockReturnValue(
+      new Promise<{ purpose: 'private' }>((resolve) => {
+        acknowledge = resolve;
+      }),
+    );
+    await open();
+    const generationAtAck = probe.reads[TRIPS]!.revision;
+    await act(async () => probe.purposes.at(-1)?.onChoose('private'));
+    await act(async () => acknowledge({ purpose: 'private' }));
+    // This pre-ack request resolves after acknowledgement, before the reload effect can abort it.
+    probe.reads[TRIPS] = reading(
+      { trips: [{ ...TRIP, purpose: 'business' }] },
+      { revision: generationAtAck },
+    );
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('private');
+    // Only the read that starts after acknowledgement has a newer generation.
+    readGeneration = generationAtAck + 1;
+    probe.reads[TRIPS] = reading(
+      { trips: [{ ...TRIP, purpose: 'business' }] },
+      { revision: readGeneration, error: 'Offline' },
+    );
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('private');
+    probe.reads[TRIPS] = reading(
+      { trips: [{ ...TRIP, purpose: null }] },
+      { revision: readGeneration },
+    );
     await act(async () => screen.update(<TripScreen />));
     expect(probe.purposes.at(-1)?.chosen).toBe('unset');
   });

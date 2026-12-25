@@ -1,6 +1,6 @@
 // One trip, addressed by its stable beginning: a new day read may give its interval another ID.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAccess } from '@/api/access';
 import { ApiError } from '@/api/client';
 import { readFailure } from '@/api/failure';
@@ -55,13 +55,11 @@ export default function TripScreen() {
     purpose: 'business' | 'private' | null;
     answer: number;
   } | null>(null);
-  // A write can outlive closures from earlier focus or poll answers. Its acknowledgement
-  // compares against the current read lifecycle, not the render that initiated the write.
-  const latestTrips = useRef(trips);
-  latestTrips.current = trips;
+  // A read that started before acknowledgement may settle or render after it. Only an
+  // answer from a later read-start generation can replace the acknowledged purpose.
 
   useEffect(() => {
-    if (!savedPurpose || savedPurpose.answer === trips.revision || trips.pending || trips.error)
+    if (!savedPurpose || savedPurpose.answer >= trips.revision || trips.pending || trips.error)
       return;
     setSavedPurpose(null);
   }, [savedPurpose, trips.revision, trips.pending, trips.error]);
@@ -95,7 +93,7 @@ export default function TripScreen() {
     const saved = await moving.send({ params: { id }, body: { begin, purpose: next } });
     if (saved === null) return feel.refused();
     // Only the server acknowledgement replaces the prior purpose on screen.
-    setSavedPurpose({ begin, purpose: next, answer: latestTrips.current.revision });
+    setSavedPurpose({ begin, purpose: next, answer: trips.generation() });
     reload();
     feel.done();
   };
