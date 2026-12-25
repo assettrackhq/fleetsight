@@ -184,6 +184,19 @@ test('lines are customized over the list: five at most, in an order the keyboard
   await expect(line(page, vehicles[0]!.name).locator('[data-line-sensor]')).toHaveCount(4);
 });
 
+test("a unit's sensor still opens when other units' sensors fill the picks", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('fs.event.chart', 'speed:0,gone1:1,gone2:2,gone3:3,gone4:4'),
+  );
+  const { vehicles } = await read<Units>(page, '/v1/vehicles');
+  await page.goto(`/?unit=${vehicles[0]!.id}&module=sensors`);
+  await page
+    .getByRole('button', { name: /^Ignition/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/sensor=gone1.*ignition/);
+});
+
 test('the picker says why there is nothing to choose from', async ({ page }) => {
   await page.route(/\/v1\/sensors(\?|$)/, (route) =>
     route.fulfill({ status: 500, json: { error: 'the readings are not there' } }),

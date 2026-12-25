@@ -69,7 +69,10 @@ test("a cancelled command's answer is told and never reaches the next question",
           : { json: { targets: [{ compatible: true, state: 'queued' }] } },
       );
     if (refused) await expect(page.getByText(`First, ${unit.name}: not today`)).toBeVisible();
-    else await expect(page.getByText('Queued until the device is online.')).toBeVisible();
+    else
+      await expect(
+        page.getByText(`First, ${unit.name}: Queued until the device is online.`),
+      ).toBeVisible();
     await expect(second).toBeVisible();
     await expect(second.getByText('not today')).toHaveCount(0);
     await second.getByRole('button', { name: 'Cancel' }).click();
@@ -103,7 +106,7 @@ test('a question stays when its unit leaves the list, and a refusal is shown in 
 });
 
 test('Escape closes what lies over the editor of the lines, then the editor', async ({ page }) => {
-  const { unit, ask } = await stand(page);
+  const { unit, runs, ask } = await stand(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
   await page.getByRole('button', { name: 'Customize lines' }).click();
@@ -111,6 +114,16 @@ test('Escape closes what lies over the editor of the lines, then the editor', as
   const check = await ask('First');
   await page.keyboard.press('Escape');
   await expect(check).toHaveCount(0);
+  await expect(editor).toBeVisible();
+
+  // Sending turns the pressed button off, and focus goes to the page.
+  const sending = await ask('First');
+  await sending.getByRole('button', { name: go }).click();
+  await expect.poll(() => runs.length).toBe(1);
+  await runs.pop()!.fulfill({ status: 409, json: { error: 'not today' } });
+  await expect(sending.getByText('not today')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sending).toHaveCount(0);
   await expect(editor).toBeVisible();
 
   const actions = line(page, unit.name).getByRole('button', { name: /^Actions for/ });

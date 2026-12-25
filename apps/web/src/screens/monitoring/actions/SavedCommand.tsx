@@ -34,6 +34,8 @@ export function SavedCommand({
     };
   }, []);
 
+  /** What is said once the question is closed, when nothing on screen tells which command it was. */
+  const named = (text: string) => `${template.name}, ${unit.name}: ${text}`;
   const close = () => {
     onClose();
     // After the dialog has left, since the page behind it takes no focus until then.
@@ -45,13 +47,13 @@ export function SavedCommand({
         return await runSaved(unit.id, template);
       } catch (failed) {
         // Closed meanwhile: there is no dialog left to say it in, and it was asked for.
-        if (!open.current)
-          say(`${template.name}, ${unit.name}: ${(failed as Error).message}`, { failed: true });
+        if (!open.current) say(named((failed as Error).message), { failed: true });
         throw failed;
       }
     });
     if (state === undefined) return false;
-    say(state === 'queued' ? m.commands_receipt_queued() : m.commands_receipt_sent());
+    const text = state === 'queued' ? m.commands_receipt_queued() : m.commands_receipt_sent();
+    say(open.current ? text : named(text));
     return open.current;
   };
   const finish = async () => {

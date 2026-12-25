@@ -3,6 +3,7 @@
 
 import { type KeyboardEvent, type RefObject, useEffect, useRef } from 'react';
 import { moveTo } from '@/components/domain/arrange';
+import { overlayOpen } from '@/lib/keys';
 import { useDrag } from '../events/drag';
 import { shiftChip } from './chips';
 
@@ -48,9 +49,8 @@ export function useLeaveOnEscape(on: boolean, leave: () => void) {
   useEffect(() => {
     if (!on) return;
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
       // A dialog or a menu over the editor goes first, and takes this one itself.
-      if (e.target instanceof Element && e.target.closest('dialog, [role=dialog]')) return;
+      if (e.key !== 'Escape' || overlayOpen()) return;
       e.preventDefault();
       e.stopPropagation();
       now.current();
