@@ -69,9 +69,18 @@ export function timerJobs(onError: (name: string, err: unknown) => void): Jobs {
       known.set(job.name, job);
     },
     run,
-    background(name, work) {
-      if (running.has(name) || after.has(name)) return false;
-      return launch(name, work) !== null;
+    background(name, work, behind) {
+      if (after.has(name)) return false;
+      const under = running.get(name);
+      if (!under) return launch(name, work) !== null;
+      if (behind) {
+        const next = under.then(() => {
+          after.delete(name);
+          return launch(name, behind) ?? undefined;
+        });
+        after.set(name, next);
+      }
+      return false;
     },
     start() {
       if (timers.length) return;

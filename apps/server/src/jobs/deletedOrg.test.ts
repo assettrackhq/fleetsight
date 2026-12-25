@@ -31,6 +31,7 @@ const { ORG, audit, driver, driverIdent, organization, tachoSync, user } = await
 const { limits } = await import('../config/limits.js');
 const { DAY_MS } = await import('../config/time.js');
 const { seal } = await import('../infra/sealed.js');
+const { jobs: installed } = await import('../ports/index.js');
 const { schedule } = await import('./index.js');
 
 const jobs = new Map<string, Job>();
@@ -67,10 +68,12 @@ it('sends no reminder and asks TachoSync nothing until the restore, while retent
     actorName: 'An Owner',
   });
 
+  const started = vi.spyOn(installed(), 'background');
   await markOrganization(new Date());
   await run('tacho-due');
   await run('tachosync');
   await run('retention');
+  expect(started).not.toHaveBeenCalled();
   expect(outside).toEqual({ letters: [], asked: 0 });
   expect(await db.select().from(audit)).toEqual([]);
 
@@ -79,5 +82,5 @@ it('sends no reminder and asks TachoSync nothing until the restore, while retent
   await run('tachosync');
   expect(outside.letters).toHaveLength(1);
   expect(outside.letters[0]?.text).toContain('Driver card Dana: overdue');
-  expect(outside.asked).toBeGreaterThan(0);
+  await vi.waitFor(() => expect(outside.asked).toBeGreaterThan(0));
 });

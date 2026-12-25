@@ -177,22 +177,45 @@ async function lockCurrentLink(tx: Tx, link: Link, org: string): Promise<boolean
 }
 
 /**
- * Starts one pass in the background unless a pass is already running, and answers the state as it
- * stands now. Refuses before starting when TachoSync is switched off or nothing is linked, so the
- * route's answers stay the same without waiting for the import.
+ * Starts one pass in the background, beside those of other organisations, and answers the state as
+ * it stands now. With a pass of this organisation under way it starts none, unless that one turns
+ * out to have ended without a result for the link as it is now: then one more follows it. Refuses
+ * before starting when TachoSync is switched off or nothing is linked, so the route's answers stay
+ * the same without waiting for the import.
  */
 export async function startSync(
   now = new Date(),
 ): Promise<TachoSyncState | { skipped: 'offline' | 'unlinked' }> {
-  const [link] = await db.select({ orgId: tachoSync.orgId }).from(tachoSync);
-  if (!link) return { skipped: 'unlinked' };
-  if (offline()) return { skipped: 'offline' };
   // Read before the pass starts so a pass that finishes quickly still answers with the previous
-  // result, and the console polls for the new lastRunAt instead of mistaking it for the start.
+  // result, and the console polls for the new lastRunAt instead of mistaking it for the start. Read
+  // before `asked` too: a result saved between the two is new to the console, while the other way
+  // round it would count as this start's and the console would wait for another that never comes.
   const before = await syncState();
+  const asked = await lastPass();
+  if (!asked) return { skipped: 'unlinked' };
+  if (offline()) return { skipped: 'offline' };
   const org = currentOrg();
-  jobs().background(TACHO_SYNC_JOB, () => detached(() => withOrg(org, () => syncOnce(now))));
+  const inOrg = (work: () => Promise<unknown>) => () => detached(() => withOrg(org, work));
+  jobs().background(
+    `${TACHO_SYNC_JOB}:${org}`,
+    inOrg(() => syncOnce(now)),
+    inOrg(async () => {
+      const last = await lastPass();
+      const served =
+        last?.linkedAt.getTime() === asked.linkedAt.getTime() &&
+        last.lastRunAt?.getTime() !== asked.lastRunAt?.getTime();
+      if (!served) await syncOnce();
+    }),
+  );
   return before;
+}
+
+/** Which link is stored and when a pass last left a result on it. */
+async function lastPass() {
+  const [link] = await db
+    .select({ linkedAt: tachoSync.linkedAt, lastRunAt: tachoSync.lastRunAt })
+    .from(tachoSync);
+  return link;
 }
 
 /**

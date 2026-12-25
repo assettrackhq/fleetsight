@@ -40,11 +40,16 @@ export interface Jobs {
    */
   run(name: string): Promise<void>;
   /**
-   * Starts `work` under `name` unless that name is already running or queued to run, and never
-   * queues another behind it. True when this call started it. The failure goes to the error
-   * callback and `stop` waits for it like a job's.
+   * Starts `work` under `name` unless that name is already running or queued to run. True when this
+   * call started it. When it did not, `behind` runs once the run under way ends; callers asking
+   * meanwhile share the first one queued. A failure goes to the error callback and `stop` waits for
+   * either like for a job.
    */
-  background(name: string, work: (signal: AbortSignal) => Promise<unknown>): boolean;
+  background(
+    name: string,
+    work: (signal: AbortSignal) => Promise<unknown>,
+    behind?: (signal: AbortSignal) => Promise<unknown>,
+  ): boolean;
   start(): void;
   /**
    * Ends the timers, tells the runs under way to stop and waits for them, at most `waitMost`

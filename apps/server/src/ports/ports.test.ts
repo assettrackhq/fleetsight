@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { diskMedia } from './disk.js';
 import { memoryState } from './memory.js';
 import { timerJobs } from './timers.js';
@@ -110,6 +110,32 @@ it('starts background work once under its name and reports its failure', async (
   expect(jobs.background('broken', () => Promise.reject(new Error('no')))).toBe(true);
   await new Promise((done) => setImmediate(done));
   expect(failed).toEqual(['broken']);
+});
+
+it('runs what was left behind background work once, after it, and waits for it on stop', async () => {
+  const ran: string[] = [];
+  let release = () => {};
+  const jobs = timerJobs(() => {});
+  let finish = () => {};
+  const work = (name: string) => () => {
+    ran.push(name);
+    return new Promise<void>((done) => (finish = done));
+  };
+  jobs.background('sweep', () => new Promise<void>((done) => (release = done)));
+  await new Promise((done) => setImmediate(done));
+  expect(jobs.background('sweep', work('no'), work('first behind'))).toBe(false);
+  expect(jobs.background('sweep', work('no'), work('second behind'))).toBe(false);
+  expect(ran).toEqual([]);
+  release();
+  await vi.waitFor(() => expect(ran).toEqual(['first behind']));
+  let stopped: boolean | undefined;
+  const stopping = jobs.stop(1_000).then((ended) => (stopped = ended));
+  await new Promise((done) => setImmediate(done));
+  expect(stopped).toBeUndefined();
+  finish();
+  await stopping;
+  expect(stopped).toBe(true);
+  expect(ran).toEqual(['first behind']);
 });
 
 it('shares one run between a timed job and background work under the same name', async () => {
