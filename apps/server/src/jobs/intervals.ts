@@ -1,7 +1,7 @@
 // The engine's timer jobs over our database: recomputes, stale interval sweeps and silence
 // detection.
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   type AnalysisProfileKind,
   ConnectivityMonitor,
@@ -23,6 +23,7 @@ import {
   pendingReplays,
   REPLAY,
   runReplays,
+  type SweepRun,
   serially,
   TRIP_DEFAULTS,
   threadFeeder,
@@ -137,7 +138,7 @@ async function sweepByGap(now: Date, run?: RunSettings): Promise<SweepResult> {
 /// own row.
 const lastSweepKey = () => ({ deviceKey: `sweep:${currentOrg()}`, name: 'sweep' });
 
-async function sweepEvidence(now: Date): Promise<{ last: Date; since: Date }> {
+async function sweepEvidence(now: Date): Promise<{ last: Date; since: Date; prior?: SweepRun }> {
   const key = lastSweepKey();
   const [row] = await db
     .select({ state: calcState.state })
@@ -146,17 +147,24 @@ async function sweepEvidence(now: Date): Promise<{ last: Date; since: Date }> {
   const state = row?.state as { at?: string; since?: string } | undefined;
   const at = state?.at ? new Date(state.at) : undefined;
   const every = limits.units.sweepEvery;
-  /// With no row yet, the previous cadence point is the last sweep the old fallback assumed.
+  /// With no row yet, keep the old cadence fallback for `last`; this sweep is the run's first.
   if (!at) {
     const last = new Date(now.getTime() - every);
-    return { last, since: last };
+    return { last, since: now };
   }
   const since = new Date(state?.since ?? 0);
+  const priorSince = state?.since && !Number.isNaN(since.getTime()) ? since : undefined;
   /// A gap past half again one cadence means at least one sweep did not run even when timer jitter
   /// lands the resumed tick just before two cadences; the current sweep starts a new run of
   /// successful sweeps, so earlier cadence points cannot be assumed to have run.
   const missed = now.getTime() - at.getTime() > every * 1.5;
-  return { last: at, since: missed || Number.isNaN(since.getTime()) ? now : since };
+  return {
+    last: at,
+    since: missed || Number.isNaN(since.getTime()) ? now : since,
+    ...(missed && priorSince
+      ? { prior: { at: at.toISOString(), since: priorSince.toISOString() } }
+      : {}),
+  };
 }
 
 export async function runSweeps(
@@ -166,16 +174,40 @@ export async function runSweeps(
   /// A sweep may find an old end only because a recompute held the unit back from earlier sweeps;
   /// the ask time tells which recomputes existed before the end would have closed. Read it before
   /// runReplays finishes the rows.
-  const pending = await db
-    .select({ deviceKey: calcState.deviceKey, state: calcState.state })
-    .from(calcState)
-    .where(eq(calcState.name, REPLAY));
+  const [pending, evidence] = await Promise.all([
+    db
+      .select({ deviceKey: calcState.deviceKey, state: calcState.state })
+      .from(calcState)
+      .where(eq(calcState.name, REPLAY)),
+    sweepEvidence(now),
+  ]);
   const askedAt = new Map<string, Date>();
+  const sweepRuns = new Map<string, SweepRun>();
+  const preserve: string[] = [];
   for (const { deviceKey, state } of pending) {
-    const asked = (state as Pending).askedAt;
+    const row = state as Pending;
+    const asked = row.askedAt;
     const at = asked ? new Date(asked) : undefined;
     if (at && !Number.isNaN(at.getTime())) askedAt.set(deviceKey, at);
+    if (row.heardOnly) continue;
+    const kept = row.sweepRun ?? evidence.prior;
+    if (!kept) continue;
+    sweepRuns.set(deviceKey, kept);
+    if (!row.sweepRun && evidence.prior) preserve.push(deviceKey);
   }
+  if (preserve.length > 0 && evidence.prior)
+    await db
+      .update(calcState)
+      .set({
+        state: sql`jsonb_set(${calcState.state}, '{sweepRun}', ${JSON.stringify(evidence.prior)}::jsonb, true)`,
+      })
+      .where(
+        and(
+          eq(calcState.name, REPLAY),
+          inArray(calcState.deviceKey, preserve),
+          sql`${calcState.state}->'sweepRun' is null`,
+        ),
+      );
   /// Alone and behind any batch the engine is still on: all three write the same units' states and
   /// intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
@@ -189,7 +221,6 @@ export async function runSweeps(
     const sweep = await sweepByGap(now, run);
     /// The monitor is stateless between runs, so one for this sweep reads the zone the sweep read.
     const connectivity = await new ConnectivityMonitor(jobContextIn(run)).run(now);
-    const evidence = await sweepEvidence(now);
     await fireTransitions(
       [...sweep.transitions, ...connectivity.transitions],
       now,
@@ -198,7 +229,7 @@ export async function runSweeps(
       undefined,
       askedAt,
       run,
-      evidence.since,
+      { since: evidence.since, runs: sweepRuns },
     );
     const state = { at: now.toISOString(), since: evidence.since.toISOString() };
     await db

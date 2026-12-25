@@ -168,3 +168,21 @@ it('keeps each organisation its own last sweep', async () => {
     ]),
   );
 });
+
+it('starts the first sweep of an organisation with no prior row in its own run', async () => {
+  const { withOrg, acrossOrgs } = await import('../db/org.js');
+  const { calcState, organization } = await import('../db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await acrossOrgs(() =>
+    db.insert(organization).values([{ id: 'org-first-sweep', name: 'First' }]),
+  );
+  const first = AT(90);
+  await withOrg('org-first-sweep', () => runSweeps(first));
+  const [kept] = await acrossOrgs(() =>
+    db
+      .select({ state: calcState.state })
+      .from(calcState)
+      .where(eq(calcState.deviceKey, 'sweep:org-first-sweep')),
+  );
+  expect(kept?.state).toEqual({ at: first.toISOString(), since: first.toISOString() });
+});

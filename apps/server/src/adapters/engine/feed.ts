@@ -72,7 +72,13 @@ export type HeardState = {
  * the heard one's unless `heard` has its own. `givenUp` says that thread's failures ended it.
  * `heardOnly` says the placed thread has nothing to do: only the heard alerts are recomputed and
  * dropped, and the placed thread keeps feeding live. A row without it is a full one.
+ *
+ * `sweepRun` is the last successful sweep run that had already run when this full recompute first
+ * crossed a missed sweep. The reset starts a new run, but a later sweep may close an end that this
+ * row already held back when the old run could; keeping the bounded prior run beside the row keeps
+ * that evidence until the row finishes.
  */
+export type SweepRun = { at: string; since: string };
 export type Pending = {
   from: string;
   ask?: string;
@@ -94,6 +100,7 @@ export type Pending = {
   unheard?: Unheard;
   heard?: HeardState;
   heardOnly?: boolean;
+  sweepRun?: SweepRun;
 };
 
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.

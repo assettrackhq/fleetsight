@@ -20,7 +20,7 @@ import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { installZone, type RunSettings } from '../settings/index.js';
-import { freshLate, waitedSweeps } from './late.js';
+import { freshLate, type SweepEvidence, waitedSweeps } from './late.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
 import { promotedStart } from './promote.js';
@@ -156,7 +156,7 @@ async function bridging(mine: Firing[], run?: RunSettings): Promise<(f: Firing) 
  * sweep that would have closed the end, so a recompute-held end is sent while an old upload, an
  * end-only alert with no start row, or an end a returning message closed stays late. `judged`
  * writes recompute firings over live-judged fixes; `checkReceivedAt` decides footage freshness from
- * arrival; `askedAt` is each unit's pending recompute ask time; `sweep` is that sweep's run start.
+ * arrival; `askedAt` is each unit's ask time; `sweep` is its run evidence.
  */
 export async function fireTransitions(
   transitions: Transition[],
@@ -166,7 +166,7 @@ export async function fireTransitions(
   checkReceivedAt = true,
   askedAt?: Map<string, Date>,
   run?: RunSettings,
-  sweep?: Date,
+  sweep?: SweepEvidence,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -195,7 +195,7 @@ export async function writeFirings(
   checkReceivedAt = true,
   askedAt?: Map<string, Date>,
   run?: RunSettings,
-  sweep?: Date,
+  sweep?: SweepEvidence,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;

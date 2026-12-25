@@ -30,7 +30,7 @@ const sensors = await import('../sensors/index.js');
 const { pendingReplays, requestReplay, runReplays } = await import(
   '../../adapters/engine/index.js'
 );
-const { asc, eq } = await import('drizzle-orm');
+const { and, asc, eq } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
@@ -2069,6 +2069,8 @@ async function replayHeldSweptEnd(
   asked: number,
   firstSweep: number,
   priorSweep?: number,
+  skipped: number[] = [],
+  atSweep?: (second: number, id: string) => Promise<void>,
 ) {
   await unit(id);
   const id_ = await made({
@@ -2089,8 +2091,10 @@ async function replayHeldSweptEnd(
     units.replayChunksPerSweep = 1;
     await requestReplay(id, new Date(0));
     for (let second = firstSweep; second <= firstSweep + 100 * 300; second += 300) {
+      if (skipped.includes(second)) continue;
       vi.setSystemTime(at(second));
       await runSweeps(at(second));
+      await atSweep?.(second, id);
       if (!(await pendingReplays([id])).has(id)) {
         finished = second;
         break;
@@ -2166,6 +2170,53 @@ it.each([1_499_999, 1_500_000])(
   },
 );
 
+it('keeps the 1200 s closing sweep earned before a missed sweep resets the run', async () => {
+  const DROPPED = 4_800;
+  const RESUME = 5_100;
+  const RESUME_EVIDENCE = { at: at(4_500).toISOString(), since: at(1_200).toISOString() };
+  let recorded: unknown;
+  const { alertId, finished } = await replayHeldSweptEnd(
+    'end-replay-reset-evidence',
+    905,
+    1_200,
+    undefined,
+    [DROPPED],
+    async (second, id) => {
+      if (second !== RESUME) return;
+      const [row] = await db
+        .select({ state: calcState.state })
+        .from(calcState)
+        .where(and(eq(calcState.deviceKey, id), eq(calcState.name, 'replay')));
+      recorded = (row?.state as { sweepRun?: unknown } | undefined)?.sweepRun;
+    },
+  );
+  expect(finished).toBeGreaterThan(RESUME);
+  expect(recorded).toEqual(RESUME_EVIDENCE);
+  const rows = await firings(alertId);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', -5, 'fired'],
+    ['end', 10, 'fired'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+});
+
+it('keeps an end at 910 s late when its replay was asked after the last prior sweep across a missed sweep', async () => {
+  const { alertId, finished } = await replayHeldSweptEnd(
+    'end-replay-reset-late',
+    4_000,
+    1_500,
+    undefined,
+    [4_800],
+  );
+  expect(finished).toBeGreaterThan(5_100);
+  const rows = await firings(alertId);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', -5, 'fired'],
+    ['end', 10, 'late'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toEqual([]);
+});
+
 it('keeps a placed end at 910 s late on the resuming sweep while a heard-only recompute waits', async () => {
   const id = 'heard-only-resuming';
   await unit(id);
@@ -2232,8 +2283,47 @@ it('keeps an end at 910 s late when the first sweep after a long outage is past 
   expect(await actionsOf(rows[1]?.id ?? '')).toEqual([]);
 });
 
-it('keeps an end at 910 s late when its replay was asked after the 1200 s sweep', async () => {
-  const { alertId, finished } = await replayHeldSweptEnd('end-replay-late', 1_201, 1_500);
+it('fires an end at 910 s when its replay was asked at 1201 s before the first sweep at 1500 s', async () => {
+  const { alertId, finished } = await replayHeldSweptEnd('end-replay-first-sweep', 1_201, 1_500);
+  expect(finished).toBe(6_300);
+  const rows = await firings(alertId);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', -5, 'fired'],
+    ['end', 10, 'fired'],
+  ]);
+  expect(await actionsOf(rows[1]?.id ?? '')).toHaveLength(1);
+});
+
+it('keeps an end at 910 s late when its replay was asked after an actual 1200 s sweep', async () => {
+  const id = 'end-replay-late';
+  await unit(id);
+  const alertId = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: [id], groupIds: [] },
+  });
+  vi.setSystemTime(at(1_200));
+  await runSweeps(at(1_200));
+  await send(fixes(id, -5, 10, () => 100, undefined, 1));
+  vi.setSystemTime(at(1_201));
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  let finished = 0;
+  try {
+    units.replayChunk = 1;
+    units.replayChunksPerSweep = 1;
+    await requestReplay(id, new Date(0));
+    for (let second = 1_500; second <= 1_500 + 100 * 300; second += 300) {
+      vi.setSystemTime(at(second));
+      await runSweeps(at(second));
+      if (!(await pendingReplays([id])).has(id)) {
+        finished = second;
+        break;
+      }
+    }
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
   expect(finished).toBe(6_300);
   const rows = await firings(alertId);
   expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
