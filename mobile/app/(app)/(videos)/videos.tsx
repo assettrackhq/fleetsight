@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { usePoll, useSend } from '@/api/hooks';
 import type { SdRequest, ShareLink } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { MEDIA_SOURCE, mediaTitle, PULL_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
@@ -36,6 +37,8 @@ const SHELVES: { value: Shelf; label: string }[] = [
 
 function Saved({ header }: { header: React.ReactElement }) {
   const { c } = useTheme();
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const [q, setQ] = useState('');
   const settled = useDebounced(q, LIMITS.searchPauseMs).trim();
   const paging = usePaging(settled);
@@ -83,7 +86,7 @@ function Saved({ header }: { header: React.ReactElement }) {
           <View style={{ backgroundColor: c.card }}>
             <ListRow
               title={mediaTitle(item)}
-              subtitle={`${dateTime(item.startedAt)} · ${duration(item.durationMs)} · ${bytes(item.sizeBytes)}`}
+              subtitle={`${dateTime(item.startedAt, zone)} · ${duration(item.durationMs)} · ${bytes(item.sizeBytes)}`}
               icon={source.icon}
               iconTone={source.tone}
               trailing={item.shared ? <Pill label="Shared" tone="info" icon="link" /> : null}
@@ -97,6 +100,8 @@ function Saved({ header }: { header: React.ReactElement }) {
 }
 
 function Pulled() {
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const paging = usePaging('pulled');
   const load = usePoll('/v1/sd/requests', {
     query: { page: String(paging.page), pageSize: String(LIMITS.pageSize) },
@@ -160,7 +165,7 @@ function Pulled() {
           <ListRow
             key={request.id}
             title={request.vehicleName}
-            subtitle={`${dateTime(request.from)}–${time(request.to)} · ch ${request.channels.join(', ')}`}
+            subtitle={`${dateTime(request.from, zone)}–${time(request.to, zone)} · ch ${request.channels.join(', ')}`}
             icon={state.icon}
             iconTone={state.tone}
             value={
@@ -177,6 +182,8 @@ function Pulled() {
 }
 
 function Shared() {
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const paging = usePaging('shared');
   const load = usePoll('/v1/media/shares', {
     query: { page: String(paging.page), pageSize: String(LIMITS.pageSize) },
@@ -213,7 +220,7 @@ function Shared() {
         <ListRow
           key={link.id}
           title={link.mediaName}
-          subtitle={`Open until ${dateTime(link.expiresAt)} · opened ${link.opens}×`}
+          subtitle={`Open until ${dateTime(link.expiresAt, zone)} · opened ${link.opens}×`}
           icon="link"
           iconTone="info"
           onPress={() => choose(link)}

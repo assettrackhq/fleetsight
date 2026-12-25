@@ -43,7 +43,7 @@ export default function Events() {
   const { c } = useTheme();
   const [review, setReview] = useState<CardStatus>('new');
   const [narrowed, setNarrowed] = useState<Narrow | null>(null);
-  const { me } = useSession();
+  const { me, readerTimezone } = useSession();
   const assignee = narrowed === 'mine' && me ? me.id : undefined;
   const severity = narrowed === 'high' ? String(LEVEL.high.floor) : undefined;
   const counts = usePoll('/v1/events/counts', { query: { severity }, skip: narrowed === 'mine' });
@@ -73,7 +73,10 @@ export default function Events() {
     ...(me ? [{ value: 'mine' as const, label: 'Mine' }] : []),
     { value: 'high', label: 'High and critical' },
   ];
-  const sections = useMemo(() => byDay(rows, (card) => card.event.occurredAt), [rows]);
+  const sections = useMemo(
+    () => byDay(rows, (card) => card.event.occurredAt, readerTimezone ?? undefined),
+    [rows, readerTimezone],
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -147,7 +150,7 @@ export default function Events() {
                 items={moved.items(item.event.id, item.event.reviewStatus)}
               >
                 <Pressable accessibilityLabel={item.event.type}>
-                  <EventRow card={item} told />
+                  <EventRow card={item} told zone={readerTimezone ?? undefined} />
                 </Pressable>
               </MenuLink>
             </View>

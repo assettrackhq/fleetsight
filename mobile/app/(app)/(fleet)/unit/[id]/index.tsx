@@ -36,7 +36,8 @@ import {
 
 export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { measurement: units } = useSession();
+  const { measurement: units, readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
@@ -72,7 +73,7 @@ export default function UnitScreen() {
     {
       label: 'Trips',
       icon: 'point.topleft.down.to.point.bottomright.curvepath',
-      href: goTrack(id, dayStamp(0)),
+      href: goTrack(id, dayStamp(0, zone)),
     },
     { label: 'Find', icon: 'scope', href: { pathname: '/find', params: { unit: id } } },
   ];

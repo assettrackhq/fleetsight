@@ -8,38 +8,37 @@ import type { Measurement, Trip } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { placed } from '@/domain/meta';
-import { dayChoices, dayStamp, distance, duration, speed, time } from '@/lib/format';
+import { dayChoices, dayStamp, dayWindow, distance, duration, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { dayParam } from '@/navigation/params';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
 
 /**
- * The day as the window the track route takes, in the phone's own zone. The route's `to` is
+ * The day as the window the track route takes, in the reader's zone. The route's `to` is
  * inclusive, so the window ends a millisecond before the next midnight, whatever the day's length.
  */
-const windowOf = (day: string, trip: Trip | null): { from: string; to: string } => {
+const windowOf = (day: string, trip: Trip | null, zone?: string): { from: string; to: string } => {
   if (trip) return { from: trip.begin, to: trip.end };
-  const start = new Date(`${day}T00:00:00`);
-  const next = new Date(start);
-  next.setDate(next.getDate() + 1);
-  return { from: start.toISOString(), to: new Date(next.getTime() - 1).toISOString() };
+  return dayWindow(day, zone);
 };
 
 const TripRow = memo(function TripRow({
   trip,
   units,
+  zone,
   chosen,
   onSelect,
 }: {
   trip: Trip;
   units: Measurement;
+  zone?: string;
   chosen: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
     <ListRow
-      title={`${time(trip.begin)} – ${time(trip.end)}`}
+      title={`${time(trip.begin, zone)} – ${time(trip.end, zone)}`}
       subtitle={[
         trip.driver?.name,
         `${trip.startAddress ?? 'Somewhere'} → ${trip.endAddress ?? 'somewhere'}`,
@@ -65,11 +64,12 @@ const TripRow = memo(function TripRow({
 
 export default function Track() {
   const { id, day: linkedDay } = useLocalSearchParams<{ id: string; day?: string | string[] }>();
-  const { measurement: units } = useSession();
-  const today = dayStamp(0);
+  const { measurement: units, readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
+  const today = dayStamp(0, zone);
   // Built from today, not from whenever the module loaded: a phone left open overnight would
   // otherwise go on offering yesterday as 'Today'.
-  const choices = useMemo(() => dayChoices(LIMITS.historyDays, today), [today]);
+  const choices = useMemo(() => dayChoices(LIMITS.historyDays, zone, today), [zone, today]);
   const selected = dayParam(
     linkedDay,
     choices.map((choice) => choice.value),
@@ -90,7 +90,7 @@ export default function Track() {
 
   const trips = useLoad('/v1/vehicles/{id}/trips', { params: { id }, query: { day } });
   const chosen = trips.data?.trips.find((trip) => trip.id === tripId) ?? null;
-  const span = useMemo(() => windowOf(day, chosen), [day, chosen]);
+  const span = useMemo(() => windowOf(day, chosen, zone), [day, chosen, zone]);
   const track = useLoad('/v1/vehicles/{id}/track', { params: { id }, query: span });
   const unit = useLoad('/v1/vehicles/{id}', { params: { id } });
   // A day with no driving still has a place: where the unit stands, not the map's opening view.
@@ -145,6 +145,7 @@ export default function Track() {
                   key={trip.id}
                   trip={trip}
                   units={units}
+                  zone={zone}
                   chosen={trip.id === tripId}
                   onSelect={toggle}
                 />

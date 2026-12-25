@@ -65,6 +65,10 @@ export interface Session {
   me: Me | null;
   /** The signed-in person's units; the plain metric set when nobody is signed in. */
   measurement: Measurement;
+  /** The server's reader zone for moments and named days; null before sign-in means the phone's. */
+  readerTimezone: string | null;
+  /** The zone of organization-counted calendar days, UTC when the organization never chose one. */
+  organizationTimezone: string;
   /** Why the install could not be asked who is signed in: set while `phase` is 'starting'. */
   trouble: string | null;
   /** Asks the install again after `trouble`. */
@@ -311,9 +315,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [cookie]);
 
   const measurement = me?.measurement ?? PLAIN;
+  const readerTimezone = me?.readerTimezone ?? null;
+  const organizationTimezone = me?.organizationTimezone ?? 'UTC';
   const value = useMemo<Session>(
-    () => ({ phase, base, me, measurement, trouble, retry, headers, signIn, signOut, amend, lost }),
-    [phase, base, me, measurement, trouble, retry, headers, signIn, signOut, amend, lost],
+    () => ({
+      phase,
+      base,
+      me,
+      measurement,
+      readerTimezone,
+      organizationTimezone,
+      trouble,
+      retry,
+      headers,
+      signIn,
+      signOut,
+      amend,
+      lost,
+    }),
+    [
+      phase,
+      base,
+      me,
+      measurement,
+      readerTimezone,
+      organizationTimezone,
+      trouble,
+      retry,
+      headers,
+      signIn,
+      signOut,
+      amend,
+      lost,
+    ],
   );
 
   return <Held.Provider value={value}>{children}</Held.Provider>;
