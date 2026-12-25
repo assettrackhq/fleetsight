@@ -98,7 +98,7 @@ type Head = {
  * nor hold back another, so the database passes it by: every row read adds a unit or is a batch of
  * uploads alone, and a unit's long queue costs no pages.
  */
-async function readyHeads(running: Head[], room: number) {
+async function readyHeads(running: Head[], room: number, signal?: AbortSignal) {
   const ready: Head[] = [];
   const now = Date.now();
   let due: number | undefined;
@@ -116,7 +116,7 @@ async function readyHeads(running: Head[], room: number) {
     for (const unit of head.units) units.add(unit);
   };
   for (const head of running) hold(head);
-  while (ready.length < room) {
+  while (ready.length < room && !signal?.aborted) {
     const heads = await headsAfter(after, held);
     for (const head of heads) {
       after = head.seq;
@@ -130,7 +130,7 @@ async function readyHeads(running: Head[], room: number) {
       }
       hold(head);
     }
-    if (heads.length < limits.intake.scan) break;
+    if (!heads.length || heads.length < limits.intake.scan) break;
   }
   return { ready, due };
 }
@@ -237,9 +237,11 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
         const next = await readyHeads(
           running.map((run) => run.head),
           limits.intake.atOnce - running.length,
+          signal,
         );
         due = next.due;
         for (const head of next.ready) {
+          if (signal?.aborted) break;
           const done = runHead(head)
             .then((appliedOne) => {
               if (appliedOne) applied += 1;
@@ -250,7 +252,7 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
           running.push(run);
         }
       }
-      if (!running.length) break;
+      if (!running.length && (signal?.aborted || due === undefined)) break;
       const wakes = running.map((run) => run.done);
       let timer: NodeJS.Timeout | undefined;
       /// With no place free, or none to be given, an arrival or a retry changes nothing.

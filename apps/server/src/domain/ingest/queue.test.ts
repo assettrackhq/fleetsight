@@ -15,6 +15,8 @@ vi.mock('./ingest.js', async (real) => {
   };
 });
 
+const { ingestBatch: realIngest } =
+  await vi.importActual<typeof import('./ingest.js')>('./ingest.js');
 const { db } = await import('../../db/client.js');
 const { batchQueue, calcState, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
@@ -23,6 +25,7 @@ const { apply, drainQueue, dropSetAside, queueBatch, retrySetAside, INTAKE } = a
   './index.js'
 );
 const { eq } = await import('drizzle-orm');
+const SCAN = limits.intake.scan;
 
 const IDENT = 'cam-queue';
 const OTHER = 'cam-queue-other';
@@ -77,6 +80,8 @@ const stored = async () => (await db.select().from(telemetry)).length;
 /// These tests also insert directly, so the queue's automatic job cannot clean up between them.
 afterEach(async () => {
   control.ingest = null;
+  limits.intake.scan = SCAN;
+  vi.restoreAllMocks();
   Reflect.deleteProperty(db, 'delete');
   Reflect.deleteProperty(deps().database.db, 'delete');
   await db.delete(batchQueue);
@@ -90,6 +95,37 @@ function deferred() {
   return { promise, resolve };
 }
 
+/// Runs `act` as a real database read's rows arrive, before its caller can start another.
+function afterReads(count: number, act: () => void) {
+  const base = deps().database.db;
+  const real = base.select.bind(base) as (...args: unknown[]) => object;
+  let left = count;
+  const watch = (target: object): object =>
+    new Proxy(target, {
+      get(from, key) {
+        const value = Reflect.get(from, key, from);
+        if (key === 'then') {
+          return (ok: (rows: unknown) => unknown, bad: (error: unknown) => unknown) =>
+            (value as (...fns: unknown[]) => Promise<unknown>)
+              .call(from, (rows: unknown) => {
+                left -= 1;
+                if (left === 0) act();
+                return rows;
+              })
+              .then(ok, bad);
+        }
+        return typeof value === 'function'
+          ? (...args: unknown[]) => {
+              const next = value.apply(from, args);
+              return typeof next === 'object' && next !== null ? watch(next) : next;
+            }
+          : value;
+      },
+    });
+  vi.spyOn(base, 'select').mockImplementation(((...args: unknown[]) =>
+    watch(real(...args))) as never);
+}
+
 it('applies batches in the order they came and empties the queue', async () => {
   const first = await queueBatch(batch(0));
   const second = await queueBatch(batch(1));
@@ -101,11 +137,29 @@ it('applies batches in the order they came and empties the queue', async () => {
 
 it('holds the batches of a failing unit, lets the other units by, then sets it aside', async () => {
   const before = await stored();
-  await queueBatch(broken);
-  await queueBatch(batch(2));
-  await queueBatch(batch(3, OTHER));
-  await jobs().run(INTAKE);
-  /// Each queueBatch asks for a run as well, so the broken batch may have had more than one try.
+  /// One drain owns this fixture: no automatic runs can leave an unnoticed sibling behind.
+  await db.insert(batchQueue).values([
+    { batch: broken, units: [IDENT] },
+    { batch: batch(2), units: [IDENT] },
+    { batch: batch(3, OTHER), units: [OTHER] },
+  ]);
+  const failed = deferred();
+  const otherStarted = deferred();
+  control.ingest = (sent, seq) => {
+    if (sent.events?.length) failed.resolve();
+    else otherStarted.resolve();
+    return realIngest(sent, seq);
+  };
+  const stop = new AbortController();
+  const running = drainQueue(stop.signal);
+  try {
+    await Promise.all([failed.promise, otherStarted.promise]);
+  } finally {
+    control.ingest = null;
+    stop.abort();
+    expect(await running).toBe(1);
+  }
+  /// Anything a failing batch owes may have more than one try when the intake job drives the queue.
   const [held, behind, ...rest] = await queued();
   expect(rest).toEqual([]);
   expect(held?.tries).toBeGreaterThan(0);
@@ -124,7 +178,18 @@ it('holds the batches of a failing unit, lets the other units by, then sets it a
     );
     expect(Math.abs(wait - want)).toBeLessThan(5_000);
     await db.update(batchQueue).set({ retryAt: null });
-    await jobs().run(INTAKE);
+    /// Only the failing unit is eligible at this pass's start: its successor is held and the
+    /// other unit is done. The terminal pass must continue to that successor, not be cancelled.
+    const attemptStop = new AbortController();
+    control.ingest = (sent, seq) => {
+      if ((head?.tries ?? 0) + 1 < limits.intake.mostTries) attemptStop.abort();
+      return realIngest(sent, seq);
+    };
+    try {
+      await drainQueue(attemptStop.signal);
+    } finally {
+      control.ingest = null;
+    }
   }
   const [aside, ...left] = await queued();
   expect(left).toEqual([]);
@@ -232,8 +297,10 @@ it('keeps a hold it found in an earlier page of the queue', async () => {
   const waits = { tries: 1, retryAt: new Date(Date.now() + 60_000) };
   const filler = Array.from({ length: limits.intake.scan }, (_, i) => `cam-queue-page-${i}`);
   const begun: string[] = [];
+  const started = deferred();
   control.ingest = async (sent) => {
     begun.push(sent.positions?.[0]?.ident ?? '');
+    started.resolve();
     return { positions: 1, events: 0, media: 0, unknownIdents: [] };
   };
   await db
@@ -244,9 +311,43 @@ it('keeps a hold it found in an earlier page of the queue', async () => {
       { batch: batch(48), units: [IDENT] },
       { batch: batch(48, OTHER), units: [OTHER] },
     ]);
-  expect(await drainQueue()).toBe(1);
+  const stop = new AbortController();
+  const running = drainQueue(stop.signal);
+  try {
+    await started.promise;
+  } finally {
+    stop.abort();
+    expect(await running).toBe(1);
+    control.ingest = null;
+  }
   expect(begun).toEqual([OTHER]);
 });
+
+it('stops when a queue scan returns an empty page', async () => {
+  await db.insert(batchQueue).values({ batch: batch(48), units: [IDENT] });
+  limits.intake.scan = 0;
+  expect(await drainQueue()).toBe(0);
+  expect((await queued()).map((row) => row.tries)).toEqual([0]);
+});
+
+it.each([1, 2])(
+  'does not start a later batch after cancellation on queue read %s',
+  async (read) => {
+    const waits = { tries: 1, retryAt: new Date(Date.now() + 60_000) };
+    await db.insert(batchQueue).values([
+      ...Array.from({ length: limits.intake.scan }, (_, i) => ({
+        batch: batch(47, `cam-queue-cancel-${i}`),
+        units: [`cam-queue-cancel-${i}`],
+        ...waits,
+      })),
+      { batch: batch(48, OTHER), units: [OTHER] },
+    ]);
+    const controller = new AbortController();
+    afterReads(read, () => controller.abort());
+    expect(await drainQueue(controller.signal)).toBe(0);
+    expect((await queued()).filter((row) => row.tries === 0)).toHaveLength(1);
+  },
+);
 
 it('starts a retry when it is due while another unit is still running', async () => {
   const slow = deferred();
@@ -264,6 +365,7 @@ it('starts a retry when it is due while another unit is still running', async ()
     { batch: batch(49), units: [IDENT] },
     { batch: batch(49, OTHER), units: [OTHER], tries: 1, retryAt: new Date(due) },
   ]);
+  expect(Date.now()).toBeLessThan(due);
   const running = drainQueue();
   try {
     await started.promise;
@@ -274,6 +376,31 @@ it('starts a retry when it is due while another unit is still running', async ()
     expect(await running).toBe(2);
   }
 }, 10_000);
+
+it('starts a retry when it is due with no other batch running', async () => {
+  const due = Date.now() + 1_000;
+  await db.insert(batchQueue).values({
+    batch: batch(49, OTHER),
+    units: [OTHER],
+    tries: 1,
+    retryAt: new Date(due),
+  });
+  expect(Date.now()).toBeLessThan(due);
+  vi.useFakeTimers();
+  try {
+    const running = drainQueue();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(Date.now()).toBeLessThan(due);
+    expect((await queued()).map((head) => head.tries)).toEqual([1]);
+    await vi.advanceTimersToNextTimerAsync();
+    expect(await running).toBe(1);
+    expect(Date.now()).toBeGreaterThanOrEqual(due);
+    expect(await queued()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('runs no more batches at once than the limit when they arrive one by one', async () => {
   const slow = deferred();
@@ -322,12 +449,14 @@ it('preserves the transitive hold behind a waiting batch', async () => {
     await slow.promise;
     return { positions: 1, events: 0, media: 0, unknownIdents: [] };
   };
-  const running = drainQueue();
+  const stop = new AbortController();
+  const running = drainQueue(stop.signal);
   try {
     await started.promise;
     expect(attempts).toEqual([OTHER]);
   } finally {
     slow.resolve();
+    stop.abort();
     expect(await running).toBe(1);
     control.ingest = null;
   }
@@ -377,7 +506,8 @@ it('keeps an active uploads-only row for its retry bookkeeping', async () => {
     otherFinished.resolve();
     return { positions: 1, events: 0, media: 0, unknownIdents: [] };
   };
-  const running = drainQueue();
+  const stop = new AbortController();
+  const running = drainQueue(stop.signal);
   try {
     await started.promise;
     await otherFinished.promise;
@@ -389,6 +519,7 @@ it('keeps an active uploads-only row for its retry bookkeeping', async () => {
     expect(stillRunning).toMatchObject({ seq: first, tries: 1, retryAt: null });
   } finally {
     slow.resolve();
+    stop.abort();
     expect(await running).toBe(1);
     control.ingest = null;
   }
@@ -465,14 +596,24 @@ it('keeps later batches behind their unit’s failed batch until its retry', asy
   const first = rows[0]?.seq;
   const second = rows[1]?.seq;
   const other = rows[2]?.seq;
+  const otherDone = deferred();
+  const firstAttempt = deferred();
   control.ingest = async (_sent, seq) => {
-    if (seq === first) throw new Error('retry later');
+    if (seq === first) {
+      firstAttempt.resolve();
+      throw new Error('retry later');
+    }
     if (seq === second) throw new Error('a later batch overtook a waiting batch');
     expect(seq).toBe(other);
+    otherDone.resolve();
     return { positions: 1, events: 0, media: 0, unknownIdents: [] };
   };
+  const stop = new AbortController();
+  const running = drainQueue(stop.signal);
   try {
-    expect(await drainQueue()).toBe(1);
+    await Promise.all([firstAttempt.promise, otherDone.promise]);
+    stop.abort();
+    expect(await running).toBe(1);
     const [held, behind] = await queued();
     expect([held?.seq, behind?.seq]).toEqual([first, second]);
     expect(held?.tries).toBe(1);
@@ -492,6 +633,8 @@ it('keeps later batches behind their unit’s failed batch until its retry', asy
     expect(retried).toEqual([first, second]);
     expect(await queued()).toEqual([]);
   } finally {
+    stop.abort();
+    await running;
     control.ingest = null;
   }
 });
