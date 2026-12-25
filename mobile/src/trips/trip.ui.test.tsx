@@ -1,0 +1,321 @@
+import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
+import TripScreen from '../../app/(app)/(fleet)/unit/[id]/trip';
+import { THREAD, TRIP } from './fixtures';
+
+type Children = { children?: ReactNode };
+type Row = { title: string; subtitle?: string; value?: string; onPress?: () => void };
+type Reading = {
+  data: unknown;
+  error: string | null;
+  cause: unknown;
+  loading: boolean;
+  pending: boolean;
+  reload: ReturnType<typeof vi.fn>;
+};
+type SendReading = { busy: boolean; error: string | null; send: ReturnType<typeof vi.fn> };
+
+const probe = vi.hoisted(() => ({
+  params: { id: 'unit-1', day: '2026-03-29', begin: '2026-03-28T22:45:00.000Z' },
+  allowed: ['card.write'] as string[],
+  reads: {} as Record<string, Reading>,
+  writes: {} as Record<string, SendReading>,
+  loads: [] as Array<{ path: string; options?: Record<string, unknown> }>,
+  rows: [] as Row[],
+  purposes: [] as Array<{ chosen: string; onChoose: (value: string) => void }>,
+  fields: [] as Array<{ value: string; onChangeText: (text: string) => void }>,
+  buttons: [] as Array<{ label: string; onPress: () => void }>,
+  maps: [] as Array<{ points: unknown[] }>,
+  push: vi.fn(),
+  replace: vi.fn(),
+  setParams: vi.fn(),
+}));
+const reading = (data: unknown, overrides: Partial<Reading> = {}): Reading => ({
+  data,
+  error: null,
+  cause: null,
+  loading: false,
+  pending: false,
+  reload: vi.fn(),
+  ...overrides,
+});
+
+vi.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => probe.params,
+  router: { push: probe.push, replace: probe.replace, setParams: probe.setParams },
+}));
+vi.mock('@/api/access', () => ({
+  useAccess: () => ({
+    can: (action: string) => probe.allowed.includes(action),
+    error: null,
+  }),
+}));
+vi.mock('@/api/hooks', () => ({
+  useLoad: (path: string, options?: Record<string, unknown>) => {
+    probe.loads.push({ path, options });
+    return probe.reads[path] ?? reading(null, { loading: true, pending: true });
+  },
+  useSend: (_method: string, path: string) =>
+    probe.writes[path] ?? { busy: false, error: null, send: vi.fn() },
+}));
+vi.mock('@/api/session', () => ({
+  useSession: () => ({
+    measurement: { speed: 'kmh' },
+    readerTimezone: 'Europe/Berlin',
+  }),
+}));
+vi.mock('@/map', () => ({
+  TrackMap: (props: { points: unknown[] }) => {
+    probe.maps.push(props);
+    return <div data-testid="route-map" />;
+  },
+}));
+vi.mock('@/navigation/RecordMissing', () => ({
+  RecordMissing: ({ children }: Children) => <section>{children}</section>,
+}));
+vi.mock('@/lib/feel', () => ({ feel: { done: vi.fn(), refused: vi.fn() } }));
+vi.mock('@/theme', () => ({ GUTTER: 16 }));
+vi.mock('@/ui', () => ({
+  Busy: ({ label }: { label: string }) => <section>{label}</section>,
+  Button: (props: { label: string; onPress: () => void; disabled?: boolean }) => {
+    probe.buttons.push({ label: props.label, onPress: props.onPress });
+    return (
+      <button type="button" disabled={props.disabled}>
+        {props.label}
+      </button>
+    );
+  },
+  Empty: ({ children }: Children) => <section>{children}</section>,
+  Field: (props: { label: string; value: string; onChangeText: (text: string) => void }) => {
+    probe.fields.push({ value: props.value, onChangeText: props.onChangeText });
+    return <input aria-label={props.label} value={props.value} readOnly />;
+  },
+  Frame: ({ children }: Children) => <section>{children}</section>,
+  Group: ({ title, note, children }: Children & { title?: string; note?: string }) => (
+    <section>
+      {title}
+      {children}
+      {note}
+    </section>
+  ),
+  Inset: ({ children }: Children) => <div>{children}</div>,
+  ListRow: (props: Row) => {
+    probe.rows.push(props);
+    return (
+      <button type="button" onClick={props.onPress}>
+        {props.title}
+        {props.subtitle}
+        {props.value}
+      </button>
+    );
+  },
+  Page: ({ children }: Children) => <main>{children}</main>,
+  Refusal: ({ children }: Children) => (children ? <aside>{children}</aside> : null),
+  Segments: (props: {
+    chosen: string;
+    onChoose: (value: string) => void;
+    choices: Array<{ value: string; label: string }>;
+  }) => {
+    probe.purposes.push(props);
+    return <section>{props.choices.map((choice) => choice.label).join(' ')}</section>;
+  },
+  Txt: ({ children }: Children) => <span>{children}</span>,
+}));
+
+const COMMENTS = '/v1/vehicles/{id}/trips/comments';
+const PURPOSE = '/v1/vehicles/{id}/trips/purpose';
+const TRIPS = '/v1/vehicles/{id}/trips';
+const THREAD_PATH = '/v1/vehicles/{id}/trips/thread';
+const TRACK = '/v1/vehicles/{id}/track';
+const threadList = () =>
+  probe.reads[TRIPS]?.data as { trips: Array<{ id: string; begin: string }> };
+const markup = () => renderToStaticMarkup(<TripScreen />);
+let screen: ReactTestRenderer;
+const open = async () => {
+  await act(async () => {
+    screen = create(<TripScreen />);
+  });
+  return screen;
+};
+const press = async (label: string) => {
+  const button = probe.buttons.findLast((entry) => entry.label === label);
+  expect(button).toBeDefined();
+  await act(async () => button?.onPress());
+};
+
+beforeEach(() => {
+  probe.params = { id: 'unit-1', day: '2026-03-29', begin: TRIP.begin };
+  probe.allowed = ['card.write'];
+  probe.loads.length = 0;
+  probe.rows.length = 0;
+  probe.purposes.length = 0;
+  probe.fields.length = 0;
+  probe.buttons.length = 0;
+  probe.maps.length = 0;
+  probe.push.mockReset();
+  probe.replace.mockReset();
+  probe.setParams.mockReset();
+  vi.clearAllMocks();
+  probe.reads = {
+    [TRIPS]: reading({ trips: [TRIP] }),
+    [THREAD_PATH]: reading(THREAD),
+    [TRACK]: reading({ points: [] }),
+  };
+  probe.writes = {
+    [COMMENTS]: { busy: false, error: null, send: vi.fn().mockResolvedValue({ id: 'new-line' }) },
+    [PURPOSE]: {
+      busy: false,
+      error: null,
+      send: vi.fn().mockResolvedValue({ purpose: 'private' }),
+    },
+  };
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+});
+
+describe('trip screen', () => {
+  it('asks by begin, shows every returned fact and unknown optional values', () => {
+    expect(markup()).toContain('Unknown');
+    expect(markup()).toContain('12 Harbour Road');
+    expect(probe.rows.some((row) => row.title === 'Maximum speed' && row.value === '88 km/h')).toBe(
+      true,
+    );
+    expect(probe.rows.some((row) => row.title === 'Average speed' && row.value === '54 km/h')).toBe(
+      true,
+    );
+    expect(probe.rows.some((row) => row.title === 'Estimated CO₂' && row.value === '7.4 kg')).toBe(
+      true,
+    );
+    expect(probe.loads).toContainEqual({
+      path: TRIPS,
+      options: {
+        params: { id: 'unit-1' },
+        query: { day: '2026-03-29' },
+        skip: false,
+      },
+    });
+    expect(probe.loads).toContainEqual({
+      path: THREAD_PATH,
+      options: { params: { id: 'unit-1' }, query: { begin: TRIP.begin }, skip: false },
+    });
+    expect(probe.loads).toContainEqual({
+      path: TRACK,
+      options: { params: { id: 'unit-1' }, query: { from: TRIP.begin, to: TRIP.end }, skip: false },
+    });
+  });
+
+  it('shows no positions and keeps facts readable when the chronology partially fails', () => {
+    probe.reads[THREAD_PATH] = reading(THREAD, { error: 'Thread is offline', pending: false });
+    const page = markup();
+    expect(page).toContain('No positions were recorded.');
+    expect(page).toContain('Thread is offline');
+    expect(page).toContain('Delivery was left at reception.');
+
+    probe.reads[TRIPS] = reading(null, {
+      cause: new ApiError(404, 'missing'),
+      error: 'missing',
+      pending: false,
+    });
+    expect(markup()).toContain('This trip is no longer available.');
+    expect(probe.replace).not.toHaveBeenCalled();
+  });
+
+  it('keeps a refused comment draft and the previous purpose', async () => {
+    probe.writes[COMMENTS]!.send.mockResolvedValue(null);
+    probe.writes[PURPOSE]!.send.mockResolvedValue(null);
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: 'business' }] });
+    await open();
+    await act(async () => probe.fields.at(-1)?.onChangeText('Keep this unfinished note'));
+    expect(probe.fields.at(-1)?.value).toBe('Keep this unfinished note');
+    await press('Add comment');
+    await act(async () => probe.purposes.at(-1)?.onChoose('private'));
+    expect(probe.writes[COMMENTS]!.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: 'unit-1' },
+      body: { begin: TRIP.begin, body: 'Keep this unfinished note' },
+    });
+    expect(probe.writes[PURPOSE]!.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: 'unit-1' },
+      body: { begin: TRIP.begin, purpose: 'private' },
+    });
+    expect(probe.fields.at(-1)?.value).toBe('Keep this unfinished note');
+    expect(probe.purposes.at(-1)?.chosen).toBe('business');
+  });
+
+  it('clears an accepted comment and applies a null purpose only after acknowledgement', async () => {
+    probe.writes[PURPOSE]!.send.mockResolvedValue({ purpose: null });
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: 'private' }] });
+    await open();
+    await act(async () => probe.fields.at(-1)?.onChangeText('Accepted note'));
+    await press('Add comment');
+    await act(async () => probe.purposes.at(-1)?.onChoose('unset'));
+    expect(probe.writes[COMMENTS]!.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: 'unit-1' },
+      body: { begin: TRIP.begin, body: 'Accepted note' },
+    });
+    expect(probe.fields.at(-1)?.value).toBe('');
+    expect(probe.purposes.at(-1)?.chosen).toBe('unset');
+    expect(probe.writes[PURPOSE]!.send).toHaveBeenCalledWith({
+      params: { id: 'unit-1' },
+      body: { begin: TRIP.begin, purpose: null },
+    });
+    expect(probe.reads[TRIPS]?.reload).toHaveBeenCalled();
+    expect(probe.reads[THREAD_PATH]?.reload).toHaveBeenCalled();
+  });
+
+  it('is read-only without card.write and never offers either write', () => {
+    probe.allowed = [];
+    const page = markup();
+    expect(page).toContain('Read only without card.write.');
+    expect(page).not.toContain('Trip comment');
+    expect(page).not.toContain('Add comment');
+    expect(probe.purposes).toHaveLength(0);
+  });
+
+  it('opens an event from chronology by its exact ID', async () => {
+    await open();
+    const event = probe.rows.find((row) => row.title === 'Harsh brake');
+    await act(async () => event?.onPress?.());
+    expect(probe.push).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/event/[id]',
+      params: { id: 'event-exact-id' },
+    });
+  });
+
+  it.each([
+    [
+      'a 404',
+      () => {
+        probe.reads[THREAD_PATH] = reading(null, {
+          error: 'No trip',
+          cause: new ApiError(404, 'missing'),
+        });
+      },
+    ],
+    [
+      'a recalculated-away beginning',
+      () => {
+        probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, begin: '2026-03-29T02:00:00.000Z' }] });
+      },
+    ],
+  ])('returns to the local day after %s', async (_name, arrange) => {
+    arrange();
+    await open();
+    expect(probe.replace).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/unit/[id]/track',
+      params: { id: 'unit-1', day: '2026-03-29' },
+    });
+  });
+
+  it('still opens after the reread changes only the recalculation-owned ID', () => {
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, id: 'new-interval-id' }] });
+    expect(markup()).toContain('12 Harbour Road');
+    expect(probe.replace).not.toHaveBeenCalled();
+    const threads = threadList().trips;
+    const thread = threads.find((candidate) => candidate.begin === TRIP.begin);
+    expect(thread).toBeDefined();
+    expect(thread?.id).toBe('new-interval-id');
+  });
+});
