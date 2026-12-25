@@ -47,6 +47,52 @@ export const driverListQuery = pageQuery
   })
   .meta({ id: 'DriverListQuery' });
 
+export const driverMessageBody = z
+  .strictObject({ text: z.string().min(1) })
+  .meta({ id: 'DriverMessageBody' });
+
+export const DRIVER_MESSAGE_OUTCOMES = [
+  'accepted',
+  'unknown',
+  'left',
+  'erased',
+  'no_assignment',
+  'unsupported',
+  'send_failed',
+] as const;
+
+export const driverMessagePerson = answer({
+  id: z.string(),
+  name: z.string(),
+  employeeNumber: z.string().nullable(),
+}).meta({ id: 'DriverMessagePerson' });
+
+export const driverMessageAssignment = answer({
+  vehicleId: z.string(),
+  vehicleName: z.string(),
+  plate: z.string(),
+  ident: z.string(),
+  protocol: z.string().nullable(),
+}).meta({ id: 'DriverMessageAssignment' });
+
+export const driverMessageResult = answer({
+  driverId: z.string(),
+  driver: driverMessagePerson.nullable(),
+  current: driverMessageAssignment.nullable(),
+  outcome: z.enum(DRIVER_MESSAGE_OUTCOMES),
+  error: z
+    .string()
+    .nullable()
+    .describe('The gateway refusal when transport failed; never message text.'),
+}).meta({ id: 'DriverMessageResult' });
+export type DriverMessageResult = z.infer<typeof driverMessageResult>;
+
+export const driverMessageResponse = answer({
+  payloadBytes: z.number().int().nonnegative(),
+  results: z.array(driverMessageResult),
+}).meta({ id: 'DriverMessageResponse' });
+export type DriverMessageResponse = z.infer<typeof driverMessageResponse>;
+
 export const driverIdent = answer({
   id: z.string(),
   kind: z.enum(DRIVER_IDENT_KINDS),
@@ -170,6 +216,28 @@ export const DRIVER_ROUTES: Route[] = [
       'Erase the name and employee number on request. The driver is marked as left, and the idents go unless a stored file still needs them.',
     action: 'drivers.write',
     answers: { 200: driver, ...refused, 404: apiError, 413: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/drivers/{id}/message',
+    summary: 'Send urgent-only JT/T 808 0x8300 display text to the driver’s current assignment.',
+    action: 'drivers.message',
+    body: driverMessageBody,
+    answers: { 200: driverMessageResponse, 400: apiError, ...refused, 413: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/driver-groups/{id}/message',
+    summary: 'Send urgent-only JT/T 808 0x8300 display text to every current group member.',
+    action: 'drivers.message',
+    body: driverMessageBody,
+    answers: {
+      200: driverMessageResponse,
+      400: apiError,
+      ...refused,
+      404: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'post',

@@ -88,7 +88,7 @@ bucket can stay private because files are always served through the server. View
 opened share links are written to the audit log.
 
 **Who can see what?**
-Three roles answer from one table of twenty-eight actions: a viewer watches and reads and takes no copy,
+Three roles answer from one table of twenty-nine actions: a viewer watches and reads and takes no copy,
 an operator works the fleet, and only an owner hands out access. Two-step verification is a TOTP
 secret per account, and a passkey signs in instead of a password. [docs/03-console.md](docs/03-console.md) has the details.
 

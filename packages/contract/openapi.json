@@ -6360,6 +6360,172 @@
         "x-routly-action": "drivers.write"
       }
     },
+    "/v1/drivers/{id}/message": {
+      "post": {
+        "summary": "Send urgent-only JT/T 808 0x8300 display text to the driver’s current assignment.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverMessageBody"
+              }
+            }
+          }
+        },
+        "x-routly-action": "drivers.message"
+      }
+    },
+    "/v1/driver-groups/{id}/message": {
+      "post": {
+        "summary": "Send urgent-only JT/T 808 0x8300 display text to every current group member.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverMessageBody"
+              }
+            }
+          }
+        },
+        "x-routly-action": "drivers.message"
+      }
+    },
     "/v1/drivers/{id}/idents": {
       "post": {
         "summary": "Add a way this driver is recognised: a tachograph card, an iButton or an RFID key.",
@@ -17585,6 +17751,7 @@
           "alerts.write",
           "drivers.read",
           "drivers.write",
+          "drivers.message",
           "tacho.read",
           "tacho.upload",
           "tacho.export",
@@ -21102,6 +21269,119 @@
             "type": "string"
           }
         },
+        "additionalProperties": false
+      },
+      "DriverMessageAssignment": {
+        "type": "object",
+        "properties": {
+          "vehicleId": {
+            "type": "string"
+          },
+          "vehicleName": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "ident": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["vehicleId", "vehicleName", "plate", "ident", "protocol"],
+        "additionalProperties": false
+      },
+      "DriverMessageBody": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["text"],
+        "additionalProperties": false
+      },
+      "DriverMessagePerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "employeeNumber": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "name", "employeeNumber"],
+        "additionalProperties": false
+      },
+      "DriverMessageResponse": {
+        "type": "object",
+        "properties": {
+          "payloadBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriverMessageResult"
+            }
+          }
+        },
+        "required": ["payloadBytes", "results"],
+        "additionalProperties": false
+      },
+      "DriverMessageResult": {
+        "type": "object",
+        "properties": {
+          "driverId": {
+            "type": "string"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverMessagePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverMessageAssignment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "unknown",
+              "left",
+              "erased",
+              "no_assignment",
+              "unsupported",
+              "send_failed"
+            ]
+          },
+          "error": {
+            "description": "The gateway refusal when transport failed; never message text.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["driverId", "driver", "current", "outcome", "error"],
         "additionalProperties": false
       },
       "DriverPatch": {

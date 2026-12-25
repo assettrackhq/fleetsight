@@ -79,6 +79,17 @@ it('names driver-group audit actions and targets', () => {
   );
 });
 
+it('names direct and group display-text audits and links their targets', () => {
+  expect(actionLabel('drivers.message')).toBe('Driver display text requested');
+  expect(actionLabel('driver-groups.message')).toBe('Driver group display text requested');
+  expect(targetLabel(row('drivers.message', 'driver1'), names)).toBe('Driver driver1');
+  expect(targetLabel(row('driver-groups.message', 'group1'), names)).toBe('Driver groups group1');
+  expect(targetHref(row('drivers.message', 'driver1'), units)).toBe('/objects/drivers');
+  expect(targetHref(row('driver-groups.message', 'group1'), units)).toBe(
+    '/objects/drivers/groups?group=group1',
+  );
+});
+
 it('has words for clock configurations, snapshots, retries and outcomes', () => {
   expect(actionLabel('time.alert.create')).toBe('Clock alert created');
   expect(actionLabel('time.alert.replace')).toBe('Clock alert changed');

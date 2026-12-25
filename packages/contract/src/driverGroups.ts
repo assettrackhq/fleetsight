@@ -66,8 +66,8 @@ const failures = {
   413: apiError,
 };
 
-/// Deliberately not in MCP_TOOLS, KEY_ACTIONS or ALLOW: only signed-in owners and operators reach
-/// these routes, through the same driver permissions as the driver list itself.
+/// Deliberately not in MCP_TOOLS or KEY_ACTIONS: only signed-in users reach these routes. Group
+/// CRUD uses the driver read/write actions; cabin text has its own drivers.message action.
 export const DRIVER_GROUP_ROUTES: Route[] = [
   {
     method: 'get',

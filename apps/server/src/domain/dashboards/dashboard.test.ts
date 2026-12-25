@@ -1,6 +1,9 @@
 import { VIEW_KINDS } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 
+/// Import drivers first: dashboard/report must never read a partially initialized report engine
+/// through the driver-message/media/shared-screen dependency path.
+await import('../drivers/index.js');
 const { db } = await import('../../db/client.js');
 const { deps } = await import('../../ports/index.js');
 const { dashboard, driver, driverAssignment, driverGroup, driverGroupMember, event, vehicle } =
