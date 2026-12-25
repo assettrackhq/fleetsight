@@ -1,0 +1,215 @@
+import type { TimeAlert } from '@routly/contract';
+import { wallAt } from '@routly/contract/plain';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { DAY_MS } from '../../config/time.js';
+import { type Db, db, type Tx } from '../../db/client.js';
+import { currentOrg } from '../../db/org.js';
+import { timeAlert, timeOccurrence } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+import { installZone } from '../settings/index.js';
+import type { Refusal } from './bad.js';
+import { nextSlot, type Slot } from './calendar.js';
+import { readTimeAlert as getTimeAlert } from './read.js';
+import { draftOf, recipientsForSnapshot } from './recipients.js';
+import { writeOccurrenceAudit } from './trace.js';
+
+type By = { id: string; name: string };
+export type SavedTimeAlert = { alert: TimeAlert; occurrenceId: string | null };
+export type SaveTimeAlertResult = SavedTimeAlert | Refusal;
+
+/** Saving schedules only a future real boundary. It never evaluates telemetry or sends catch-up mail. */
+export async function saveTimeAlert(
+  asked: unknown,
+  by: By,
+  alertId?: string,
+  at = new Date(),
+): Promise<SaveTimeAlertResult> {
+  const parsed = await draftOf(asked);
+  if ('error' in parsed) return parsed;
+  let madeId = alertId;
+  let occurrenceId: string | null = null;
+  const refused = await db.transaction(async (tx) => {
+    const old = alertId
+      ? (await tx.select().from(timeAlert).where(eq(timeAlert.id, alertId)).for('update'))[0]
+      : undefined;
+    if (alertId && !old) return { error: 'no such clock alert', status: 404 };
+    let kept = old;
+    if (old && alertId) {
+      kept = (
+        await tx
+          .update(timeAlert)
+          .set({ ...parsed, updatedAt: at })
+          .where(eq(timeAlert.id, alertId))
+          .returning()
+      )[0];
+    } else {
+      madeId = newId();
+      kept = (
+        await tx
+          .insert(timeAlert)
+          .values({
+            id: madeId,
+            orgId: currentOrg(),
+            createdBy: by.id,
+            createdAt: at,
+            ...parsed,
+            updatedAt: at,
+          })
+          .returning()
+      )[0];
+    }
+    if (!kept) return { error: 'no such clock alert', status: 404 };
+    // Elapsed rows stay available for their due delivery or retryable missed history, including
+    // during a pause. Compare calendar walls so a future nonexistent wall has the same protection.
+    const localNow = new Date(wallAt(at.getTime(), await installZone())).toISOString().slice(0, 16);
+    await tx
+      .update(timeOccurrence)
+      .set({
+        status: 'cancelled',
+        result: 'The configuration changed before this boundary; no mail was sent.',
+        updatedAt: at,
+      })
+      .where(
+        and(
+          eq(timeOccurrence.alertId, kept.id),
+          eq(timeOccurrence.status, 'pending'),
+          gt(timeOccurrence.wall, localNow),
+          // A save never changes the letter already being handed to the provider.
+          isNull(timeOccurrence.processingAt),
+        ),
+      );
+    if (kept.enabled) {
+      occurrenceId = await insertBoundary(
+        tx,
+        kept,
+        nextOf(kept, await installZone(), at),
+        'pending',
+        at,
+        true,
+      );
+    }
+    return null;
+  });
+  if (refused) return refused;
+  if (!madeId) return { error: 'no such clock alert', status: 404 };
+  const alert = await getTimeAlert(madeId, at);
+  if (!alert) return { error: 'no such clock alert', status: 404 };
+  return { alert, occurrenceId };
+}
+
+export function nextOf(row: { wallTime: string; days: number[] }, zone: string, at: Date): Slot {
+  // Seven selected weekdays always fall within eight calendar days, including one DST gap.
+  return nextSlot(
+    { wallTime: row.wallTime, days: row.days, zone },
+    at.getTime(),
+    at.getTime() + 8 * DAY_MS,
+  )!;
+}
+
+export async function insertBoundary(
+  tx: Db | Tx,
+  row: typeof timeAlert.$inferSelect,
+  slot: Slot,
+  status: 'pending' | 'missed',
+  at: Date,
+  replaceCancelled = false,
+): Promise<string | null> {
+  const recipients = await recipientsForSnapshot(row.recipientIds, tx);
+  const zone = await installZone();
+  const wall = slot.wall;
+  const noEligible = !recipients.some((person) => person.status === 'pending');
+  const recorded = noEligible && status === 'pending' ? 'failed' : status;
+  const result = noEligible
+    ? "No eligible active console recipient remains in this boundary's saved membership. No mail was sent."
+    : status === 'pending'
+      ? 'Waiting at the scheduled organisation-zone wall time. No mail has been sent yet.'
+      : slot.instants.length === 0
+        ? 'This local wall time did not exist. Retry explicitly to send; automatic catch-up sent no mail.'
+        : 'This boundary was missed. Retry explicitly to send; automatic catch-up sent no mail.';
+  const id = newId();
+  const atInstant = slot.instants[0] === undefined ? null : new Date(slot.instants[0]);
+  const inserted = await tx
+    .insert(timeOccurrence)
+    .values({
+      id,
+      orgId: currentOrg(),
+      alertId: row.id,
+      alertName: row.name,
+      wall,
+      zone,
+      scheduledAt: atInstant,
+      subject: row.subject,
+      body: row.body,
+      recipients,
+      status: recorded,
+      result,
+      createdAt: at,
+      updatedAt: at,
+    })
+    .onConflictDoNothing()
+    .returning({ id: timeOccurrence.id });
+  let kept = inserted[0];
+  // A nonexistent future wall has no instant to compare. Check its calendar wall in
+  // the occurrence zone instead; neither branch may rewrite elapsed or historical work.
+  const localNow = new Date(wallAt(at.getTime(), zone)).toISOString().slice(0, 16);
+  if (!kept && replaceCancelled && wall > localNow) {
+    [kept] = await tx
+      .update(timeOccurrence)
+      .set({
+        alertName: row.name,
+        zone,
+        scheduledAt: atInstant,
+        subject: row.subject,
+        body: row.body,
+        recipients,
+        status: recorded,
+        result,
+        tries: 0,
+        processingAt: null,
+        processingToken: null,
+        updatedAt: at,
+      })
+      .where(
+        and(
+          eq(timeOccurrence.alertId, row.id),
+          eq(timeOccurrence.wall, wall),
+          eq(timeOccurrence.status, 'cancelled'),
+          or(gt(timeOccurrence.scheduledAt, at), isNull(timeOccurrence.scheduledAt)),
+        ),
+      )
+      .returning({ id: timeOccurrence.id });
+  }
+  if (!kept) return null;
+  if (noEligible && recorded === 'failed')
+    await tx
+      .update(timeAlert)
+      .set({ enabled: false, updatedAt: at })
+      .where(eq(timeAlert.id, row.id));
+  await writeOccurrenceAudit(
+    row.id,
+    kept.id,
+    { wall, zone, status: recorded, result, recipients },
+    tx,
+  );
+  return kept.id;
+}
+
+/** Serialize pending replacement with an owner's edit, using the alert state under the same lock. */
+export async function insertCurrentBoundary(
+  row: Pick<typeof timeAlert.$inferSelect, 'id' | 'enabled'>,
+  slot: Slot,
+  status: 'pending' | 'missed',
+  at: Date,
+  replaceCancelled = false,
+) {
+  if (!row.enabled) return null;
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(timeAlert)
+      .where(and(eq(timeAlert.id, row.id), eq(timeAlert.enabled, true)))
+      .for('update');
+    if (!current) return null;
+    return insertBoundary(tx, current, slot, status, at, replaceCancelled);
+  });
+}

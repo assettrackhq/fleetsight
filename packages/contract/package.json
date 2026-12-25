@@ -11,8 +11,9 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/mobile-navigation-test.mjs",
     "coverage": "vitest run --coverage",
+    "mobile-navigation": "node scripts/mobile-navigation-test.mjs src/mobileNavigation.test.ts",
     "openapi": "tsx scripts/openapi.ts"
   },
   "dependencies": {

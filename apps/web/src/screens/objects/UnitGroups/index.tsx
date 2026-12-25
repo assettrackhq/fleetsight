@@ -5,7 +5,6 @@
 import { useState } from 'react';
 import { can } from '@/access';
 import { type Unit, type UnitGroup, type Units, useLoad, useSend } from '@/api';
-import { FindBar } from '@/components/domain/FindBar';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Boxes, VehicleFront } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
@@ -16,7 +15,7 @@ import { type Column, DataTable } from '@/components/ui/table';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
-import { GroupPanel, Members } from '../groups';
+import { GroupFind, GroupPanel, Members } from '../groups';
 import { useMe } from '../Shell';
 
 /** Past this many names a row's preview stops and counts the rest. */
@@ -149,19 +148,11 @@ export function UnitGroupsPage() {
           />
         ) : (
           <div className="grid gap-3">
-            <FindBar
-              placeholder={m.objects_field_search_groups()}
-              chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
-              picks={[]}
+            <GroupFind
+              q={q}
               onText={(text) => set('q', text)}
-              {...(mayWrite
-                ? {
-                    create: {
-                      label: m.objects_button_new_group(),
-                      onSelect: () => setOpen({ id: null, unitIds: [] }),
-                    },
-                  }
-                : {})}
+              mayWrite={mayWrite}
+              onCreate={() => setOpen({ id: null, unitIds: [] })}
             />
             <Card className="overflow-hidden p-0">
               <DataTable

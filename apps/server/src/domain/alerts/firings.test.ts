@@ -14,6 +14,8 @@ const {
   calcState,
   interval,
   ORG,
+  paramKeys,
+  sensorChange,
   telemetry,
   unitGroup,
   unitGroupMember,
@@ -143,9 +145,14 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.useRealTimers();
-  // A sweep reads every unit, so one left behind makes each later test slower. Messages and
-  // engine state have no foreign key to the unit, so they do not go with it.
+  // A sweep reads every unit, so one left behind makes each later test slower. The other rows
+  // name a unit by its id or ident without a foreign key, so they do not go with it.
+  await db.delete(alertAction);
+  await db.delete(alertFiring);
+  await db.delete(alert);
   await db.delete(calcState);
+  await db.delete(paramKeys);
+  await db.delete(sensorChange);
   await db.delete(telemetry);
   await db.delete(vehicle);
 });

@@ -1,4 +1,4 @@
-import type { Driver, DriverAssignment, DriverIdent } from '@/api';
+import type { Driver, DriverAssignment, DriverGroup, DriverIdent } from '@/api';
 import { back, DAY, pick, ymd } from './time.js';
 import { units } from './units.js';
 
@@ -17,6 +17,25 @@ export const drivers: Driver[] = [
   erasedAt: null,
   createdAt: back((age as number) * DAY),
 }));
+
+export const driverGroups: DriverGroup[] = [
+  {
+    id: 'dg1',
+    name: 'City deliveries',
+    revision: 1,
+    driverIds: ['d1', 'd2'],
+    createdAt: back(180 * DAY),
+    deletedAt: null,
+  },
+  {
+    id: 'dg2',
+    name: 'Former night shift',
+    revision: 3,
+    driverIds: ['d3'],
+    createdAt: back(360 * DAY),
+    deletedAt: back(7 * DAY),
+  },
+];
 
 export type StoredIdent = DriverIdent & { driverId: string };
 

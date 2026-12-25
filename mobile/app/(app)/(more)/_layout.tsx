@@ -1,0 +1,23 @@
+import { Stack } from 'expo-router';
+import { ColdLinkBack } from '@/navigation/ColdLinkBack';
+import { to } from '@/navigation/routes';
+import { useTheme } from '@/theme';
+import { stackLook } from '@/ui/stack';
+
+const back = () => <ColdLinkBack fallback={to('more')} />;
+
+export default function MoreStack() {
+  const { c } = useTheme();
+  return (
+    <Stack screenOptions={stackLook(c)}>
+      <Stack.Screen name="more/index" options={{ title: 'More', headerLargeTitle: true }} />
+      <Stack.Screen name="more/drivers" options={{ title: 'Drivers', headerLeft: back }} />
+      <Stack.Screen name="more/driver/[id]" options={{ title: 'Driver', headerLeft: back }} />
+      <Stack.Screen name="more/finding" options={{ title: 'Search records', headerLeft: back }} />
+      <Stack.Screen name="more/help" options={{ title: 'Help & About', headerLeft: back }} />
+      <Stack.Screen name="more/about" options={{ title: 'Legal notice', headerLeft: back }} />
+      <Stack.Screen name="more/tacho" options={{ title: 'Tachograph', headerLeft: back }} />
+      <Stack.Screen name="more/account" options={{ title: 'Account', headerLeft: back }} />
+    </Stack>
+  );
+}

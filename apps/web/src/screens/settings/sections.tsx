@@ -21,6 +21,7 @@ import { AppearanceRows } from './Appearance';
 import { MeasurementRows } from './Measurement';
 import { NotificationRows } from './Notifications';
 import { SectionHead } from './SectionHead';
+import { TimeZoneRows } from './TimeZone';
 
 function Column({ children }: { children: ReactNode }) {
   return <ContentColumn>{children}</ContentColumn>;
@@ -32,6 +33,7 @@ export function AccountSection({ me, refresh }: { me: Me; refresh: () => void })
       <SectionHead />
       <RowSection title={m.common_term_profile()}>
         <ProfileSection me={me} refresh={refresh} />
+        <TimeZoneRows me={me} refresh={refresh} />
       </RowSection>
       <RowSection title={m.common_term_password()}>
         <PasswordSection me={me} refresh={refresh} />

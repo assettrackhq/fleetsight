@@ -1,7 +1,7 @@
-// The four things the job is made of, side by side at the bottom of the screen: where the fleet
-// is, what is waiting to be reviewed, finding a moment, and the video already kept. They are
-// peers, not a screen and links out of it, so they are a tab bar — UIKit's own, through native-tabs, which means the system draws it and a long press,
-// a scroll-away and the badge all behave as they do in every other app on the phone.
+// The four daily jobs and the real destinations that do not fit them, side by side at the bottom
+// of the screen. They are peers, not a screen and links out of it, so they are a tab bar — UIKit's
+// own, through native-tabs, which means the system draws it and a long press, a scroll-away and the
+// badge all behave as they do in every other app on the phone.
 import { Redirect, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { View } from 'react-native';
@@ -64,6 +64,13 @@ export default function Signed() {
         />
         {/* biome-ignore lint/correctness/noReactNativeRawText: NativeTabs takes the string */}
         <NativeTabs.Trigger.Label hidden>Videos</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(more)">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'ellipsis.circle', selected: 'ellipsis.circle.fill' }}
+        />
+        {/* biome-ignore lint/correctness/noReactNativeRawText: NativeTabs takes the string */}
+        <NativeTabs.Trigger.Label hidden>More</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );

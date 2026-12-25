@@ -216,6 +216,51 @@ it.each([{ later: false }, { later: true }])(
   },
 );
 
+const MOVED_LATER = (['speed', 'sensor'] as const).flatMap((kind) =>
+  (['open', 'after', 'at'] as const).map((ending) => ({
+    kind,
+    ending,
+    label:
+      ending === 'open'
+        ? 'still open'
+        : ending === 'after'
+          ? 'closed after the new start'
+          : 'closed at the new start',
+    seconds: ending === 'open' ? [15, 40, 50, 60] : [15, 40, 50, 60, 70, 80],
+    activeThrough: ending === 'at' ? 40 : 60,
+  })),
+);
+
+it.each(MOVED_LATER)(
+  'a $kind alert stays silent when a late fix moves its told start later: $label',
+  async ({ kind, ending, seconds, activeThrough }) => {
+    const id = `arrival-${kind}-moved-later-${ending}`;
+    const ident = await unit(id, kind);
+    const alertId = await made(id, kind, ['start']);
+    await db
+      .update(alert)
+      .set({ timing: { forAtLeastS: 15, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null } })
+      .where(eq(alert.id, alertId));
+    await requestReplay(id, new Date(0));
+    await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+    await ingest([fix(ident, 20, true, 20), fix(ident, 30, true, 30)], 31);
+    const told = (await firings(alertId)).find((row) => row.at.getTime() === at(30).getTime());
+    expect(told?.status).toBe('fired');
+    expect(await actionsOf(told?.id ?? '')).toHaveLength(1);
+    await ingest(
+      seconds.map((second) => fix(ident, second, second >= 40 && second <= activeThrough, 81)),
+      81,
+    );
+    await finish(id, 81);
+    const starts = await firings(alertId);
+    expect(starts.map((row) => ({ at: row.at.toISOString(), status: row.status }))).toEqual([
+      { at: iso(30), status: 'fired' },
+      { at: iso(40), status: 'late' },
+    ]);
+    expect(await actionsOf(starts[1]?.id ?? '')).toHaveLength(0);
+  },
+);
+
 it('a trip start is told after a told trip that was dropped as too short', async () => {
   const id = 'arrival-dropped-trip';
   const ident = `ident-${id}`;

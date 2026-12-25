@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  FIXTURE_ORIGIN,
+  type FixtureRequest,
+  fixtureTransport,
+  installFixtureTransport,
+  read,
+} from './fixtures';
+import { createFixtureTransport, navigationReads } from './navigation.fixture';
+
+const originalFetch = globalThis.fetch;
+beforeEach(() => {
+  vi.stubGlobal('__DEV__', true);
+  vi.stubEnv('EXPO_PUBLIC_MOBILE_FIXTURE', 'navigation');
+  vi.stubEnv('EXPO_PUBLIC_ROUTLY_URL', FIXTURE_ORIGIN);
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('the navigation evidence installer', () => {
+  test.each([
+    { mode: undefined },
+    { mode: 'other' },
+    { mode: 'navigation', origin: 'https://example.test' },
+  ])('does not silently replace real transport: %o', ({ mode, origin }) => {
+    vi.stubEnv('EXPO_PUBLIC_MOBILE_FIXTURE', mode ?? '');
+    if (origin) vi.stubEnv('EXPO_PUBLIC_ROUTLY_URL', origin);
+    expect(() => installFixtureTransport(createFixtureTransport)).toThrow(
+      'Fixture evidence requires',
+    );
+    expect(globalThis.fetch).toBe(originalFetch);
+  });
+
+  test('reports only the already-sanitized request to the pinned local collector', async () => {
+    const reports = vi.fn(
+      async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 204 }),
+    );
+    vi.stubGlobal('fetch', reports);
+    const fixture = installFixtureTransport(createFixtureTransport);
+    expect(fixture.requests).toEqual([]);
+    const form = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+    });
+    expect(form.status).toBe(200);
+    expect(reports).toHaveBeenCalledOnce();
+    expect(reports.mock.calls[0]?.[0]).toBe('http://127.0.0.1:8090/request');
+    expect(reports.mock.calls[0]?.[1]?.body).not.toMatch(
+      /password|fs_session|fixture-session|@fixture\.invalid/,
+    );
+    expect(JSON.parse(String(reports.mock.calls[0]?.[1]?.body))).toEqual({
+      method: 'POST',
+      path: '/v1/auth/sign-in',
+      query: [],
+      status: 200,
+    });
+    expect(globalThis.__routlyFixture?.requests()).toEqual(fixture.requests);
+  });
+});
+
+describe('the transport refusal and provenance rules', () => {
+  test('a reported observation contains no secret request material', async () => {
+    const send = vi.fn<(request: FixtureRequest) => void>();
+    const fleet = navigationReads.find((item) => item.path === '/v1/vehicles');
+    if (!fleet) throw new Error('Navigation must include its fleet.');
+    const fixture = fixtureTransport((url) => read(url, fleet), send);
+    await fixture.fetch(`${FIXTURE_ORIGIN}/v1/vehicles`, { headers: { Cookie: 'secret' } });
+    expect(send).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/v1/vehicles',
+      query: [],
+      status: 200,
+    });
+    expect(fixture.requests).toHaveLength(1);
+  });
+
+  test('a cold launch requires sign-in before every listed navigation read succeeds', async () => {
+    const fixture = createFixtureTransport();
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`)).status).toBe(401);
+    await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+    });
+    const headers = { Cookie: 'fs_session=fixture-session' };
+    for (const item of navigationReads) {
+      const url = new URL(item.path, FIXTURE_ORIGIN);
+      for (const [name, value] of item.query ?? []) url.searchParams.set(name, value);
+      expect((await fixture.fetch(url, { headers })).status).toBe(200);
+    }
+    expect(fixture.requests.map(({ path, status }) => ({ path, status })).slice(0, 3)).toEqual([
+      { path: '/v1/auth/me', status: 401 },
+      { path: '/v1/auth/sign-in', status: 200 },
+      { path: '/v1/auth/me', status: 200 },
+    ]);
+    expect(fixture.requests).toHaveLength(navigationReads.length + 2);
+    expect(JSON.stringify(fixture.requests)).not.toMatch(/fs_session|fixture-session/);
+  });
+
+  test('the persisted fixture cookie authenticates a new process', async () => {
+    const previous = createFixtureTransport();
+    const signIn = await previous.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+    });
+    expect(signIn.status).toBe(200);
+    const next = createFixtureTransport();
+    expect((await next.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`)).status).toBe(401);
+    expect(
+      (await next.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`, { headers: { Cookie: 'wrong' } })).status,
+    ).toBe(401);
+    expect(
+      (
+        await next.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`, {
+          headers: { Cookie: 'fs_session=fixture-session' },
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  test('wrong origin, unexpected query, missing path and write are distinct visible refusals', async () => {
+    const fixture = createFixtureTransport();
+    expect((await fixture.fetch('https://example.test/v1/vehicles')).status).toBe(503);
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/vehicles?q=unexpected`)).status).toBe(400);
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/passes`)).status).toBe(503);
+    expect((await fixture.fetch(`${FIXTURE_ORIGIN}/v1/zones`, { method: 'POST' })).status).toBe(
+      405,
+    );
+    expect(fixture.requests.map(({ status }) => status)).toEqual([503, 400, 503, 405]);
+  });
+});

@@ -62,12 +62,17 @@ Groups are separated by `SPACE.xl` (24). Inside a group there is no gap: the hai
 
 ## 4. The shape of the app
 
-A native `UITabBar`, through `expo-router/native-tabs`, with two peer destinations:
+A native `UITabBar`, through `expo-router/native-tabs`, keeps its four existing triggers in order and adds **More** fifth:
 
 ```
-(fleet)   car / car.fill      →  /            →  /unit/[id]  →  /unit/[id]/track
-(queue)   bell / bell.fill    →  /events      →  /event/[id]
+(fleet)   car / car.fill         → /       → /unit/[id] → /unit/[id]/track
+(queue)   bell / bell.fill      → /events → /event/[id]
+(find)    magnifyingglass      → /find
+(videos)  video / video.fill   → /videos → /media/[id]
+(more)    ellipsis / ellipsis.circle → /more/drivers · /more/tacho · /more/account
 ```
+
+`src/navigation/routes.ts` owns each canonical path, its physical route file and its accepted parameters. The `/drivers`, `/tacho` and `/account` Fleet URLs remain declared aliases; they do not become extra tabs. A cold link's Back replaces its detail with the owning tab, while ordinary pushes pop their own stack. Track links carry a local `YYYY-MM-DD` day; live links carry the selected camera channel. An omitted or invalid selection falls back to today or the first available channel. Unrouted links show a way home, never a bare unknown screen.
 
 Each tab is a group with its own `Stack`, so each keeps its own history: coming back to Events from
 Fleet returns to the card that was open, which is what a tab bar promises. The badge on Events is
@@ -88,12 +93,10 @@ Over video and on a map's dots the colour does not follow the phone's appearance
 footage stays white in light mode. `FIXED` in `src/theme/tokens.ts` holds that ink, its dimmed
 form, the black behind a stream and the grey of a still frame, so no screen writes a hex for them.
 
-### Why only Events has a large title
+### Why list screens have large titles
 
 A large title is a gesture: it collapses as content scrolls up, and the collapse is the signal that
-you are inside a list. Events is a list and nothing else, so it gets one. Fleet's top is a map,
-which does not scroll, and a large title over a map would collapse the first time the list under it
-moved — a header animating because of something it does not contain.
+you are inside a list. Events, Find, Videos and More use one. Fleet's top is a map, which does not scroll, so a large title over it would collapse without moving its own header. Detail screens inherit their stack's normal title.
 
 ## 5. Transitions, and what moves
 
@@ -132,7 +135,7 @@ says where it stands and opens an `ActionSheetIOS` naming the other three — a 
 the thumb already is, and its message line repeats the state the card is in now so the choice is
 never made blind.
 
-Sign-out is the same sheet, reached from **Account** in the Fleet header, with the row marked
+Sign-out is the same sheet, reached from **More → Account**, with the row marked
 destructive so iOS draws it red and puts it apart from what can be undone. It is no longer a red
 word in a header, where a single mis-tap signs a reviewer out of their install.
 
