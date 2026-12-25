@@ -13,6 +13,8 @@ const SCREENS = {
   dashboard: '/dashboards/d1',
   settings: '/settings/general',
   'sensor-template': '/settings/templates/sensors/eh26',
+  'time-alert-editor': '/settings/time-alerts/weekly-note',
+  'time-alerts-history': '/settings/time-alerts?history=1',
 };
 
 // What only shows after a click: a picture of the screen as it opens says nothing about these.
@@ -46,6 +48,10 @@ const STATES: Record<string, { path: string; open: (page: Page) => Promise<void>
       await page.getByTitle('Settings', { exact: true }).click();
       await page.getByRole('button', { name: 'Deleted views', exact: true }).click();
     },
+  },
+  'time-alert-empty-recipients': {
+    path: '/settings/time-alerts/new',
+    open: (page) => page.getByRole('button', { name: 'Save', exact: true }).click(),
   },
 };
 

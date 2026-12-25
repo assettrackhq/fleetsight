@@ -46,12 +46,23 @@ async function room(address: string): Promise<boolean> {
  * callers here have a second way of saying the same thing. The reason is logged and never answered
  * to a stranger, because a relay's refusal names its own host and its own account.
  */
-export async function sendMail(letter: Letter): Promise<boolean> {
-  if (!mailConfigured()) return false;
+export type MailDeliveryOutcome =
+  | { sent: true; detail: undefined }
+  | { sent: false; detail: string };
+
+/** Provider outcome for the clock delivery log; the older boolean API below is unchanged. */
+export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutcome> {
+  if (!mailConfigured())
+    return { sent: false, detail: 'Mail is not configured. Set the relay and sender settings.' };
   const all = Array.isArray(letter.to) ? letter.to : [letter.to];
   const open = await Promise.all(all.map(room));
   const to = all.filter((_, i) => open[i]);
-  if (to.length === 0) return false;
+  if (to.length === 0)
+    return {
+      sent: false,
+      detail:
+        'The existing mail rate limit suppressed this delivery. Retry after the limit window.',
+    };
   try {
     const { subject, text, html } = letter;
     await transport().sendMail({
@@ -61,9 +72,17 @@ export async function sendMail(letter: Letter): Promise<boolean> {
       text,
       ...(html === undefined ? {} : { html }),
     });
-    return true;
+    return { sent: true, detail: undefined };
   } catch (err) {
     failed('mail failed', err, { subject: letter.subject });
-    return false;
+    return {
+      sent: false,
+      detail: 'The mail provider refused delivery. Retry this recipient.',
+    };
   }
+}
+
+export async function sendMail(letter: Letter): Promise<boolean> {
+  const result = await sendMailDetailed(letter);
+  return result.sent;
 }

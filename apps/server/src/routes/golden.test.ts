@@ -28,6 +28,8 @@ const {
   commandTemplateRun,
   commandTemplateTarget,
   interval,
+  timeAlert,
+  timeOccurrence,
   user,
   vehicle,
   zone,
@@ -126,6 +128,42 @@ await db.insert(commandTemplateTarget).values({
   refusal: `${goldenUnit.name} is model ${goldenUnit.model}, not Another model. No command was sent.`,
 });
 const app = buildApp(deps());
+
+// Deterministic saved pending snapshots give the clock reads a real letter without sending mail.
+await db.insert(timeAlert).values({
+  id: 'clock-golden',
+  name: 'Monday office note',
+  wallTime: '09:00',
+  days: [1],
+  subject: 'Monday office note',
+  body: 'The office opens at 09:00. {unit} is literal text.',
+  recipientIds: ['u-owner'],
+  createdBy: 'u-owner',
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+await db.insert(timeOccurrence).values({
+  id: 'occurrence-golden',
+  alertId: 'clock-golden',
+  alertName: 'Monday office note',
+  wall: '2026-06-22T09:00',
+  zone: 'UTC',
+  scheduledAt: new Date('2026-06-22T09:00:00Z'),
+  subject: 'Monday office note',
+  body: 'The office opens at 09:00. {unit} is literal text.',
+  recipients: [
+    {
+      userId: 'u-owner',
+      name: 'Olga Owner',
+      email: 'owner@example.com',
+      role: 'owner',
+      status: 'pending',
+    },
+  ],
+  result: 'Waiting for the scheduled organisation-zone wall time.',
+  createdAt: NOW,
+  updatedAt: NOW,
+});
 
 /// JSON reads only: an `opaque` route is answered by something else and a `file` route by bytes.
 const READS = ROUTES.filter(
@@ -266,6 +304,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     drivers: firstId(bodyOf(answers['/v1/drivers'])),
     tacho: firstId(bodyOf(answers['/v1/tacho/files'])),
     'sensor-templates': 'eh26',
+    'time-alerts': 'clock-golden',
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };

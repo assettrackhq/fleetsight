@@ -6217,6 +6217,124 @@
     },
     "status": 200
   },
+  "/v1/time-alerts": {
+    "body": {
+      "alerts": [
+        {
+          "body": "The office opens at 09:00. {unit} is literal text.",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "createdBy": "u-owner",
+          "days": [
+            1
+          ],
+          "enabled": true,
+          "id": "clock-golden",
+          "lastAt": null,
+          "name": "Monday office note",
+          "nextAt": "2026-06-22T07:00:00.000Z",
+          "recipientIds": [
+            "u-owner"
+          ],
+          "subject": "Monday office note",
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "wallTime": "09:00",
+          "zone": "Europe/Warsaw"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "/v1/time-alerts/history": {
+    "body": {
+      "occurrences": [
+        {
+          "alertId": "clock-golden",
+          "alertName": "Monday office note",
+          "body": "The office opens at 09:00. {unit} is literal text.",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "id": "occurrence-golden",
+          "recipients": [
+            {
+              "email": "owner@example.com",
+              "name": "Olga Owner",
+              "role": "owner",
+              "status": "pending",
+              "userId": "u-owner"
+            }
+          ],
+          "result": "Waiting for the scheduled organisation-zone wall time.",
+          "scheduledAt": "2026-06-22T09:00:00.000Z",
+          "status": "pending",
+          "subject": "Monday office note",
+          "tries": 0,
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "wall": "2026-06-22T09:00",
+          "zone": "UTC"
+        }
+      ],
+      "page": 1,
+      "pageSize": 50,
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/time-alerts/{id}": {
+    "body": {
+      "body": "The office opens at 09:00. {unit} is literal text.",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "createdBy": "u-owner",
+      "days": [
+        1
+      ],
+      "enabled": true,
+      "id": "clock-golden",
+      "lastAt": null,
+      "name": "Monday office note",
+      "nextAt": "2026-06-22T07:00:00.000Z",
+      "recipientIds": [
+        "u-owner"
+      ],
+      "subject": "Monday office note",
+      "updatedAt": "2026-06-15T15:30:00.000Z",
+      "wallTime": "09:00",
+      "zone": "Europe/Warsaw"
+    },
+    "status": 200
+  },
+  "/v1/time-alerts/{id}/occurrences": {
+    "body": {
+      "occurrences": [
+        {
+          "alertId": "clock-golden",
+          "alertName": "Monday office note",
+          "body": "The office opens at 09:00. {unit} is literal text.",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "id": "occurrence-golden",
+          "recipients": [
+            {
+              "email": "owner@example.com",
+              "name": "Olga Owner",
+              "role": "owner",
+              "status": "pending",
+              "userId": "u-owner"
+            }
+          ],
+          "result": "Waiting for the scheduled organisation-zone wall time.",
+          "scheduledAt": "2026-06-22T09:00:00.000Z",
+          "status": "pending",
+          "subject": "Monday office note",
+          "tries": 0,
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "wall": "2026-06-22T09:00",
+          "zone": "UTC"
+        }
+      ],
+      "page": 1,
+      "pageSize": 50,
+      "total": 1
+    },
+    "status": 200
+  },
   "/v1/trash": {
     "body": {
       "items": [],

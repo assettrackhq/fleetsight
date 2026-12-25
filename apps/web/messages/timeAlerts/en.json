@@ -1,0 +1,76 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message",
+  "timealerts_nav_title": "Clock alerts",
+  "timealerts_nav_note": "Fixed email at a local time on chosen weekdays",
+  "timealerts_title_new": "New clock alert",
+  "timealerts_title_history": "Delivery history",
+  "timealerts_panel_schedule": "When to send",
+  "timealerts_panel_letter": "The fixed letter",
+  "timealerts_field_wall_time": "Wall time",
+  "timealerts_field_zone": "Organization zone",
+  "timealerts_field_zone_default": "UTC until an owner chooses a zone",
+  "timealerts_field_weekdays": "Weekdays",
+  "timealerts_field_recipients": "Active console recipients with email addresses",
+  "timealerts_field_subject": "Subject",
+  "timealerts_field_body": "Body",
+  "timealerts_field_enabled": "Schedule this alert",
+  "timealerts_text_zone": "Uses {zone}, not its recipient's reader zone.",
+  "timealerts_text_fixed": "The exact subject and body are sent as written. There are no unit fields, measurements or substitutions.",
+  "timealerts_text_snapshot": "Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.",
+  "timealerts_text_always_owner": "Only owners may change or retry fixed clock alerts.",
+  "timealerts_text_no_mail": "Set organization mail before saving a clock, including a paused one.",
+  "timealerts_text_attempts": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {"countPlural=one": "{count} delivery attempt", "countPlural=*": "{count} delivery attempts"}
+    }
+  ],
+  "timealerts_text_recipient_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {"countPlural=one": "{count} recipient selected", "countPlural=*": "{count} recipients selected"}
+    }
+  ],
+  "timealerts_text_no_recipients": "None selected",
+  "timealerts_badge_sent": "Sent",
+  "timealerts_badge_partial": "Partially delivered",
+  "timealerts_badge_failed": "Delivery failed",
+  "timealerts_badge_missed": "Missed; retry available",
+  "timealerts_badge_pending": "Pending",
+  "timealerts_badge_cancelled": "Cancelled",
+  "timealerts_badge_skipped": "Not an active recipient",
+  "timealerts_badge_missing_mail": "No valid email address",
+  "timealerts_status_active": "Active",
+  "timealerts_status_paused": "Paused",
+  "timealerts_table_wall": "Organization wall time",
+  "timealerts_empty_alerts": "No clock alerts. Owners can add one here.",
+  "timealerts_empty_history": "No delivery boundary has been recorded yet.",
+  "timealerts_button_add": "New clock alert",
+  "timealerts_button_history": "History",
+  "timealerts_button_retry": "Retry this delivery",
+  "timealerts_button_load_more": "Earlier history",
+  "timealerts_button_read_only": "Read-only",
+  "timealerts_error_recipients": "Choose at least one active console recipient with an email address.",
+  "timealerts_term_monday": "Monday",
+  "timealerts_term_tuesday": "Tuesday",
+  "timealerts_term_wednesday": "Wednesday",
+  "timealerts_term_thursday": "Thursday",
+  "timealerts_term_friday": "Friday",
+  "timealerts_term_saturday": "Saturday",
+  "timealerts_term_sunday": "Sunday",
+  "timealerts_text_day_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {"countPlural=one": "{count} weekday", "countPlural=*": "{count} weekdays"}
+    }
+  ],
+  "timealerts_term_instant": "Scheduled instant",
+  "timealerts_history_gap": "This wall time did not exist in the organization zone.",
+  "timealerts_text_audit_create": "Clock alert created",
+  "timealerts_text_audit_replace": "Clock alert changed",
+  "timealerts_text_audit_retry": "Clock delivery retried",
+  "timealerts_text_audit_dispatch": "Clock delivery recorded"
+}

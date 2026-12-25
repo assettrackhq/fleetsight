@@ -10,14 +10,16 @@ ports.install({ ...ports.deps(), org: undefined });
 const { db, rowsOf } = await import('./client.js');
 const { acrossOrgs, withOrg } = await import('./org.js');
 const {
-  event,
-  organization,
-  paramKeys,
-  user,
-  vehicle,
   commandTemplate,
   commandTemplateRun,
   commandTemplateTarget,
+  event,
+  organization,
+  paramKeys,
+  timeAlert,
+  timeOccurrence,
+  user,
+  vehicle,
 } = await import('./schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
@@ -36,6 +38,35 @@ for (const org of ORGS) {
       name: 'Owner',
       role: 'owner',
       passwordHash: await hashPassword(PASSWORD),
+    });
+    await db.insert(timeAlert).values({
+      id: `clock-${org}`,
+      name: 'Clock row',
+      wallTime: '09:00',
+      days: [1],
+      subject: 'Clock subject',
+      body: 'Clock body',
+      recipientIds: [`u-${org}`],
+      createdBy: `u-${org}`,
+    });
+    await db.insert(timeOccurrence).values({
+      id: `occurrence-${org}`,
+      alertId: `clock-${org}`,
+      alertName: 'Clock row',
+      wall: '2026-12-07T09:00',
+      zone: 'UTC',
+      scheduledAt: new Date('2026-12-07T09:00:00Z'),
+      subject: 'Clock subject',
+      body: 'Clock body',
+      recipients: [
+        {
+          userId: `u-${org}`,
+          name: 'Owner',
+          email: `owner@${org}.example`,
+          role: 'owner',
+          status: 'pending',
+        },
+      ],
     });
     await db.insert(vehicle).values({ id: `v-${org}`, ident: `cam-${org}`, name: `Van ${org}` });
     await db.insert(commandTemplate).values({
@@ -160,6 +191,36 @@ it('reads only the organisation in force, even from a query that names none', as
     expect(seen).toEqual([{ id: `v-${org}` }]);
   }
   expect(await db.select().from(vehicle)).toEqual([]);
+});
+
+it('keeps clock definitions and recipient snapshots in their organisation under RLS', async () => {
+  for (const org of ORGS) {
+    expect(await withOrg(org, () => db.select({ id: timeAlert.id }).from(timeAlert))).toEqual([
+      { id: `clock-${org}` },
+    ]);
+    expect(
+      await withOrg(org, () =>
+        db
+          .select({ id: timeOccurrence.id, recipients: timeOccurrence.recipients })
+          .from(timeOccurrence),
+      ),
+    ).toEqual([
+      {
+        id: `occurrence-${org}`,
+        recipients: [
+          {
+            userId: `u-${org}`,
+            name: 'Owner',
+            email: `owner@${org}.example`,
+            role: 'owner',
+            status: 'pending',
+          },
+        ],
+      },
+    ]);
+  }
+  expect(await db.select().from(timeAlert)).toEqual([]);
+  expect(await db.select().from(timeOccurrence)).toEqual([]);
 });
 
 it("refuses a row written into another organisation's name", async () => {

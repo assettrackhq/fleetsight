@@ -15,4 +15,5 @@ export * from './schema/sensors.js';
 export * from './schema/sensorTemplates.js';
 export * from './schema/shared.js';
 export * from './schema/tacho.js';
+export * from './schema/time-alerts.js';
 export * from './schema/zones.js';
