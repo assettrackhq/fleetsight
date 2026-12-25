@@ -256,6 +256,29 @@ it('consumes only the requested history page and retries a failed load in place'
   await act(async () => shown.unmount());
 });
 
+it('retries a failed later page when retained data belongs to page one', async () => {
+  const reload = vi.fn();
+  const data: TimeOccurrences = {
+    occurrences: [occurrences[0]!],
+    total: 2,
+    page: 1,
+    pageSize: 50,
+  };
+  writes.history = { data, error: null, reload };
+  const shown = await render(<TimeAlertHistory alertId={null} mayWrite={false} />);
+  await act(async () => button(shown, m.timealerts_button_load_more()).props.onClick());
+  writes.history = { data, error: 'History unavailable.', reload };
+  await refresh(shown, <TimeAlertHistory alertId={null} mayWrite={false} />);
+  const retry = button(shown, m.timealerts_button_load_more());
+  expect(shown.root.findAllByType('article')).toHaveLength(1);
+  expect(retry.props.disabled).not.toBe(true);
+  writes.paths = [];
+  await act(async () => retry.props.onClick());
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(writes.paths).toEqual([]);
+  await act(async () => shown.unmount());
+});
+
 it('does not describe an unknown organization zone as UTC', async () => {
   const shown = await render(
     <TimeAlertPanel

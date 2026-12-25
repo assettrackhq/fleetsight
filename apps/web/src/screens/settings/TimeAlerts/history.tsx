@@ -146,7 +146,7 @@ export function TimeAlertHistory({
       {rows.length < total || (error !== null && rows.length > 0) ? (
         <Button
           onClick={() => (error ? reload() : setPage((old) => old + 1))}
-          disabled={data !== null && data.page !== page}
+          disabled={error === null && data !== null && data.page !== page}
           className="w-full"
         >
           {m.timealerts_button_load_more()}
