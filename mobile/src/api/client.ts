@@ -183,16 +183,21 @@ const retryAfter = (answer: Response, attempt: number): number => {
 const pause = (ms: number, signal: AbortSignal | undefined, lifetime: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout>;
+    let settled = false;
     const finish = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
       lifetime.removeEventListener('abort', stop);
     };
     const stop = () => {
+      if (settled) return;
+      settled = true;
       finish();
       reject(stopped());
     };
     timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
       finish();
       resolve();
     }, ms);

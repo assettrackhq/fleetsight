@@ -149,6 +149,24 @@ describe('call', () => {
     expect(fetched).toHaveBeenCalledOnce();
   });
 
+  it('cancels a transient network retry for either the caller or the session', async () => {
+    vi.useFakeTimers();
+    fetched.mockRejectedValue(new TypeError('network offline'));
+    const mine = new AbortController();
+    const own = call(BASE, 'get', '/v1/auth/me', { signal: mine.signal });
+    await vi.advanceTimersByTimeAsync(0);
+    mine.abort();
+    await expect(own).rejects.toMatchObject({ cancelled: true });
+    expect(fetched).toHaveBeenCalledOnce();
+
+    fetched.mockClear();
+    const shared = call(BASE, 'get', '/v1/auth/me');
+    await vi.advanceTimersByTimeAsync(0);
+    cancelRequests();
+    await expect(shared).rejects.toMatchObject({ cancelled: true });
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
   it('abandons work from a session that has ended', async () => {
     fetched.mockImplementation(silent);
     const pending = call(BASE, 'get', '/v1/auth/me');
