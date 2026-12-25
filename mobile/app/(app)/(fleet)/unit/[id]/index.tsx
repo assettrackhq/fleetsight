@@ -29,7 +29,6 @@ import {
   ListRow,
   Page,
   Pill,
-  Refusal,
   Row,
   Tap,
   TownsCredit,
@@ -40,11 +39,22 @@ export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { measurement: units, readerTimezone } = useSession();
   const zone = readerTimezone ?? undefined;
-  const { data: unit, error, cause, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
+  const {
+    data: unit,
+    error,
+    cause,
+    loading,
+    pending,
+  } = usePoll('/v1/vehicles/{id}', {
+    params: { id },
+  });
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
   const [reach, setReach] = useState<Reach | null>(null);
-  const connected = unit?.connected === true;
+  // A changed route keeps the previous answer until its own read lands; it must not drive reach
+  // or the page. Only the answer for this unit is the unit on screen.
+  const current = pending || unit?.id !== id ? null : unit;
+  const connected = current?.connected === true;
   // Once as the screen opens on a connected camera: each ask sends the camera a command.
   useEffect(() => {
     setReach(null);
@@ -56,13 +66,16 @@ export default function UnitScreen() {
     };
   }, [id, connected, ask]);
 
-  if (loading) return <Busy label="Asking the install for this unit…" />;
+  if (loading || pending) return <Busy label="Asking the install for this unit…" />;
+  if (error)
+    return <RecordMissing fallback={to('fleet')}>{readFailure(error, cause)}</RecordMissing>;
   if (!unit)
     return (
       <RecordMissing fallback={to('fleet')}>
-        {readFailure(error ?? 'This unit is not on the install.', cause)}
+        {readFailure('This unit is not on the install.', cause)}
       </RecordMissing>
     );
+  if (unit.id !== id) return <Busy label="Asking the install for this unit…" />;
 
   const status = UNIT_STATUS[unit.status];
   const sd = SD_STATUS[unit.cameraSd];
@@ -110,7 +123,6 @@ export default function UnitScreen() {
         )}
       </View>
       <Page>
-        <Refusal inset>{readFailure(error, cause)}</Refusal>
         <Inset gap={SPACE.xs}>
           <Row between top>
             <View style={{ flex: 1 }}>
@@ -175,9 +187,9 @@ export default function UnitScreen() {
           />
           <ListRow title="Last seen" value={since(unit.lastSeenAt)} chevron={false} />
         </Group>
-        {sensors.data && sensors.data.sensors.length > 0 ? (
+        {!sensors.pending && !sensors.error && (sensors.data?.sensors.length ?? 0) > 0 ? (
           <Group title="Sensors">
-            {sensors.data.sensors.map((sensor) => (
+            {(sensors.data?.sensors ?? []).map((sensor) => (
               <ListRow
                 key={sensor.key}
                 title={sensor.label}

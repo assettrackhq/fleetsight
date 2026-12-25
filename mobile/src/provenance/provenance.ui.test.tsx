@@ -4,15 +4,18 @@ import type { ComponentProps, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
+import { fixtureUnit } from '@/api/navigation.fixture';
 import type {
   Alert,
   AlertFiring,
   AlertFirings,
+  Sensor,
   SensorDef,
   SensorDefs,
   SensorTemplate,
   SensorTemplates as SensorTemplatesAnswer,
 } from '@/api/schema';
+import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
 import AlertRuleScreen from '../../app/(app)/(more)/more/alert-rule/[id]';
 import AlertRulesScreen from '../../app/(app)/(more)/more/alert-rules';
 import More from '../../app/(app)/(more)/more/index';
@@ -56,9 +59,12 @@ const probe = vi.hoisted(() => ({
 type Children = { children?: ReactNode };
 
 vi.mock('@/api/hooks', () => {
-  const response = (path: string) => {
+  const response = (path: string, options?: { params?: Record<string, string> }) => {
     probe.reads.push({ method: 'GET', path });
+    const id = options?.params?.id;
+    const key = id ? `${path}|${id}` : path;
     return (
+      probe.responses[key] ??
       probe.responses[path] ?? {
         data: null,
         error: null,
@@ -70,12 +76,18 @@ vi.mock('@/api/hooks', () => {
     );
   };
   return {
-    useLoad: (path: string) => response(path),
-    usePoll: (path: string) => response(path),
-    useSend: (method: string, path: string) => {
-      probe.reads.push({ method, path });
-      return { send: vi.fn(), busy: false, error: null };
-    },
+    useLoad: (path: string, options?: { params?: Record<string, string> }) =>
+      response(path, options),
+    usePoll: (path: string, options?: { params?: Record<string, string> }) =>
+      response(path, options),
+    useSend: (method: string, path: string) => ({
+      send: vi.fn(async () => {
+        probe.reads.push({ method, path });
+        return null;
+      }),
+      busy: false,
+      error: null,
+    }),
   };
 });
 vi.mock('@/api/session', () => ({
@@ -91,11 +103,17 @@ vi.mock('@/theme', () => ({
   SPACE: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
 }));
 vi.mock('@/lib/format', () => ({
+  bytes: (n: number) => `${n} B`,
   convertReading: () => null,
+  dayStamp: () => '2026-12-25',
+  distance: (km: number) => `${km} km`,
+  duration: (ms: number) => `${ms} ms`,
   since: (iso: string | null) => (iso ? `since ${iso}` : 'never'),
   speed: (kmh: number) => `${Math.round(kmh)} km/h`,
   dateTime: (iso: string, zone?: string) => `${iso} in ${zone ?? 'phone'}`,
 }));
+vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null }));
+vi.mock('@/media', () => ({ LiveView: () => null, Clip: () => null }));
 vi.mock('@/flows/go', () => ({
   go: (href: unknown) => () => {
     probe.go.push(href);
@@ -144,6 +162,10 @@ vi.mock('@/ui', () => {
     },
     Pill: ({ label: text }: { label: string }) => <span>{text}</span>,
     Txt: ({ children }: Children) => <span>{children}</span>,
+    Row: box,
+    Tap: box,
+    Icon: () => null,
+    TownsCredit: () => null,
   };
 });
 
@@ -273,6 +295,19 @@ const firings = (rows: AlertFiring[], total = rows.length): AlertFirings => ({
   total,
   page: 1,
   pageSize: 100,
+});
+
+const unitSensor = (overrides: Partial<Sensor> = {}): Sensor => ({
+  key: 'sensor-read-1',
+  label: 'Fuel',
+  value: '42',
+  at: null,
+  type: 'fuelLevel',
+  unit: 'L',
+  icon: 'fuel',
+  state: null,
+  raw: 42,
+  ...overrides,
 });
 
 beforeEach(() => {
@@ -662,6 +697,101 @@ describe('More menu and direct-link access', () => {
     expect(renderToStaticMarkup(<SensorTemplatesScreen />)).toContain('N9M');
     probe.id = 'template-1';
     expect(renderToStaticMarkup(<SensorTemplateScreen />)).toContain('Fuel level · L · fuel');
+  });
+});
+
+describe('unit route identity and errors', () => {
+  const unitOne = { ...fixtureUnit(1), id: 'unit-1', name: 'North van' };
+  const unitTwo = { ...fixtureUnit(2), id: 'unit-2', name: 'South van' };
+  const configWith = (name: string): SensorDefs => ({
+    sensors: [sensorDef({ id: 'own', name, type: 'custom' })],
+    template: null,
+    parameters: [],
+  });
+
+  it('hides the previous unit and its sources while the new unit read is pending, then shows the new unit', () => {
+    probe.id = 'unit-2';
+    probe.rows.length = 0;
+    probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitOne, { pending: true });
+    probe.responses['/v1/vehicles/{id}/sensors|unit-2'] = reading(
+      { sensors: [unitSensor({ label: 'Old unit fuel' })] },
+      { pending: true },
+    );
+    probe.responses['/v1/vehicles/{id}/sensors/config|unit-2'] = reading(configWith('Old config'), {
+      pending: true,
+    });
+    probe.responses['/v1/sensor-templates'] = reading({ templates: [sensorTemplate()] });
+    const pending = renderToStaticMarkup(<UnitScreen />);
+    expect(pending).toContain('Asking the install for this unit…');
+    expect(pending).not.toContain('North van');
+    expect(pending).not.toContain('Old unit fuel');
+    expect(pending).not.toContain('Old config');
+    expect(pending).not.toContain('Sensor sources');
+    expect(probe.reads).toEqual([
+      { method: 'GET', path: '/v1/vehicles/{id}' },
+      { method: 'GET', path: '/v1/vehicles/{id}/sensors' },
+    ]);
+
+    probe.rows.length = 0;
+    probe.reads.length = 0;
+    probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitTwo);
+    probe.responses['/v1/vehicles/{id}/sensors|unit-2'] = reading({
+      sensors: [unitSensor({ key: 'new', label: 'New unit fuel' })],
+    });
+    probe.responses['/v1/vehicles/{id}/sensors/config|unit-2'] = reading(
+      configWith('New config sensor'),
+    );
+    const landed = renderToStaticMarkup(<UnitScreen />);
+    expect(landed).toContain('South van');
+    expect(landed).toContain('New unit fuel');
+    expect(landed).toContain('New config sensor');
+    expect(landed).not.toContain('North van');
+    expect(landed).not.toContain('Old unit fuel');
+    expect(landed).not.toContain('Old config');
+  });
+
+  it('hides previous unit sensor readings while the new sensor read is still pending', () => {
+    probe.id = 'unit-2';
+    probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitTwo);
+    probe.responses['/v1/vehicles/{id}/sensors|unit-2'] = reading(
+      { sensors: [unitSensor({ label: 'Old unit fuel' })] },
+      { pending: true },
+    );
+    probe.responses['/v1/vehicles/{id}/sensors/config|unit-2'] = reading(configWith('New config'));
+    probe.responses['/v1/sensor-templates'] = reading({ templates: [] });
+    const markup = renderToStaticMarkup(<UnitScreen />);
+    expect(markup).toContain('South van');
+    expect(markup).not.toContain('Old unit fuel');
+  });
+
+  it('shows the new 404 instead of the previous unit and its sources', () => {
+    probe.id = 'unit-2';
+    probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitOne, {
+      error: 'This record is no longer available.',
+      cause: new ApiError(404, 'Gone'),
+    });
+    probe.responses['/v1/vehicles/{id}/sensors|unit-2'] = reading({
+      sensors: [unitSensor({ label: 'Old unit fuel' })],
+    });
+    probe.responses['/v1/vehicles/{id}/sensors/config|unit-2'] = reading(configWith('Old config'));
+    probe.responses['/v1/sensor-templates'] = reading({ templates: [sensorTemplate()] });
+    const markup = renderToStaticMarkup(<UnitScreen />);
+    expect(markup).toContain('This record is no longer available.');
+    expect(markup).toContain('Back');
+    expect(markup).not.toContain('North van');
+    expect(markup).not.toContain('Old unit fuel');
+    expect(markup).not.toContain('Old config');
+    expect(markup).not.toContain('Sensor sources');
+  });
+
+  it('hides a unit answer whose id is not the route id while not pending', () => {
+    probe.id = 'unit-2';
+    probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitOne);
+    probe.responses['/v1/vehicles/{id}/sensors|unit-2'] = reading({ sensors: [] });
+    probe.responses['/v1/sensor-templates'] = reading({ templates: [] });
+    const markup = renderToStaticMarkup(<UnitScreen />);
+    expect(markup).toContain('Asking the install for this unit…');
+    expect(markup).not.toContain('North van');
   });
 });
 
