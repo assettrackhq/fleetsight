@@ -9,9 +9,13 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { describe, expect, it } from 'vitest';
+import { compileSet } from '../domain/sensors/compile.js';
+import { withDefaults } from '../domain/sensors/defaults.js';
+import { evaluateAlong } from '../domain/sensors/evaluate.js';
 
 const folder = fileURLToPath(new URL('../../drizzle', import.meta.url));
 const PREVIOUS = 58;
+const SHUTDOWN = 'if(shutdown.alarm, 1, shutdown.alarm)';
 
 /// A copy of the migrations folder that stops after the migration with index `last`.
 function upTo(last: number): string {
@@ -24,6 +28,35 @@ function upTo(last: number): string {
   for (const e of journal.entries) cpSync(join(folder, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
   writeFileSync(join(dir, 'meta/_journal.json'), JSON.stringify(journal));
   return dir;
+}
+
+// The install history really did contain 0059's original shutdown defaults; current SQL files
+// cannot replay those onto an upgraded database. Only the copy under test is made historical.
+function legacy59(): string {
+  const dir = upTo(59);
+  const file = join(dir, '0059_n9m_sensors.sql');
+  const source = readFileSync(file, 'utf8');
+  expect(source.split(SHUTDOWN)).toHaveLength(3);
+  writeFileSync(file, source.replaceAll(SHUTDOWN, 'shutdown.alarm ?? false'));
+  return dir;
+}
+
+function shutdownSemantics(formula: string) {
+  const set = compileSet([
+    withDefaults({ id: 'shutdown', name: 'Power off', type: 'customDigital', formula }),
+  ]);
+  if ('error' in set) throw new Error(set.error);
+  return {
+    unknown: evaluateAlong(set, [{ at: new Date(0), params: {}, keys: new Set() }])[0]?.get(
+      'shutdown',
+    ),
+    false: evaluateAlong(set, [
+      { at: new Date(0), params: { 'shutdown.alarm': false }, keys: new Set(['shutdown.alarm']) },
+    ])[0]?.get('shutdown'),
+    true: evaluateAlong(set, [
+      { at: new Date(0), params: { 'shutdown.alarm': true }, keys: new Set(['shutdown.alarm']) },
+    ])[0]?.get('shutdown'),
+  };
 }
 
 type SensorRow = {
@@ -123,6 +156,19 @@ describe('N9M default sensor migration', () => {
       const beforeTeltonika = await sensorsOf(client, 'teltonika-expected-n9m');
 
       await migrate(db, { migrationsFolder: folder });
+
+      const shutdown = (rows: SensorRow[]) => rows.find((s) => s.id === 'shutdown')?.formula;
+      expect(shutdown(await sensorsOf(client, 'plain'))).toBe(SHUTDOWN);
+      expect(shutdown(await sensorsOf(client, 'on-changed-template'))).toBe(SHUTDOWN);
+      expect(shutdown(await sensorsOf(client, 'jt808-unit'))).toBeUndefined();
+      expect(
+        (
+          await client.query<{ formulas: string[] }>(
+            `select formulas from sensor_template_entry
+             where org_id = 'm-a' and template_id = 'n9m' and id = 'shutdown'`,
+          )
+        ).rows[0]?.formulas,
+      ).toEqual([SHUTDOWN]);
 
       expect((await sensorsOf(client, 'plain')).map((s) => s.id)).toEqual([
         'speed',
@@ -370,6 +416,81 @@ describe('N9M default sensor migration', () => {
       const after = await sensorsOf(client, 'deleted');
       expect(after.some((s) => s.id === 'videoLoss')).toBe(false);
       expect(after).toHaveLength(15);
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
+
+  it('refreshes legacy seeding functions for post-upgrade units and organisations', async () => {
+    const client = new PGlite();
+    const db = drizzle(client);
+    try {
+      await migrate(db, { migrationsFolder: legacy59() });
+      await client.exec(`
+        insert into organization (id, name) values ('m-before', 'Before upgrade');
+        insert into vehicle (org_id, id, ident, name, protocol)
+        values ('m-before', 'before', 'before', 'Before upgrade', 'n9m');
+      `);
+      expect((await sensorsOf(client, 'before')).find((s) => s.id === 'shutdown')?.formula).toBe(
+        'shutdown.alarm ?? false',
+      );
+
+      await migrate(db, { migrationsFolder: folder });
+      await client.exec(`
+        insert into organization (id, name) values ('m-after', 'After upgrade');
+        insert into vehicle (org_id, id, ident, name, protocol)
+        values ('m-after', 'fresh', 'fresh', 'Fresh unit', 'n9m');
+      `);
+      const defaultFormula = (await sensorsOf(client, 'fresh')).find(
+        (s) => s.id === 'shutdown',
+      )?.formula;
+      const templateFormula = (
+        await client.query<{ formulas: string[] }>(
+          `select formulas from sensor_template_entry
+           where org_id = 'm-after' and template_id = 'n9m' and id = 'shutdown'`,
+        )
+      ).rows[0]?.formulas[0];
+      expect(defaultFormula).toBe(SHUTDOWN);
+      expect(templateFormula).toBe(SHUTDOWN);
+      expect(shutdownSemantics(defaultFormula ?? '')).toEqual({ unknown: null, false: 0, true: 1 });
+      expect(shutdownSemantics(templateFormula ?? '')).toEqual({
+        unknown: null,
+        false: 0,
+        true: 1,
+      });
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
+
+  it('changes only the original shutdown default and never recreates a deleted sensor', async () => {
+    const client = new PGlite();
+    const db = drizzle(client);
+    try {
+      await migrate(db, { migrationsFolder: upTo(59) });
+      await client.exec(`
+        insert into organization (id, name) values ('m-shutdown', 'Shutdown defaults');
+        insert into vehicle (org_id, id, ident, name, protocol) values
+          ('m-shutdown', 'customised', 'customised', 'Customised', 'n9m'),
+          ('m-shutdown', 'deleted', 'deleted', 'Deleted', 'n9m');
+        update sensor set formula = 'shutdown.alarm ?? true' where vehicle_id = 'customised';
+        delete from sensor where vehicle_id = 'deleted' and id = 'shutdown';
+        update sensor_template_entry set formulas = ARRAY['shutdown.alarm ?? true']
+          where org_id = 'm-shutdown' and template_id = 'n9m' and id = 'shutdown';
+      `);
+      await migrate(db, { migrationsFolder: folder });
+      expect(
+        (await sensorsOf(client, 'customised')).find((s) => s.id === 'shutdown')?.formula,
+      ).toBe('shutdown.alarm ?? true');
+      expect((await sensorsOf(client, 'deleted')).some((s) => s.id === 'shutdown')).toBe(false);
+      expect(
+        (
+          await client.query<{ formulas: string[] }>(
+            `select formulas from sensor_template_entry
+             where org_id = 'm-shutdown' and template_id = 'n9m' and id = 'shutdown'`,
+          )
+        ).rows[0]?.formulas,
+      ).toEqual(['shutdown.alarm ?? true']);
     } finally {
       await client.close();
     }

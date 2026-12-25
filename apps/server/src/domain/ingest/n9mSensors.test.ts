@@ -5,12 +5,12 @@ import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alert, alertFiring, event, paramKeys, telemetry, vehicle, zone } = await import(
-  '../../db/schema.js'
-);
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
+const { alert, alertFiring, event, organization, paramKeys, telemetry, vehicle, zone } =
+  await import('../../db/schema.js');
 const { apply, ingestBatch, settleOwed } = await import('./ingest.js');
 const { stateAt } = await import('./momentState.js');
-const { latestReadings, sensorSeries } = await import('./index.js');
+const { latestReadings, messagesBetween, readingsOf, sensorSeries } = await import('./index.js');
 const { saveAlert } = await import('../alerts/index.js');
 const sensors = await import('../sensors/index.js');
 const { limits } = await import('../../config/limits.js');
@@ -18,6 +18,9 @@ const { HANDLERS } = await import('../../mcp/handlers.js');
 const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await import(
   '../../adapters/engine/index.js'
 );
+const { capturedWindow } = await import('./capturedPage.js');
+const { forwardMoments, readMoments, momentReader } = await import('./momentPages.js');
+const { compareMoments, momentCursor } = await import('./along.js');
 
 vi.mock('./keptReadings.js', async (original) => {
   const real = await original<typeof import('./keptReadings.js')>();
@@ -35,6 +38,28 @@ const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
 const at = (second: number) => new Date(START + second * S);
 const iso = (second: number) => at(second).toISOString();
+
+function alarm(
+  ident: string,
+  second: number,
+  params: Record<string, string | number | boolean>,
+  key = `${second}`,
+) {
+  return {
+    key: `${ident}:n9m:${key}`,
+    ident,
+    type: 'device_fault',
+    severity: 0,
+    occurredAt: iso(second),
+    receivedAt: iso(second),
+    confidence: null,
+    lat: null,
+    lon: null,
+    speedKmh: null,
+    source: 'n9m/105',
+    detail: { 'alarm.type': 105, 'event.uuid': key, ...params },
+  };
+}
 
 function position(
   ident: string,
@@ -132,6 +157,155 @@ const readingOf = async (id: string, key: string) =>
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
+it('replays the evidence of a positionless GPS alarm without inventing its other fields', async () => {
+  await n9m('n9m-event');
+  await send({ positions: [position('n9m-event', 10)] }, 10);
+  const alarm = {
+    key: 'n9m-event:n9m:one',
+    ident: 'n9m-event',
+    type: 'device_fault',
+    severity: 0,
+    occurredAt: iso(30),
+    receivedAt: iso(30),
+    confidence: null,
+    lat: null,
+    lon: null,
+    speedKmh: null,
+    courseDeg: null,
+    altitudeM: null,
+    source: 'n9m/105',
+    detail: {
+      'alarm.type': 105,
+      'event.uuid': 'one',
+      'alarm.state.enum': 1,
+      'gnss.failure.alarm': true,
+      'storage.media.malfunction': false,
+    },
+  };
+  expect(await readingOf('n9m-event', 'gnssFailure')).toMatchObject({ raw: null });
+  await send({ events: [alarm] }, 30);
+  expect(await readingOf('n9m-event', 'gnssFailure')).toMatchObject({ raw: 1, state: 'Active' });
+  expect(await readingOf('n9m-event', 'storage')).toMatchObject({ raw: 0, state: 'OK' });
+  expect(await readingOf('n9m-event', 'shutdown')).toMatchObject({ value: 'N/A', raw: null });
+  expect(await readingOf('n9m-event', 'videoLoss')).toMatchObject({ value: 'N/A', raw: null });
+  const stored = await db.select().from(event).where(eq(event.ident, 'n9m-event'));
+  expect(stored).toHaveLength(1);
+  expect(stored[0]?.lat).toBeNull();
+  expect(stored[0]?.detail).not.toHaveProperty('FAULT.TYPE');
+
+  await send({ events: [alarm] }, 30);
+  expect((await db.select().from(event)).filter((e) => e.ident === 'n9m-event')).toHaveLength(1);
+  for (const window of [
+    { from: 0, to: at(40).getTime() },
+    { from: at(20).getTime(), to: at(40).getTime() },
+  ]) {
+    const capture = (
+      await capturedWindow('n9m-event', new Date(window.from), new Date(window.to), 100)
+    ).get('n9m-event');
+    expect(capture?.map((r) => r.at.toISOString())).toEqual([iso(30)]);
+    const points = await sensorSeries('n9m-event', window.from, window.to);
+    expect(points && !('error' in points) && points.points).toEqual(
+      expect.arrayContaining([expect.objectContaining({ at: iso(30), position: null })]),
+    );
+    const point =
+      points && !('error' in points) ? points.points.find((p) => p.at === iso(30)) : undefined;
+    expect(point).toMatchObject({
+      values: { gnssFailure: 1, storage: 0 },
+      params: { 'gnss.failure.alarm': true, 'storage.media.malfunction': false },
+    });
+    expect(point?.values.videoLoss).toBeUndefined();
+  }
+  spans.delete(spanKey('n9m-event', 'live'));
+  await requestReplay('n9m-event', new Date(0));
+  await drained('n9m-event', 45);
+  expect(await readingOf('n9m-event', 'gnssFailure')).toMatchObject({ raw: 1, state: 'Active' });
+  expect(await readingOf('n9m-event', 'storage')).toMatchObject({ raw: 0, state: 'OK' });
+});
+
+it('returns the PostgreSQL event receipt time through the real messages read', async () => {
+  await n9m('n9m-received');
+  await send({ events: [alarm('n9m-received', 20, { 'gnss.failure.alarm': true })] }, 30);
+
+  const result = await messagesBetween('n9m-received', START, START + 40 * S);
+  expect(result?.messages).toEqual([
+    expect.objectContaining({
+      timestamp: iso(20),
+      receivedAt: iso(20),
+      kind: 'n9m/105',
+      position: null,
+    }),
+  ]);
+});
+
+it('does not read another event source as N9M evidence', async () => {
+  await n9m('n9m-foreign-event');
+  await send({ positions: [position('n9m-foreign-event', 10)] }, 10);
+  await send(
+    {
+      events: [
+        {
+          key: 'n9m-foreign-event:one',
+          ident: 'n9m-foreign-event',
+          type: 'device_fault',
+          severity: 0,
+          occurredAt: iso(20),
+          receivedAt: iso(20),
+          confidence: null,
+          lat: 0,
+          lon: 0,
+          speedKmh: null,
+          source: 'n9m/999',
+          detail: { 'alarm.type': 105, 'gnss.failure.alarm': true },
+        },
+      ],
+    },
+    20,
+  );
+  expect(await readingOf('n9m-foreign-event', 'gnssFailure')).toMatchObject({ raw: null });
+});
+
+it('keeps N9M event evidence out of a foreign protocol in the same fleet read', async () => {
+  await n9m('n9m-batch-protocol');
+  await n9m('n9m-external-protocol', { protocol: 'howen' });
+  for (const ident of ['n9m-batch-protocol', 'n9m-external-protocol'])
+    await sensors.createSensor(ident, {
+      name: 'Video loss',
+      type: 'customDigital',
+      formula: 'video.loss.alarm',
+    });
+  await send(
+    {
+      positions: [position('n9m-external-protocol', 10, { 'video.loss.alarm': false })],
+      events: [alarm('n9m-batch-protocol', 20, { 'video.loss.alarm': true })],
+    },
+    20,
+  );
+  // Even a store containing this source cannot make it evidence for another network protocol.
+  await send(
+    {
+      events: [
+        {
+          ...alarm('n9m-external-protocol', 20, { 'video.loss.alarm': true }),
+          key: 'external-protocol:canonical-source',
+        },
+      ],
+    },
+    20,
+  );
+  const read = await readingsOf([
+    { id: 'n9m-batch-protocol', ident: 'n9m-batch-protocol', protocol: 'n9m' },
+    {
+      id: 'n9m-external-protocol',
+      ident: 'n9m-external-protocol',
+      protocol: 'howen',
+    },
+  ]);
+  const value = (ident: string) =>
+    (read.get(ident) ?? []).find((s) => s.label === 'Video loss')?.raw;
+  expect(value('n9m-batch-protocol')).toBe(1);
+  expect(value('n9m-external-protocol')).toBe(0);
+});
+
 it('gives a new N9M unit the added sensors, and a never-sent parameter reads N/A not OK', async () => {
   await n9m('n9m-new');
   const config = await sensors.listSensors('n9m-new');
@@ -143,7 +317,7 @@ it('gives a new N9M unit the added sensors, and a never-sent parameter reads N/A
   });
   expect(defs.get('shutdown')).toMatchObject({
     type: 'customDigital',
-    formula: 'shutdown.alarm ?? false',
+    formula: 'if(shutdown.alarm, 1, shutdown.alarm)',
   });
   expect(defs.get('storage')).toMatchObject({
     type: 'storage',
@@ -181,6 +355,7 @@ it('gives a new N9M unit the added sensors, and a never-sent parameter reads N/A
     'lowVoltage',
     'emergency',
     'storage',
+    'shutdown',
   ])
     expect(await readingOf('n9m-new', key)).toMatchObject({
       value: 'N/A',
@@ -190,13 +365,12 @@ it('gives a new N9M unit the added sensors, and a never-sent parameter reads N/A
   expect((await readingOf('n9m-new', 'gnssFailure'))?.tone).toBeUndefined();
   expect(await readingOf('n9m-new', 'card1Free')).toMatchObject({ value: 'N/A', raw: null });
   expect(await readingOf('n9m-new', 'card2Free')).toMatchObject({ value: 'N/A', raw: null });
-  // Power off is the one sensor whose fallback makes a never-sent alarm read Off.
-  expect(await readingOf('n9m-new', 'shutdown')).toMatchObject({ state: 'Off', raw: 0 });
-
-  // The MCP answer reports the same reading for the power-off fallback and a never-sent alarm.
+  // Neither a direct alarm field nor its output invents a value before the recorder speaks.
+  expect(await readingOf('n9m-new', 'shutdown')).toMatchObject({ value: 'N/A', raw: null });
+  // The MCP answer reports that same unknown state.
   const answer = await HANDLERS.read_sensors!.run({ unitId: 'n9m-new' }, { key: null });
   const readings = (answer.structuredContent as { readings: Record<string, unknown>[] }).readings;
-  expect(readings.find((r) => r.key === 'shutdown')).toMatchObject({ state: 'Off', raw: 0 });
+  expect(readings.find((r) => r.key === 'shutdown')).toMatchObject({ value: 'N/A', raw: null });
   expect(readings.find((r) => r.key === 'videoLoss')).toMatchObject({ value: 'N/A', raw: null });
 });
 
@@ -263,7 +437,7 @@ it('reads card percentages and keeps an alarm on between messages until its end 
   expect(series.points.map((p) => p.values.videoLoss)).toEqual([1, undefined, 0]);
 });
 
-it('returns Power off to off on the first regular status after a shutdown, live and recomputed, firing once', async () => {
+it('reads an explicit Power off end live and recomputed, firing only once', async () => {
   await n9m('n9m-shutdown');
   const alertId = await made(
     body({ kind: 'sensor', sensor: 'Power off', test: 'on' }, ['start']),
@@ -309,7 +483,12 @@ it('returns Power off to off on the first regular status after a shutdown, live 
   );
   await send(
     {
-      positions: [position('n9m-shutdown', back + 10, { 'engine.ignition.status': false })],
+      positions: [
+        position('n9m-shutdown', back + 10, {
+          'engine.ignition.status': false,
+          'shutdown.alarm': false,
+        }),
+      ],
     },
     back + 10,
   );
@@ -328,7 +507,7 @@ it('returns Power off to off on the first regular status after a shutdown, live 
   const live = await sensorSeries('n9m-shutdown', START, START + (back + 20) * S, true);
   if (!live || 'error' in live) throw new Error('no series');
   const liveValues = live.points.map((p) => p.values.shutdown);
-  expect(liveValues).toEqual([0, 1, 0, 0]);
+  expect(liveValues).toEqual([undefined, 1, undefined, 0]);
 
   await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
   await requestReplay('n9m-shutdown', new Date(0));
@@ -958,6 +1137,43 @@ it('reads an alarm older than the bounded look back as on at a camera moment, no
   }
 });
 
+it.each([
+  {
+    name: 'prefers an older event to a newer telemetry value',
+    event: -900,
+    telemetry: -800,
+    value: false,
+    expected: 0,
+  },
+  {
+    name: 'prefers a newer event to an older telemetry value',
+    event: -800,
+    telemetry: -900,
+    value: false,
+    expected: 1,
+  },
+])(
+  '$name at a bounded camera read',
+  async ({ event: eventAt, telemetry: telemetryAt, value, expected }) => {
+    const ident = `n9m-order-${eventAt}`;
+    await n9m(ident);
+    await send(
+      { positions: [position(ident, telemetryAt, { 'video.loss.alarm': value })] },
+      telemetryAt,
+    );
+    await send({ events: [alarm(ident, eventAt, { 'video.loss.alarm': true })] }, eventAt);
+    await history(ident, 799);
+    const most = limits.sensors.lookBackPageMost;
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 200;
+    try {
+      const refs = [{ ref: 'Video loss', changed: false }];
+      expect(await stateAt(ident, at(0), refs, false)).toEqual({ 'sensor:Video loss': expected });
+    } finally {
+      (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+    }
+  },
+);
+
 it('reads a sensor whose name an internal one would take, live and at a camera moment', async () => {
   await n9m('n9m-change-name');
   for (const name of ['CHANGE:Power', 'held:Video loss'])
@@ -995,4 +1211,257 @@ it('reads a sensor whose name an internal one would take, live and at a camera m
     'sensor:Video loss': 1,
     'sensor:held:Video loss': 7,
   });
+});
+
+it('keeps equal-time events and telemetry exactly once across size-one replay pages', async () => {
+  await n9m('n9m-ties');
+  await send(
+    {
+      positions: [position('n9m-ties', 20)],
+      events: [
+        alarm('n9m-ties', 20, { 'video.loss.alarm': false }, 'a'),
+        alarm('n9m-ties', 20, { 'video.loss.alarm': true }, 'b'),
+      ],
+    },
+    20,
+  );
+  const timestamp = at(20);
+  const stored = await db
+    .select({ id: event.id, key: event.key })
+    .from(event)
+    .where(eq(event.ident, 'n9m-ties'));
+  const name = (row: import('./along.js').Moment) =>
+    'captured' in row
+      ? `event:${stored
+          .find((e) => e.id === row.id)
+          ?.key.split(':')
+          .at(-1)}`
+      : `telemetry:${row.at.getTime()}`;
+  const forward: import('./along.js').Moment[] = [];
+  let after: ReturnType<typeof momentCursor> | null = null;
+  for (let i = 0; i < 4; i++) {
+    const page =
+      (await forwardMoments([{ ident: 'n9m-ties', before: after }], 1)).get('n9m-ties') ?? [];
+    forward.push(...page);
+    const last = page.at(-1);
+    if (!last) break;
+    after = momentCursor(last);
+  }
+  expect(forward.map(name)).toEqual([`telemetry:${timestamp.getTime()}`, 'event:a', 'event:b']);
+  expect(new Set(forward.map(name)).size).toBe(3);
+  expect(forward.filter((row) => 'captured' in row).map((row) => row.id)).toHaveLength(2);
+  expect(
+    forward.filter((row) => 'captured' in row).every((row) => typeof row.id === 'string'),
+  ).toBe(true);
+  expect((await forwardMoments([{ ident: 'n9m-ties', before: after }], 1)).get('n9m-ties')).toEqual(
+    [],
+  );
+
+  const backward: typeof forward = [];
+  let before: ReturnType<typeof momentCursor> | null = null;
+  const read = momentReader((await import('./lookBack.js')).readPage);
+  for (let i = 0; i < 5; i++) {
+    const page =
+      (await read([{ ident: 'n9m-ties', before, captured: true }], 1)).get('n9m-ties') ?? [];
+    backward.push(...page);
+    const first = page[0];
+    if (!first) break;
+    before = momentCursor(first);
+  }
+  expect(backward.map(name)).toEqual(['event:b', 'event:a', `telemetry:${timestamp.getTime()}`]);
+  expect(new Set(backward.map(name)).size).toBe(3);
+
+  // An external timestamp excludes its whole millisecond. The emitted telemetry cursor below
+  // likewise consumes its same-time events in reverse order, instead of returning them again.
+  expect(
+    (await read([{ ident: 'n9m-ties', before: timestamp, captured: true }], 1)).get('n9m-ties'),
+  ).toEqual([]);
+  const telemetry = backward.find((row) => !('captured' in row));
+  if (!telemetry) throw new Error('the backwards walk omitted telemetry');
+  expect(
+    (await read([{ ident: 'n9m-ties', before: momentCursor(telemetry), captured: true }], 1)).get(
+      'n9m-ties',
+    ),
+  ).toEqual([]);
+
+  // The actual sensor reader carries those page cursors through evaluation and keeps event b's
+  // true value, rather than dropping it or evaluating either equal-time sibling twice.
+  expect(await readingOf('n9m-ties', 'videoLoss')).toMatchObject({ state: 'Active', raw: 1 });
+});
+
+it('keeps mixed-case equal-time events once in size-one mixed pages', async () => {
+  const ident = 'n9m-collation';
+  const ids = [`${ident}:Z`, `${ident}:a`];
+  expect(ids[0]?.localeCompare(ids[1] ?? '')).toBeGreaterThan(0);
+  expect(ids).toEqual([...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+  await n9m(ident);
+  await send({ positions: [position(ident, 20)] }, 20);
+  await db.insert(event).values(
+    ids.toReversed().map((id) => ({
+      id,
+      key: id,
+      ident,
+      type: 'device_fault',
+      source: 'n9m/105',
+      occurredAt: at(20),
+      receivedAt: at(20),
+      detail: { 'alarm.type': 105, 'event.uuid': id, 'video.loss.alarm': true },
+    })),
+  );
+  const name = (row: import('./along.js').Moment) => ('captured' in row ? row.id : 'telemetry');
+
+  const forward: import('./along.js').Moment[] = [];
+  let after: ReturnType<typeof momentCursor> | null = null;
+  for (let n = 0; n < 4; n += 1) {
+    const page = (await forwardMoments([{ ident, before: after }], 1)).get(ident) ?? [];
+    forward.push(...page);
+    const last = page.at(-1);
+    if (!last) break;
+    after = momentCursor(last);
+  }
+  expect(
+    [
+      { id: ids[1] ?? '', at: at(20), captured: 'n9m/105' as const },
+      { id: ids[0] ?? '', at: at(20), captured: 'n9m/105' as const },
+    ]
+      .sort(compareMoments)
+      .map((row) => row.id),
+  ).toEqual(ids);
+  expect(forward.map(name)).toEqual(['telemetry', ...ids]);
+  expect((await forwardMoments([{ ident, before: after }], 1)).get(ident)).toEqual([]);
+
+  const backward: typeof forward = [];
+  let before: ReturnType<typeof momentCursor> | null = null;
+  const read = momentReader((await import('./lookBack.js')).readPage);
+  for (let n = 0; n < 4; n += 1) {
+    const page = (await read([{ ident, before, captured: true }], 1)).get(ident) ?? [];
+    backward.push(...page);
+    const first = page[0];
+    if (!first) break;
+    before = momentCursor(first);
+  }
+  expect(backward.map(name)).toEqual([...ids].reverse().concat('telemetry'));
+  expect((await read([{ ident, before, captured: true }], 1)).get(ident)).toEqual([]);
+  expect(
+    new Set([...forward, ...backward].filter((row) => 'captured' in row).map((row) => row.id)),
+  ).toEqual(new Set(ids));
+});
+
+it('keeps raw telemetry aligned across an earlier event and preserves named columns on export', async () => {
+  await n9m('n9m-mixed-raw');
+  await send({ events: [alarm('n9m-mixed-raw', 0, { 'video.loss.alarm': false })] }, 0);
+  await delayed('n9m-mixed-raw', 10, 10, { 'ain.0': 11, 'vehicle.mileage': 100 });
+  await delayed('n9m-mixed-raw', 30, 30, { 'ain.0': 33, 'vehicle.mileage': 300 });
+  const series = await sensorSeries('n9m-mixed-raw', START, START + 40 * S, true);
+  if (!series || 'error' in series) throw new Error('no mixed raw series');
+  expect(series.points.map((p) => p.params['ain.0'])).toEqual([undefined, 11, 33]);
+  expect(series.points.map((p) => p.params['vehicle.mileage'])).toEqual([undefined, 100, 300]);
+  expect(series.points.map((p) => p.params['video.loss.alarm'])).toEqual([
+    false,
+    undefined,
+    undefined,
+  ]);
+  expect(series.points.every((p) => p.position === null || 'ain.0' in p.params)).toBe(true);
+});
+
+it("does not read another organisation's N9M event for the same ident", async () => {
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: 'n9m-other-org', name: 'Other organisation' }),
+  );
+  await n9m('n9m-org-scope');
+  await acrossOrgs(() =>
+    withOrg('n9m-other-org', () =>
+      db.insert(event).values({
+        id: 'n9m-other-event',
+        key: 'n9m-org-scope:n9m:shared',
+        ident: 'n9m-org-scope',
+        type: 'device_fault',
+        source: 'n9m/105',
+        occurredAt: at(10),
+        receivedAt: at(10),
+        detail: { 'alarm.type': '105', 'event.uuid': 'shared', 'gnss.failure.alarm': true },
+      }),
+    ),
+  );
+  expect(
+    (await capturedWindow('n9m-org-scope', new Date(0), at(20), 20, at(20), true)).get(
+      'n9m-org-scope',
+    ) ?? [],
+  ).toEqual([]);
+  expect(await readingOf('n9m-org-scope', 'gnssFailure')).toMatchObject({ raw: null });
+});
+
+it('keeps latest evidence and inclusive windows bounded at exact cursor times', async () => {
+  await n9m('n9m-pages');
+  for (const second of [10, 20, 30, 40, 50])
+    await send(
+      { events: [alarm('n9m-pages', second, { 'video.loss.alarm': second === 50 })] },
+      second,
+    );
+  const latest = (await readMoments([{ ident: 'n9m-pages', before: null }], 3)).get('n9m-pages');
+  expect(latest?.map((r) => r.at.toISOString())).toEqual([iso(50), iso(40), iso(30)]);
+  expect(await readingOf('n9m-pages', 'videoLoss')).toMatchObject({ raw: 1, at: iso(50) });
+
+  const before = (await readMoments([{ ident: 'n9m-pages', before: at(30) }], 3)).get('n9m-pages');
+  expect(before?.map((r) => r.at.toISOString())).toEqual([iso(20), iso(10)]);
+  const edge = (await capturedWindow('n9m-pages', at(40), at(40), 10)).get('n9m-pages');
+  expect(edge?.map((r) => r.at.toISOString())).toEqual([iso(40)]);
+});
+
+it('drains event-only replay pages and resumes each unit at its own cursor', async () => {
+  await n9m('n9m-replay-pages');
+  await n9m('n9m-replay-other');
+  for (const [ident, seconds] of [
+    ['n9m-replay-pages', [20, 30, 40, 50]],
+    ['n9m-replay-other', [40]],
+  ] as const)
+    for (const second of seconds)
+      await send({ events: [alarm(ident, second, { 'video.loss.alarm': second === 40 })] }, second);
+  vi.setSystemTime(at(60));
+  const first = await forwardMoments(
+    [
+      { ident: 'n9m-replay-pages', before: null },
+      { ident: 'n9m-replay-other', before: at(60) },
+    ],
+    2,
+  );
+  expect(first.get('n9m-replay-pages')?.map((r) => r.at.toISOString())).toEqual([iso(20), iso(30)]);
+  expect(first.get('n9m-replay-other')?.length).toBe(0);
+  const next = await forwardMoments(
+    [
+      { ident: 'n9m-replay-pages', before: at(30) },
+      { ident: 'n9m-replay-other', before: null },
+    ],
+    2,
+  );
+  expect(next.get('n9m-replay-pages')?.map((r) => r.at.toISOString())).toEqual([iso(40), iso(50)]);
+  expect(next.get('n9m-replay-other')?.map((r) => r.at.toISOString())).toEqual([iso(40)]);
+
+  await send({ positions: [position('n9m-replay-pages', 60)] }, 60);
+  spans.delete(spanKey('n9m-replay-pages', 'live'));
+  await requestReplay('n9m-replay-pages', new Date(0));
+  await drained('n9m-replay-pages', 65);
+  expect(await readingOf('n9m-replay-pages', 'videoLoss')).toMatchObject({ raw: 0, at: iso(50) });
+});
+
+it('keeps an arbitrarily numbered input live and during event-only replay', async () => {
+  await n9m('n9m-input-event');
+  const input = await sensors.createSensor('n9m-input-event', {
+    name: 'Input 1024',
+    type: 'customDigital',
+    formula: 'din.1024',
+  });
+  if (!input || 'error' in input) throw new Error('input was not created');
+  await send({ events: [alarm('n9m-input-event', 10, { 'din.1024': 0 })] }, 10);
+  expect(await readingOf('n9m-input-event', input.id)).toMatchObject({ raw: 0, state: 'Off' });
+  await send({ events: [alarm('n9m-input-event', 20, { 'din.1024': 1 })] }, 20);
+  expect(await readingOf('n9m-input-event', input.id)).toMatchObject({ raw: 1, state: 'On' });
+  const series = await sensorSeries('n9m-input-event', START, START + 20 * S, true);
+  if (!series || 'error' in series) throw new Error('no numbered-input series');
+  expect(series.points.map((p) => p.params['din.1024'])).toEqual([0, 1]);
+  await send({ positions: [position('n9m-input-event', 30)] }, 30);
+  spans.delete(spanKey('n9m-input-event', 'live'));
+  await requestReplay('n9m-input-event', new Date(0));
+  await drained('n9m-input-event', 35);
+  expect(await readingOf('n9m-input-event', input.id)).toMatchObject({ raw: 1, state: 'On' });
 });

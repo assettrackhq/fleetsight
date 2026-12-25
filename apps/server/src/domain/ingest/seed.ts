@@ -12,23 +12,24 @@ import {
   type SensorValue,
   usesPrev,
 } from '../sensors/index.js';
-import { FIX, type MessageRow, OVERLAY } from './along.js';
+import { FIX, type Moment, type MomentBound, momentCursor, OVERLAY } from './along.js';
+import { lastCaptured } from './capturedInputs.js';
 import {
   carry,
   holds,
   inputsFor,
   nullBare,
   needs as parametersOf,
-  readPage,
-  readRows,
   readsNoPrev,
 } from './lookBack.js';
+import { forwardMoments, readMoments } from './momentPages.js';
 import { lastCarried } from './paramsRead.js';
 
 type Run = ReturnType<typeof evaluateFrom>;
 /// A page of the walk back: the memory it ends in, whether it was full and where it starts.
-type Page = { state: EvalState; full: boolean; from: Date | undefined };
+type Page = { state: EvalState; full: boolean; from: MomentBound | undefined };
 const decided = (run: Run) => run.undecided.every((u) => u.size === 0);
+type Options = { bounded?: boolean; budget?: { left: number }; captured?: boolean };
 
 /**
  * Every sensor of `set` on each of `inputs`, contiguous and oldest first. A span whose values read
@@ -43,9 +44,9 @@ export async function evaluateSpan(
   ident: string,
   set: CompiledSet,
   inputs: Input[],
-  { bounded = false, budget }: { bounded?: boolean; budget?: { left: number } } = {},
+  { bounded = false, budget, captured = false }: Options = {},
 ): Promise<Map<string, SensorValue>[]> {
-  return (await runSpan(ident, set, inputs, { bounded, budget })).values;
+  return (await runSpan(ident, set, inputs, { bounded, budget, captured })).values;
 }
 
 /**
@@ -57,7 +58,7 @@ export async function runSpan(
   ident: string,
   set: CompiledSet,
   inputs: Input[],
-  { bounded = false, budget }: { bounded?: boolean; budget?: { left: number } } = {},
+  { bounded = false, budget, captured = false }: Options = {},
 ): Promise<{ values: Map<string, SensorValue>[]; state: EvalState }> {
   const start = inputs[0]?.at;
   if (!start || !usesPrev(set)) {
@@ -68,12 +69,11 @@ export async function runSpan(
   let run = evaluateFrom(set, inputs, state);
   if (decided(run)) return { values: run.values, state };
   const needs = new Set([...run.missed.values()].flatMap((m) => [...m]));
-  /// What each page came to is kept, so needs that come up in turn cost one walk between them.
   const pages: Page[] = [];
   /// A value found can bring up a need the first run never reached, behind a `&&` or an `if`.
   for (let asked = 0; asked < needs.size; ) {
     asked = needs.size;
-    const seed = await seedBefore(ident, set, start, needs, pages, bounded, budget);
+    const seed = await seedBefore(ident, set, start, needs, pages, bounded, budget, captured);
     if (!seed) break;
     state = seed;
     run = evaluateFrom(set, inputs, state);
@@ -81,7 +81,7 @@ export async function runSpan(
     for (const missed of run.missed.values()) for (const key of missed) needs.add(key);
   }
   if (bounded) return { values: withoutUndecided(run), state };
-  state = await replayTo(ident, set, start);
+  state = await replayTo(ident, set, start, captured);
   return { values: evaluateFrom(set, inputs, state).values, state };
 }
 
@@ -118,6 +118,7 @@ async function lastReported(
   before: Date,
   needs: Set<string>,
   bounded: boolean,
+  captured = false,
 ): Promise<EvalState> {
   const seed = midHistory();
   const asked = [...needs].flatMap((key) => {
@@ -125,12 +126,13 @@ async function lastReported(
     const parameter = def && soleParameter(set, def);
     return parameter ? [{ id: def.id, parameter }] : [];
   });
-  const sent = await lastCarried(
-    ident,
-    [...new Set(asked.map((a) => a.parameter))],
-    before,
-    bounded,
-  );
+  const parameters = [...new Set(asked.map((a) => a.parameter))];
+  const sent = captured
+    ? new Map([
+        ...(await lastCarried(ident, parameters, before, false)),
+        ...(await lastCaptured(ident, parameters, before)),
+      ])
+    : await lastCarried(ident, parameters, before, bounded);
   const told = [...sent].flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]));
   const message = { at: before, params: Object.fromEntries(told), keys: new Set(sent.keys()) };
   const [read] = evaluateFrom(set, [message], midHistory()).values;
@@ -156,22 +158,31 @@ async function seedBefore(
   needs: Set<string>,
   pages: Page[],
   bounded: boolean,
-  budget?: { left: number },
+  budget: { left: number } | undefined,
+  captured: boolean,
 ): Promise<EvalState | null> {
-  const seed = await lastReported(ident, set, before, needs, bounded);
+  // Events are indexed separately from the telemetry journal. Try whichever is newest before
+  // paying for a merged look-back; neither may displace a newer value of the other.
+  const seed = await lastReported(ident, set, before, needs, bounded, captured);
   if ([...needs].every((key) => holds(seed, key))) return seed;
-  let bound = before;
+  let bound: MomentBound = before;
   for (let k = 0; ; k += 1) {
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
     let page = pages[k];
     if (!page) {
       if (budget && budget.left < size) return null;
-      const rows = [...((await readPage([{ ident, before: bound }], size)).get(ident) ?? [])];
+      const rows: Moment[] = [
+        ...((await readMoments([{ ident, before: bound, captured }], size)).get(ident) ?? []),
+      ];
       if (budget) budget.left -= rows.length;
       rows.reverse();
-      const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+      const [inputs = []] = await inputsFor([{ ident, set, rows, captured, merged: captured }]);
       const full = rows.length === size;
-      page = { state: full ? midHistory() : historyStart(), full, from: rows[0]?.at };
+      page = {
+        state: full ? midHistory() : historyStart(),
+        full,
+        from: rows[0] ? momentCursor(rows[0]) : undefined,
+      };
       evaluateFrom(set, inputs, page.state);
       pages.push(page);
     }
@@ -181,23 +192,30 @@ async function seedBefore(
     for (const key of needs)
       if (!holds(seed, key) && carry(state, seed, key) === 'unsure') return null;
     if ([...needs].every((key) => holds(seed, key))) return seed;
-    if (!full || (bounded && size === limits.sensors.lookBackPageMost)) return null;
+    if (!full) return null;
+    if (bounded && size === limits.sensors.lookBackPageMost)
+      return captured ? lastReported(ident, set, before, needs, true, true) : null;
     bound = from ?? bound;
   }
 }
 
 /** The memory just before `before`, run from the unit's first message. */
-async function replayTo(ident: string, set: CompiledSet, before: Date): Promise<EvalState> {
+async function replayTo(
+  ident: string,
+  set: CompiledSet,
+  before: Date,
+  captured: boolean,
+): Promise<EvalState> {
   const state = historyStart();
   const size = limits.sensors.lookBackPageMost;
-  for (let after: Date | null = null; ; ) {
-    const page: MessageRow[] =
-      (await readRows([{ ident, bound: after }], size, true)).get(ident) ?? [];
-    const rows = page.filter((r) => r.at < before);
-    const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+  for (let after: MomentBound | null = null; ; ) {
+    const rows: Moment[] = (
+      (await forwardMoments([{ ident, before: after, captured }], size)).get(ident) ?? []
+    ).filter((r) => r.at < before);
+    const [inputs = []] = await inputsFor([{ ident, set, rows, captured, merged: captured }]);
     evaluateFrom(set, inputs, state);
     const last = rows.at(-1);
     if (rows.length < size || !last) return state;
-    after = last.at;
+    after = momentCursor(last);
   }
 }

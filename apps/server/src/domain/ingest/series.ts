@@ -20,11 +20,12 @@ import {
   sensorsOf,
   usesPrev,
 } from '../sensors/index.js';
-import { inputsOf, type MessageRow, namedColumns } from './along.js';
-import { inputsFor } from './lookBack.js';
+import { compareMoments, type MessageRow, type Moment, namedColumns } from './along.js';
+import { usesCaptured } from './capturedInputs.js';
+import { capturedWindow } from './capturedPage.js';
+import { evaluateMoments } from './evaluateMoments.js';
 import { paramsAlong } from './paramsRead.js';
-import { evaluateSpan } from './seed.js';
-import { identOf } from './sensors.js';
+import { unitSource } from './sensors.js';
 
 const { keysId: _, ...fields } = columns(telemetry);
 
@@ -128,8 +129,9 @@ export async function sensorSeries(
   every = false,
   { bounded = false } = {},
 ): Promise<SensorSeries | { error: string } | null> {
-  const ident = await identOf(id);
-  if (!ident) return null;
+  const unit = await unitSource(id);
+  if (!unit) return null;
+  const { ident } = unit;
   const most = limits.sensors.evaluateMessages;
   const cap = every ? limits.sensors.exportPoints : most;
   const { shown, set } = await unitSet(id);
@@ -144,18 +146,48 @@ export async function sensorSeries(
   const rows = thin ? await thinned(window) : await windowRows(ident, window, cap + 1);
   if (!thin && !every && rows.length > most)
     return { error: `this window holds more than ${most} messages; narrow the window` };
-  const evaluated = thin ? rows : rows.slice(0, cap);
-  const [inputs = []] = set ? await inputsFor([{ ident, set, rows: evaluated }]) : [];
-  const values = set ? await evaluateSpan(ident, set, inputs, { bounded }) : [];
-
-  const all = evaluated.map((row, i) => ({ row, at: values[i] }));
-  // Every nth point, keeping the last, as `thinned` chooses them.
-  const step = thin || every ? 1 : Math.max(1, Math.ceil(all.length / limits.sensors.chartPoints));
-  const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+  const evaluatedRows = thin ? rows : rows.slice(0, cap);
+  const captured = unit.protocol === 'n9m' && set !== null && usesCaptured(set);
+  const events =
+    (
+      await capturedWindow(
+        ident,
+        new Date(from),
+        new Date(to),
+        cap + evaluatedRows.length + 1,
+        undefined,
+        captured,
+      )
+    ).get(ident) ?? [];
+  const all: Moment[] = [...evaluatedRows, ...events].sort(compareMoments);
+  if (!thin && !every && all.length > most)
+    return { error: `this window holds more than ${most} messages; narrow the window` };
+  const evaluated = every ? all.slice(0, cap) : all;
   const params = await paramsAlong(
     ident,
-    kept.map((k) => k.row.at),
+    evaluatedRows.map((k) => k.at),
   );
+  const values = await evaluateMoments(ident, set, evaluated, params, {
+    bounded,
+    captured,
+    // Ordinary points keep their original raw projection; N9M evidence is visible in full too.
+    columns: captured,
+  });
+  // Evidence is evaluated before thinning, but only telemetry rows take part in thin() itself.
+  // Merge it afterwards so an event-only point cannot disappear from a large chart window.
+  let kept = values.filter((_, i) =>
+    !thin && !every
+      ? i % Math.max(1, Math.ceil(values.length / limits.sensors.chartPoints)) === 0 ||
+        i === values.length - 1
+      : true,
+  );
+  if (thin && captured) {
+    const extra = (await evaluateMoments(ident, set, events, [], { bounded, captured })).filter(
+      (point) =>
+        !kept.some((keptPoint) => keptPoint.moment.at.getTime() === point.moment.at.getTime()),
+    );
+    kept = [...kept, ...extra].sort((a, b) => compareMoments(a.moment, b.moment));
+  }
   const charted = shown.filter((d) => d.type !== 'driver');
 
   return {
@@ -167,63 +199,104 @@ export async function sensorSeries(
       icon: d.icon,
       digital: DIGITAL_TYPES.includes(d.type as SensorType),
     })),
-    points: kept.map(({ row, at }, i) => ({
-      at: row.at.toISOString(),
-      position: row.valid ? { latitude: row.lat, longitude: row.lon } : null,
+    points: kept.map(({ moment, values: at, params }) => ({
+      at: moment.at.toISOString(),
+      position:
+        'captured' in moment
+          ? null
+          : moment.valid
+            ? { latitude: moment.lat, longitude: moment.lon }
+            : null,
       values: availableAt(charted, at, isNumber),
-      // Everything else the device reports, as in force at this point.
-      params: params[i] ?? {},
-      alarms: row.alarms,
+      // Raw detail belongs to the event or telemetry row that carried it.
+      params,
+      alarms: 'captured' in moment ? [] : moment.alarms,
     })),
-    ...(every ? { truncated: rows.length > cap } : {}),
+    ...(every ? { truncated: all.length > cap || rows.length > cap } : {}),
   };
 }
 
 /**
- * Every message in a window, newest first, as it arrived: messages without a fix included, since
+ * Every message in a window, oldest first, as it arrived: messages without a fix included, since
  * a device that reports but cannot see the sky is something to see, not to hide.
  */
 export async function messagesBetween(id: string, from: number, to: number) {
-  const ident = await identOf(id);
-  if (!ident) return null;
+  const unit = await unitSource(id);
+  if (!unit) return null;
+  const { ident } = unit;
 
-  const rows = await messageRows(
-    and(
-      eq(telemetry.ident, ident),
-      gte(telemetry.at, new Date(from)),
-      lte(telemetry.at, new Date(to)),
+  const [rows, events] = await Promise.all([
+    messageRows(
+      and(
+        eq(telemetry.ident, ident),
+        gte(telemetry.at, new Date(from)),
+        lte(telemetry.at, new Date(to)),
+      ),
+      desc(telemetry.at),
+      limits.sensors.messages + 1,
     ),
-    desc(telemetry.at),
-    limits.sensors.messages + 1,
-  );
+    capturedWindow(
+      ident,
+      new Date(from),
+      new Date(to),
+      limits.sensors.messages + 1,
+      undefined,
+      unit.protocol === 'n9m',
+    ),
+  ]);
   // One message asked by its own time gets its address: a whole day would flood the geocoder.
   const one = from === to;
-  const page = rows.slice(0, limits.sensors.messages).reverse();
+  const page = rows.reverse();
+  const capturedRows = events.get(ident) ?? [];
+  const momentRows: Moment[] = [...page, ...capturedRows];
+  momentRows.sort((a, b) => -compareMoments(a, b));
+  const kept = momentRows.slice(0, limits.sensors.messages).reverse();
+  const overflow = momentRows.length > limits.sensors.messages;
+  const teleKept = kept.filter((r): r is MessageRow => !('captured' in r));
   const params = await paramsAlong(
     ident,
-    page.map((r) => r.at),
+    teleKept.map((r) => r.at),
   );
   const { shown, set } = await unitSet(id);
-  const values = set ? await evaluateSpan(ident, set, inputsOf(page, params)) : [];
+  const values = await evaluateMoments(ident, set, kept, params, {
+    captured: unit.protocol === 'n9m' && set !== null && usesCaptured(set),
+  });
   const messages: Message[] = await Promise.all(
-    page.map(async (r, i) => ({
-      timestamp: r.at.toISOString(),
-      receivedAt: r.receivedAt?.toISOString() ?? null,
-      kind: r.kind,
-      position: {
-        latitude: r.lat,
-        longitude: r.lon,
-        altitude: r.altitudeM,
-        speed: r.speedKmh,
-        direction: r.headingDeg,
-        satellites: r.satellites,
-      },
-      alarms: r.alarms,
-      /// The fix is read from its columns, with the server's own word on whether it counts.
-      params: { ...params[i], ...namedColumns(r) },
-      sensors: availableAt(shown, values[i], isValue),
-      ...(one ? { address: r.valid ? await addressAt(r.lat, r.lon) : null } : {}),
-    })),
+    values.map(async ({ moment, values: at, params }): Promise<Message> => {
+      if ('captured' in moment)
+        return {
+          timestamp: moment.at.toISOString(),
+          receivedAt: moment.receivedAt.toISOString(),
+          kind: moment.captured,
+          position: null,
+          alarms: [],
+          params: moment.params,
+          sensors: availableAt(shown, at, isValue),
+          ...(one ? { address: null } : {}),
+        };
+      const r = moment;
+      return {
+        timestamp: r.at.toISOString(),
+        receivedAt: r.receivedAt?.toISOString() ?? null,
+        kind: r.kind,
+        position: {
+          latitude: r.lat,
+          longitude: r.lon,
+          altitude: r.altitudeM,
+          speed: r.speedKmh,
+          direction: r.headingDeg,
+          satellites: r.satellites,
+        },
+        alarms: r.alarms,
+        /// The fix is read from its columns, with the server's own word on whether it counts.
+        params: { ...params, ...namedColumns(r) },
+        sensors: availableAt(shown, at, isValue),
+        ...(one ? { address: r.valid ? await addressAt(r.lat, r.lon) : null } : {}),
+      };
+    }),
   );
-  return { more: rows.length > limits.sensors.messages, messages: messages.reverse() };
+  return {
+    more: overflow,
+    messages: messages.reverse(),
+  };
 }

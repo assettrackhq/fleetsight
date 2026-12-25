@@ -20670,46 +20670,54 @@
         "additionalProperties": false
       },
       "MessagePosition": {
-        "type": "object",
-        "properties": {
-          "latitude": {
-            "type": "number",
-            "description": "Degrees."
-          },
-          "longitude": {
-            "type": "number",
-            "description": "Degrees."
-          },
-          "altitude": {
-            "type": "number",
-            "description": "Metres."
-          },
-          "speed": {
-            "type": "number",
-            "description": "km/h, from GNSS."
-          },
-          "direction": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Degrees."
-          },
-          "satellites": {
-            "anyOf": [
-              {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "latitude": {
+                "type": "number",
+                "description": "Degrees."
+              },
+              "longitude": {
+                "type": "number",
+                "description": "Degrees."
+              },
+              "altitude": {
+                "type": "number",
+                "description": "Metres."
+              },
+              "speed": {
+                "type": "number",
+                "description": "km/h, from GNSS."
+              },
+              "direction": {
                 "type": "integer",
                 "minimum": -9007199254740991,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Degrees."
               },
-              {
-                "type": "null"
+              "satellites": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Satellites in view; null when the device did not say."
               }
-            ],
-            "description": "Satellites in view; null when the device did not say."
+            },
+            "required": ["latitude", "longitude", "altitude", "speed", "direction", "satellites"],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
           }
-        },
-        "required": ["latitude", "longitude", "altitude", "speed", "direction", "satellites"],
-        "additionalProperties": false
+        ],
+        "description": "Null for a positionless event; no position or fix was captured."
       },
       "Messages": {
         "type": "object",

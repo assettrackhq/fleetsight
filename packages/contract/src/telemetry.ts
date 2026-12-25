@@ -169,7 +169,10 @@ export const message = answer({
   timestamp: isoDate.describe('When the fix was taken, by the device clock.'),
   receivedAt: isoDate.nullable().describe('When the server took it; null on older messages.'),
   kind: z.string().nullable().describe("'live', 'stored' or 'batch'; null on older messages."),
-  position: position.meta({ id: 'MessagePosition' }),
+  position: position
+    .nullable()
+    .describe('Null for a positionless event; no position or fix was captured.')
+    .meta({ id: 'MessagePosition' }),
   alarms: z.array(z.string()),
   params: z
     .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))

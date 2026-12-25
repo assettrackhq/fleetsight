@@ -62,7 +62,7 @@ const N9M = [
   heading,
   ['power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug'],
   ALARM('gnssFailure', 'GPS failure', 'gnss.failure.alarm'),
-  ALARM('shutdown', 'Power off', 'shutdown.alarm ?? false'),
+  ALARM('shutdown', 'Power off', 'if(shutdown.alarm, 1, shutdown.alarm)'),
   ALARM('videoLoss', 'Video loss', 'video.loss.alarm'),
   ALARM('videoBlind', 'Camera covered', 'video.blind.alarm'),
   ALARM('lowVoltage', 'Low voltage', 'low.voltage.alarm'),

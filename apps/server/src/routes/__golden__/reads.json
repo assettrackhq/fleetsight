@@ -5040,7 +5040,7 @@
                 }
               },
               "formulas": [
-                "shutdown.alarm ?? false"
+                "if(shutdown.alarm, 1, shutdown.alarm)"
               ],
               "icon": "power",
               "id": "shutdown",

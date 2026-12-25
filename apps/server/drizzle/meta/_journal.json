@@ -421,6 +421,13 @@
       "when": 1798130613538,
       "tag": "0059_n9m_sensors",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798154086385,
+      "tag": "0060_n9m_shutdown_unknown",
+      "breakpoints": true
     }
   ]
 }
