@@ -1,6 +1,7 @@
 // Each group owns its cancellation and page sequence, so one failure cannot clear another.
 import { ApiError } from '@/api/client';
 import type { DriverRow, EventCard, MediaItem, SavedReport, Unit } from '@/api/schema';
+import { appended } from '@/lib/paging';
 
 export const SEARCH_GROUPS = ['units', 'events', 'media', 'drivers', 'reports'] as const;
 export type SearchGroup = (typeof SEARCH_GROUPS)[number];
@@ -81,14 +82,12 @@ export function searchReader(
       const answer = await fetchHit(group, query, request.signal, page);
       if (request.signal.aborted || turns[group] !== turn) return;
       const previous = page === 1 ? [] : state[group].rows;
-      const known = new Set(previous.map((hit) => hitId(group, hit)));
-      const rows = [...previous];
-      for (const hit of answer.rows as Hit<SearchGroup>[]) {
-        const id = hitId(group, hit);
-        if (known.has(id)) throw new Error('Overlapping search pages');
-        known.add(id);
-        rows.push(hit);
-      }
+      const rows = appended(
+        previous,
+        page,
+        answer.rows as Hit<SearchGroup>[],
+        (hit) => hitId(group, hit),
+      );
       pages[group] = page;
       publish(group, { rows, answered: true, more: answer.more });
     } catch (reason) {
