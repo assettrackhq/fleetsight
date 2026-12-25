@@ -36,6 +36,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={label}
       accessibilityState={{ disabled: Boolean(off), busy: Boolean(busy) }}
       disabled={off}
       onPress={onPress}
@@ -88,6 +90,7 @@ export function Tap({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={label}
       onPress={onPress}
       hitSlop={SPACE.sm}
       style={({ pressed }) => [

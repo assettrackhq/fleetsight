@@ -71,6 +71,7 @@ export function Field({
         submitBehavior={returnKey === 'next' ? 'submit' : 'blurAndSubmit'}
         multiline={multiline}
         accessibilityLabel={label}
+        testID={label}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={{

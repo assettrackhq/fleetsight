@@ -4,36 +4,44 @@ appId: app.routly.mobile
 ---
 - launchApp:
     clearState: true
-- launchApp:
-    clearState: true
 # Cold Expo routing can lag the completed bundle; the tagline is not reliably in the AX tree.
 - waitForAnimationToEnd:
     timeout: 30000
 - extendedWaitUntil:
     visible:
-      text: Install address
+      id: Install address
     timeout: 180000
 - takeScreenshot: 00-sign-in
 - tapOn:
-    text: Install address
+    id: Install address
 - inputText: http://localhost:5189
+- assertVisible:
+    id: Install address
+    text: http://localhost:5189
 - tapOn:
-    text: Email
+    id: Email
 - inputText: e2e@example.com
 - hideKeyboard
+- assertVisible:
+    id: Email
+    text: e2e@example.com
 - tapOn:
-    text: Password
+    id: Password
 - inputText: e2e smoke password
 - hideKeyboard
+- assertVisible:
+    id: Sign in
+    enabled: true
+- takeScreenshot: 01-filled-sign-in
 - tapOn:
-    text: Sign in
+    id: Sign in
 - extendedWaitUntil:
     visible:
-      text: Fleet
+      id: Fleet
     timeout: 90000
-- takeScreenshot: 01-fleet
+- takeScreenshot: 02-fleet
 - tapOn:
-    text: Events
+    id: Events
 # A tab's label is shared by its button and header. Wait for this screen's own content instead.
 - extendedWaitUntil:
     visible: "Review state"
@@ -41,18 +49,18 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     notVisible: "Asking the install for the queue…"
     timeout: 30000
-- takeScreenshot: 02-events
+- takeScreenshot: 03-events
 - tapOn:
-    text: Find
+    id: Find
 - extendedWaitUntil:
     visible: "Find who passed"
     timeout: 30000
-- takeScreenshot: 03-find
+- takeScreenshot: 04-find
 - tapOn:
-    text: Videos
+    id: Videos
 - extendedWaitUntil:
     visible:
       text: "Name of a story"
       index: 0
     timeout: 30000
-- takeScreenshot: 04-videos
+- takeScreenshot: 05-videos

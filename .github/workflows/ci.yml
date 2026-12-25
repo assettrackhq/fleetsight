@@ -415,9 +415,9 @@ jobs:
           test "$status" -eq 0
           node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
-          # Maestro writes screenshots in its timestamped flow folder, not the output root.
-          for name in 00-sign-in 01-fleet 02-events 03-find 04-videos; do
-            found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/navigation/screenshots/$name.png" -type f -print -quit)
+          # Maestro writes named screenshots under its flow's takeScreenshot directory.
+          for name in 00-sign-in 01-filled-sign-in 02-fleet 03-events 04-find 05-videos; do
+            found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/navigation/takeScreenshot/$name.png" -type f -print -quit)
             test -s "$found"
           done
       - if: failure() && steps.scope.outputs.mobile == 'true'
