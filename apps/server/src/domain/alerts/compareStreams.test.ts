@@ -928,6 +928,43 @@ async function firingsOf(labels: Labels): Promise<FiringRow[]> {
   }));
 }
 
+/// Whether what was sent by `clock` held `from` and `to` of one alert apart: an unmet reading outlasting
+/// "ignore under" between them, or a silence. Two edges told then are true though a later message
+/// joined their episodes.
+function heldApart(stream: Generated, type: string, from: number, to: number, clock: number) {
+  const gap = Number((stream.trip ?? TRIP).gapMinutes ?? TRIP.gapMinutes) * 60 * S;
+  const timing = type === 'speed' ? undefined : stream.timings?.[type as 'alarm' | 'temp'];
+  const ignored = (timing?.ignoreUnderS ?? 0) * S;
+  const heard = stream.batches
+    .filter((batch) => at(batch.at).getTime() <= clock)
+    .flatMap((batch) => batch.positions)
+    .map((one) => {
+      const { params = {} } = one;
+      const placed = Math.abs(Number(one['position.latitude'])) >= 1e-3;
+      const speed = Number(one['position.speed']);
+      const met =
+        type === 'speed'
+          ? speed > 90
+          : type === 'alarm'
+            ? params['io.alarm'] === true
+            : Number(params['io.temperature'] ?? 0) > 8;
+      const known =
+        placed || (type === 'alarm' ? 'io.alarm' in params : 'io.temperature' in params);
+      return { when: Date.parse(one.timestamp), met, reads: type === 'speed' ? placed : known };
+    })
+    .filter((one) => one.reads && one.when >= from && one.when <= to)
+    .sort((a, b) => a.when - b.when);
+  let active = from;
+  let previous = from;
+  for (const { when, met } of heard) {
+    if (when - previous >= Math.max(gap, ignored)) return true;
+    if (!met && when - active >= ignored) return true;
+    if (met) active = when;
+    previous = when;
+  }
+  return false;
+}
+
 const edgeOf = (row: FiringRow) => `${row.type}:${row.edge}:${row.began}`;
 
 type StreamStep = { kind: 'batch' | 'sweep'; at: number };
@@ -1134,6 +1171,30 @@ it(
           wanted.map(edgeOf).filter((edge) => !firedEdges.has(edge)),
           'sensor edges never fired',
         ).toEqual([]);
+        /// What was told, not only what was stored: one start and one end for each stored episode.
+        const twice = actual.flatMap((span) =>
+          (['start', 'end'] as const).flatMap((edge) => {
+            const told = actualFirings.filter(
+              (row) =>
+                row.type === span.type &&
+                row.edge === edge &&
+                row.status === 'fired' &&
+                row.at >= span.begin &&
+                row.at <= span.end,
+            );
+            return told.slice(1).flatMap((row, i) => {
+              const before = told[i] as FiringRow;
+              const step = Math.max(
+                ...[before, row].map((one) => firingStep.get(identityOf(one)) ?? 0),
+              );
+              const clock = at((steps[step] as StreamStep).at).getTime();
+              return heldApart(stream, row.type, before.at, row.at, clock)
+                ? []
+                : [{ type: row.type, edge, told: [before.at, row.at].map((t) => (t - START) / S) }];
+            });
+          }),
+        );
+        expect(twice, 'one stored episode told twice').toEqual([]);
         const actualStarts = actualFirings.filter((row) => row.edge === 'start');
         for (const expectedStart of expectedFirings.filter((row) => row.edge === 'start')) {
           const found = actualStarts.filter(
