@@ -17,6 +17,7 @@ const (
 	delivered outcome = iota
 	nothing
 	failed
+	unfinished
 )
 
 const (
@@ -83,7 +84,7 @@ func (b *orderBench) answers(want outcome) {
 	b.t.Helper()
 	started := time.Now()
 	rec, err := b.Record("cam", 1, false)
-	if took := time.Since(started); took > feedWait+recorderWait+2*time.Second {
+	if took := time.Since(started); took > stopAnswer+time.Second {
 		b.t.Errorf("the order was answered after %s", took)
 	}
 	switch want {
@@ -107,6 +108,11 @@ func (b *orderBench) answers(want outcome) {
 		if rec != nil || err == nil || errors.Is(err, ErrNothingToRecord) {
 			b.t.Fatalf("answered %+v, %v, want a failure", rec, err)
 		}
+	case unfinished:
+		if rec != nil || !errors.Is(err, ErrStillWriting) {
+			b.t.Fatalf("answered %+v, %v, want a file still being written", rec, err)
+		}
+		return
 	}
 	select {
 	case got := <-b.kept:
@@ -126,10 +132,10 @@ func TestAStopOrderAnswersWhatBecameOfTheRecording(t *testing.T) {
 	}{
 		{"the order ends it", keeps, keeps, delivered, func(b *orderBench) { b.feed(30, true) }},
 		{"the order ends it in the first second", keeps, keeps, delivered, func(b *orderBench) { b.feed(5, true) }},
-		{"its ffmpeg is killed after the order", keeps + "; exec sleep 60", keeps, delivered, func(b *orderBench) { b.feed(30, true) }},
+		{"its ffmpeg is killed after the order", keeps + "; exec sleep 60", keeps, unfinished, func(b *orderBench) { b.feed(30, true) }},
 		{"its ffmpeg exits before the order", exits, keeps, delivered, func(b *orderBench) { b.feed(60, true); b.ends() }},
 		{"its ffmpeg exits and leaves no file", exitsBare, keeps, failed, func(b *orderBench) { b.feed(60, true); b.ends() }},
-		{"its ffmpeg stalls ahead of the order", stalls, keeps, delivered, func(b *orderBench) { b.feed(40, true) }},
+		{"its ffmpeg stalls ahead of the order", stalls, keeps, unfinished, func(b *orderBench) { b.feed(40, true) }},
 		{"its folder cannot be made", keeps, keeps, failed, func(b *orderBench) {
 			if err := os.WriteFile(b.opts.recordDir(), nil, 0o600); err != nil {
 				b.t.Fatal(err)
@@ -156,6 +162,10 @@ func TestAStopOrderAnswersWhatBecameOfTheRecording(t *testing.T) {
 			b.ArmRecord("cam", 1)
 			tc.end(b)
 			b.answers(tc.want)
+			if tc.want == unfinished {
+				// The next order is told what became of the file.
+				b.answers(delivered)
+			}
 			b.answers(nothing)
 		})
 	}

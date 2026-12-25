@@ -89,9 +89,10 @@ type Server struct {
 	// the viewer has not reached yet.
 	cards  map[string]struct{}
 	closed bool
-	// kept counts the recordings being finished or handed to Options.Recorded, the segmenters
-	// writing their last playlist out, and the writers being stopped that may start either. Every writer leaves s.writers with its count taken
-	// under mu, so Close, which empties the map under mu before it waits, misses none.
+	// kept counts every writer from the moment it enters s.writers until it is stopped, the
+	// recordings being finished or handed to Options.Recorded, and the segmenters writing their
+	// last playlist out. A writer is counted under mu, and what it starts is counted while it
+	// still is, so Close, which empties the map under mu before it waits, misses none.
 	kept sync.WaitGroup
 }
 
@@ -166,9 +167,8 @@ func (s *Server) Close() error {
 	}
 	s.writers = map[string]*writer{}
 	s.pending = map[string]Arm{}
-	s.kept.Add(len(writers))
 	s.mu.Unlock()
-	// In parallel and under closeWait: a writer stuck behind a full disk takes feedWait to let go.
+	// In parallel and under closeWait: a writer waits for its segmenter to take what is queued.
 	for _, w := range writers {
 		go func() {
 			defer s.kept.Done()
@@ -251,7 +251,6 @@ func (s *Server) ended(st *stream.Stream, err error) {
 	}
 	// A pending record survives the reconnect: the camera was asked to stream and
 	// keep, and the keep still stands when it dials again.
-	s.kept.Add(len(going))
 	s.mu.Unlock()
 	for _, w := range going {
 		w.stop()
@@ -276,7 +275,7 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 	s.mu.Unlock()
 	s.logNote(note)
 	if w != nil {
-		s.write(w, from.ident, int(f.Channel), f.Data, f.Key, f.Timestamp)
+		_ = w.write(f.Data, f.Key, f.Timestamp)
 	}
 }
 
@@ -293,7 +292,7 @@ func (s *Server) push(owner any, ident string, channel int, codec uint8, data []
 	s.mu.Unlock()
 	s.logNote(note)
 	if w != nil {
-		s.write(w, ident, channel, data, keyFrame, at)
+		_ = w.write(data, keyFrame, at)
 	}
 	return nil
 }
@@ -358,30 +357,20 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 			w.latest.Store(before.latest.Load())
 		}
 		s.writers[key], s.latest[key] = w, w
+		s.kept.Add(1)
 		// The start command carried record:true and the camera has now dialled: the
 		// first key frame is what the intent was waiting for. It is set up under s.mu, so no
 		// stop or pull check sees the channel between the two; a writer whose rate is not known
 		// yet touches no disk, and the recording starts with the writer's first launch.
 		if arm, armed := s.pending[key]; armed {
 			delete(s.pending, key)
-			if err := w.startRecording(s.opts.recordDir(), ident, channel, arm); err != nil {
+			if _, err := w.beginRecording(s.opts.recordDir(), ident, channel, arm); err != nil {
 				s.log.Warn("pending recording did not start",
 					slog.String("camera", ident), slog.Int("channel", channel), slog.Any("err", err))
 			}
 		}
 	}
 	return w, nil
-}
-
-// write queues a frame on a writer returned by prepare. A stalled ffmpeg holds the caller
-// for at most queueWait once the queue fills, rather than for the pipe write's feedWait.
-func (s *Server) write(w *writer, ident string, channel int, data []byte, keyFrame bool, at uint64) {
-	key := chanKey(ident, channel)
-	// A writer that is already stopping is being torn down by whoever stopped it or by
-	// the pump; waiting on it here would put the reader behind shutdown.
-	if err := w.write(data, keyFrame, at); err != nil && !errors.Is(err, errWriterStopped) {
-		s.writerFailed(key, ident, w, err)
-	}
 }
 
 // errWriterStopped is what a write against a stopping writer answers; the frame is gone
@@ -396,7 +385,6 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 	if held {
 		delete(s.writers, key)
 		delete(s.refused, key)
-		s.kept.Add(1)
 	}
 	s.mu.Unlock()
 	if held {
@@ -448,6 +436,7 @@ func (s *Server) start(owner any, ident string, channel uint8, codec uint8) *wri
 	)
 	w := &writer{
 		owner: owner, utc: owner == feedWriter, dir: dir, log: s.log, problems: &tail{}, out: out,
+		seg:    newSink(s.log.With(slog.String("camera", ident), slog.Int("channel", int(channel)), slog.String("sink", "segmenter"))),
 		ffmpeg: s.opts.FFmpeg, demuxer: demuxer, onRecorded: s.recorded, kept: &s.kept,
 		linger: s.opts.Linger, ident: ident, channel: int(channel),
 	}
@@ -461,15 +450,14 @@ func (s *Server) start(owner any, ident string, channel uint8, codec uint8) *wri
 	return w
 }
 
-// writer is one ffmpeg process: frames in, segments out.
+// writer is one channel's stream: the camera's frames in, out to the segmenter and to the
+// recording if there is one.
 type writer struct {
 	// owner is the connection whose frames it carries, so the end of a different
 	// connection cannot close it.
 	owner any
 	// utc marks recordings of frames already converted to UTC by their protocol listener.
 	utc      bool
-	in       pipe
-	cmd      *exec.Cmd
 	dir      string
 	log      *slog.Logger
 	problems *tail
@@ -486,94 +474,25 @@ type writer struct {
 	out     []string
 	ident   string
 	channel int
-	// onError reports a failed launch or pipe write to the server that owns the writer.
+	// onError reports a segmenter that failed to the server that owns the writer.
 	onError func(error)
+	seg     *sink
 
+	// mu guards the fields below. The camera's reader and every order take it, so it is never
+	// held while a process starts, a pipe is written or a queue is waited for.
 	mu   sync.Mutex
 	done bool
 	rec  *recorder
+	// ended are the recordings taken off this stream whose queues may still be going out.
+	ended []*recorder
 	// latest is the recording a stop order is about when rec is nil: the last one begun here, or
 	// on the channel's writer before this one.
 	latest atomic.Pointer[recorder]
 	// fps is the camera's frame rate, read off its own clock; 0 until enough frames came.
-	// Until then the frames wait in held and no ffmpeg runs.
-	fps  int
-	held []heldFrame
-	// recFrom is the first held frame the recording asked for: the ones before it came
-	// before anybody pressed record.
-	recFrom int
-
-	// qmu guards queue state, delivery progress and the stopped flag: the protocol reader
-	// takes only this lock, so a pipe write under mu cannot hold up the camera connection. The pump goroutine
-	// drains the queue and does every write into ffmpeg; recording controls run on it after
-	// the frames already queued, except a stop that finishes the recording ahead.
-	qmu   sync.Mutex
-	cond  *sync.Cond
-	queue []queued
-	// inHand is the frame the pump took off the queue and has not begun to deliver.
-	inHand    *pendingFrame
-	frames    int
-	progress  uint64
-	stopped   bool
-	needKey   bool
-	dropped   int64
-	dropLogAt time.Time
-	pumpDone  chan struct{}
-	stopOnce  sync.Once
-	// segFile and recFile are the pipe ends interrupt closes when stop cannot wait for
-	// the queue to drain.
-	segFile atomic.Pointer[os.File]
-	recFile atomic.Pointer[os.File]
-	// taken counts what either ffmpeg took of the frames, for stop to tell slow from stalled.
-	taken atomic.Uint64
+	// Until then the frames wait in the sinks' queues and no ffmpeg runs.
+	fps      int
+	stopOnce sync.Once
 }
-
-type heldFrame struct {
-	data []byte
-	key  bool
-	at   uint64
-}
-
-// pendingFrame is an accepted frame on its way to the segmenter. recorded says the recording
-// has it already, or must not have it; it is guarded by the writer's mu.
-type pendingFrame struct {
-	heldFrame
-	recorded bool
-}
-
-// queued is either one frame for the pump to deliver or a control operation that runs
-// in the same order the frames were accepted.
-type queued struct {
-	frame *pendingFrame
-	ctl   *writerCtl
-}
-
-// writerCtl is a recording control waiting its turn on the pump: run when the frames
-// accepted before it are done, onStop when the writer stops before reaching it.
-type writerCtl struct {
-	run    func()
-	onStop func()
-	done   chan struct{}
-}
-
-// queueBound is how many frames may wait for the segmenter or recorder. A full queue
-// gives a healthy pump time to deliver a frame; only a pump that makes no progress drops
-// frames, protecting the gateway from a stalled sink while memory stays bounded.
-const queueBound = 64
-
-// queueWait is how long a full queue lets the pump make progress before the reader drops
-// a frame. Starting ffmpeg or feeding its held backlog can take longer than ordinary
-// delivery on a loaded host; one second permits that without waiting out a stalled pipe.
-const queueWait = time.Second
-
-// dropLogEvery limits the drop warning to one line per interval with the count since the
-// last one: a stalled sink would otherwise write a line for every frame the camera sends.
-const dropLogEvery = 5 * time.Second
-
-// stopDrain is how often stop checks that ffmpeg still takes the queued frames, piece by piece. A check that finds
-// no progress since the last one closes the pipes, so a stalled sink holds stop for less than
-// two of these. It is as long as queueWait, since ffmpeg may still be starting.
-const stopDrain = queueWait
 
 // A raw H.264/H.265 pipe carries no timestamps, so ffmpeg needs a frame rate. Arrival time
 // is not one: a modem delivers frames in bursts, and playback from the card arrives faster
@@ -589,6 +508,15 @@ const (
 
 // msPerSecond is the unit a camera stamps its frames in.
 const msPerSecond = 1000
+
+// rateSampled says whether the first frames of a stream are enough to read its rate from.
+func rateSampled(held []heldFrame) bool {
+	if len(held) == 0 {
+		return false
+	}
+	first, last := held[0].at, held[len(held)-1].at
+	return len(held) >= rateMostHeld || (last >= first && last-first >= rateWindowMs)
+}
 
 // rateOf is the frames per second the camera's own stamps say, or the fallback when the
 // stamps are missing or say something no camera films at.
@@ -628,431 +556,99 @@ func inputArgs(demuxer string, fps int) []string {
 	}
 }
 
-// launch starts the segmenting ffmpeg, and a recording somebody already asked for, at the
-// rate now known, then hands the frames that waited for them on: the recording takes its
-// share directly and the pump feeds the segmenter in order. Called with w.mu held.
-func (w *writer) launch(fps int) error {
-	w.fps = fps
-	// Yesterday's segments are not this session's; the playlist starts empty. A writer launched
-	// by its own stop may share dir with the stream that replaced it, and leaves it alone.
-	if !w.done {
-		_ = os.RemoveAll(w.dir)
+// write gives a frame to the segmenter and to the recording. A full queue holds the caller for
+// at most queueWait, which both share.
+func (w *writer) write(frame []byte, key bool, at uint64) error {
+	w.mu.Lock()
+	done, rec, sampling := w.done, w.rec, w.fps == 0
+	w.mu.Unlock()
+	if done {
+		return errWriterStopped
 	}
-	if err := os.MkdirAll(w.dir, 0o755); err != nil {
-		return err
+	// The joiner reuses its buffer, so a frame that waits is a copy.
+	f := heldFrame{data: bytes.Clone(frame), key: key, at: at}
+	deadline := time.Now().Add(queueWait)
+	if rec != nil {
+		rec.offer(f, deadline)
 	}
-	cmd := exec.Command(w.ffmpeg, append(inputArgs(w.demuxer, fps), w.out...)...)
-	in, err := startFed(cmd, w.problems, &w.taken)
-	if err != nil {
-		return err
-	}
-	w.noteProgress()
-	w.cmd, w.in = cmd, in
-	w.segFile.Store(in.f)
-	w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
-		slog.String("codec", w.demuxer), slog.Int("fps", fps), slog.String("dir", w.dir))
-	if w.rec != nil {
-		if err := w.rec.launch(w.ffmpeg, w.demuxer, fps, &w.taken); err != nil {
-			w.log.Warn("recording did not start", slog.String("file", w.rec.path), slog.Any("err", err))
-			w.endRecording()
-		} else {
-			w.recFile.Store(w.rec.in.f)
+	w.seg.offer(f, deadline)
+	if sampling {
+		w.mu.Lock()
+		if fps, sampled := w.seg.rate(); sampled && w.fps == 0 {
+			w.launch(fps)
 		}
-	}
-	held, from := w.held, w.recFrom
-	w.held = nil
-	// The recording takes its held frames first, so a stop order does not wait for the
-	// segmenter to take them.
-	for i := from; i < len(held); i++ {
-		w.record(held[i])
-		w.noteProgress()
-	}
-	if !w.done {
-		w.requeue(held)
-		return nil
-	}
-	// The pump is gone: a writer launched by its own stop feeds what it held itself.
-	w.endRecording()
-	for _, f := range held {
-		if err := writeAnnexB(w.in, f.data); err != nil {
-			return err
-		}
-		// Held frames bypass the queue while launch handles the first rate sample. Each
-		// completed write tells a full queue that the new process is making progress.
-		w.noteProgress()
+		w.mu.Unlock()
 	}
 	return nil
 }
 
-// requeue puts the frames launch held back in front of the queue, for the pump to give the
-// segmenter one at a time. Called with w.mu held, on the pump.
-func (w *writer) requeue(held []heldFrame) {
-	if len(held) == 0 {
+// launch lets the segmenter, and a recording somebody already asked for, start on the frames
+// that waited for the rate. Called with w.mu held.
+func (w *writer) launch(fps int) {
+	w.fps = fps
+	fresh := !w.done
+	go w.segment(fps, fresh)
+	if w.rec != nil {
+		go w.keep(w.rec, fps)
+	}
+}
+
+// segment runs the segmenter's sink. fresh is false for a writer launched by its own stop.
+func (w *writer) segment(fps int, fresh bool) {
+	err := w.seg.run(func() (*exec.Cmd, pipe, error) {
+		// Yesterday's segments are not this session's; the playlist starts empty. A writer launched
+		// by its own stop may share dir with the stream that replaced it, and leaves it alone.
+		if fresh {
+			_ = os.RemoveAll(w.dir)
+		}
+		if err := os.MkdirAll(w.dir, 0o755); err != nil {
+			return nil, pipe{}, err
+		}
+		cmd := exec.Command(w.ffmpeg, append(inputArgs(w.demuxer, fps), w.out...)...)
+		in, err := startFed(cmd, w.problems, &w.seg.taken)
+		if err != nil {
+			return nil, pipe{}, err
+		}
+		w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
+			slog.String("codec", w.demuxer), slog.Int("fps", fps), slog.String("dir", w.dir))
+		return cmd, in, nil
+	}, func(in io.Writer, f heldFrame) error { return writeAnnexB(in, f.data) })
+	if err == nil {
 		return
 	}
-	items := make([]queued, len(held), len(held)+queueBound)
-	for i, f := range held {
-		items[i] = queued{frame: &pendingFrame{heldFrame: f, recorded: true}}
-	}
-	w.qmu.Lock()
-	w.queue = append(items, w.queue...)
-	w.frames += len(held)
-	if w.cond != nil {
-		w.cond.Signal()
-	}
-	w.qmu.Unlock()
-}
-
-// noteProgress tells full queues that delivery has advanced. launch calls it outside
-// qmu while holding mu; stopping may therefore still interrupt the pipe underneath it.
-func (w *writer) noteProgress() {
-	w.qmu.Lock()
-	w.progress++
-	// A writer stopped before its first frame launches without a pump.
-	if w.cond != nil {
-		w.cond.Signal()
-	}
-	w.qmu.Unlock()
-}
-
-var startCode = []byte{0, 0, 0, 1}
-
-// write queues a frame for the pump goroutine. A full queue waits up to queueWait for
-// progress; a stalled pump drops frames until the next key frame rather than leaving the
-// sink decoding references to pictures it missed.
-func (w *writer) write(frame []byte, key bool, at uint64) error {
-	w.qmu.Lock()
-	if w.cond == nil {
-		w.startPumpLocked()
-	}
-	for copied := false; ; {
-		if w.stopped {
-			w.qmu.Unlock()
-			return errWriterStopped
-		}
-		if w.needKey && !key {
-			n, logIt := w.dropFrameLocked()
-			w.qmu.Unlock()
-			if logIt {
-				w.logDropped(n)
-			}
-			return nil
-		}
-		if w.frames < queueBound {
-			if !copied {
-				// The joiner reuses its buffer, so a frame that waits is a copy.
-				w.qmu.Unlock()
-				frame = bytes.Clone(frame)
-				copied = true
-				w.qmu.Lock()
-				continue
-			}
-			w.queue = append(w.queue, queued{frame: &pendingFrame{heldFrame: heldFrame{data: frame, key: key, at: at}}})
-			w.frames++
-			w.needKey = false
-			w.cond.Signal()
-			w.qmu.Unlock()
-			return nil
-		}
-		if !w.waitForRoomLocked() {
-			continue
-		}
-		n, logIt := w.dropFrameLocked()
-		w.qmu.Unlock()
-		if logIt {
-			w.logDropped(n)
-		}
-		return nil
-	}
-}
-
-// waitForRoomLocked waits for delivery progress and reports a stall. A queued frame's
-// handoff or a held frame accepted during launch resets the wait, even when another
-// reader fills its room first. The timer takes qmu before expiring, so its broadcast
-// cannot be lost between the checks and cond.Wait.
-func (w *writer) waitForRoomLocked() bool {
-	progress := w.progress
-	expired := false
-	timer := time.AfterFunc(queueWait, func() {
-		w.qmu.Lock()
-		expired = true
-		w.cond.Broadcast()
-		w.qmu.Unlock()
-	})
-	defer timer.Stop()
-	for !w.stopped && !expired && w.frames >= queueBound && w.progress == progress {
-		w.cond.Wait()
-	}
-	return !w.stopped && expired && w.frames >= queueBound && w.progress == progress
-}
-
-func (w *writer) dropFrameLocked() (int64, bool) {
-	w.needKey = true
-	return w.addDroppedLocked(1)
-}
-
-// control runs fn on the pump after the frames already accepted, so a recording starts
-// or ends at the point its request was made rather than somewhere inside the queue. If
-// the writer stops before the pump reaches it, onStop runs instead of fn.
-func (w *writer) control(fn, onStop func()) {
-	w.qmu.Lock()
-	if w.stopped {
-		w.qmu.Unlock()
-		onStop()
-		return
-	}
-	if w.cond == nil {
-		w.startPumpLocked()
-	}
-	ctl := &writerCtl{run: fn, onStop: onStop, done: make(chan struct{})}
-	w.queue = append(w.queue, queued{ctl: ctl})
-	w.cond.Signal()
-	w.qmu.Unlock()
-	<-ctl.done
-}
-
-// startPumpLocked starts the writer goroutine. Called with qmu held.
-func (w *writer) startPumpLocked() {
-	w.cond = sync.NewCond(&w.qmu)
-	done := make(chan struct{})
-	w.pumpDone = done
-	go w.pump(done)
-}
-
-func (w *writer) pump(done chan struct{}) {
-	defer close(done)
-	for {
-		item, ok := w.next()
-		if !ok {
-			return
-		}
-		if item.ctl != nil {
-			item.ctl.run()
-			close(item.ctl.done)
-			continue
-		}
-		if err := w.deliver(item.frame); err != nil {
-			w.abort(err)
-			return
-		}
-	}
-}
-
-// next takes the oldest queued item. When the writer is stopped it empties the queue
-// first and then reports done, so queued frames and controls are not left hanging.
-func (w *writer) next() (queued, bool) {
-	w.qmu.Lock()
-	defer w.qmu.Unlock()
-	for len(w.queue) == 0 && !w.stopped {
-		w.cond.Wait()
-	}
-	if len(w.queue) == 0 {
-		return queued{}, false
-	}
-	item := w.queue[0]
-	w.queue[0] = queued{}
-	w.queue = w.queue[1:]
-	if len(w.queue) == 0 {
-		w.queue = nil
-	}
-	if item.ctl == nil {
-		w.inHand = item.frame
-		w.frames--
-		w.progress++
-		w.cond.Signal()
-	}
-	return item, true
-}
-
-// abort stops the pump after a delivery failed: the frames still queued are dropped and
-// the controls waiting in the queue are told the writer stopped, so no caller hangs.
-func (w *writer) abort(err error) {
-	w.qmu.Lock()
-	wasStopped := w.stopped
-	w.stopped = true
-	rest := w.queue
-	dropped := w.frames
-	w.queue, w.frames = nil, 0
-	n, logIt := w.addDroppedLocked(int64(dropped))
-	if w.cond != nil {
-		w.cond.Broadcast()
-	}
-	w.qmu.Unlock()
-	if logIt {
-		w.logDropped(n)
-	}
-	for _, item := range rest {
-		if item.ctl != nil {
-			item.ctl.onStop()
-			close(item.ctl.done)
-		}
-	}
-	if wasStopped {
-		return
-	}
-	if w.onError != nil {
-		go w.onError(err)
-	} else {
-		go w.stop()
-	}
-}
-
-// deliver hands one queued frame to the writer. Only the pump calls it, so recording
-// controls queued around it see the frames in order. mu is not held across the segmenter's
-// pipe write, so a stop order can finalize the recording while that write waits.
-func (w *writer) deliver(f *pendingFrame) error {
 	w.mu.Lock()
-	w.qmu.Lock()
-	w.inHand = nil
-	w.qmu.Unlock()
-	if w.done {
-		w.mu.Unlock()
-		return errWriterStopped
-	}
-	if w.fps == 0 {
-		w.held = append(w.held, f.heldFrame)
-		first := w.held[0].at
-		if len(w.held) < rateMostHeld && (f.at < first || f.at-first < rateWindowMs) {
-			w.mu.Unlock()
-			return nil
-		}
-		err := w.launch(rateOf(w.held))
-		w.mu.Unlock()
-		return err
-	}
-	if !f.recorded {
-		w.record(f.heldFrame)
-	}
-	in := w.in
+	stopping := w.done
 	w.mu.Unlock()
-	return writeAnnexB(in, f.data)
-}
-
-func (w *writer) addDroppedLocked(n int64) (int64, bool) {
-	w.dropped += n
-	now := time.Now()
-	if w.dropLogAt.IsZero() || now.Sub(w.dropLogAt) >= dropLogEvery {
-		n := w.dropped
-		w.dropped = 0
-		w.dropLogAt = now
-		return n, true
-	}
-	return 0, false
-}
-
-func (w *writer) logDropped(n int64) {
-	if n <= 0 {
+	if stopping {
+		w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
 		return
 	}
-	log := w.log
-	if log == nil {
-		log = slog.Default()
-	}
-	log.Warn("live writer queue full, dropping frames",
-		slog.String("camera", w.ident), slog.Int("channel", w.channel),
-		slog.Int64("dropped", n), slog.Int("bound", queueBound))
-}
-
-// interrupt closes the current pipes outside mu so a write blocked on a stalled sink
-// returns and shutdown can finish.
-func (w *writer) interrupt() {
-	if f := w.segFile.Load(); f != nil {
-		_ = f.Close()
-	}
-	if f := w.recFile.Load(); f != nil {
-		_ = f.Close()
-	}
-}
-
-// record writes one frame to the recording, if there is one, and ends a recording that does
-// not take it. Called with w.mu held.
-func (w *writer) record(f heldFrame) {
-	if w.rec == nil {
-		return
-	}
-	if err := w.rec.write(f.data, f.key, f.at); err != nil {
-		w.log.Warn("recording stopped writing", slog.String("file", w.rec.path), slog.Any("err", err))
-		w.endRecording()
-	}
-}
-
-// writeAnnexB writes a frame to ffmpeg. Cameras send Annex-B, but not all of them repeat the
-// start code on every frame.
-func writeAnnexB(out io.Writer, frame []byte) error {
-	if !bytes.HasPrefix(frame, startCode) && !bytes.HasPrefix(frame, startCode[1:]) {
-		if _, err := out.Write(startCode); err != nil {
-			return err
-		}
-	}
-	_, err := out.Write(frame)
-	return err
+	w.onError(err)
 }
 
 func (w *writer) stop() {
 	w.stopOnce.Do(w.shutdown)
 }
 
+// shutdown ends the recording and the segmenter's queue at once, and returns when the segmenter
+// has taken its frames or has stalled. The recording is finished on its own; Close waits for it.
 func (w *writer) shutdown() {
-	// mu is not taken until after the pump is gone: the pump may be holding it across a
-	// pipe write to a stalled sink, and that is the write interrupt has to break.
-	w.qmu.Lock()
-	w.stopped = true
-	if w.cond != nil {
-		w.cond.Broadcast()
-	}
-	done, progress := w.pumpDone, w.progress+w.taken.Load()
-	w.qmu.Unlock()
-
-	// Let the pump finish the frames already queued for as long as ffmpeg takes them. If a
-	// sink has stalled, close the pipes instead of waiting for feedWait on the shutdown path.
-	if done != nil {
-		timer := time.NewTimer(stopDrain)
-		defer timer.Stop()
-		for waiting := true; waiting; {
-			select {
-			case <-done:
-				waiting = false
-			case <-timer.C:
-				w.qmu.Lock()
-				now := w.progress + w.taken.Load()
-				w.qmu.Unlock()
-				stalled := now == progress
-				progress = now
-				if stalled {
-					w.interrupt()
-				}
-				timer.Reset(stopDrain)
-			}
-		}
-	}
-	w.qmu.Lock()
-	n := w.dropped
-	w.dropped = 0
-	w.qmu.Unlock()
-	w.logDropped(n)
-
 	w.mu.Lock()
-	if w.done {
-		w.mu.Unlock()
-		return
-	}
 	w.done = true
 	// A stream that ended inside its first second still leaves what it sent.
 	if w.fps == 0 {
-		if err := w.launch(rateOf(w.held)); err != nil {
-			w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
-		}
+		fps, _ := w.seg.rate()
+		w.launch(fps)
 	}
 	// A camera that hangs up while it is being recorded still leaves a recording: the
 	// person pressed the button, and what they get is the part that happened.
 	w.endRecording()
-	cmd := w.cmd
-	if cmd != nil {
-		_ = w.in.Close()
-	}
 	w.mu.Unlock()
+	w.seg.close()
+	w.seg.drain()
 
 	// Close waits for the segmenter to exit, so nothing writes into dir once it returns.
+	cmd := w.seg.cmd
 	if cmd != nil {
 		w.kept.Add(1)
 	}

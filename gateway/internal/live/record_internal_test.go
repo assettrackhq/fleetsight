@@ -2,6 +2,7 @@ package live
 
 import (
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -10,11 +11,18 @@ import (
 	"time"
 )
 
+// standInRecorder is a recording whose ffmpeg never started and whose queue is already done.
+func standInRecorder(arm Arm) *recorder {
+	rec := &recorder{sink: newSink(slog.Default()), arm: arm, problems: &tail{}, waiting: true, finished: make(chan struct{})}
+	close(rec.done)
+	return rec
+}
+
 // A pull's timer ending the old pull must not stop a recording started after its check.
 func TestEndPullDoesNotStopALaterRecording(t *testing.T) {
 	t.Parallel()
 	s := New(Options{Addr: "127.0.0.1:0"})
-	newRec := &recorder{arm: Arm{RequestID: "new"}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
+	newRec := standInRecorder(Arm{RequestID: "new"})
 	w := &writer{
 		ident: "cam", channel: 1, fps: 1, kept: &s.kept,
 		problems: &tail{}, log: s.log,
@@ -23,7 +31,7 @@ func TestEndPullDoesNotStopALaterRecording(t *testing.T) {
 	s.writers[key], s.latest[key] = w, w
 
 	for iter := 0; iter < 2000; iter++ {
-		oldRec := &recorder{arm: Arm{RequestID: "old"}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
+		oldRec := standInRecorder(Arm{RequestID: "old"})
 		w.mu.Lock()
 		w.rec = oldRec
 		w.latest.Store(oldRec)
@@ -86,7 +94,7 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 				if s.mu.TryLock() {
 					if _, ok := s.pending[key]; ok {
 						delete(s.pending, key)
-						rec := &recorder{arm: Arm{}, problems: &tail{}, waiting: true, finished: make(chan struct{})}
+						rec := standInRecorder(Arm{})
 						w := &writer{
 							ident: "cam", channel: 1, fps: 1, kept: &s.kept,
 							problems: &tail{}, log: s.log, rec: rec,

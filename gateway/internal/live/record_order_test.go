@@ -67,59 +67,51 @@ func warmWriter(t *testing.T, w *writer) {
 	t.Fatal("the writer never learned its frame rate")
 }
 
-// controlQueued reports whether a recording control is waiting in the pump queue. The
-// caller holds w.mu, so the pump is parked in deliver and the queue cannot drain past it.
-func controlQueued(w *writer) bool {
-	w.qmu.Lock()
-	defer w.qmu.Unlock()
-	for _, item := range w.queue {
-		if item.ctl != nil {
-			return true
-		}
-	}
-	return false
+// waiting is how many frames are still in a sink's queue.
+func waiting(k *sink) int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return len(k.queue)
 }
 
-// waitControlQueued waits until the control call in flight has been appended behind the
-// frames already written. The pump is held at w.mu while this runs.
-func waitControlQueued(w *writer) bool {
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if controlQueued(w) {
-			return true
-		}
-		time.Sleep(5 * time.Millisecond)
+// gatedWriter is an orderWriter whose ffmpegs read nothing until open is called, with frames
+// larger than a pipe queued for the segmenter.
+func gatedWriter(t *testing.T) (w *writer, dir string, open func()) {
+	t.Helper()
+	gate, open := newGate(t)
+	_, w, dir = orderWriter(t)
+	stub, err := os.ReadFile(w.ffmpeg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return false
+	wait := "#!/bin/sh\nwhile [ ! -f \"" + gate + "\" ]; do sleep 0.01; done\n"
+	w.ffmpeg = filepath.Join(t.TempDir(), "ffmpeg")
+	execstub.Write(t, w.ffmpeg, strings.Replace(string(stub), "#!/bin/sh\n", wait, 1))
+	// Registered after orderWriter's cleanup, so it runs before the writer is stopped.
+	t.Cleanup(open)
+	warmWriter(t, w)
+	return w, dir, open
 }
+
+// padded is a frame a pipe holds only a few of.
+func padded(text string) []byte { return append([]byte(text), make([]byte, 30<<10)...) }
 
 // Frames accepted before record was pressed stay out of the recording, even when they are
-// still queued when the control is appended.
+// still queued when the order comes.
 func TestFramesAcceptedBeforeStartRecordingAreNotRecorded(t *testing.T) {
 	t.Parallel()
-	_, w, dir := orderWriter(t)
-	warmWriter(t, w)
+	w, dir, open := gatedWriter(t)
 	recordDir := filepath.Join(dir, "recordings")
 
-	// Hold mu so the pump cannot deliver the pre-start frames before startRecording is
-	// queued behind them, which is the ordering that decides the boundary.
-	w.mu.Lock()
-	if err := w.write([]byte("before-start"), true, 3000); err != nil {
-		w.mu.Unlock()
-		t.Fatal(err)
+	for i := range 5 {
+		if err := w.write(padded("before-start"), i == 0, uint64(3000+i*10)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := w.write([]byte("before-start-2"), false, 3040); err != nil {
-		w.mu.Unlock()
-		t.Fatal(err)
+	if waiting(w.seg) == 0 {
+		t.Fatal("no frame accepted before the order was still queued")
 	}
-	startErr := make(chan error, 1)
-	go func() { startErr <- w.startRecording(recordDir, "cam", 1, Arm{}) }()
-	queued := waitControlQueued(w)
-	w.mu.Unlock()
-	if !queued {
-		t.Fatal("startRecording was never queued behind the frames already accepted")
-	}
-	if err := <-startErr; err != nil {
+	if err := w.startRecording(recordDir, "cam", 1, Arm{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -129,6 +121,7 @@ func TestFramesAcceptedBeforeStartRecordingAreNotRecorded(t *testing.T) {
 	if err := w.write([]byte("after-start-2"), false, 3120); err != nil {
 		t.Fatal(err)
 	}
+	open()
 	if _, err := w.stopRecording(); err != nil {
 		t.Fatal(err)
 	}
@@ -139,40 +132,56 @@ func TestFramesAcceptedBeforeStartRecordingAreNotRecorded(t *testing.T) {
 	if strings.Contains(string(fed), "before-start") {
 		t.Fatalf("the recording kept frames accepted before record was pressed: %q", fed)
 	}
-	if !strings.Contains(string(fed), "after-start") {
+	if !strings.Contains(string(fed), "after-start") || !strings.Contains(string(fed), "after-start-2") {
 		t.Fatalf("the recording is missing frames accepted after record was pressed: %q", fed)
 	}
 }
 
 // Frames accepted before the stop request was made all reach the recording before its
-// pipe closes, whether the pump or the order itself hands them over.
+// pipe closes, also the ones still queued when the order comes.
 func TestFramesAcceptedBeforeStopRecordingAreRecorded(t *testing.T) {
 	t.Parallel()
-	_, w, dir := orderWriter(t)
-	warmWriter(t, w)
+	w, dir, open := gatedWriter(t)
 	recordDir := filepath.Join(dir, "recordings")
 	if err := w.startRecording(recordDir, "cam", 1, Arm{}); err != nil {
 		t.Fatal(err)
 	}
 
 	const tails = 9
-	w.mu.Lock()
-	if err := w.write([]byte("kept-0"), true, 3000); err != nil {
-		w.mu.Unlock()
+	if err := w.write(padded("kept-0"), true, 3000); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= tails; i++ {
-		if err := w.write([]byte("KEPT-TAIL"), false, uint64(3000+i*40)); err != nil {
-			w.mu.Unlock()
+		if err := w.write(padded("KEPT-TAIL"), false, uint64(3000+i*40)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	w.mu.Lock()
+	rec := w.rec
+	w.mu.Unlock()
+	if waiting(rec.sink) == 0 {
+		t.Fatal("no frame accepted before the order was still queued")
 	}
 	stopErr := make(chan error, 1)
 	go func() {
 		_, err := w.stopRecording()
 		stopErr <- err
 	}()
-	w.mu.Unlock()
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		w.mu.Lock()
+		taken := w.rec == nil
+		w.mu.Unlock()
+		if taken {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the order did not take the recording off the stream")
+		}
+	}
+	if err := w.write([]byte("after-stop"), true, 4000); err != nil {
+		t.Fatal(err)
+	}
+	open()
 	if err := <-stopErr; err != nil {
 		t.Fatal(err)
 	}
@@ -181,9 +190,12 @@ func TestFramesAcceptedBeforeStopRecordingAreRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(fed), "kept-0") {
-		t.Fatalf("the stop lost the first frame accepted before it: %q", fed)
+		t.Fatal("the stop lost the first frame accepted before it")
 	}
 	if n := strings.Count(string(fed), "KEPT-TAIL"); n != tails {
-		t.Fatalf("the stop kept %d of %d tail frames accepted before it: %q", n, tails, fed)
+		t.Fatalf("the stop kept %d of %d tail frames accepted before it", n, tails)
+	}
+	if strings.Contains(string(fed), "after-stop") {
+		t.Fatal("the recording kept a frame accepted after the stop")
 	}
 }
