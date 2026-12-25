@@ -45,6 +45,7 @@ const probe = vi.hoisted(() => ({
   screenOptions: [] as Array<Record<string, unknown>>,
   taps: [] as Array<{ label?: string; onPress?: () => void }>,
   allowed: [] as string[],
+  driverId: 'd1',
   errors: {} as Record<string, string | null>,
   load: vi.fn(),
   poll: vi.fn(),
@@ -111,7 +112,7 @@ vi.mock('expo-router', () => ({
       return null;
     },
   },
-  useLocalSearchParams: () => ({ id: 'd1' }),
+  useLocalSearchParams: () => ({ id: probe.driverId }),
   useCanGoBack: () => false,
   usePreventRemove: (prevent: boolean, callback?: (options: { repeat: () => void }) => void) => {
     probe.preventRemove = prevent;
@@ -315,6 +316,7 @@ beforeEach(() => {
   probe.screenOptions.length = 0;
   probe.taps.length = 0;
   probe.allowed = ['drivers.read'];
+  probe.driverId = 'd1';
   probe.errors = {};
   probe.preventRemove = false;
   probe.preventCallback = undefined;
@@ -413,6 +415,118 @@ describe('driver detail reads and writes', () => {
     expect(markup).not.toContain('Add identifier');
     expect(markup).not.toContain('Add manual assignment');
     expect(markup).not.toContain('Erase personal details');
+  });
+
+  it('keeps saved identity and unsaved forms mounted through a poll failure and recovery', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    probe.allowed = ['drivers.read', 'drivers.write'];
+    let profile: Omit<ReturnType<typeof reading>, 'error' | 'cause'> & {
+      error: string | null;
+      cause: unknown;
+    } = reading(detail);
+    probe.poll.mockImplementation((path: string) => {
+      if (path === '/v1/drivers/{id}') return profile;
+      if (path === '/v1/drivers/{id}/assignments') {
+        return reading({ assignments: [manual, tacho], total: 2, page: 1, pageSize: 25 });
+      }
+      return reading(detail);
+    });
+    let widget!: ReactTestRenderer;
+    await act(async () => {
+      widget = create(
+        <ThemeProvider>
+          <DriverScreen />
+        </ThemeProvider>,
+      );
+    });
+    const field = (label: string) => probe.fields.findLast((entry) => entry.label === label);
+    await act(async () => {
+      field('Name')?.onChangeText('Ada Typed');
+    });
+    await act(async () => {
+      field('Employee number')?.onChangeText('E-TYPED');
+    });
+    await act(async () => {
+      field('Tracking since')?.onChangeText('2026-04-02');
+    });
+    await act(async () => {
+      probe.buttons.find((button) => button.label === 'Add manual assignment')?.onPress?.();
+    });
+    await act(async () => {
+      probe.chips.findLast((chip) => chip.label === 'Vehicle')?.onChoose('v1');
+    });
+    await act(async () => {
+      field('Began at')?.onChangeText('2026-04-03T08:00:00.000Z');
+    });
+    expect(field('Name')?.value).toBe('Ada Typed');
+    expect(field('Employee number')?.value).toBe('E-TYPED');
+    expect(field('Tracking since')?.value).toBe('2026-04-02');
+    expect(field('Began at')?.value).toBe('2026-04-03T08:00:00.000Z');
+
+    profile = { ...profile, error: 'Offline', cause: new ApiError(0, 'private network detail') };
+    await act(async () => {
+      widget.update(
+        <ThemeProvider>
+          <DriverScreen />
+        </ThemeProvider>,
+      );
+    });
+    expect(field('Name')?.value).toBe('Ada Typed');
+    expect(field('Employee number')?.value).toBe('E-TYPED');
+    expect(field('Tracking since')?.value).toBe('2026-04-02');
+    expect(field('Began at')?.value).toBe('2026-04-03T08:00:00.000Z');
+    expect(probe.chips.findLast((chip) => chip.label === 'Vehicle')?.chosen).toBe('v1');
+    expect(probe.groups.some((group) => group.title === 'New manual assignment')).toBe(true);
+    expect(probe.rows.some((row) => row.value === activeIdent.value)).toBe(true);
+    const failedMarkup = JSON.stringify(widget.toJSON());
+    expect(failedMarkup).toContain('The install could not be reached. Try again.');
+    expect(failedMarkup).not.toContain('private network detail');
+    expect(probe.preventRemove).toBe(true);
+
+    profile = reading(detail);
+    await act(async () => {
+      widget.update(
+        <ThemeProvider>
+          <DriverScreen />
+        </ThemeProvider>,
+      );
+    });
+    expect(field('Name')?.value).toBe('Ada Typed');
+    expect(field('Began at')?.value).toBe('2026-04-03T08:00:00.000Z');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('The install could not be reached.');
+
+    probe.driverId = 'd2';
+    profile = { ...profile, pending: true };
+    await act(async () => {
+      widget.update(
+        <ThemeProvider>
+          <DriverScreen />
+        </ThemeProvider>,
+      );
+    });
+    const changedRoute = JSON.stringify(widget.toJSON());
+    expect(changedRoute).toContain('Finding the driver…');
+    expect(changedRoute).not.toContain('Ada Typed');
+    expect(changedRoute).not.toContain('private network detail');
+    profile = reading({
+      ...detail,
+      driver: { ...driver, id: 'd2', name: 'Grace Driver', employeeNumber: 'G-2' },
+    });
+    await act(async () => {
+      widget.update(
+        <ThemeProvider>
+          <DriverScreen />
+        </ThemeProvider>,
+      );
+    });
+    expect(field('Name')?.value).toBe('Grace Driver');
+    expect(field('Employee number')?.value).toBe('G-2');
+    expect(probe.poll).toHaveBeenCalledWith('/v1/drivers/{id}', {
+      params: { id: 'd2' },
+      resetOnKeyChange: true,
+    });
+    await act(async () => widget.unmount());
+    vi.unstubAllGlobals();
   });
 
   it('marks a driver as left with only the changed status field', async () => {

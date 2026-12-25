@@ -8,13 +8,13 @@ import type { DriverDetail as Detail } from '@/api/schema';
 import { go } from '@/flows/go';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
-import { Busy, Group, ListRow, Page } from '@/ui';
+import { Busy, Group, ListRow, Page, Refusal } from '@/ui';
 import { DriverAssignments } from './DriverAssignments';
 import { DriverErase } from './DriverErase';
 import { DriverIdentifiers } from './DriverIdentifiers';
 import { DriverPerson } from './DriverPerson';
 
-function Opened({ initial }: { initial: Detail }) {
+function Opened({ initial, error }: { initial: Detail; error: string | null }) {
   const [detail, setDetail] = useState(initial);
   const canWrite = accessDecision(useAccess(), 'drivers.write').state === 'ready';
   // Polling refreshes the record only when the server's answer changed; an equal poll keeps the
@@ -25,6 +25,7 @@ function Opened({ initial }: { initial: Detail }) {
   return (
     <Page>
       <Stack.Screen options={{ title: driver.name }} />
+      <Refusal inset>{error}</Refusal>
       <DriverPerson
         driver={driver}
         canWrite={canWrite}
@@ -60,8 +61,10 @@ function Opened({ initial }: { initial: Detail }) {
 }
 
 export function DriverDetail({ id }: { id: string }) {
-  const reading = usePoll('/v1/drivers/{id}', { params: { id } });
-  if (reading.error) {
+  const reading = usePoll('/v1/drivers/{id}', { params: { id }, resetOnKeyChange: true });
+  // Pending data belongs to another driver; an error without a first answer remains a missing record.
+  if (reading.pending) return <Busy label="Finding the driver…" />;
+  if (reading.error && !reading.data) {
     return (
       <RecordMissing fallback={to('more')}>
         {readFailure(reading.error, reading.cause)}
@@ -69,5 +72,11 @@ export function DriverDetail({ id }: { id: string }) {
     );
   }
   if (!reading.data) return <Busy label="Finding the driver…" />;
-  return <Opened key={id} initial={reading.data} />;
+  return (
+    <Opened
+      key={id}
+      initial={reading.data}
+      error={reading.error ? readFailure(reading.error, reading.cause) : null}
+    />
+  );
 }
