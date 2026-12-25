@@ -297,7 +297,7 @@ docker compose exec -T postgres dropdb -U routly routly_before_rollback
 ### When a step of the rollback fails
 
 List the databases to see whether the swap has happened. The copy it keeps is listed with the time of
-its swap, in UTC:
+its swap, in UTC; `date -u` shows the time now:
 
 ```sh
 docker compose up -d --wait postgres
@@ -319,13 +319,14 @@ some space before that, because Postgres needs a little to drop a database.
 )
 ```
 
-**With `routly_before_rollback` in the list, and no time beside it or one before you began this
-rollback,** the copy is from an earlier rollback. The swap has not happened and `routly`
+**With `routly_before_rollback` in the list, and no time beside it or one before you first ran the
+block in this rollback,** the copy is from an earlier rollback. The swap has not happened and `routly`
 is still the newer database. Do not swap the names back: that would put the old copy in its place and
 drop everything written since. To return to the newer version, set both tags back to it and run the
 commands above; the copy can stay. To roll back, remove the copy as above and run the block again.
 
-**With `routly_before_rollback` in the list, and a time after you began this rollback,** the swap has happened and `routly` is the older database, also when a later
+**With `routly_before_rollback` in the list, and a time after you first ran the block in this
+rollback,** the swap has happened and `routly` is the older database, also when a later
 run refused to start. The copy is the only place with what was written since the upgrade, so do not
 remove it. Do not start the newer version on `routly`: it would migrate the older data and look
 healthy without anything written since the upgrade.
