@@ -20,7 +20,15 @@ import {
   UNIT_PROTOCOLS,
 } from './drafts';
 
-function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError: string | null }) {
+function NewUnitForm({
+  canWrite,
+  accessError,
+  retryAccess,
+}: {
+  canWrite: boolean;
+  accessError: string | null;
+  retryAccess: () => void;
+}) {
   const save = useSend('post', '/v1/vehicles');
   const [draft, setDraft] = useState(blankNewUnit);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -29,10 +37,8 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
   // State feedback lands after a render; this reference stops a second tap in the same frame.
   const sending = useRef(false);
   const writable = useRef(canWrite);
-  useEffect(() => {
-    // A detached Add unit must withdraw immediately when the foreground permission read fails.
-    writable.current = canWrite;
-  }, [canWrite]);
+  // Publish the current right before any old event can run, not from a later passive effect.
+  writable.current = canWrite;
   const back = useBack(to('fleet'));
   const leave = useUnsavedChanges(created === null && newUnitDirty(draft));
 
@@ -41,12 +47,18 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
     if (created !== null) router.replace(to('unit', { id: created }));
   }, [created]);
 
+  const change = (next: (held: typeof draft) => typeof draft) => {
+    if (writable.current) setDraft(next);
+  };
+
   const chooseChannels = (next: number | null) => {
+    if (!writable.current) return;
     setDraft((held) => ({ ...held, cameraChannels: next }));
     setPicking(false);
   };
 
   const pickChannels = () => {
+    if (!writable.current) return;
     if (Platform.OS !== 'ios') {
       feel.tap();
       setPicking(true);
@@ -97,25 +109,25 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
         <RowField
           label="Name"
           value={draft.name}
-          onChangeText={(name) => setDraft((held) => ({ ...held, name }))}
+          onChangeText={(name) => change((held) => ({ ...held, name }))}
           autoCapitalize="words"
         />
         <RowField
           label="Device ID"
           value={draft.ident}
-          onChangeText={(ident) => setDraft((held) => ({ ...held, ident }))}
+          onChangeText={(ident) => change((held) => ({ ...held, ident }))}
           autoCapitalize="characters"
         />
         <RowField
           label="Plate"
           value={draft.plate}
-          onChangeText={(plate) => setDraft((held) => ({ ...held, plate }))}
+          onChangeText={(plate) => change((held) => ({ ...held, plate }))}
           autoCapitalize="characters"
         />
         <RowField
           label="Model"
           value={draft.model}
-          onChangeText={(model) => setDraft((held) => ({ ...held, model }))}
+          onChangeText={(model) => change((held) => ({ ...held, model }))}
           autoCapitalize="words"
         />
       </Group>
@@ -123,7 +135,7 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
         <ListRow
           title="Not specified"
           value={draft.protocol === undefined ? 'Current' : undefined}
-          onPress={() => setDraft((held) => ({ ...held, protocol: undefined }))}
+          onPress={() => change((held) => ({ ...held, protocol: undefined }))}
           chevron={false}
         />
         {UNIT_PROTOCOLS.map((protocol) => (
@@ -131,7 +143,7 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
             key={protocol}
             title={PROTOCOL_NAMES[protocol]}
             value={draft.protocol === protocol ? 'Current' : undefined}
-            onPress={() => setDraft((held) => ({ ...held, protocol }))}
+            onPress={() => change((held) => ({ ...held, protocol }))}
             chevron={false}
           />
         ))}
@@ -147,6 +159,7 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
         />
       ) : null}
       <Refusal inset>{accessError ?? localError ?? save.error}</Refusal>
+      {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}
       <Inset gap={8}>
         <Button
           label="Add unit"
@@ -161,10 +174,19 @@ function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError
 }
 
 export default function NewUnitScreen() {
-  const decision = accessDecision(useAccess(), 'settings.write');
+  const access = useAccess();
+  const decision = accessDecision(access, 'settings.write');
   const [opened, setOpened] = useState(decision.state === 'ready');
   if (!opened) {
     if (decision.state === 'loading') return <Busy label="Reading your access…" />;
+    if (decision.state === 'unavailable') {
+      return (
+        <Page>
+          <Missing>{decision.message}</Missing>
+          <Button label="Try again" kind="plain" onPress={access.reload} />
+        </Page>
+      );
+    }
     if (decision.state !== 'ready') return <Missing>{decision.message}</Missing>;
     setOpened(true);
   }
@@ -172,6 +194,7 @@ export default function NewUnitScreen() {
     <NewUnitForm
       canWrite={decision.state === 'ready'}
       accessError={decision.state === 'unavailable' ? decision.message : null}
+      retryAccess={access.reload}
     />
   );
 }

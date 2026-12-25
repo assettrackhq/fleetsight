@@ -1,5 +1,5 @@
 // Camera preferences are one write: the ordered channel list and how many channels the unit has.
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Switch } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
@@ -41,10 +41,8 @@ export function CameraSettings({
   const { c } = useTheme();
   const save = useSend('patch', '/v1/vehicles/{id}');
   const writable = useRef(canWrite);
-  useEffect(() => {
-    // A control removed by the permission failure must not complete a later unauthorized write.
-    writable.current = canWrite;
-  }, [canWrite]);
+  // The current answer is authoritative even for a deferred choice or a removed Save button.
+  writable.current = canWrite;
   const [draft, setDraft] = useState(() => cameraDraft(unit));
   const { count, channels } = draft;
   const [answeredChannels, setAnsweredChannels] = useState<Channel[] | null>(null);
@@ -52,15 +50,18 @@ export function CameraSettings({
   // The PATCH answers no derived cameraHealth; its channel names still explain the retained health.
   const shown: Unit = { ...unit, channels: answeredChannels ?? unit.channels };
 
-  const change = (at: number, next: Partial<Channel>) =>
-    setDraft((held) => editCamera(held, at, next));
+  const change = (at: number, next: Partial<Channel>) => {
+    if (writable.current) setDraft((held) => editCamera(held, at, next));
+  };
 
   const selectCount = (next: number | null) => {
+    if (!writable.current) return;
     setDraft((held) => chooseCamera(held, next));
     setPickingCount(false);
   };
 
   const chooseCount = () => {
+    if (!writable.current) return;
     if (Platform.OS !== 'ios') {
       feel.tap();
       setPickingCount(true);
@@ -113,9 +114,7 @@ export function CameraSettings({
                 value={channel.name}
                 placeholder={`Channel ${at + 1}`}
                 accessibilityLabel={`Name of channel ${at + 1}`}
-                onChangeText={(text) => {
-                  if (canWrite) change(at, { name: text });
-                }}
+                onChangeText={(text) => change(at, { name: text })}
                 autoCapitalize="words"
                 trailing={
                   <Switch

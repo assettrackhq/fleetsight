@@ -1,8 +1,10 @@
 // Real Settings composition with lightweight native controls; no runtime or network is simulated here.
 import type { ComponentProps, ReactNode } from 'react';
+import { useEffect } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACCESS_ERROR } from '@/api/access';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { Unit } from '@/api/schema';
 import Settings from '../../app/(app)/(fleet)/unit/[id]/settings';
@@ -16,7 +18,10 @@ const probe = vi.hoisted(() => ({
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
   headerRight: undefined as (() => ReactNode) | undefined,
   canWrite: true,
-  permissionError: null as string | null,
+  permissionFailure: false,
+  appStates: new Set<(state: string) => void>(),
+  lost: vi.fn(),
+  switches: [] as Array<{ value: boolean; onValueChange?: (on: boolean) => void }>,
   platform: 'ios' as string,
   error: null as string | null,
   send: vi.fn(),
@@ -29,23 +34,18 @@ const probe = vi.hoisted(() => ({
 }));
 type Children = { children?: ReactNode };
 
-vi.mock('@/api/hooks', () => ({
-  useLoad: () => ({ data: unit, error: null, loading: false }),
-  useSend: () => ({ send: probe.send, busy: false, error: probe.error }),
-}));
-vi.mock('@/api/access', async (original) => ({
-  ...(await original<typeof import('@/api/access')>()),
-  useAccess: () => {
-    const allowed = probe.canWrite ? ['settings.write'] : [];
-    return {
-      loading: false,
-      error: probe.permissionError,
-      answer: probe.permissionError ? null : { role: 'viewer', allowed },
-      can: (action: string) => !probe.permissionError && allowed.includes(action),
-    };
-  },
+vi.mock('@/api/hooks', async (original) => {
+  const actual = await original<typeof import('@/api/hooks')>();
+  return {
+    ...actual,
+    useSend: () => ({ send: probe.send, busy: false, error: probe.error }),
+  };
+});
+vi.mock('@/api/session', () => ({
+  useSession: () => ({ base: 'https://fleet.test', lost: probe.lost }),
 }));
 vi.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => undefined | (() => void)) => useEffect(effect, [effect]),
   Stack: {
     Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => {
       probe.headerRight = options.headerRight;
@@ -61,7 +61,17 @@ vi.mock('@/lib/feel', () => ({
 vi.mock('@/lib/format', () => ({ since: (iso: string) => `since ${iso}` }));
 vi.mock('@/theme', () => ({ useTheme: () => ({ c: { success: 'green' } }) }));
 vi.mock('react-native', () => ({
-  Switch: () => null,
+  AppState: {
+    currentState: 'active',
+    addEventListener: (_event: string, change: (state: string) => void) => {
+      probe.appStates.add(change);
+      return { remove: () => probe.appStates.delete(change) };
+    },
+  },
+  Switch: (props: { value: boolean; onValueChange?: (on: boolean) => void }) => {
+    probe.switches.push(props);
+    return null;
+  },
   Platform: {
     get OS() {
       return probe.platform;
@@ -92,7 +102,10 @@ vi.mock('@/ui', () => ({
   RowField: (props: ComponentProps<typeof import('@/ui')['RowField']>) => {
     probe.fields.push(props);
     return (
-      <input aria-label={props.accessibilityLabel ?? props.label} value={props.value} readOnly />
+      <div>
+        <input aria-label={props.accessibilityLabel ?? props.label} value={props.value} readOnly />
+        {props.trailing}
+      </div>
     );
   },
   Button: (props: ComponentProps<typeof import('@/ui')['Button']>) => {
@@ -123,6 +136,50 @@ const makeUnit = (): Unit => ({
   },
 });
 let unit = makeUnit();
+const fetched = vi.fn<typeof fetch>();
+const accessReads = () =>
+  fetched.mock.calls.filter(([url]) => String(url).endsWith('/v1/users/allowed')).length;
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+async function mount() {
+  let widget!: ReactTestRenderer;
+  await act(async () => {
+    widget = create(<Settings />);
+  });
+  await settle();
+  return widget;
+}
+
+async function unavailable() {
+  const previous = accessReads();
+  probe.permissionFailure = true;
+  expect(probe.appStates.size).toBeGreaterThan(0);
+  await act(async () => {
+    for (const change of probe.appStates) change('background');
+  });
+  await settle();
+  await act(async () => {
+    for (const change of probe.appStates) change('active');
+  });
+  await settle();
+  expect(accessReads()).toBe(previous + 1);
+  expect(fetched.mock.calls.at(-1)?.[0]).toBe('https://fleet.test/v1/users/allowed');
+}
+
+async function recover() {
+  const previous = accessReads();
+  probe.permissionFailure = false;
+  await act(async () => {
+    probe.buttons.findLast((button) => button.label === 'Try again')?.onPress?.();
+  });
+  await settle();
+  expect(accessReads()).toBe(previous + 1);
+}
 
 beforeEach(() => {
   unit = makeUnit();
@@ -132,7 +189,20 @@ beforeEach(() => {
   probe.buttons.length = 0;
   probe.headerRight = undefined;
   probe.canWrite = true;
-  probe.permissionError = null;
+  probe.permissionFailure = false;
+  probe.appStates.clear();
+  probe.switches.length = 0;
+  vi.stubGlobal('fetch', fetched);
+  fetched.mockImplementation(async (url) => {
+    if (String(url).endsWith('/v1/users/allowed')) {
+      const allowed = probe.canWrite ? ['settings.write'] : [];
+      return probe.permissionFailure
+        ? Response.json({ error: 'Offline' }, { status: 403 })
+        : Response.json({ role: 'viewer', actions: allowed, allowed });
+    }
+    if (String(url).endsWith(`/v1/vehicles/${unit.id}`)) return Response.json(unit);
+    throw new Error(`Unexpected test request: ${String(url)}`);
+  });
   probe.platform = 'ios';
   probe.error = null;
   vi.clearAllMocks();
@@ -229,12 +299,47 @@ describe('camera read and refusal states', () => {
       ]);
     },
   );
+  it('guards a deferred iOS camera choice and detached channel callbacks', async () => {
+    let widget!: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<CameraSettings unit={unit} canWrite />);
+    });
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Camera count')?.onPress?.();
+    });
+    const deferred = probe.ask.mock.calls.at(-1)?.[2] as (at: number | null) => void;
+    await act(async () => deferred(2));
+    expect(probe.rows.findLast((row) => row.title === 'Camera count')?.value).toBe('2');
+    const detachedName = probe.fields.findLast(
+      (field) => field.accessibilityLabel === 'Name of channel 1',
+    );
+    const detachedSwitch = probe.switches.at(-2);
+    const detachedChoice = probe.rows.findLast((row) => row.title === 'Camera count');
+    const detachedSave = probe.buttons.findLast((button) => button.label === 'Save camera');
+    const previousChoices = probe.ask.mock.calls.length;
+    await act(async () =>
+      widget.update(<CameraSettings unit={unit} canWrite={false} draftMounted />),
+    );
+    await act(async () => {
+      detachedName?.onChangeText('Replacement channel');
+      detachedSwitch?.onValueChange?.(false);
+      detachedChoice?.onPress?.();
+      detachedSave?.onPress?.();
+      deferred(1);
+    });
+    expect(probe.fields.slice(-3).map((field) => field.value)).toEqual(['Road', 'Cargo', 'Cabin']);
+    expect(probe.switches.at(-2)?.value).toBe(true);
+    expect(probe.rows.findLast((row) => row.title === 'Camera count')?.value).toBe('2');
+    expect(probe.ask).toHaveBeenCalledTimes(previousChoices);
+    expect(probe.send).not.toHaveBeenCalled();
+    await act(async () => widget.unmount());
+  });
 });
 
 describe('unit Settings ownership and permission entry', () => {
   it('keeps name, plate and VIN out of the camera write and saves those fields alone', async () => {
     probe.send.mockResolvedValue(unit);
-    renderToStaticMarkup(<Settings />);
+    const widget = await mount();
     expect(probe.headerRight).toBeDefined();
     if (probe.headerRight) renderToStaticMarkup(probe.headerRight());
     await probe.buttons.find((button) => button.label === 'Save')?.onPress();
@@ -243,73 +348,95 @@ describe('unit Settings ownership and permission entry', () => {
       body: { name: unit.name, plate: unit.plate, vin: unit.vin },
     });
     expect(probe.back).toHaveBeenCalledOnce();
+    await act(async () => widget.unmount());
   });
 
-  it('retains entered fields after a mounted permission failure, but blocks new writes', async () => {
-    let widget!: ReactTestRenderer;
-    await act(async () => {
-      widget = create(<Settings />);
-    });
+  it('retains detached drafts through real access retry, then saves both forms', async () => {
+    probe.send.mockResolvedValue(unit);
+    const widget = await mount();
     await act(async () => {
       probe.fields.findLast((field) => field.label === 'Name')?.onChangeText?.('Draft unit');
-    });
-    await act(async () => {
       probe.fields
         .findLast((field) => field.accessibilityLabel === 'Name of channel 1')
         ?.onChangeText?.('Draft channel');
     });
+    if (probe.headerRight) renderToStaticMarkup(probe.headerRight());
+    const detachedProfileSave = probe.buttons.findLast((button) => button.label === 'Save');
     const detachedCameraSave = probe.buttons.findLast((button) => button.label === 'Save camera');
-    probe.permissionError =
-      'Access could not be read. Permission controls are unavailable. Offline';
-    probe.fields.length = 0;
-    probe.rows.length = 0;
-    probe.buttons.length = 0;
-    await act(async () => widget.update(<Settings />));
-    expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
-    expect(
-      probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
-    ).toBe('Draft channel');
-    await act(async () => {
-      probe.fields.findLast((field) => field.label === 'Name')?.onChangeText?.('Not permitted');
-      probe.fields
-        .findLast((field) => field.accessibilityLabel === 'Name of channel 1')
-        ?.onChangeText?.('Not permitted');
-    });
+    const detachedName = probe.fields.findLast((field) => field.label === 'Name');
+    const detachedChannel = probe.fields.findLast(
+      (field) => field.accessibilityLabel === 'Name of channel 1',
+    );
+    const detachedSwitch = probe.switches.at(-3);
+    await unavailable();
     expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
     expect(
       probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
     ).toBe('Draft channel');
     expect(probe.headerRight).toBeUndefined();
-    expect(probe.buttons.some((button) => button.label === 'Save camera')).toBe(false);
-    await act(async () => detachedCameraSave?.onPress?.());
+    await act(async () => {
+      detachedName?.onChangeText?.('Replacement unit');
+      detachedChannel?.onChangeText?.('Replacement channel');
+      detachedSwitch?.onValueChange?.(false);
+      detachedProfileSave?.onPress?.();
+      detachedCameraSave?.onPress?.();
+      probe.fields.findLast((field) => field.label === 'Plate')?.onChangeText?.('Plate draft');
+      probe.fields.findLast((field) => field.label === 'VIN')?.onChangeText?.('VIN draft');
+      probe.fields
+        .findLast((field) => field.accessibilityLabel === 'Name of channel 1')
+        ?.onChangeText?.('Current replacement');
+    });
+    expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
+    expect(probe.fields.findLast((field) => field.label === 'Plate')?.value).toBe(unit.plate);
+    expect(probe.fields.findLast((field) => field.label === 'VIN')?.value).toBe(unit.vin);
+    expect(
+      probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
+    ).toBe('Draft channel');
+    expect(probe.switches.at(-3)?.value).toBe(true);
     expect(probe.send).not.toHaveBeenCalled();
-    expect(JSON.stringify(widget.toJSON())).toContain(probe.permissionError);
-    probe.permissionError = null;
-    probe.fields.length = 0;
-    probe.rows.length = 0;
-    probe.buttons.length = 0;
-    await act(async () => widget.update(<Settings />));
+    expect(JSON.stringify(widget.toJSON())).toContain(ACCESS_ERROR);
+    await recover();
     expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
     expect(
       probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
     ).toBe('Draft channel');
     expect(probe.headerRight).toBeDefined();
-    expect(probe.buttons.some((button) => button.label === 'Save camera')).toBe(true);
-    await act(async () => widget.unmount());
-    probe.permissionError =
-      'Access could not be read. Permission controls are unavailable. Offline';
-    probe.fields.length = 0;
+    if (probe.headerRight) renderToStaticMarkup(probe.headerRight());
     await act(async () => {
-      widget = create(<Settings />);
+      await probe.buttons.findLast((button) => button.label === 'Save')?.onPress?.();
     });
-    expect(probe.fields).toEqual([]);
-    expect(JSON.stringify(widget.toJSON())).toContain(probe.permissionError);
+    expect(probe.send).toHaveBeenNthCalledWith(1, {
+      params: { id: unit.id },
+      body: { name: 'Draft unit', plate: unit.plate, vin: unit.vin },
+    });
+    await act(async () => {
+      await probe.buttons.findLast((button) => button.label === 'Save camera')?.onPress?.();
+    });
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: {
+        cameraChannels: 3,
+        channels: [{ name: 'Draft channel', on: true }, ...unit.channels.slice(1)],
+      },
+    });
+    expect(probe.done).toHaveBeenCalledTimes(2);
+    expect(probe.back).toHaveBeenCalledOnce();
     await act(async () => widget.unmount());
+    probe.permissionFailure = true;
+    probe.fields.length = 0;
+    probe.rows.length = 0;
+    probe.buttons.length = 0;
+    probe.headerRight = undefined;
+    const initial = await mount();
+    expect(probe.fields).toEqual([]);
+    expect(JSON.stringify(initial.toJSON())).toContain(ACCESS_ERROR);
+    await act(async () => initial.unmount());
   });
 
-  it('opens a reader to readable unit and camera information with neither Save', () => {
+  it('opens a reader to readable unit and camera information with neither Save', async () => {
     probe.canWrite = false;
-    const markup = renderToStaticMarkup(<Settings />);
+    const widget = await mount();
+    const markup = JSON.stringify(widget.toJSON());
     expect(markup).toContain(unit.name);
     expect(markup).toContain('Camera count');
     expect(markup).toContain('Needs attention');
