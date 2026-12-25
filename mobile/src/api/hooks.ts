@@ -72,6 +72,7 @@ export function useLoad<P extends Readable>(
   const [turn, setTurn] = useState(0);
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
+  const owned = useRef<string | null>(null);
   const { skip } = options;
   const resetOnKeyChange = options.resetOnKeyChange === true;
   const every = typeof options.every === 'function' ? options.every(data) : options.every;
@@ -85,13 +86,16 @@ export function useLoad<P extends Readable>(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: bumping turn is what reload() does
   useEffect(() => {
-    // Ordinary reloads keep their answer; a new vehicle or day may opt out of stale-key content.
-    if (resetOnKeyChange) {
+    // Focus and reload leave the same request's answer alone. An actual key change owns nothing.
+    if (resetOnKeyChange && owned.current !== null && owned.current !== key) {
       setData(null);
       setError(null);
       setCause(null);
+      owned.current = null;
+      setAnswered(null);
     }
     if (skip || !base || !watching) return;
+    owned.current = key;
     let inflight: AbortController | null = null;
     // `fresh` is somebody waiting for this landing, such as a pull-to-refresh spinner: its answer
     // replaces the held object even when equal, so the wait has a change to end on.
@@ -110,12 +114,14 @@ export function useLoad<P extends Readable>(
         setData((was) => (!fresh && same(was, answer) ? was : answer));
         setError(null);
         setCause(null);
+        owned.current = key;
         setAnswered(key);
       } catch (reason) {
         if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
+        owned.current = key;
         setAnswered(key);
       }
     };

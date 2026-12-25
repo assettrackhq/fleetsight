@@ -53,15 +53,22 @@ export default function TripScreen() {
   const [savedPurpose, setSavedPurpose] = useState<{
     begin: string;
     purpose: 'business' | 'private' | null;
+    answer: typeof trips.data;
   } | null>(null);
+
+  useEffect(() => {
+    if (!savedPurpose || savedPurpose.answer === trips.data || trips.pending || trips.error) return;
+    setSavedPurpose(null);
+  }, [savedPurpose, trips.data, trips.pending, trips.error]);
 
   const notFound = [trips.cause, thread.cause].some(
     (cause) => cause instanceof ApiError && cause.status === 404,
   );
   const recalculatedAway = Boolean(day && begin && trips.data && !trips.pending && !trip);
+  const unavailable = notFound || recalculatedAway || (!begin && Boolean(day));
   useEffect(() => {
-    if (notFound || recalculatedAway) router.replace(goTrack(id, day));
-  }, [notFound, recalculatedAway, id, day]);
+    if (unavailable) router.replace(goTrack(id, day));
+  }, [unavailable, id, day]);
 
   const purpose = savedPurpose?.begin === begin ? savedPurpose.purpose : (trip?.purpose ?? null);
   const reload = () => {
@@ -83,15 +90,15 @@ export default function TripScreen() {
     const saved = await moving.send({ params: { id }, body: { begin, purpose: next } });
     if (saved === null) return feel.refused();
     // Only the server acknowledgement replaces the prior purpose on screen.
-    setSavedPurpose({ begin, purpose: next });
+    setSavedPurpose({ begin, purpose: next, answer: trips.data });
     reload();
     feel.done();
   };
   const points = track.pending ? [] : (track.data?.points ?? []);
   const heading = useMemo(() => (day ? `Trip · ${dayLabel(day, zone)}` : 'Trip'), [day, zone]);
 
-  if (trips.loading) return <Busy label="Asking the install for the trip…" />;
-  if (notFound || recalculatedAway)
+  if (trips.loading && !savedPurpose) return <Busy label="Asking the install for the trip…" />;
+  if (unavailable)
     return (
       <RecordMissing fallback={goTrack(id, day)}>
         <Txt>This trip is no longer available. Returning to its day.</Txt>
@@ -100,7 +107,9 @@ export default function TripScreen() {
   if (!trip)
     return (
       <RecordMissing fallback={goTrack(id, day)}>
-        {readFailure(trips.error ?? 'This trip is not on the install.', trips.cause)}
+        {trips.error === null
+          ? 'This trip is not on the install.'
+          : readFailure(trips.error, trips.cause)}
       </RecordMissing>
     );
 
@@ -118,7 +127,7 @@ export default function TripScreen() {
       />
       <Refusal inset>{moving.error ?? access.error}</Refusal>
       {track.error ? <Refusal inset>{track.error}</Refusal> : null}
-      {track.pending && !track.data ? (
+      {track.pending && points.length === 0 ? (
         <Busy label="Asking for the route…" />
       ) : points.length > 0 ? (
         <Frame height={220}>

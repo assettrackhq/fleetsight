@@ -58,6 +58,7 @@ export function TripChronology({
                 subtitle={`${entry.line.authorName || 'Unknown person'} · ${time(entry.at, zone)}`}
                 icon={entry.line.kind === 'purpose' ? 'arrow.triangle.2.circlepath' : 'bubble.left'}
                 lines={4}
+                untruncated={entry.line.kind === 'comment'}
                 chevron={false}
               />
             ),

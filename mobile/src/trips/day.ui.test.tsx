@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dayWindow } from '@/lib/readerTime';
 import Track from '../../app/(app)/(fleet)/unit/[id]/track';
 import { TRIP } from './fixtures';
 
@@ -43,8 +44,8 @@ vi.mock('expo-router', () => ({
 vi.mock('@/api/hooks', () => ({
   useLoad: (path: string, options?: Record<string, unknown>) => {
     probe.loads.push({ path, options });
-    const day = ((options?.query ?? {}) as { day?: string }).day ?? '';
-    return probe.keyed[day]?.[path] ?? probe.reads[path] ?? reading(null);
+    const query = (options?.query ?? {}) as { day?: string; from?: string };
+    return probe.keyed[query.day ?? query.from ?? '']?.[path] ?? probe.reads[path] ?? reading(null);
   },
 }));
 vi.mock('@/api/session', () => ({
@@ -105,7 +106,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   probe.reads = {
     [TRIPS]: reading({ trips: [TRIP] }),
-    [TRACK]: reading({ points: [] }),
+    [TRACK]: reading({
+      points: [
+        { at: '2026-03-27T22:45:00.000Z', lat: 52.5, lng: 13.4, speedKph: 0, ignition: true },
+      ],
+    }),
     [UNIT]: reading(null),
   };
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -157,7 +162,15 @@ describe('trip day navigation and states', () => {
     });
     probe.keyed['2026-03-28'] = {
       [TRIPS]: reading(null, { error: 'Cannot read the next day' }),
-      [TRACK]: reading(null, { error: 'Cannot read the next route' }),
+    };
+    probe.keyed[dayWindow('2026-03-28', 'Europe/Berlin').from] = {
+      [TRACK]: reading(
+        { points: [{ at: '2026-03-28T22:50:00.000Z', lat: 1, lng: 2 }] },
+        {
+          error: 'Cannot read the next route',
+          pending: true,
+        },
+      ),
     };
     probe.rows.length = 0;
     probe.maps.length = 0;
@@ -167,7 +180,6 @@ describe('trip day navigation and states', () => {
         resetOnKeyChange: true,
       });
     }
-    expect(probe.rows).toHaveLength(0);
     expect(probe.rows).toHaveLength(0);
     expect(probe.maps.at(-1)?.points).toEqual([]);
     const page = JSON.stringify(screen.toJSON());

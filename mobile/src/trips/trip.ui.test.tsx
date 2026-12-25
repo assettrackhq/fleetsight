@@ -7,7 +7,13 @@ import TripScreen from '../../app/(app)/(fleet)/unit/[id]/trip';
 import { THREAD, TRIP } from './fixtures';
 
 type Children = { children?: ReactNode };
-type Row = { title: string; subtitle?: string; value?: string; onPress?: () => void };
+type Row = {
+  title: string;
+  subtitle?: string;
+  value?: string;
+  onPress?: () => void;
+  untruncated?: boolean;
+};
 type Reading = {
   data: unknown;
   error: string | null;
@@ -133,7 +139,11 @@ const THREAD_PATH = '/v1/vehicles/{id}/trips/thread';
 const TRACK = '/v1/vehicles/{id}/track';
 const threadList = () =>
   probe.reads[TRIPS]?.data as { trips: Array<{ id: string; begin: string }> };
-const markup = () => renderToStaticMarkup(<TripScreen />);
+const markup = () => {
+  const page = renderToStaticMarkup(<TripScreen />);
+  screen?.unmount();
+  return page;
+};
 let screen: ReactTestRenderer;
 const open = async () => {
   await act(async () => {
@@ -352,5 +362,70 @@ describe('trip screen', () => {
     const thread = threads.find((candidate) => candidate.begin === TRIP.begin);
     expect(thread).toBeDefined();
     expect(thread?.id).toBe('new-interval-id');
+  });
+
+  it('does not claim an empty route while a changed trip window is pending', () => {
+    probe.reads[TRACK] = reading(
+      { points: [{ at: TRIP.begin, lat: 52.5, lng: 13.4 }] },
+      {
+        pending: true,
+      },
+    );
+    const page = markup();
+    expect(page).toContain('Asking for the route…');
+    expect(page).not.toContain('No positions were recorded.');
+    expect(probe.maps).toHaveLength(0);
+  });
+
+  it('retires an acknowledged purpose only after a later successful trip reread', async () => {
+    probe.writes[PURPOSE]!.send.mockResolvedValue({ purpose: 'private' });
+    await open();
+    await act(async () => probe.purposes.at(-1)?.onChoose('private'));
+    expect(probe.purposes.at(-1)?.chosen).toBe('private');
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: null }] }, { pending: true });
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('private');
+    probe.reads[TRIPS] = reading(null, { error: 'The install is offline' });
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('private');
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, purpose: null }] });
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.purposes.at(-1)?.chosen).toBe('unset');
+  });
+
+  it('returns a missing or malformed beginning to its supplied day, but reports a real failure', async () => {
+    delete (probe.params as { begin?: string }).begin;
+    await open();
+    expect(probe.replace).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/unit/[id]/track',
+      params: { id: 'unit-1', day: '2026-03-29' },
+    });
+    await act(async () => probe.buttons.find((entry) => entry.label === 'Back')?.onPress());
+    expect(probe.replace).toHaveBeenLastCalledWith({
+      pathname: '/unit/[id]/track',
+      params: { id: 'unit-1', day: '2026-03-29' },
+    });
+    probe.params = { id: 'unit-1', day: '2026-03-29', begin: 'not-an-instant' };
+    await act(async () => screen.update(<TripScreen />));
+    // Both unavailable addresses use the same owning day; the replace effect must not loop.
+    expect(probe.replace).toHaveBeenCalledTimes(1);
+    await act(async () => screen.unmount());
+    probe.params = { id: 'unit-1', day: '' };
+    probe.params = { id: 'unit-1', day: '2026-03-29', begin: TRIP.begin };
+    probe.reads[TRIPS] = reading(null, { error: 'The install is offline' });
+    expect(markup()).toContain('The install could not be reached. Try again.');
+    expect(markup()).not.toContain('This trip is not on the install.');
+  });
+
+  it('keeps a long saved comment fully available without a separate disclosure', () => {
+    const body = `The complete comment remains available. ${'Every saved detail matters. '.repeat(30)}`;
+    probe.reads[THREAD_PATH] = reading({
+      ...THREAD,
+      thread: [{ ...THREAD.thread[3]!, body }],
+    });
+    markup();
+    const row = probe.rows.find((candidate) => candidate.title === body);
+    expect(row).toBeDefined();
+    expect(row?.untruncated).toBe(true);
   });
 });

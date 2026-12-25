@@ -1,14 +1,14 @@
 // A day-specific read must not put a successful prior key under the newly selected day's heading.
-import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLoad } from '@/api/hooks';
 
 const requests = vi.hoisted(() => vi.fn());
 const lost = vi.hoisted(() => vi.fn());
+const focus = vi.hoisted(() => ({ current: (): (() => void) => () => {} }));
 vi.mock('expo-router', () => ({
   useFocusEffect: (callback: () => () => void) => {
-    useEffect(callback, [callback]);
+    focus.current = callback;
   },
 }));
 vi.mock('react-native', () => ({
@@ -25,7 +25,8 @@ vi.mock('@/api/client', () => ({ call: requests, ApiError: class extends Error {
 type Answer = { trips: Array<{ begin: string }> };
 type Pending = { resolve: (answer: Answer) => void; reject: (reason: Error) => void };
 const replies = new Map<string, Pending>();
-let current: { data: unknown; error: string | null; pending: boolean } | null = null;
+let current: { data: unknown; error: string | null; pending: boolean; reload: () => void } | null =
+  null;
 
 function Harness({ day, reset }: { day: string; reset: boolean }) {
   const read = useLoad('/v1/vehicles/{id}/trips', {
@@ -33,7 +34,7 @@ function Harness({ day, reset }: { day: string; reset: boolean }) {
     query: { day },
     resetOnKeyChange: reset,
   });
-  current = { data: read.data, error: read.error, pending: read.pending };
+  current = { data: read.data, error: read.error, pending: read.pending, reload: read.reload };
   return null;
 }
 
@@ -52,8 +53,23 @@ async function loadThenChange(reset: boolean) {
 beforeEach(() => {
   requests.mockReset();
   requests.mockImplementation(
-    (_base: string, _method: string, _path: string, options: { query: { day: string } }) =>
-      new Promise<Answer>((resolve, reject) => replies.set(options.query.day, { resolve, reject })),
+    (
+      _base: string,
+      _method: string,
+      _path: string,
+      options: { query: { day: string }; signal: AbortSignal },
+    ) =>
+      new Promise<Answer>((resolve, reject) => {
+        replies.set(options.query.day, {
+          resolve: (answer) => {
+            if (!options.signal.aborted) resolve(answer);
+          },
+          reject: (reason) => {
+            if (!options.signal.aborted) reject(reason);
+          },
+        });
+        options.signal.addEventListener('abort', () => reject(new Error('Request aborted')));
+      }),
   );
   replies.clear();
   current = null;
@@ -70,10 +86,37 @@ describe('key-specific trip reads', () => {
     await act(async () => screen.unmount());
   });
 
-  it('keeps the previous answer for ordinary reads without the explicit reset', async () => {
-    const { screen, answer } = await loadThenChange(false);
+  it('keeps a loaded day through focus and explicit refresh failures at the same key', async () => {
+    const { screen, answer } = await loadThenChange(true);
+    await act(async () => replies.get('2026-03-28')?.resolve({ trips: [] }));
+    let blur: () => void;
+    await act(async () => {
+      blur = focus.current();
+    });
+    await act(async () => blur());
+    await act(async () => {
+      blur = focus.current();
+    });
+    await act(async () => replies.get('2026-03-28')?.reject(new Error('Focus refresh failed')));
+    expect(current?.data).toEqual({ trips: [] });
+    expect(current?.error).toBe('Focus refresh failed');
+    await act(async () => current?.reload());
+    await act(async () => replies.get('2026-03-28')?.reject(new Error('Reload failed')));
+    expect(current?.data).toEqual({ trips: [] });
+    expect(current?.error).toBe('Reload failed');
+    expect(answer).not.toEqual(current?.data);
+    await act(async () => screen.unmount());
+  });
+
+  it('keeps A pending on a quick A to B to A return and ignores the late cancelled B answer', async () => {
+    const { screen, answer } = await loadThenChange(true);
+    expect(current?.data).toBeNull();
+    await act(async () => screen.update(<Harness day="2026-03-29" reset />));
+    expect(current).toMatchObject({ data: null, pending: true });
+    await act(async () => replies.get('2026-03-29')?.resolve(answer));
     expect(current?.data).toEqual(answer);
-    await act(async () => replies.get('2026-03-28')?.reject(new Error('Next day is offline')));
+    await act(async () => replies.get('2026-03-28')?.resolve({ trips: [{ begin: 'old' }] }));
+    expect(current?.error).not.toBe('Request aborted');
     expect(current?.data).toEqual(answer);
     await act(async () => screen.unmount());
   });
