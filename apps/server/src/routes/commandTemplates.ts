@@ -156,8 +156,9 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const action = COMMAND_ACTION[template.command];
   if (!can(me.role, action)) return c.json({ error: `not allowed: ${action}` }, 403);
   try {
-    const run = await runTemplate(template.id, parsed.data, parsed.data.revision, me);
-    if (!run) return c.json({ error: 'no such unit or group' }, 404);
+    const submitted = await runTemplate(template.id, parsed.data, parsed.data.revision, me);
+    if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
+    const { run, audit } = submitted;
     await audited(c, 'commands.template.run', run.id, {
       templateId: template.id,
       templateName: template.name,
@@ -170,7 +171,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
         parsed.data.kind === 'unit'
           ? { unitId: parsed.data.unitId }
           : { groupId: parsed.data.groupId },
-      targets: run.targets.map(
+      targets: audit.targets.map(
         ({ unitId, unitName, protocol, compatible, refusal, commandId, state }) => ({
           unitId,
           unitName,

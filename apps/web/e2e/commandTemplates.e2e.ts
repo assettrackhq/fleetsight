@@ -34,7 +34,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
     await capture('create', 1280);
     await capture('create', 375);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page).toHaveURL(/\/settings\/commands\/[^/]+$/);
+    await expect(page).toHaveURL(/\/settings\/templates\/commands\/[^/]+$/);
     templateId = page.url().split('/').at(-1);
     if (!templateId) throw new Error('The new template has no id');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${name} revised`);

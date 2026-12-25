@@ -1,7 +1,7 @@
 // Through buildApp: shared command validation, permission gates, snapshots, audit and Trash.
 
 import type { CommandName, SupportedProtocol } from '@routly/contract';
-import { commandTemplateRun } from '@routly/contract';
+import { commandTemplateRun, commandTemplateRuns } from '@routly/contract';
 import { and, eq } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
@@ -442,7 +442,7 @@ it('checks revisions, snapshots missing hardware and keeps trashed run history',
   );
 });
 
-it('refuses an oversized group without saving a partial submission', async () => {
+it('refuses an oversized group and bounds an accepted submission, not its audit snapshot', async () => {
   await db.insert(vehicle).values(
     Array.from({ length: limits.commandTemplateGroup }, (_, index) => ({
       id: `large-target-${index}`,
@@ -470,6 +470,47 @@ it('refuses an oversized group without saving a partial submission', async () =>
   expect(res.status).toBe(413);
   expect((await res.json()).error).toContain(String(limits.commandTemplateGroup));
   expect(await db.select().from(schema.commandTemplateRun)).toHaveLength(before);
+
+  const groupId = 'paged-fleet';
+  await db.insert(unitGroup).values({ id: groupId, name: 'A paged fleet' });
+  await db.insert(unitGroupMember).values(
+    Array.from({ length: limits.commandTemplateResults + 1 }, (_, index) => ({
+      groupId,
+      unitId: `large-target-${index}`,
+    })),
+  );
+  const accepted = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
+    kind: 'group',
+    groupId,
+    revision: 1,
+  });
+  const first = commandTemplateRun.parse(await accepted.json());
+  expect(accepted.status).toBe(201);
+  expect(first.unitIds).toHaveLength(limits.commandTemplateResults + 1);
+  expect(first.targets).toHaveLength(limits.commandTemplateResults);
+  const next = commandTemplateRuns.parse(
+    await (
+      await call(
+        'GET',
+        `/v1/commands/templates/results?runId=${first.id}&page=2&pageSize=${limits.commandTemplateResults}`,
+        cookies.viewer,
+      )
+    ).json(),
+  );
+  expect(next.total).toBe(limits.commandTemplateResults + 1);
+  const nextRun = next.runs[0]!;
+  expect(nextRun.targets).toHaveLength(1);
+  expect(nextRun.targets[0]?.unitId).toBe(
+    first.unitIds.find((id: string) => !first.targets.some((target) => target.unitId === id)),
+  );
+  const logged = await db
+    .select()
+    .from(audit)
+    .where(and(eq(audit.action, 'commands.template.run'), eq(audit.target, first.id)));
+  expect(logged[0]?.detail).toMatchObject({
+    unitIds: first.unitIds,
+    targets: Array.from({ length: limits.commandTemplateResults + 1 }, () => expect.anything()),
+  });
 });
 
 beforeAll(async () => {

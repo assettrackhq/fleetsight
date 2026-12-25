@@ -74,6 +74,20 @@ it('snapshots the row and removes it, listing the label and a purge date', async
   expect(item!.purgeAfter.getTime() - item!.deletedAt.getTime()).toBe(limits.trash.days * DAY_MS);
 });
 
+it('runs an optimistic check against the locked row and keeps it when the check refuses', async () => {
+  await aLayout('l-checked', 'The version the caller read');
+  await db.update(layout).set({ name: 'A newer version' }).where(eq(layout.id, 'l-checked'));
+  await expect(
+    putInTrash('layout', 'l-checked', by, (current) => {
+      if (current.name !== 'The version the caller read') throw new Error('stale revision');
+    }),
+  ).rejects.toThrow('stale revision');
+  expect((await db.select().from(layout).where(eq(layout.id, 'l-checked')))[0]?.name).toBe(
+    'A newer version',
+  );
+  expect((await trashPage()).items).toEqual([]);
+});
+
 it('restores every column with the same id and empties the trash', async () => {
   await aLayout('l-restore', 'Restore Wall');
   const before = await rowsOf<{ row: Record<string, unknown> }>(

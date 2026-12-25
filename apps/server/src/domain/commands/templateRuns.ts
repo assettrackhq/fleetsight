@@ -169,9 +169,15 @@ export async function runTemplate(
         .where(eq(commandTemplateTarget.id, row.id));
     }
   }
+  const audit = await completeTemplateRun(prepared.data.runId);
+  const run = await templateRun(prepared.data.runId);
+  return run && audit ? { run, audit } : null;
+}
+
+/** Audit covers every submitted target; the HTTP answer and console remain deliberately paged. */
+async function completeTemplateRun(runId: string) {
   return (
-    (await templateResults(undefined, 1, limits.commandTemplateResults, prepared.data.runId, true))
-      .runs[0] ?? null
+    (await templateResults(undefined, 1, limits.commandTemplateGroup, runId, true)).runs[0] ?? null
   );
 }
 

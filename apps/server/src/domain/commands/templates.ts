@@ -109,7 +109,10 @@ export async function removeTemplate(id: string, revision: number, actor: Actor)
   if (!found) return null;
   if (found.revision !== revision)
     throw new TemplateConflictError('this template was changed; read its new revision');
-  const removed = await putInTrash('command_template', id, actor);
+  const removed = await putInTrash('command_template', id, actor, (current) => {
+    if (current.revision !== revision)
+      throw new TemplateConflictError('this template was changed; read its new revision');
+  });
   return removed ? found : null;
 }
 

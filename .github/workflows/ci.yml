@@ -212,7 +212,7 @@ jobs:
           path: apps/web/test-results/
           retention-days: 7
 
-      - if: steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/command-template-evidence/**') != ''
+      - if: steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/**/command-templates-*.png') != ''
         uses: actions/upload-artifact@cfa1424596e8569e359a9865a0cdbe67ce71f8f9 # v7.1.0
         with:
           name: command-template-evidence
