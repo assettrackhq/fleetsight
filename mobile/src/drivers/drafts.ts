@@ -45,6 +45,13 @@ export const driverDirty = (draft: DriverDraft, base?: Driver): boolean => {
 export const driverError = (draft: DriverDraft): string | null =>
   draft.name.trim() ? null : "Enter the driver's name.";
 
+export const refreshedDriver = (
+  base: Driver,
+  draft: DriverDraft,
+  next: Driver,
+): { base: Driver; draft: DriverDraft } =>
+  driverDirty(draft, base) ? { base, draft } : { base: next, draft: driverDraft(next) };
+
 export const driverPatch = (draft: DriverDraft, base: Driver): DriverPatch | null => {
   const settled = settledDriver(draft);
   const patch: DriverPatch = {};

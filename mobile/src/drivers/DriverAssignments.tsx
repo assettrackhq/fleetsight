@@ -8,36 +8,13 @@ import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
 import { useUnsavedChanges } from '@/navigation/unsaved';
-import {
-  Button,
-  Chips,
-  Group,
-  Inset,
-  ListRow,
-  Refusal,
-  RowField,
-  ask,
-} from '@/ui';
-import {
-  assignmentBody,
-  assignmentDraft,
-  assignmentDirty,
-  assignmentPatch,
-} from './drafts';
+import { ask, Button, Chips, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
+import { assignmentBody, assignmentDirty, assignmentDraft, assignmentPatch } from './drafts';
 import { assignmentRange, SOURCE_LABELS } from './labels';
 
-type Form =
-  | { mode: 'add' }
-  | { mode: 'edit'; row: DriverAssignment }
-  | null;
+type Form = { mode: 'add' } | { mode: 'edit'; row: DriverAssignment } | null;
 
-export function DriverAssignments({
-  driverId,
-  canWrite,
-}: {
-  driverId: string;
-  canWrite: boolean;
-}) {
+export function DriverAssignments({ driverId, canWrite }: { driverId: string; canWrite: boolean }) {
   const paging = usePaging('');
   const load = usePoll('/v1/drivers/{id}/assignments', {
     params: { id: driverId },

@@ -7,7 +7,7 @@ import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { Button, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
-import { driverDraft, driverDirty, driverError, driverPatch } from './drafts';
+import { driverDirty, driverDraft, driverError, driverPatch } from './drafts';
 import { STATUS_LABELS } from './labels';
 
 export function DriverPerson({
@@ -28,9 +28,10 @@ export function DriverPerson({
   useUnsavedChanges(dirty);
 
   useEffect(() => {
+    if (driverDirty(draft, base)) return;
     setBase(driver);
     setDraft(driverDraft(driver));
-  }, [driver]);
+  }, [driver, base, draft]);
 
   const write = async (body: DriverPatch) => {
     const answer = await save.send({ params: { id: driver.id }, body });

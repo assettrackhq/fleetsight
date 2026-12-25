@@ -5,16 +5,7 @@ import type { DriverIdent } from '@/api/schema';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
-import {
-  Button,
-  Empty,
-  Group,
-  Inset,
-  ListRow,
-  Refusal,
-  RowField,
-  Segments,
-} from '@/ui';
+import { Button, Empty, Group, Inset, ListRow, Refusal, RowField, Segments } from '@/ui';
 import { identBody, identDirty, identDraft } from './drafts';
 import { IDENT_KIND_CHOICES, IDENT_KINDS } from './labels';
 

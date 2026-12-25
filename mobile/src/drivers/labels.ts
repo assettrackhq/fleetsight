@@ -1,5 +1,5 @@
-import type { Choice } from '@/ui';
 import type { Driver, DriverAssignment, DriverIdent, DriverListQuery } from '@/api/schema';
+import type { Choice } from '@/ui';
 
 export const IDENT_KINDS: Record<DriverIdent['kind'], string> = {
   tacho_card: 'Tachograph card',
@@ -45,7 +45,5 @@ export const driverListQuery = (
   pageSize: String(pageSize),
 });
 
-export const assignmentRange = (
-  row: DriverAssignment,
-  show: (iso: string) => string,
-): string => `${show(row.beganAt)} – ${row.endedAt ? show(row.endedAt) : 'Now'}`;
+export const assignmentRange = (row: DriverAssignment, show: (iso: string) => string): string =>
+  `${show(row.beganAt)} – ${row.endedAt ? show(row.endedAt) : 'Now'}`;

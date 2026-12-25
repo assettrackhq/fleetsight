@@ -3,15 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { DriverAssignment, DriverDetail, DriverIdent, DriverRow } from '@/api/schema';
-import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
+import { ThemeProvider } from '@/theme';
 import Drivers from '../../app/(app)/(fleet)/drivers';
+import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
+import { useUnsavedChanges } from '../navigation/unsaved';
 import { AddDriver } from './AddDriver';
 import { DriverAssignments } from './DriverAssignments';
 import { DriverErase } from './DriverErase';
 import { DriverIdentifiers } from './DriverIdentifiers';
 import { DriverPerson } from './DriverPerson';
-import { ThemeProvider } from '@/theme';
-import { useUnsavedChanges } from '../navigation/unsaved';
 
 const probe = vi.hoisted(() => ({
   rows: [] as Array<{
@@ -112,10 +112,7 @@ vi.mock('expo-router', () => ({
   },
   useLocalSearchParams: () => ({ id: 'd1' }),
   useCanGoBack: () => false,
-  usePreventRemove: (
-    prevent: boolean,
-    callback?: (options: { repeat: () => void }) => void,
-  ) => {
+  usePreventRemove: (prevent: boolean, callback?: (options: { repeat: () => void }) => void) => {
     probe.preventRemove = prevent;
     probe.preventCallback = callback;
   },
@@ -155,7 +152,7 @@ vi.mock('react-native', () => ({
       {ListHeaderComponent}
       {data && data.length > 0
         ? data.map((item, index) => (
-            <div key={index}>{renderItem?.({ item, index })}</div>
+            <div key={JSON.stringify(item)}>{renderItem?.({ item, index })}</div>
           ))
         : ListEmptyComponent}
       {ListFooterComponent}
@@ -247,9 +244,7 @@ vi.mock('@/ui', () => {
   };
 });
 
-const show = (child: ReactNode) =>
-  renderToStaticMarkup(<ThemeProvider>{child}</ThemeProvider>);
-
+const show = (child: ReactNode) => renderToStaticMarkup(<ThemeProvider>{child}</ThemeProvider>);
 const driver = {
   id: 'd1',
   name: 'Ada Driver',
@@ -436,15 +431,9 @@ describe('driver detail reads and writes', () => {
   it('shows a 400 refusal beside the still-present driver fields', () => {
     probe.allowed = ['drivers.read', 'drivers.write'];
     probe.errors['patch:/v1/drivers/{id}'] = 'A driver needs a name.';
-    const markup = show(
-      <DriverPerson driver={driver} canWrite onChanged={vi.fn()} />,
-    );
+    const markup = show(<DriverPerson driver={driver} canWrite onChanged={vi.fn()} />);
     expect(markup).toContain('A driver needs a name.');
-    expect(probe.fields.map((field) => field.value)).toEqual([
-      'Ada Driver',
-      'E-7',
-      '2025-01-02',
-    ]);
+    expect(probe.fields.map((field) => field.value)).toEqual(['Ada Driver', 'E-7', '2025-01-02']);
     expect(probe.buttons.some((button) => button.label === 'Save')).toBe(true);
   });
 
@@ -464,11 +453,9 @@ describe('driver detail reads and writes', () => {
     expect(end).toBeDefined();
     end?.onPress?.();
     await vi.waitFor(() => expect(probe.send).toHaveBeenCalledOnce());
-    expect(probe.send).toHaveBeenCalledWith(
-      'post',
-      '/v1/drivers/{id}/idents/{identId}/end',
-      { params: { id: 'd1', identId: 'i1' } },
-    );
+    expect(probe.send).toHaveBeenCalledWith('post', '/v1/drivers/{id}/idents/{identId}/end', {
+      params: { id: 'd1', identId: 'i1' },
+    });
     await vi.waitFor(() => expect(onIdents).toHaveBeenCalledOnce());
     expect(onIdents.mock.calls[0]?.[0]).toEqual([ended, endedIdent]);
   });
@@ -531,17 +518,17 @@ describe('add driver form', () => {
   });
 });
 
-describe('unsaved navigation', () => {
-  const Harness = () => {
-    useUnsavedChanges(true);
-    return null;
-  };
+const UnsavedHarness = () => {
+  useUnsavedChanges(true);
+  return null;
+};
 
+describe('unsaved navigation', () => {
   it('asks first and continues only after the discard choice', () => {
     probe.ask.mockImplementation(
       (_title: string, _picks: unknown, then: (at: number | null) => void) => then(null),
     );
-    renderToStaticMarkup(<Harness />);
+    renderToStaticMarkup(<UnsavedHarness />);
     expect(probe.preventRemove).toBe(true);
     const repeat = vi.fn();
     probe.preventCallback?.({ repeat });

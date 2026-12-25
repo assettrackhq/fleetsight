@@ -7,6 +7,7 @@ import {
   driverError,
   driverPatch,
   identBody,
+  refreshedDriver,
 } from './drafts';
 import { driverListQuery, SOURCE_LABELS, STATUS_FILTERS } from './labels';
 
@@ -50,6 +51,19 @@ describe('driver form drafts', () => {
         driver,
       ),
     ).toEqual({ name: 'Ada Lovelace', trackingSince: '2026-01-01' });
+  });
+
+  it('keeps a dirty draft through a changed poll and adopts a clean server answer', () => {
+    const edited = { name: 'Unsaved person', employeeNumber: 'E-9', trackingSince: '2026-01-01' };
+    expect(refreshedDriver(driver, edited, { ...driver, name: 'Server person' })).toEqual({
+      base: driver,
+      draft: edited,
+    });
+    const clean = { name: 'Ada Driver', employeeNumber: 'E-7', trackingSince: '2025-01-02' };
+    expect(refreshedDriver(driver, clean, { ...driver, status: 'left' })).toEqual({
+      base: { ...driver, status: 'left' },
+      draft: clean,
+    });
   });
 
   it('requires a name and trims the create body without inventing optional fields', () => {

@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { useSend } from '@/api/hooks';
 import type { Driver } from '@/api/schema';
 import { feel } from '@/lib/feel';
-import { Button, Group, Inset, Refusal, ask } from '@/ui';
+import { ask, Button, Group, Inset, Refusal } from '@/ui';
 
 export function DriverErase({
   driver,
