@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
+import type { StoredDashboard } from '../db/schema.js';
 
 /// The link a tool answers is built from this and never from a request: an MCP call has no origin.
 process.env.FS_PUBLIC_HOST = 'https://fleet.example.com';
@@ -508,6 +510,58 @@ it('refuses legacy driver-group aliases on a saved dashboard to an API key', asy
     const ran = await run('run_dashboard', { dashboardId: made.data.id });
     expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
   }
+});
+
+it('refuses historical raw leaf-branch widgets on every API-key dashboard run', async () => {
+  const leaf = { field: 'unitId', op: '=', value: '__none__' };
+  const made = await run('save_dashboard', { name: 'Legacy raw conditions', definition: SCREEN });
+  const widget = SCREEN.widgets[0]!;
+  const dashboardId = String(made.data.id);
+  // This stored JSON predates the strict contract, which now excludes leaf-and-branch nodes.
+  await db
+    .update(dashboard)
+    .set({
+      definition: {
+        ...SCREEN,
+        widgets: [
+          {
+            ...widget,
+            query: {
+              source: 'events',
+              window: SCREEN.parameters,
+              filter: [{ ...leaf, all: [{ field: 'driverId', op: '=', value: 'd1' }] }],
+            },
+          },
+          {
+            ...widget,
+            id: 'personal-filtered-measure',
+            query: {
+              source: 'events',
+              window: SCREEN.parameters,
+              metrics: [
+                {
+                  field: 'events',
+                  agg: 'sum',
+                  as: 'events',
+                  where: [{ ...leaf, any: [{ field: 'driverName', op: '=', value: 'A driver' }] }],
+                },
+              ],
+            },
+          },
+        ],
+      } as StoredDashboard,
+    })
+    .where(eq(dashboard.id, dashboardId));
+  const ran = await run('run_dashboard', { dashboardId });
+  expect(ran.answer.isError).toBeUndefined();
+  expect(ran.data.widgets).toMatchObject([
+    { error: 'a condition cannot also hold a filter branch' },
+    { error: 'a condition cannot also hold a filter branch' },
+  ]);
+  expect(ran.data.widgets).not.toEqual([
+    expect.objectContaining({ answer: expect.anything() }),
+    expect.objectContaining({ answer: expect.anything() }),
+  ]);
 });
 
 it('round-trips a screen definition straight into update_dashboard', async () => {

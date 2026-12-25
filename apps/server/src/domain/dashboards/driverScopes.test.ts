@@ -50,6 +50,19 @@ it('recognises legacy groupings and every mixed filter branch', () => {
   }
 });
 
+it('inspects branches under a raw leaf and inside a filtered measure', () => {
+  const leaf = { field: 'unitId', op: '=', value: '__none__' };
+  const all = [{ field: 'driverId', op: '=', value: 'd1' }];
+  const any = [{ field: 'driverName', op: '=', value: 'A driver' }];
+  expect(hasDriverScope({ source: 'events', filter: [{ ...leaf, all }] })).toBe(true);
+  expect(
+    hasDriverScope({
+      source: 'events',
+      metrics: [{ field: 'events', agg: 'sum', where: [{ ...leaf, any }] }],
+    }),
+  ).toBe(true);
+});
+
 it('leaves an ordinary question on its unchanged expansion path', async () => {
   const template = {
     source: 'events',

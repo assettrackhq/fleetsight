@@ -10,8 +10,11 @@ const PERSONAL = new Set(['driverId', 'driverName', 'driverGroupId', 'driverGrou
 
 function leaves(filters: NonNullable<ReportTemplate['filter']>): Leaf[] {
   return filters.flatMap((one) => {
-    if ('field' in one) return [one];
-    return [...('all' in one ? leaves(one.all) : []), ...('any' in one ? leaves(one.any) : [])];
+    return [
+      ...('field' in one ? [one] : []),
+      ...('all' in one ? leaves(one.all) : []),
+      ...('any' in one ? leaves(one.any) : []),
+    ];
   });
 }
 

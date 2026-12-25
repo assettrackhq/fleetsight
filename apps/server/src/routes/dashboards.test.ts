@@ -250,6 +250,46 @@ it('keeps legacy widget shapes behind the personal-driver gate', async () => {
   }
 });
 
+it('rejects leaf-and-branch widgets, including filtered measures', async () => {
+  const widget = screen.widgets[0]!;
+  const leaf = { field: 'unitId', op: '=', value: '__none__' };
+  const all = [{ field: 'driverId', op: '=', value: 'd1' }];
+  const any = [{ field: 'driverName', op: '=', value: 'A driver' }];
+  for (const filter of ['filter', 'metrics[0].where'] as const) {
+    const metrics = [{ field: 'events', agg: 'sum', as: 'events', where: [{ ...leaf, any }] }];
+    const definition = {
+      widgets: [
+        {
+          ...widget,
+          query: {
+            ...widget.query,
+            ...(filter === 'filter' ? { filter: [{ ...leaf, all }] } : { metrics }),
+          },
+        },
+      ],
+    };
+    for (const actor of [asViewer, asOwner]) {
+      const ran = await send(actor, 'POST', '/dashboards/run', { definition });
+      expect(ran.status).toBe(400);
+      const body = await ran.json();
+      expect(body).toMatchObject({ error: expect.stringContaining(filter) });
+      expect(body).toMatchObject({
+        error: expect.stringContaining('expected a condition or one branch kind'),
+      });
+    }
+  }
+  const valid = {
+    widgets: [
+      { ...widget, query: { ...widget.query, filter: [leaf, { any: [{ all: [leaf] }] }] } },
+    ],
+  };
+  for (const actor of [asViewer, asOwner]) {
+    const ran = await send(actor, 'POST', '/dashboards/run', { definition: valid });
+    expect(ran.status).toBe(200);
+    expect(((await ran.json()) as { widgets: unknown[] }).widgets[0]).not.toHaveProperty('error');
+  }
+});
+
 it('refuses a widget the compiler cannot answer, and a viewer who tries to save', async () => {
   const bad = await send(asOwner, 'POST', '/dashboards', {
     name: 'Bad',

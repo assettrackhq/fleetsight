@@ -55,6 +55,10 @@ export function specFrom(shapes: Shapes): {
   }
 
   function branchesIn(one: Record<string, unknown>, source: Source, base: Path): (Filter | Bad)[] {
+    if (one.field !== undefined)
+      return [
+        bad('a condition cannot also hold a filter branch', base, 'a condition or one branch kind'),
+      ];
     if (one.all !== undefined && one.any !== undefined)
       return [bad('a filter node takes either all or any, not both', base, 'one branch kind')];
     const nodes: (Filter | Bad)[] = [];
