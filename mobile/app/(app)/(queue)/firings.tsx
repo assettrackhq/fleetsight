@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { RefreshControl, SectionList, View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import type { AlertFiring } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { FIRING_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
@@ -37,13 +38,13 @@ function outcome(firing: AlertFiring) {
   );
 }
 
-function FiringRow({ firing }: { firing: AlertFiring }) {
+function FiringRow({ firing, zone }: { firing: AlertFiring; zone?: string }) {
   const state = FIRING_STATUS[firing.status];
   const card = cardOf(firing);
   return (
     <ListRow
       title={firing.alertName}
-      subtitle={[firing.unitName, time(firing.at), firing.edge === 'end' ? 'ended' : null]
+      subtitle={[firing.unitName, time(firing.at, zone), firing.edge === 'end' ? 'ended' : null]
         .filter(Boolean)
         .join(' · ')}
       icon={state.icon}
@@ -64,6 +65,8 @@ function FiringRow({ firing }: { firing: AlertFiring }) {
 
 export default function Firings() {
   const { c } = useTheme();
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const paging = usePaging('firings');
   const load = usePoll('/v1/firings', {
     query: { page: String(paging.page), pageSize: String(LIMITS.pageSize) },
@@ -74,7 +77,7 @@ export default function Firings() {
     (answer) => answer.firings,
     (firing) => firing.id,
   );
-  const sections = useMemo(() => byDay(rows, (firing) => firing.at), [rows]);
+  const sections = useMemo(() => byDay(rows, (firing) => firing.at, zone), [rows, zone]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -115,7 +118,7 @@ export default function Firings() {
           onEndReached={next}
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>
-              <FiringRow firing={item} />
+              <FiringRow firing={item} zone={zone} />
             </View>
           )}
         />

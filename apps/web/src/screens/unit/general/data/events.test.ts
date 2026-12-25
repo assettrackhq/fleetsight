@@ -118,10 +118,9 @@ describe('the events table rows', () => {
       kind: 'task',
       task: event(reviewStatus, '2026-12-01T10:00:00.000Z', reviewStatus),
     });
-    const fresh = sort?.(row('new')) ?? null;
-    const done = sort?.(row('done')) ?? null;
-    expect(fresh).toBeTypeOf('number');
-    expect(done).toBeTypeOf('number');
+    const fresh = sort?.(row('new'));
+    const done = sort?.(row('done'));
+    if (fresh == null || done == null) throw new Error('task status has no sort order');
     expect(Number(fresh)).toBeLessThan(Number(done));
   });
 });

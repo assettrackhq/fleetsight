@@ -5,15 +5,17 @@ import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 import type { StateAt } from '../alerts/index.js';
 import { compileSet, feeding, type SensorDefs, sensorsOf } from '../sensors/index.js';
+import { usesCaptured } from './capturedInputs.js';
 import { inputsFor, readRows } from './lookBack.js';
+import { readMoments } from './momentPages.js';
 import { runSpan } from './seed.js';
-import { alertReadings, askedOf, changeOf } from './sensorReadings.js';
+import { alertReadings, askedOf, derivedOf } from './sensorReadings.js';
 
 /// A unit's read at a moment, with its sensors read from `defs` when the batch already read them.
 export function stateAtWith(defs?: SensorDefs): StateAt {
   return async (vehicleId, at, refs, fix) => {
     const [unit] = await db
-      .select({ ident: vehicle.ident })
+      .select({ ident: vehicle.ident, protocol: vehicle.protocol })
       .from(vehicle)
       .where(eq(vehicle.id, vehicleId));
     if (!unit) return {};
@@ -45,15 +47,22 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
         [],
         asked.map((a) => a.def.id),
       ),
-      ...asked.filter((a) => a.changed).map((a) => changeOf(a.def)),
+      ...derivedOf(
+        asked,
+        all.map((d) => d.name),
+      ),
     ];
     const set = compileSet(fed);
-    const rows = (await readRows(just(1), 1, false)).get(ident) ?? [];
+    const captured = unit.protocol === 'n9m' && !('error' in set) && usesCaptured(set);
+    const rows =
+      (await readMoments([{ ident, before: new Date(at.getTime() + 1), captured }], 1)).get(
+        ident,
+      ) ?? [];
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (fed.length === 0 || 'error' in set || rows.length === 0)
       return { ...out, ...alertReadings(asked, undefined) };
-    const [inputs = []] = await inputsFor([{ ident, set, rows }]);
-    const { values } = await runSpan(ident, set, inputs, { bounded: true });
+    const [inputs = []] = await inputsFor([{ ident, set, rows, captured, merged: captured }]);
+    const { values } = await runSpan(ident, set, inputs, { bounded: true, captured });
     return { ...out, ...alertReadings(asked, values[0]) };
   };
 }

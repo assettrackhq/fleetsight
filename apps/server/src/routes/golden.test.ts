@@ -23,7 +23,19 @@ const NOW = new Date('2026-06-15T15:30:00Z');
 vi.useFakeTimers({ toFake: ['Date'], now: NOW });
 
 const { db } = await import('../db/client.js');
-const { interval, user, zone, zoneGroup, zoneGroupZone } = await import('../db/schema.js');
+const {
+  commandTemplate,
+  commandTemplateRun,
+  commandTemplateTarget,
+  interval,
+  timeAlert,
+  timeOccurrence,
+  user,
+  vehicle,
+  zone,
+  zoneGroup,
+  zoneGroupZone,
+} = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { fillDemo } = await import('../demo/index.js');
 const { deps } = await import('../ports/index.js');
@@ -43,6 +55,7 @@ const owner: User = {
   signInVersion: 1,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: null,
   createdAt: new Date(0),
   lastSeenAt: null,
@@ -76,7 +89,81 @@ await db.insert(zoneGroup).values({ id: 'zgr-golden', name: 'Yards', createdAt: 
 await db
   .insert(zoneGroupZone)
   .values({ groupId: 'zgr-golden', zoneId: '00000000-0000-4000-8000-000000000001' });
+const goldenUnit = (await db.select().from(vehicle).orderBy(vehicle.id).limit(1))[0]!;
+const goldenActors = { ownerId: owner.id, ownerName: owner.name };
+// A retained refusal reads beside the queue's success history without dispatching a real device.
+await db.insert(commandTemplate).values({
+  id: 'command-template-golden',
+  name: 'Reboot the recorder',
+  profile: 'Another model',
+  command: 'reboot',
+  protocol: 'jt808',
+  createdBy: owner.id,
+  createdByName: owner.name,
+  ...goldenActors,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+await db.insert(commandTemplateRun).values({
+  id: 'command-run-golden',
+  templateId: 'command-template-golden',
+  templateRevision: 1,
+  templateName: 'Reboot the recorder',
+  profile: 'Another model',
+  unitIds: [goldenUnit.id],
+  actorId: owner.id,
+  actorName: owner.name,
+  command: 'reboot',
+  protocol: 'jt808',
+  properties: {},
+  createdAt: NOW,
+});
+await db.insert(commandTemplateTarget).values({
+  id: 'command-target-golden',
+  runId: 'command-run-golden',
+  unitId: goldenUnit.id,
+  unitName: goldenUnit.name,
+  protocol: goldenUnit.protocol,
+  compatible: false,
+  refusal: `${goldenUnit.name} is model ${goldenUnit.model}, not Another model. No command was sent.`,
+});
 const app = buildApp(deps());
+
+// Deterministic saved pending snapshots give the clock reads a real letter without sending mail.
+await db.insert(timeAlert).values({
+  id: 'clock-golden',
+  name: 'Monday office note',
+  wallTime: '09:00',
+  days: [1],
+  subject: 'Monday office note',
+  body: 'The office opens at 09:00. {unit} is literal text.',
+  recipientIds: ['u-owner'],
+  createdBy: 'u-owner',
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+await db.insert(timeOccurrence).values({
+  id: 'occurrence-golden',
+  alertId: 'clock-golden',
+  alertName: 'Monday office note',
+  wall: '2026-06-22T09:00',
+  zone: 'UTC',
+  scheduledAt: new Date('2026-06-22T09:00:00Z'),
+  subject: 'Monday office note',
+  body: 'The office opens at 09:00. {unit} is literal text.',
+  recipients: [
+    {
+      userId: 'u-owner',
+      name: 'Olga Owner',
+      email: 'owner@example.com',
+      role: 'owner',
+      status: 'pending',
+    },
+  ],
+  result: 'Waiting for the scheduled organisation-zone wall time.',
+  createdAt: NOW,
+  updatedAt: NOW,
+});
 
 /// JSON reads only: an `opaque` route is answered by something else and a `file` route by bytes.
 const READS = ROUTES.filter(
@@ -210,11 +297,14 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     events: firstId(bodyOf(answers['/v1/events'])),
     media: firstId(bodyOf(answers['/v1/media'])),
     dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
+    commands: firstId(bodyOf(answers['/v1/commands/templates'])),
+    'command-runs': firstId(bodyOf(answers['/v1/commands/templates/results'])),
     zones: firstId(bodyOf(answers['/v1/zones'])),
     alerts: firstId(bodyOf(answers['/v1/alerts'])),
     drivers: firstId(bodyOf(answers['/v1/drivers'])),
     tacho: firstId(bodyOf(answers['/v1/tacho/files'])),
     'sensor-templates': 'eh26',
+    'time-alerts': 'clock-golden',
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };
@@ -234,7 +324,9 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     '/v1/sensor-templates/{id}/apply': `groupId=${firstId(bodyOf(answers['/v1/unit-groups']))}`,
   };
   for (const route of READS.filter((r) => r.path.includes('{'))) {
-    const area = route.path.split('/')[2] ?? '';
+    const area = route.path.endsWith('/results/{id}')
+      ? 'command-runs'
+      : (route.path.split('/')[2] ?? '');
     const id = ids[area];
     if (!id) throw new Error(`no ${area} row to read ${route.path} for`);
     const path = route.path.replace(/\{\w+\}/, id);

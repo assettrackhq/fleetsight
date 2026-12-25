@@ -12,14 +12,28 @@ import { closedAlertEnds } from './heardReads.js';
 import type { VehicleMessages } from './message.js';
 import { gapMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
-/// When the last gap sweep ran, or undefined before one has: the row `runSweeps` keeps.
-export async function lastSweepAt(): Promise<Date | undefined> {
+async function sweepState(): Promise<{ at?: string; since?: string } | undefined> {
   const [row] = await db
     .select({ state: calcState.state })
     .from(calcState)
     .where(and(eq(calcState.deviceKey, `sweep:${currentOrg()}`), eq(calcState.name, 'sweep')));
-  const at = (row?.state as { at?: string } | undefined)?.at;
+  return row?.state as { at?: string; since?: string } | undefined;
+}
+
+/// When the last gap sweep ran, or undefined before one has: the row `runSweeps` keeps.
+export async function lastSweepAt(): Promise<Date | undefined> {
+  const at = (await sweepState())?.at;
   return at ? new Date(at) : undefined;
+}
+
+/// The first successful sweep of the current uninterrupted run, or `fallback` when none has run yet.
+/// A legacy row without `since` keeps the old cadence assumption.
+export async function sweepRunStart(fallback: Date): Promise<Date> {
+  const state = await sweepState();
+  if (!state?.at) return fallback;
+  if (!state.since) return new Date(0);
+  const since = new Date(state.since);
+  return Number.isNaN(since.getTime()) ? fallback : since;
 }
 
 /// Each unit's newest closed alert interval ends, for the units of a batch whose first input

@@ -7,7 +7,7 @@ import type { AuditActorKind } from '@routly/contract';
 import { and, eq, gte, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { limits } from '../config/limits.js';
-import { db } from '../db/client.js';
+import { type Db, db, type Tx } from '../db/client.js';
 import { audit } from '../db/schema.js';
 import { newId } from './id.js';
 
@@ -29,8 +29,10 @@ export interface Deed {
  * the deed's own transaction, a failure undoes the deed too; called after it, the caller answers
  * with an error instead of a success the log knows nothing about.
  */
-export async function writeAudit(deed: Deed): Promise<void> {
-  await db.insert(audit).values({
+export type Store = Db | Tx;
+
+export async function writeAudit(deed: Deed, store: Store = db): Promise<void> {
+  await store.insert(audit).values({
     id: newId(),
     at: new Date(),
     actorId: deed.actorId ?? null,

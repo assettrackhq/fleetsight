@@ -6,8 +6,10 @@ import { ALERT_TEST_ROUTES } from './alertTest.js';
 import { API_REQUEST_ROUTES } from './apiRequests.js';
 import { BRAND_ROUTES } from './brand.js';
 import { COMMAND_ROUTES } from './commands.js';
+import { COMMAND_TEMPLATE_ROUTES } from './commandTemplates.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
 import { DEVICE_ROUTES } from './device.js';
+import { DRIVER_GROUP_ROUTES } from './driverGroups.js';
 import { DRIVER_ROUTES } from './drivers.js';
 import { EVENT_ROUTES } from './events.js';
 import { FLEET_ROUTES } from './fleet.js';
@@ -30,6 +32,7 @@ import { TACHO_COMPLIANCE_ROUTES } from './tachoCompliance.js';
 import { TACHO_DUE_ROUTES } from './tachoDue.js';
 import { TACHO_SYNC_ROUTES } from './tachoSync.js';
 import { TELEMETRY_ROUTES } from './telemetry.js';
+import { TIME_ALERT_ROUTES } from './time-alerts.js';
 import { TRASH_ROUTES } from './trash.js';
 import { TRIP_ROUTES } from './trips.js';
 import { UNIT_GROUP_ROUTES } from './unitGroups.js';
@@ -51,10 +54,12 @@ export const ROUTES: Route[] = [
   ...SETTINGS_ROUTES,
   ...BRAND_ROUTES,
   ...COMMAND_ROUTES,
+  ...COMMAND_TEMPLATE_ROUTES,
   ...UNIT_VIEW_ROUTES,
   ...UNIT_GROUP_ROUTES,
   ...ZONE_ROUTES,
   ...ZONE_GROUP_ROUTES,
+  ...DRIVER_GROUP_ROUTES,
   ...DRIVER_ROUTES,
   ...TACHO_ROUTES,
   ...TACHO_DUE_ROUTES,
@@ -62,6 +67,7 @@ export const ROUTES: Route[] = [
   ...TACHO_COMPLIANCE_ROUTES,
   ...ALERT_ROUTES,
   ...ALERT_TEST_ROUTES,
+  ...TIME_ALERT_ROUTES,
   ...WEBHOOK_ROUTES,
   ...TRASH_ROUTES,
   ...UNIT_IMPORT_ROUTES,

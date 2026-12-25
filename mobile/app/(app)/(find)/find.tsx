@@ -2,7 +2,7 @@
 // and the clip around the moment it was closest, pulled from that camera's SD card.
 import type { LngLat } from '@maplibre/maplibre-react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useLoad } from '@/api/hooks';
 import type { Measurement, Pass, Unit } from '@/api/schema';
@@ -11,7 +11,7 @@ import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
 import { around } from '@/domain/find';
 import { placed } from '@/domain/meta';
-import { dayChoices, dayStamp, shortDistance, speed, time } from '@/lib/format';
+import { dayChoices, dayStamp, hourOf, instantAt, shortDistance, speed, time } from '@/lib/format';
 import { PlaceMap } from '@/map';
 import { usePullClip } from '@/media';
 import { GUTTER, SPACE } from '@/theme';
@@ -41,8 +41,8 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => {
   return { value, label: `${value}:00` };
 });
 
-const windowOf = (day: string, hour: string, spreadMin: string) => {
-  const middle = new Date(`${day}T${hour}:00:00`).getTime();
+const windowOf = (day: string, hour: string, spreadMin: string, zone?: string) => {
+  const middle = instantAt(day, hour, zone);
   const spread = Number(spreadMin) * 60_000;
   return {
     from: new Date(middle - spread).toISOString(),
@@ -50,7 +50,17 @@ const windowOf = (day: string, hour: string, spreadMin: string) => {
   };
 };
 
-function Passed({ unit, pass, units }: { unit: Unit; pass: Pass; units: Measurement }) {
+function Passed({
+  unit,
+  pass,
+  units,
+  zone,
+}: {
+  unit: Unit;
+  pass: Pass;
+  units: Measurement;
+  zone?: string;
+}) {
   const clip = usePullClip();
   const { asked } = clip;
   const channels = usableChannels(unit).map((channel) => channel.n);
@@ -64,7 +74,7 @@ function Passed({ unit, pass, units }: { unit: Unit; pass: Pass; units: Measurem
   return (
     <ListRow
       title={unitTitle(unit)}
-      subtitle={`${time(pass.at)} · ${shortDistance(pass.metres, units)} · ${speed(pass.position.speed, units)}`}
+      subtitle={`${time(pass.at, zone)} · ${shortDistance(pass.metres, units)} · ${speed(pass.position.speed, units)}`}
       icon="car.fill"
       iconTone="info"
       chevron={false}
@@ -84,7 +94,8 @@ function Passed({ unit, pass, units }: { unit: Unit; pass: Pass; units: Measurem
 
 export default function Find() {
   const { unit: only } = useLocalSearchParams<{ unit?: string }>();
-  const { measurement } = useSession();
+  const { measurement, readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const fleet = useLoad('/v1/vehicles');
   const units = useMemo(
     () => (fleet.data?.vehicles ?? []).filter((unit) => !only || unit.id === only),
@@ -97,12 +108,17 @@ export default function Find() {
 
   const [place, setPlace] = useState<LngLat | null>(null);
   const [radius, setRadius] = useState('250');
-  const today = dayStamp(0);
-  const days = useMemo(() => dayChoices(DAY_COUNT, today), [today]);
+  const today = dayStamp(0, zone);
+  const days = useMemo(() => dayChoices(DAY_COUNT, zone, today), [zone, today]);
   const [day, setDay] = useState<string | null>(today);
-  const [hour, setHour] = useState<string | null>(`${new Date().getHours()}`.padStart(2, '0'));
+  const [hour, setHour] = useState<string | null>(hourOf(new Date(), zone));
   const [spread, setSpread] = useState('60');
   const [question, setQuestion] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    setDay(today);
+    setHour(hourOf(new Date(), zone));
+    setQuestion(null);
+  }, [today, zone]);
   const search = useLoad('/v1/passes', { query: question ?? undefined, skip: question === null });
   const byId = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units]);
   const passed = (search.data?.passes ?? []).flatMap((pass) => {
@@ -118,7 +134,7 @@ export default function Find() {
       lat: String(place[1]),
       lon: String(place[0]),
       radiusM: radius,
-      ...windowOf(day, hour, spread),
+      ...windowOf(day, hour, spread, zone),
       ...(only ? { units: only } : {}),
     });
   };
@@ -158,7 +174,7 @@ export default function Find() {
             <Empty icon="mappin.slash">Nobody came inside the ring in that window.</Empty>
           ) : (
             passed.map(({ unit, pass }) => (
-              <Passed key={unit.id} unit={unit} pass={pass} units={measurement} />
+              <Passed key={unit.id} unit={unit} pass={pass} units={measurement} zone={zone} />
             ))
           )}
         </Group>

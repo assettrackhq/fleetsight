@@ -41,6 +41,12 @@ await db.insert(vehicle).values([
     expectedProtocol: 'jt808',
   },
   {
+    id: 'veh-buffered-setback',
+    ident: 'cam-buffered-setback',
+    name: 'Buffered event setback camera',
+    expectedProtocol: 'jt808',
+  },
+  {
     id: 'veh-event-blind-setback',
     ident: 'cam-event-blind-setback',
     name: 'Blind event setback camera',
@@ -58,6 +64,12 @@ await db.insert(vehicle).values([
     name: 'Retried setback camera',
     expectedProtocol: 'jt808',
   },
+  {
+    id: 'veh-learned-retry',
+    ident: 'cam-learned-retry',
+    name: 'Retried learned camera',
+    expectedProtocol: 'jt808',
+  },
   { id: 'veh-retried', ident: 'cam-retried', name: 'Retried camera', protocol: 'jt808' },
   { id: 'veh-replaced', ident: 'cam-replaced', name: 'Replaced camera', expectedProtocol: 'jt808' },
   { id: 'veh-moved', ident: 'cam-moved', name: 'Moved camera', expectedProtocol: 'jt808' },
@@ -71,6 +83,7 @@ await db.insert(calcState).values([
   { deviceKey: 'veh-delayed', name: 'clock', state: { offsetMs: 0 } },
   { deviceKey: 'veh-retried', name: 'clock', state: { offsetMs: 0 } },
   { deviceKey: 'veh-event-setback', name: 'clock', state: { offsetMs: 2 * 3_600_000 } },
+  { deviceKey: 'veh-buffered-setback', name: 'clock', state: { offsetMs: 2 * 3_600_000 } },
   { deviceKey: 'veh-event-blind-setback', name: 'clock', state: { offsetMs: 2 * 3_600_000 } },
 ]);
 await db.insert(sdRequest).values({
@@ -305,6 +318,38 @@ it('counts a resent no-fix report once while a replacement offset is learned', a
   expect(await offsetOf('veh-setback-retry')).toBe(0);
 });
 
+it('keeps a newer learned offset when an old batch is delivered again', async () => {
+  const received = Date.parse('2026-12-06T09:00:00.000Z');
+  const hour = 3_600_000;
+  const blind = (minute: number, hours: number): IngestPosition => ({
+    ...report(
+      new Date(received + minute * 60_000 + hours * hour).toISOString(),
+      new Date(received + minute * 60_000).toISOString(),
+    ),
+    ident: 'cam-learned-retry',
+    params: { 'position.valid': false },
+  });
+  const initial = [0, 1, 2].map((minute) => blind(minute, 1));
+  const old = [10, 11, 12].map((minute) => blind(minute, 1));
+  for (const positions of [initial, old]) {
+    await toUtc({ gateway: 'gw', sentAt: positions[2]?.receivedAt ?? '', positions });
+  }
+  expect(await offsetOf('veh-learned-retry')).toBe(hour);
+
+  for (const sample of [20, 21, 22, 23].map((minute) => blind(minute, 2))) {
+    await toUtc({ gateway: 'gw', sentAt: sample.receivedAt, positions: [sample] });
+  }
+  expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
+
+  for (const replayed of [initial, old]) {
+    await toUtc({ gateway: 'gw', sentAt: replayed[2]?.receivedAt ?? '', positions: replayed });
+    expect(await offsetOf('veh-learned-retry')).toBe(2 * hour);
+  }
+  const following = blind(30, 2);
+  const out = await toUtc({ gateway: 'gw', sentAt: following.receivedAt, positions: [following] });
+  expect(out.positions?.[0]?.timestamp).toBe('2026-12-06T09:30:00.000Z');
+});
+
 it('stores an event received after a live fix sets the clock back at its real UTC time', async () => {
   const ident = 'cam-event-setback';
   const before = alarm('before', ident, '2026-10-25T13:59:55.000Z', '2026-10-25T11:59:55.000Z');
@@ -325,6 +370,26 @@ it('stores an event received after a live fix sets the clock back at its real UT
     '2026-10-25T12:00:05.000Z',
   ]);
   expect(await offsetOf('veh-event-setback')).toBe(3_600_000);
+});
+
+it('keeps a buffered event before a clock setback separate from a later event', async () => {
+  const ident = 'cam-buffered-setback';
+  const before = alarm('buffered', ident, '2026-10-25T08:00:00.000Z', '2026-10-25T12:00:05.000Z');
+  const fix = {
+    ...report('2026-10-25T13:00:00.000Z', '2026-10-25T12:00:00.000Z'),
+    ident,
+  };
+  const after = alarm('after', ident, '2026-10-25T13:00:05.000Z', '2026-10-25T12:00:05.000Z');
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: after.receivedAt,
+    positions: [fix],
+    events: [before, after],
+  });
+  expect(out.events?.map((e) => e.occurredAt)).toEqual([
+    '2026-10-25T06:00:00.000Z',
+    '2026-10-25T12:00:05.000Z',
+  ]);
 });
 
 it('stores an event received after a no-fix clock setback at its real UTC time', async () => {

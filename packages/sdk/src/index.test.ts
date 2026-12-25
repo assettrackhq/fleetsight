@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ContractError, createClient, RoutlyError } from './index.js';
+import { ContractError, createClient, type RoutlyClient, RoutlyError } from './index.js';
 
-type Call = { url: string; method: string; body: unknown };
-
-function stub(answer: unknown, status = 200) {
-  const calls: Call[] = [];
-  const fetch = (async (url: string, init?: RequestInit) => {
-    calls.push({
-      url,
-      method: init?.method ?? 'GET',
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
-    });
+function stub(answer: unknown) {
+  const calls: string[] = [];
+  const fetch = (async (url: string) => {
+    calls.push(url);
     return new Response(JSON.stringify(answer), {
-      status,
       headers: { 'content-type': 'application/json' },
     });
   }) as unknown as typeof globalThis.fetch;
@@ -25,35 +18,37 @@ describe('createClient', () => {
   it('puts the filters in the query string and leaves out what is not set', async () => {
     const { calls, client } = stub(page);
     await client.events({ review: 'new', severity: 2, q: '' });
-    expect(calls[0]?.url).toBe('https://install.example/v1/events?review=new&severity=2');
+    expect(calls).toEqual(['https://install.example/v1/events?review=new&severity=2']);
   });
 
   it('escapes an id rather than building a path out of it', async () => {
     const { calls, client } = stub({ comments: [] });
     await client.comments('ev/1');
-    expect(calls[0]?.url).toBe('https://install.example/v1/events/ev%2F1/comments');
+    expect(calls).toEqual(['https://install.example/v1/events/ev%2F1/comments']);
   });
 
-  it('turns a refusal into an error that carries the status', async () => {
-    const { client } = stub({ error: 'not allowed: card.write' }, 403);
-    const refused = client.comment('ev-1', 'hi');
-    await expect(refused).rejects.toBeInstanceOf(RoutlyError);
-    await expect(refused).rejects.toMatchObject({
-      status: 403,
-      message: 'not allowed: card.write',
-    });
-  });
-
-  it('keeps the status of a refusal whose body is not the contract error', async () => {
-    const fetch = (async () =>
-      new Response('<html>Bad gateway</html>', {
-        status: 502,
-      })) as unknown as typeof globalThis.fetch;
+  it.each([
+    [
+      'contract',
+      new Response(JSON.stringify({ error: 'not allowed: card.write' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      }),
+      (client: RoutlyClient) => client.comment('ev-1', 'hi'),
+      { status: 403, message: 'not allowed: card.write' },
+    ],
+    [
+      'non-contract',
+      new Response('<html>Bad gateway</html>', { status: 502 }),
+      (client: RoutlyClient) => client.me(),
+      { status: 502, message: 'GET /v1/auth/me failed' },
+    ],
+  ])('maps a %s refusal to RoutlyError', async (_kind, response, call, expected) => {
+    const fetch = (async () => response) as typeof globalThis.fetch;
     const client = createClient({ baseUrl: 'https://install.example', fetch });
-    await expect(client.me()).rejects.toMatchObject({
-      status: 502,
-      message: 'GET /v1/auth/me failed',
-    });
+    const refused = call(client);
+    await expect(refused).rejects.toBeInstanceOf(RoutlyError);
+    await expect(refused).rejects.toMatchObject(expected);
   });
 
   it("hands the caller's signal to fetch and stops a call that was cancelled", async () => {

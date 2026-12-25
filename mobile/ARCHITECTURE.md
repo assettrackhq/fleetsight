@@ -23,8 +23,10 @@ mobile/
       client.ts        one fetch, one error type, the install's base URL
       session.tsx      who is signed in, where the install is, and the cookie
       hooks.ts         useLoad / usePoll / useSend
+      access.ts        the server's allowed actions, malformed-answer and denial handling
     domain/            what an answer means: meta.ts (tones, labels, icons), channels.ts, find.ts
-    flows/             the multi-step jobs a screen starts: go (open a unit), review, speed, find
+    flows/             the multi-step jobs a screen starts: go (open a unit), access (action gates),
+                       review, speed, find
     config/limits.ts   every threshold, with its own FS_* name
     theme/             tokens light and dark, the basemap styles, and the hook that picks one
     ui/                the primitives and the rows built from them; menu.tsx is a Link that a
@@ -100,12 +102,20 @@ What the generator emits, and nothing else:
   are typed through. A screen that reads `/v1/vehicles` gets `Answer<'/v1/vehicles', 'get'>` and
   cannot name a shape the contract does not have.
 
-Types, plus the one string constant `TIME_ZONE_HEADER`, the name of the reader-zone header every
-call carries. The app cannot import the contract package, and writing a wire name out by hand here
-is what `AGENTS.md` forbids, so the generator reads the header's name from `openapi.json` too. There
-is no other runtime code, no validation and no fetch wrapper. The server validates its own answers
-against the contract on every test run (`routes/drift.ts`), so a second validator here would check
-the same thing twice and ship a zod runtime to a phone to do it.
+- `export type Answer<P, M>` and `export type Body<P, M>`, which is what `client.ts` and the hooks
+  are typed through. `Params`, `Query` and `Status` name the other projections. `Answer<P, M, S>`
+  narrows one answer to any status the route declares; its default remains the 200 or 201 success.
+  A screen that reads `/v1/vehicles` gets `Answer<'/v1/vehicles', 'get'>` and cannot name a shape
+  the contract does not have. `src/api/projections.test.ts` pins both success and error statuses.
+- `ROLES` and `ACTIONS`, generated from the same OpenAPI enums as the `Role` and `Action` types.
+  A permission fixture can contain every server action without maintaining a second enum list.
+
+Types, plus the `TIME_ZONE_HEADER`, role and action constants. The app cannot import the contract
+package, and writing a wire name out by hand here is what `AGENTS.md` forbids, so the generator
+reads the header's name and those enum values from `openapi.json` too. There is no validation
+library and no fetch wrapper in the generated file. The server validates its own answers against
+the contract on every test run (`routes/drift.ts`), so a second validator here would check the same
+thing twice and ship a zod runtime to a phone to do it.
 
 `npm run contract:types` writes the file and npm's `postinstall` runs it, so a fresh checkout has
 types before anything type-checks. It is not committed: it is an intermediate, like `.expo/types`,
@@ -117,10 +127,7 @@ Drift cannot survive either way: the file is rewritten from the contract on ever
 contract change that the app has not followed shows up as a type error in the screen that reads the
 route, by name, which is where it is useful.
 
-Role gating is deliberately not generated. `openapi.json` carries the action each route needs
-(`x-routly-action`, kept on `Paths` as `action`), but not the `ALLOW` table that says which role
-holds it, and hand-copying that table here is what `AGENTS.md` forbids. So the server decides: the
-app offers the write, and a 403 becomes the refusal the server wrote.
+- Action gating uses `GET /v1/users/allowed`, validated by `src/api/access.ts` against the generated values. Only membership in `allowed` grants an action: role alone never does. Loading, malformed and failed answers grant nothing, including stale data retained by `useLoad`.
 
 ### Why the generator is hand-written
 
@@ -153,7 +160,10 @@ tied to a hostname: every self-hosted install has its own.
 token name. React Native's own tokens are already hex (`src/theme/tokens.ts`), so the map reads the
 theme like everything else and there is no second colour table here: the duplication the console
 carries — oklch for CSS, hex for the layers — does not arise. `BASEMAP` in `src/theme` holds the two
-CARTO style URLs, light and dark, beside the palette they match.
+CARTO style URLs, light and dark, beside the palette they match. `src/map/style.ts` chooses those
+URLs normally; when the hosted simulator sets `EXPO_PUBLIC_HOSTED_MAP_OFFLINE`, MapLibre gets a
+local theme-coloured background instead. Real tracks, zones and fleet locations stay live without
+a third-party tile request that can cover Debug builds with its timeout error.
 
 `src/map/frame.tsx` is the one map: the view, the camera, the fit, and the button that gives the
 camera back. It fits its data once and leaves the view to whoever moves it next; `fitBounds` on this

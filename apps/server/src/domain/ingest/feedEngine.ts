@@ -1,5 +1,6 @@
 // The engine's turn after a batch's rows are stored: the live heard and placed threads, or the
 // recompute a late or swept batch asks for.
+import type { IngestPosition } from '@routly/contract';
 import {
   decideFeed,
   feed,
@@ -9,6 +10,8 @@ import {
   type Pending,
   pendingReplays,
   requestReplay,
+  spanKey,
+  spans,
   sweptAlertEnds,
   TRIP_DEFAULTS,
   type TripSettings,
@@ -25,6 +28,7 @@ import { decisionInputs } from './decisionInputs.js';
 import { engineInputs } from './engineInputs.js';
 import type { Ingested } from './ingest.js';
 import { keepReadings } from './keptReadings.js';
+import { carriesHeld } from './sensorReadings.js';
 
 /// Pays the recomputes a lost feed still owes, each thread from the first message of its own that
 /// batch added.
@@ -36,13 +40,32 @@ export async function replayOwed(owed: Pick<Ingested['owed'], 'replays'>): Promi
   }
 }
 
+/// A late alarm behind the live memory changes what it holds, so drop the memory for the next span.
+/// Called before the rows commit: a turn that fails after that is paid by a retry, which no longer
+/// knows what was new. A memory dropped for a write that did not land only costs a look back.
+export function forgetLateHeld(
+  added: IngestPosition[],
+  vehicleIdByIdent: Map<string, string>,
+): string[] {
+  const forgotten: string[] = [];
+  for (const p of added) {
+    const id = vehicleIdByIdent.get(p.ident);
+    const key = id && spanKey(id, 'live');
+    const kept = key && spans.get(key);
+    if (!kept || Date.parse(p.timestamp) > kept.after.getTime() || !carriesHeld(p.params)) continue;
+    spans.delete(key);
+    forgotten.push(key);
+  }
+  return forgotten;
+}
+
 /**
  * Hands the fixes the batch added to the interval engine, which reads the rows `apply` has already
  * committed. It runs after that transaction, so an engine that fails leaves the stored fixes in place.
  * A redelivered fix is not among them, so the engine never counts the same road twice.
  */
 export async function feedEngine(
-  { vehicleIdByIdent, written, owed, covering, floor }: Ingested,
+  { vehicleIdByIdent, written, owed, covering, floor, forgotten }: Ingested,
   seq: number | undefined,
   run: RunSettings,
   sensors: SensorDefs,
@@ -233,6 +256,9 @@ export async function feedEngine(
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
     failed('engine failed', err);
     await replayOwed(owed);
+  } finally {
+    /// The late span engineInputs just read must not become the live memory either.
+    for (const key of forgotten) spans.delete(key);
   }
   return sensed;
 }

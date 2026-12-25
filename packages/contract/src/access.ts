@@ -3,6 +3,7 @@ import { appearance } from './appearance.js';
 import { measurement } from './measurement.js';
 import { notifying } from './notifying.js';
 import { ACTIONS, PASSWORD_MIN, ROLES } from './plain/access.js';
+import { zoneNamed } from './plain/day.js';
 import { answer, apiError, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -62,9 +63,13 @@ export const me = answer({
   readerTimezone: z
     .string()
     .describe(
-      "The IANA zone this person's days are read in: the organization's, else the one the request names, else UTC.",
+      "The IANA zone this person's days are read in: their own, the organization's, else the one the request names, else UTC.",
     ),
   organizationTimezone: z.string().nullable().describe('Null while the organization has set none.'),
+  timezone: z
+    .string()
+    .nullable()
+    .describe("This person's saved IANA zone, or null while their zone is inherited."),
   limits: installLimits,
   actingFor: actingFor.optional(),
 }).meta({ id: 'Me' });
@@ -166,6 +171,16 @@ export type EmailChange = z.infer<typeof emailChange>;
 export const emailConfirmBody = z.object({ token: z.string() }).meta({ id: 'EmailConfirmBody' });
 export type EmailConfirmBody = z.infer<typeof emailConfirmBody>;
 
+export const personalTimezone = z
+  .strictObject({
+    timezone: z
+      .string()
+      .nullable()
+      .optional()
+      .refine((zone) => zone == null || zoneNamed(zone) !== null),
+  })
+  .meta({ id: 'PersonalTimezone' });
+
 export const AUTH_ROUTES: Route[] = [
   {
     method: 'post',
@@ -265,6 +280,14 @@ export const AUTH_ROUTES: Route[] = [
     summary: 'Keep the units you read speeds, distances, volumes and temperatures in.',
     action: null,
     body: measurement,
+    answers: { 200: okAnswer, 400: apiError, 401: apiError, 413: apiError },
+  },
+  {
+    method: 'put',
+    path: '/v1/auth/timezone',
+    summary: 'Keep your own IANA time zone, or null to inherit one.',
+    action: null,
+    body: personalTimezone,
     answers: { 200: okAnswer, 400: apiError, 401: apiError, 413: apiError },
   },
   {

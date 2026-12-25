@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const KEY = 'tachosync-key-for-the-test';
@@ -118,6 +118,7 @@ const person = (id: string, role: User['role']): User => ({
   signInVersion: 1,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: null,
   createdAt: new Date(0),
   lastSeenAt: null,
@@ -146,10 +147,27 @@ type State = {
   company: { id: string; name: string } | null;
   canStore: boolean;
   checkpoint: string | null;
+  lastRunAt: string | null;
   lastError: string | null;
   imported: number;
 };
 const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+
+/// The route answers when the run starts; the result lands on the state when the pass ends.
+async function runSync(): Promise<State> {
+  const before = await json<State>(call('GET', '/v1/tacho/sync'));
+  const res = await call('POST', '/v1/tacho/sync/run');
+  expect(res.status).toBe(200);
+  let finished: State = before;
+  await vi.waitFor(
+    async () => {
+      finished = await json<State>(call('GET', '/v1/tacho/sync'));
+      expect(finished.lastRunAt).not.toBe(before.lastRunAt);
+    },
+    { timeout: 5_000, interval: 10 },
+  );
+  return finished;
+}
 
 it('lists the companies a key reaches and refuses a key TachoSync refuses', async () => {
   const bad = await call('POST', '/v1/tacho/sync/companies', asOwner, { apiKey: 'wrong' });
@@ -184,7 +202,7 @@ it('lets only an owner link TachoSync, and an operator read that it is linked', 
 
 it('imports the linked company page by page, retries a busy answer and holds a cut download', async () => {
   const before = Date.now();
-  const first = await json<State>(call('POST', '/v1/tacho/sync/run'));
+  const first = await runSync();
   const driverAsk = asked.find((u) => u.pathname === '/v1/DriverFiles');
   expect(driverAsk?.searchParams.get('CompanyId')).toBe(ROOT);
   expect(Date.parse(driverAsk?.searchParams.get('From') ?? '')).toBeLessThan(
@@ -192,20 +210,22 @@ it('imports the linked company page by page, retries a busy answer and holds a c
   );
   expect(downloads.dChild).toBeUndefined();
   expect(downloads.v1).toBe(2);
+  expect(first.lastRunAt).not.toBeNull();
   expect(first.imported).toBe(3);
   expect(first.lastError).toMatch(/vCut\.ddd/);
   expect(first.checkpoint).toBeNull();
   cutting = false;
 
-  const second = await json<State>(call('POST', '/v1/tacho/sync/run'));
+  const second = await runSync();
   expect(second).toMatchObject({ imported: 4, lastError: null });
+  expect(second.lastRunAt).not.toBeNull();
   expect(second.checkpoint).not.toBeNull();
   expect(downloads).toMatchObject({ d1: 1, d2: 1, v1: 2 });
   const files = await db.select({ source: tachoFile.source }).from(tachoFile);
   expect(files.filter((f) => f.source === 'tachosync')).toHaveLength(4);
 
   asked.length = 0;
-  await call('POST', '/v1/tacho/sync/run');
+  await runSync();
   const from = Date.parse(
     asked.find((u) => u.pathname === '/v1/DriverFiles')?.searchParams.get('From') ?? '',
   );

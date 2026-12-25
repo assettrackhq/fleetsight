@@ -46,6 +46,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     note: m.settings_nav_trash_note(),
     group: GROUP_ORGANIZATION,
   },
+  {
+    to: '/settings/time-alerts',
+    label: m.timealerts_nav_title(),
+    note: m.timealerts_nav_note(),
+    may: 'alerts.read',
+    group: GROUP_ORGANIZATION,
+  },
   ...FLEET_PAGES.map((p) => ({
     to: `/settings/${p.path}`,
     label: p.label,
@@ -67,10 +74,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     group: GROUP_TEMPLATES,
   },
   {
-    to: '/settings/commands',
+    to: '/settings/templates/commands',
     label: m.settings_nav_commands(),
     group: GROUP_TEMPLATES,
-    disabled: true,
   },
 ];
 

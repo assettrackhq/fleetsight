@@ -3,9 +3,12 @@
 import type { SensorDef } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 import { type EvalState, evaluateFrom, historyStart, readingOf } from '../sensors/index.js';
-import { inGroups, inputsFor, readRows, type Walk } from './lookBack.js';
+import type { MomentBound } from './along.js';
+import { momentCursor } from './along.js';
+import { inGroups, inputsFor, type Walk } from './lookBack.js';
+import { forwardMoments } from './momentPages.js';
 
-type Run = { w: Walk; state: EvalState; after: Date | null };
+type Run = { w: Walk; state: EvalState; after: MomentBound | null };
 
 /**
  * From the oldest page a sensor blocked in, its memory seeded by the walk, when every need was a
@@ -50,18 +53,24 @@ async function replay(runs: Run[], near: boolean): Promise<Walk[]> {
   const newest = new Map<Walk, Map<SensorDef, { v: number | string; at: Date } | 'undecided'>>();
   let going = runs;
   while (going.length > 0) {
-    const pages = await readRows(
-      going.map((g) => ({ ident: g.w.ident, bound: g.after })),
+    const pages = await forwardMoments(
+      going.map((g) => ({ ident: g.w.ident, before: g.after, captured: g.w.captured })),
       size,
-      true,
     );
     const rows = going.map((g) => pages.get(g.w.ident) ?? []);
     const inputs = await inputsFor(
-      going.map((g, i) => ({ ident: g.w.ident, set: g.w.set, rows: rows[i] ?? [] })),
+      going.map((g, i) => ({
+        ident: g.w.ident,
+        set: g.w.set,
+        rows: rows[i] ?? [],
+        captured: g.w.captured,
+        merged: g.w.captured,
+      })),
     );
     going = going.filter((g, i) => {
       const page = inputs[i] ?? [];
       const { values, undecided } = evaluateFrom(g.w.set, page, g.state);
+      const last = page.at(-1);
       const outcome = newest.get(g.w) ?? new Map();
       newest.set(g.w, outcome);
       for (const d of g.w.blocked)
@@ -73,7 +82,7 @@ async function replay(runs: Run[], near: boolean): Promise<Walk[]> {
           else continue;
           break;
         }
-      g.after = page.at(-1)?.at ?? g.after;
+      g.after = last ? momentCursor(last.origin) : g.after;
       return page.length === size;
     });
   }

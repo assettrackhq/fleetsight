@@ -6,6 +6,7 @@
 // gets no clip. Event moments have other writers besides ingest, so their callers say which check
 // applies.
 import { and, gte, inArray, lte, sql } from 'drizzle-orm';
+import { type SweepRun, sweepRunStart } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import type { AlertRow } from '../../db/schema.js';
@@ -44,20 +45,48 @@ export async function freshLate(
 }
 
 /// Which ends a sweep closed may have been held behind a recompute: an end whose unit had a pending
-/// recompute asked no later than the end's closed moment and whose episode has a fired start with
-/// no end firing (any status) of the same alert, unit and zone written at or after that start. An
-/// end whose recompute was asked after its moment, or a legacy row without an ask time, is not held
-/// back. One bounded read covers both edges, from the earliest beginning to now; the end being
-/// written in this batch is not in the table yet and does not disqualify its own start.
+/// recompute asked no later than the first successful sweep that would have closed it, and whose
+/// episode has a fired start with no end firing (any status) of the same alert, unit and zone written
+/// at or after that start. The cadence runs back from the last successful sweep, but never before
+/// `since`, the first sweep of the current uninterrupted run: a failed or missed sweep cannot make a
+/// closing sweep that never ran. A waiting full recompute also carries the last run before a missed
+/// sweep reset the current one, for reconstructed closes no later than that run's last sweep; the
+/// current run covers later closes. An end whose recompute was asked after the first actual closing
+/// sweep, or a legacy row without an ask time, is not held back. `sweep`, when given, is the current
+/// sweep's evidence before runSweeps persists it. One bounded read covers both edges, from the
+/// earliest beginning to now; the end being written in this batch is not in the table yet and does
+/// not disqualify its own start.
+export type SweepEvidence = { since: Date; runs?: ReadonlyMap<string, SweepRun> };
 export async function waitedSweeps(
   ends: Firing[],
   now: Date,
   askedAt: Map<string, Date>,
   baseAt: (f: Firing) => number,
+  lastSweep: number,
+  sweep?: SweepEvidence,
 ): Promise<Set<Firing>> {
+  if (ends.length === 0) return new Set();
+  const every = limits.units.sweepEvery;
+  const since = sweep?.since.getTime() ?? (await sweepRunStart(new Date(lastSweep))).getTime();
+  const closingSweep = (base: number) =>
+    Math.max(since, lastSweep - Math.floor((lastSweep - base) / every) * every);
+  const closeOf = (f: Firing) => {
+    const base = baseAt(f);
+    let close = closingSweep(base);
+    const prior = sweep?.runs?.get(f.t.vehicleId);
+    if (!prior) return close;
+    const at = Date.parse(prior.at);
+    const runSince = Date.parse(prior.since);
+    if (Number.isNaN(at) || Number.isNaN(runSince) || base > at) return close;
+    const earlier = Math.max(runSince, at - Math.floor((at - base) / every) * every);
+    if (earlier <= at) close = Math.min(close, earlier);
+    return close;
+  };
   const candidates = ends.filter((f) => {
     const asked = askedAt.get(f.t.vehicleId);
-    return asked !== undefined && asked.getTime() <= baseAt(f);
+    const base = baseAt(f);
+    const close = closeOf(f);
+    return asked !== undefined && close - base <= limits.firings.latest && asked.getTime() <= close;
   });
   if (candidates.length === 0) return new Set();
   const from = new Date(

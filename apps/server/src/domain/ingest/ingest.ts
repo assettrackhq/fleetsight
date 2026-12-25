@@ -24,7 +24,7 @@ import { failedOnCamera, finishPull } from '../media/index.js';
 import { type SensorDefs, sensorsOf } from '../sensors/index.js';
 import { organizationIsLive, type RunSettings, readRunSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
-import { feedEngine, replayOwed } from './feedEngine.js';
+import { feedEngine, forgetLateHeld, replayOwed } from './feedEngine.js';
 import { writeHealth, writeUsage } from './health.js';
 import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
@@ -73,6 +73,8 @@ export type Ingested = Applied & {
   covering: Map<string, AlertRow[]>;
   /// The oldest moment the install still keeps messages for, or null when it keeps all.
   floor: Date | null;
+  /// The live span memories a late alarm of this batch dropped.
+  forgotten: string[];
 };
 
 function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
@@ -130,6 +132,7 @@ export async function apply(
       owed: none,
       covering: new Map(),
       floor: null,
+      forgotten: [],
     };
 
   const known = new Map<string, string>();
@@ -148,7 +151,7 @@ export async function apply(
   const now = new Date();
   const floor = retentionDays >= 1 ? new Date(now.getTime() - retentionDays * DAY_MS) : null;
 
-  const { written, alarms, clips, owed, covering } = await db.transaction(async (tx) => {
+  const { written, alarms, clips, owed, covering, forgotten } = await db.transaction(async (tx) => {
     const written = await writePositions(tx, batch.positions ?? [], floor);
     const newest = Date.now() + limits.units.fixAhead;
     const heardPositions = written.added.filter((p) => {
@@ -219,7 +222,8 @@ export async function apply(
       learned,
     };
     if (seq !== undefined) await tx.update(batchQueue).set({ owed }).where(eq(batchQueue.seq, seq));
-    return { written, alarms, clips, owed, covering };
+    const forgotten = forgetLateHeld(written.added, known);
+    return { written, alarms, clips, owed, covering, forgotten };
   });
   // The key is the gateway's word for which file to delete, and a batch that named a clip someone
   // keeps would otherwise take that clip's file with it: a key any row still points at stays.
@@ -250,6 +254,7 @@ export async function apply(
     owed,
     covering,
     floor,
+    forgotten,
   };
 }
 

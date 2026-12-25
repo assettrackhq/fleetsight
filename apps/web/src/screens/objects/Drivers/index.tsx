@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { can } from '@/access';
-import { type DriverList, type DriverRow, useLoad } from '@/api';
+import { type DriverGroup, type DriverList, type DriverRow, useLoad } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
 import { UserRound } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
@@ -14,6 +14,7 @@ import { Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { type Column, DataTable } from '@/components/ui/table';
+import { useDriverGroups } from '@/domain/driverGroups';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
@@ -28,13 +29,19 @@ export function DriversPage() {
   const { params, set, page, setPage } = useUrlFilters();
   const q = params.get('q') ?? '';
   const status = params.get('status') ?? '';
+  const groupId = params.get('group') ?? '';
   const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
   if (q) query.set('q', q);
   if (status) query.set('status', status);
+  if (groupId) query.set('groupId', groupId);
+  const { groups, error: groupsError } = useDriverGroups();
   const { data, error: failed, reload } = useLoad<DriverList>(`/drivers?${query}`);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const rows: Line[] | undefined = data?.drivers.map((row) => ({ ...row, id: row.driver.id }));
+  const picked = groups?.find((one) => one.id === groupId) ?? null;
+  const groupName = (one: DriverGroup) =>
+    one.deletedAt ? m.driverGroups_text_deleted_membership({ name: one.name }) : one.name;
 
   const columns: Column<Line>[] = [
     {
@@ -61,6 +68,20 @@ export function DriversPage() {
       cell: ({ driver }) => <DriverStatus driver={driver} />,
     },
     {
+      key: 'groups',
+      header: m.driverGroups_tab_groups(),
+      hide: 'md',
+      cell: ({ groups: memberships }) => (
+        <span className="text-muted-foreground">
+          {memberships
+            .map((one) =>
+              one.deletedAt ? m.driverGroups_text_deleted_membership({ name: one.name }) : one.name,
+            )
+            .join(', ') || m.common_badge_none()}
+        </span>
+      ),
+    },
+    {
       key: 'unit',
       header: m.objects_table_current_unit(),
       hide: 'md',
@@ -70,7 +91,7 @@ export function DriversPage() {
 
   return (
     <>
-      <Problem error={failed} />
+      <Problem error={failed ?? groupsError} />
       <SplitView
         editor
         aside={
@@ -86,11 +107,22 @@ export function DriversPage() {
         }
       >
         <div className="grid gap-3">
-          <div className="flex items-start gap-2">
+          <div className="flex flex-wrap items-start gap-2">
             <div className="min-w-0 flex-1">
               <FindBar
                 placeholder={m.objects_field_search_drivers()}
-                chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
+                chips={[
+                  ...(q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []),
+                  ...(groupId
+                    ? [
+                        {
+                          key: 'group',
+                          label: picked ? groupName(picked) : m.driverGroups_text_unknown_group(),
+                          onRemove: () => set('group', null),
+                        },
+                      ]
+                    : []),
+                ]}
                 picks={[]}
                 onText={(text) => set('q', text)}
                 {...(mayWrite
@@ -104,6 +136,24 @@ export function DriversPage() {
               />
             </div>
             <Select
+              value={groupId}
+              aria-label={m.driverGroups_field_group()}
+              onChange={(e) => set('group', e.currentTarget.value || null)}
+              className="w-full sm:w-auto"
+            >
+              <option value="">{m.driverGroups_select_all()}</option>
+              {groups
+                ?.filter((one) => !one.deletedAt || one.id === groupId)
+                .map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {groupName(one)}
+                  </option>
+                ))}
+              {groupId && groups && !picked ? (
+                <option value={groupId}>{m.driverGroups_text_unknown_group()}</option>
+              ) : null}
+            </Select>
+            <Select
               value={status}
               aria-label={m.common_term_status()}
               onChange={(e) => set('status', e.currentTarget.value || null)}
@@ -114,6 +164,11 @@ export function DriversPage() {
               <option value="left">{m.objects_badge_driver_left()}</option>
             </Select>
           </div>
+          {picked?.deletedAt ? (
+            <p role="status" className="text-body text-warning">
+              {m.driverGroups_error_deleted_filter()}
+            </p>
+          ) : null}
           <Card className="overflow-hidden p-0">
             <DataTable
               rows={rows}
@@ -125,7 +180,9 @@ export function DriversPage() {
                 <EmptyState
                   icon={<UserRound />}
                   title={
-                    q || status ? m.common_empty_nothing_matches() : m.objects_empty_no_drivers()
+                    q || status || groupId
+                      ? m.common_empty_nothing_matches()
+                      : m.objects_empty_no_drivers()
                   }
                 />
               }

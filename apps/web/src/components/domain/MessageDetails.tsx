@@ -51,6 +51,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   const alarms = hasAlarms(unit.protocol ?? unit.expectedProtocol) && msg.alarms.length > 0;
   const late = delay(msg);
   const valid = msg.params['position.valid'] === true;
+  const gps = valid ? msg.position : null;
   // Ignition and Mileage go by type, as a template's ids need not be the seeded ones; Signal is a
   // custom sensor, found by its seeded id, its template entry's id or its name.
   const typed = (type: string) => {
@@ -75,30 +76,22 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
         />
         <Fact
           label={m.common_term_coordinates()}
-          value={
-            valid ? coords(msg.position.latitude, msg.position.longitude) : m.parts_text_no_fix()
-          }
+          value={gps ? coords(gps.latitude, gps.longitude) : m.parts_text_no_fix()}
         />
         <Fact label={m.common_term_address()} value={msg.address ?? '—'} />
       </dl>
       <PaneSection title={m.common_term_sensors()}>
         <dl className="tabular-nums divide-y divide-border text-body">
-          <Fact label={m.common_term_speed()} value={valid ? speed(msg.position.speed) : '—'} />
-          <Fact
-            label={m.common_term_heading()}
-            value={valid ? `${msg.position.direction}°` : '—'}
-          />
-          <Fact
-            label={m.common_term_altitude()}
-            value={valid ? `${msg.position.altitude} m` : '—'}
-          />
+          <Fact label={m.common_term_speed()} value={gps ? speed(gps.speed) : '—'} />
+          <Fact label={m.common_term_heading()} value={gps ? `${gps.direction}°` : '—'} />
+          <Fact label={m.common_term_altitude()} value={gps ? `${gps.altitude} m` : '—'} />
           <Fact
             label={m.common_term_ignition()}
             value={
               ignition === undefined ? '—' : ignition ? m.common_badge_on() : m.common_badge_off()
             }
           />
-          <Fact label={m.common_term_satellites()} value={String(msg.position.satellites ?? '—')} />
+          <Fact label={m.common_term_satellites()} value={String(gps?.satellites ?? '—')} />
           <Fact label={m.common_term_signal()} value={String(signal ?? '—')} />
           <Fact
             label={m.common_term_odometer()}

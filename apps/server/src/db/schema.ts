@@ -4,6 +4,7 @@
 export * from './schema/access.js';
 export * from './schema/alerts.js';
 export * from './schema/commands.js';
+export * from './schema/commandTemplates.js';
 export * from './schema/drivers.js';
 export * from './schema/events.js';
 export * from './schema/fleet.js';
@@ -14,4 +15,5 @@ export * from './schema/sensors.js';
 export * from './schema/sensorTemplates.js';
 export * from './schema/shared.js';
 export * from './schema/tacho.js';
+export * from './schema/time-alerts.js';
 export * from './schema/zones.js';

@@ -6,6 +6,7 @@ import { FlatList, RefreshControl, View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import type { DriverRow } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
+import { RequireAction } from '@/flows/access';
 import { go } from '@/flows/go';
 import { useDebounced } from '@/lib/debounced';
 import { usePaged, usePaging } from '@/lib/pages';
@@ -33,7 +34,7 @@ function DriverItem({ row }: { row: DriverRow }) {
   );
 }
 
-export default function Drivers() {
+function DriverList() {
   const { c } = useTheme();
   const [needle, setNeedle] = useState('');
   const q = useDebounced(needle, LIMITS.searchPauseMs).trim() || undefined;
@@ -54,7 +55,7 @@ export default function Drivers() {
         options={{
           title: 'Drivers',
           headerRight: () => (
-            <Tap onPress={go('/tacho')} label="Tachograph downloads">
+            <Tap onPress={go('/more/tacho')} label="Tachograph downloads">
               <Icon name="calendar.badge.clock" size={22} tone="accent" />
             </Tap>
           ),
@@ -102,5 +103,13 @@ export default function Drivers() {
         />
       )}
     </View>
+  );
+}
+
+export default function Drivers() {
+  return (
+    <RequireAction action="drivers.read">
+      <DriverList />
+    </RequireAction>
   );
 }

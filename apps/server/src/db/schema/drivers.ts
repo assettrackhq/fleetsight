@@ -1,6 +1,6 @@
 import { ASSIGNMENT_SOURCES, DRIVER_IDENT_KINDS, DRIVER_STATUS } from '@routly/contract';
 import { sql } from 'drizzle-orm';
-import { date, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { date, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { vehicle } from './fleet.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
 
@@ -23,6 +23,46 @@ export const driver = pgTable(
 );
 
 export type DriverRow = Row<typeof driver>;
+
+/// A flat saved set of drivers. Deleted names do not block a new group; restoration checks that a
+/// live group has not claimed the old name while this one was deleted.
+export const driverGroup = pgTable(
+  'driver_group',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    revision: integer('revision').notNull().default(1),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    deletedAt: stamp('deleted_at'),
+  },
+  (t) => [
+    uniqueIndex('driver_group_live_name')
+      .on(t.orgId, sql`lower(${t.name})`)
+      .where(sql`${t.deletedAt} is null`),
+    byOrg('driver_group', t),
+  ],
+);
+
+/// Links survive both group deletion and personal-data erasure. Current reads join `driver` and
+/// count only active, non-erased rows; restoring a group therefore never rebuilds a membership set.
+export const driverGroupMember = pgTable(
+  'driver_group_member',
+  {
+    orgId: orgId(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => driverGroup.id, { onDelete: 'cascade' }),
+    driverId: text('driver_id')
+      .notNull()
+      .references(() => driver.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.driverId] }),
+    index('driver_group_member_driver').on(t.driverId),
+    byOrg('driver_group_member', t),
+  ],
+);
 
 /// One way a driver is recognised. Only one current ident may hold a value, so a key handed to
 /// another driver ends here first; an ended one keeps its span so the history it explains resolves.

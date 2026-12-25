@@ -29,6 +29,7 @@ const owner: Me = {
   notifying: null,
   readerTimezone: me.readerTimezone,
   organizationTimezone: me.organizationTimezone,
+  timezone: null,
   limits: me.limits,
 };
 const viewer: Me = { ...owner, id: 'p2', role: 'viewer' };
@@ -98,13 +99,14 @@ describe('SETTINGS_SECTIONS', () => {
       'Users',
       'Access',
       'Trash',
+      'Clock alerts',
     ]);
     expect(rows.filter((r) => r.group === 'Templates').map((r) => r.label)).toEqual([
       'Sensors',
       'Alerts',
       'Commands',
     ]);
-    expect(SETTINGS_SECTIONS.filter((s) => s.disabled).map((s) => s.label)).toEqual(['Commands']);
+    expect(SETTINGS_SECTIONS.filter((s) => s.disabled)).toEqual([]);
   });
 
   it('gates Access and Alerts as their pages were gated', () => {
@@ -119,6 +121,7 @@ describe('SETTINGS_SECTIONS', () => {
     expect(settingsSectionsFor(viewer).map((s) => s.label)).toContain('Alerts');
     expect(settingsSectionsFor(owner, '  ACCESS ').map((s) => s.label)).toEqual(['Access']);
     expect(settingsSectionsFor(owner, 'mail')).toEqual([]);
+    expect(settingsSectionsFor(owner, 'clock').map((s) => s.label)).toEqual(['Clock alerts']);
     expect(settingsSectionsFor(owner, 'nowhere')).toEqual([]);
   });
 
@@ -134,6 +137,7 @@ describe('SETTINGS_SECTIONS', () => {
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -143,10 +147,11 @@ describe('SETTINGS_SECTIONS', () => {
     expect(middle.map((r) => r.section.label)).toEqual([
       'Account',
       'Notifications',
+      'Clock alerts',
       'Sensors',
       'Commands',
     ]);
-    expect(middle.map((r) => r.divider)).toEqual([false, false, true, false]);
+    expect(middle.map((r) => r.divider)).toEqual([false, false, true, true, false]);
 
     const one = settingsListFor(owner, 'access');
     expect(one.map((r) => r.section.label)).toEqual(['Access']);
@@ -173,7 +178,14 @@ describe('SETTINGS_SECTIONS', () => {
     const organization = nav.SETTINGS_SECTIONS.filter((s) => s.group === billing?.group).map(
       (s) => s.label,
     );
-    expect(organization).toEqual(['General', 'Users', 'Access', 'Trash', 'Billing']);
+    expect(organization).toEqual([
+      'General',
+      'Users',
+      'Access',
+      'Trash',
+      'Clock alerts',
+      'Billing',
+    ]);
     vi.doUnmock('@/app/extensions');
   });
 });
@@ -265,8 +277,8 @@ describe('screenName', () => {
     expect(screenName('/log/video-requests')).toBe('Video requests');
   });
 
-  it('names a disabled or unknown settings address as Account', () => {
-    expect(screenName('/settings/commands')).toBe('Account');
+  it('names an unknown settings address as Account', () => {
+    expect(screenName('/settings/templates/commands')).toBe('Commands');
     expect(screenName('/settings/nowhere')).toBe('Account');
   });
 

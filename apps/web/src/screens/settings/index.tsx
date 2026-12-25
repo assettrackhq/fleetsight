@@ -9,6 +9,7 @@ import { FLEET_PAGES } from '@/app/extensions';
 import { useMove } from '@/components/nav';
 import { usePhone } from '@/lib/usePhone';
 import { AlertsSettings } from './Alerts';
+import { CommandTemplatesSettings } from './CommandTemplates';
 import { General } from './General.tsx';
 import { KeysSettings } from './Keys';
 import { PeopleSettings } from './People';
@@ -21,6 +22,7 @@ import {
   MeasurementSection,
   NotificationsSection,
 } from './sections';
+import { TimeAlertsSettings } from './TimeAlerts';
 import { TrashSettings } from './Trash';
 
 const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ ...p, Screen: lazy(p.screen) }));
@@ -62,6 +64,9 @@ export function SettingsRoutes({
         <Route path="trash" element={<TrashSettings />} />
         <Route path="templates/sensors/*" element={<SensorTemplatesSettings />} />
         <Route path="templates/alerts/*" element={<AlertsSettings />} />
+        <Route path="templates/commands/*" element={<CommandTemplatesSettings />} />
+        <Route path="time-alerts/*" element={<TimeAlertsSettings />} />
+
         {FLEET_SCREENS.map(({ path, Screen }) => (
           <Route
             key={path}

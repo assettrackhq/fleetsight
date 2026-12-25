@@ -47,6 +47,7 @@ const person = (id: string, role: User['role']): User => ({
   signInVersion: 1,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: null,
   createdAt: new Date(0),
   lastSeenAt: null,
@@ -104,7 +105,7 @@ it('lists the seeded EH26 template and refuses every write to a viewer', async (
   const { templates } = await json<SensorTemplates>('GET', '/v1/sensor-templates');
   expect(templates.map((t) => [t.id, t.name, t.entries.length, t.units])).toEqual([
     ['eh26', 'JT/T 808 EH26', 4, 0],
-    ['n9m', 'Streamax N9M', 3, 0],
+    ['n9m', 'Streamax N9M', 12, 0],
     ['fmb130', 'Teltonika FMB130', 7, 0],
     ['fmb920', 'Teltonika FMB920', 5, 0],
     ['fmc130', 'Teltonika FMC130', 7, 0],
@@ -246,6 +247,48 @@ it('applies EH26, removing only the own sensors that clash, and refuses to delet
     'Satellites',
     'Speed',
   ]);
+});
+
+it("keeps a unit's own Storage sensor when it is put on the N9M template", async () => {
+  const card = { name: 'Card', type: 'storage', formula: 'jt808.0x17 != 0' };
+  const cardOf = async (u: string) =>
+    (await config(u)).sensors.filter((s) => s.type === 'storage' || s.name === 'Storage');
+  await unit('own-card');
+  await unit('no-card');
+  const own = await json<{ id: string }>('POST', '/v1/vehicles/own-card/sensors/config', card, 201);
+  await group('cards', ['own-card', 'no-card']);
+  const told = await json<{ removed: { name: string; units: number }[] }>(
+    'GET',
+    '/v1/sensor-templates/n9m/apply?groupId=cards',
+  );
+  expect(told.removed.map((r) => r.name)).toEqual(['Ignition', 'Signal']);
+  expect((await applyGroup('n9m', 'cards')).status).toBe(200);
+  expect(await cardOf('own-card')).toMatchObject([
+    { id: own.id, name: 'Card', formula: card.formula, template: null },
+  ]);
+  expect(await cardOf('no-card')).toMatchObject([{ id: 't.storage.1', name: 'Storage' }]);
+  expect(await names('own-card')).toContain('Video loss');
+
+  // An edit of the template's entry passes the unit by, and applying again keeps the sensor.
+  await json('PATCH', '/v1/sensor-templates/n9m/entries/storage', { name: 'Card' });
+  await json('PATCH', '/v1/sensor-templates/n9m/entries/storage', { name: 'Storage' });
+  expect((await follow('own-card', 'n9m')).status).toBe(200);
+  expect(await cardOf('own-card')).toMatchObject([{ id: own.id }]);
+
+  // Another template still takes its place.
+  expect((await follow('own-card', 'eh26')).status).toBe(200);
+  expect(await cardOf('own-card')).toMatchObject([{ id: 't.storage.1' }]);
+});
+
+it('replaces an own Storage sensor that has the name of another N9M entry', async () => {
+  await unit('named-card');
+  await json('DELETE', '/v1/vehicles/named-card/sensors/config/signal');
+  const card = { name: 'signal', type: 'storage', formula: 'jt808.0x17 != 0' };
+  await json('POST', '/v1/vehicles/named-card/sensors/config', card, 201);
+  expect((await follow('named-card', 'n9m')).status).toBe(200);
+  const after = (await config('named-card')).sensors;
+  expect(after.filter((s) => s.name.toLowerCase() === 'signal')).toHaveLength(1);
+  expect(after.find((s) => s.type === 'storage')?.id).toBe('t.storage.1');
 });
 
 it('refuses a template edit that would break one of fifty units, and writes nothing', async () => {

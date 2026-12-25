@@ -2,6 +2,7 @@
 // reading vanish: a sensor the unit stops following becomes its own, with the same name and fields.
 
 import {
+  entriesLeftOut,
   type SensorDef,
   type SensorType,
   SINGLE_TYPES,
@@ -69,7 +70,8 @@ async function followOne(
 
   const { copies, to } = copied(locked.fromTemplate);
   let own = repointed([...copies, ...locked.rows.map(defOf)], to);
-  const incoming = target ? templateSensors(target, { detached: [] }) : [];
+  const detached = target ? entriesLeftOut(target, locked.rows.map(defOf)) : [];
+  const incoming = target ? templateSensors(target, { detached }) : [];
   const partner = partnerIn(incoming);
   const removed = own.filter((o) => partner(o));
   const instead = new Map(removed.map((o) => [o.id, partner(o)?.id as string]));
@@ -89,7 +91,7 @@ async function followOne(
   await rewrite(tx, vehicleId, own);
   await tx
     .update(vehicle)
-    .set({ sensorTemplateId: target?.id ?? null, sensorDetached: [] })
+    .set({ sensorTemplateId: target?.id ?? null, sensorDetached: detached })
     .where(eq(vehicle.id, vehicleId));
   changes.push({
     vehicleId,
@@ -141,9 +143,9 @@ async function followUnits(
 /**
  * Puts the unit on the template, or with null takes it off. Leaving makes every template sensor the
  * unit's own first; applying then removes the own sensors, system ones aside, that clash with the
- * template's by name or by a single type, and a validator that read one of them reads the template
- * sensor that took its place. Null when there is no such unit; `NO_TEMPLATE` when there is no such
- * template.
+ * template's by name or by a single type, save the one `entriesLeftOut` keeps, and a validator that
+ * read one of them reads the template sensor that took its place. Null when there is no such unit;
+ * `NO_TEMPLATE` when there is no such template.
  */
 export async function followTemplate(
   vehicleId: string,
@@ -168,15 +170,22 @@ export async function templateGroupLoss(
   if (!group) return NO_GROUP;
   const target = await db.transaction((tx) => loadTemplate(tx, templateId, 'share'));
   if (!target) return NO_TEMPLATE;
-  const partner = partnerIn(templateSensors(target, { detached: [] }));
   const own = await db
     .select()
     .from(sensor)
     .where(and(inArray(sensor.vehicleId, group.unitIds), ne(sensor.type, 'system')))
     .orderBy(asc(sensor.position), asc(sensor.name));
+  const defs = new Map<string, SensorDef[]>();
+  for (const row of own) defs.set(row.vehicleId, [...(defs.get(row.vehicleId) ?? []), defOf(row)]);
+  const partners = new Map(
+    [...defs].map(([id, unit]) => [
+      id,
+      partnerIn(templateSensors(target, { detached: entriesLeftOut(target, unit) })),
+    ]),
+  );
   const units = new Map<string, Set<string>>();
   for (const row of own) {
-    if (!partner(defOf(row))) continue;
+    if (!partners.get(row.vehicleId)?.(defOf(row))) continue;
     units.set(row.name, (units.get(row.name) ?? new Set()).add(row.vehicleId));
   }
   return { removed: [...units].map(([name, on]) => ({ name, units: on.size })) };

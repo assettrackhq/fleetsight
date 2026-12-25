@@ -574,6 +574,7 @@
       "organizationTimezone": "Europe/Warsaw",
       "readerTimezone": "Europe/Warsaw",
       "role": "owner",
+      "timezone": null,
       "twoFactor": false
     },
     "status": 200
@@ -609,6 +610,122 @@
   "/v1/cameras/knocking": {
     "body": {
       "cameras": []
+    },
+    "status": 200
+  },
+  "/v1/commands/templates": {
+    "body": {
+      "page": 1,
+      "pageSize": 100,
+      "templates": [
+        {
+          "command": "reboot",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "createdBy": "u-owner",
+          "createdByName": "Olga Owner",
+          "id": "command-template-golden",
+          "name": "Reboot the recorder",
+          "ownerId": "u-owner",
+          "ownerName": "Olga Owner",
+          "profile": "Another model",
+          "properties": {},
+          "protocol": "jt808",
+          "revision": 1,
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        }
+      ],
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/commands/templates/results": {
+    "body": {
+      "page": 1,
+      "pageSize": 100,
+      "runs": [
+        {
+          "actorId": "u-owner",
+          "actorName": "Olga Owner",
+          "command": "reboot",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "groupId": null,
+          "id": "command-run-golden",
+          "profile": "Another model",
+          "properties": {},
+          "protocol": "jt808",
+          "targets": [
+            {
+              "commandId": null,
+              "compatible": false,
+              "error": null,
+              "protocol": "jt808",
+              "refusal": "Warszawa 01 is model Mercedes Sprinter, not Another model. No command was sent.",
+              "reply": null,
+              "state": null,
+              "unitId": "id000004",
+              "unitName": "Warszawa 01"
+            }
+          ],
+          "templateId": "command-template-golden",
+          "templateName": "Reboot the recorder",
+          "templateRevision": 1,
+          "unitIds": [
+            "id000004"
+          ]
+        }
+      ],
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/commands/templates/results/{id}": {
+    "body": {
+      "actorId": "u-owner",
+      "actorName": "Olga Owner",
+      "command": "reboot",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "groupId": null,
+      "id": "command-run-golden",
+      "profile": "Another model",
+      "properties": {},
+      "protocol": "jt808",
+      "targets": [
+        {
+          "commandId": null,
+          "compatible": false,
+          "error": null,
+          "protocol": "jt808",
+          "refusal": "Warszawa 01 is model Mercedes Sprinter, not Another model. No command was sent.",
+          "reply": null,
+          "state": null,
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        }
+      ],
+      "templateId": "command-template-golden",
+      "templateName": "Reboot the recorder",
+      "templateRevision": 1,
+      "unitIds": [
+        "id000004"
+      ]
+    },
+    "status": 200
+  },
+  "/v1/commands/templates/{id}": {
+    "body": {
+      "command": "reboot",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "createdBy": "u-owner",
+      "createdByName": "Olga Owner",
+      "id": "command-template-golden",
+      "name": "Reboot the recorder",
+      "ownerId": "u-owner",
+      "ownerName": "Olga Owner",
+      "profile": "Another model",
+      "properties": {},
+      "protocol": "jt808",
+      "revision": 1,
+      "updatedAt": "2026-06-15T15:30:00.000Z"
     },
     "status": 200
   },
@@ -2503,6 +2620,12 @@
     },
     "status": 404
   },
+  "/v1/driver-groups": {
+    "body": {
+      "groups": []
+    },
+    "status": 200
+  },
   "/v1/drivers": {
     "body": {
       "drivers": [
@@ -2519,7 +2642,8 @@
             "name": "Anna Nowak",
             "status": "active",
             "trackingSince": "2026-06-14"
-          }
+          },
+          "groups": []
         },
         {
           "current": {
@@ -2534,7 +2658,8 @@
             "name": "Ewa Wiśniewska",
             "status": "active",
             "trackingSince": "2026-06-14"
-          }
+          },
+          "groups": []
         },
         {
           "current": {
@@ -2549,7 +2674,8 @@
             "name": "Piotr Kowalski",
             "status": "active",
             "trackingSince": "2026-06-14"
-          }
+          },
+          "groups": []
         }
       ],
       "page": 1,
@@ -2573,6 +2699,7 @@
         "status": "active",
         "trackingSince": "2026-06-14"
       },
+      "groups": [],
       "idents": [
         {
           "expiresOn": "2026-07-05",
@@ -4997,6 +5124,240 @@
               "unavailable": null,
               "unit": "V",
               "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "gnss.failure.alarm"
+              ],
+              "icon": "power",
+              "id": "gnssFailure",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "GPS failure",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "if(shutdown.alarm, 1, shutdown.alarm)"
+              ],
+              "icon": "power",
+              "id": "shutdown",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Power off",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "video.loss.alarm"
+              ],
+              "icon": "power",
+              "id": "videoLoss",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Video loss",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "video.blind.alarm"
+              ],
+              "icon": "power",
+              "id": "videoBlind",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Camera covered",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "low.voltage.alarm"
+              ],
+              "icon": "power",
+              "id": "lowVoltage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Low voltage",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Active"
+                }
+              },
+              "formulas": [
+                "emergency.alarm"
+              ],
+              "icon": "power",
+              "id": "emergency",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Emergency",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "OK"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Fault"
+                }
+              },
+              "formulas": [
+                "storage.media.malfunction"
+              ],
+              "icon": "hardDrive",
+              "id": "storage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Storage",
+              "shown": true,
+              "type": "storage",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "storage.media.free.size.1 / storage.media.total.size.1 * 100"
+              ],
+              "icon": "hardDrive",
+              "id": "card1Free",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Card 1 free space",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "%",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "storage.media.free.size.2 / storage.media.total.size.2 * 100"
+              ],
+              "icon": "hardDrive",
+              "id": "card2Free",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Card 2 free space",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "%",
+              "validator": null
             }
           ],
           "id": "n9m",
@@ -5866,6 +6227,124 @@
     },
     "status": 200
   },
+  "/v1/time-alerts": {
+    "body": {
+      "alerts": [
+        {
+          "body": "The office opens at 09:00. {unit} is literal text.",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "createdBy": "u-owner",
+          "days": [
+            1
+          ],
+          "enabled": true,
+          "id": "clock-golden",
+          "lastAt": null,
+          "name": "Monday office note",
+          "nextAt": "2026-06-22T09:00:00.000Z",
+          "recipientIds": [
+            "u-owner"
+          ],
+          "subject": "Monday office note",
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "wallTime": "09:00",
+          "zone": "Europe/Warsaw"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "/v1/time-alerts/history": {
+    "body": {
+      "occurrences": [
+        {
+          "alertId": "clock-golden",
+          "alertName": "Monday office note",
+          "body": "The office opens at 09:00. {unit} is literal text.",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "id": "occurrence-golden",
+          "recipients": [
+            {
+              "email": "owner@example.com",
+              "name": "Olga Owner",
+              "role": "owner",
+              "status": "pending",
+              "userId": "u-owner"
+            }
+          ],
+          "result": "Waiting for the scheduled organisation-zone wall time.",
+          "scheduledAt": "2026-06-22T09:00:00.000Z",
+          "status": "pending",
+          "subject": "Monday office note",
+          "tries": 0,
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "wall": "2026-06-22T09:00",
+          "zone": "UTC"
+        }
+      ],
+      "page": 1,
+      "pageSize": 50,
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/time-alerts/{id}": {
+    "body": {
+      "body": "The office opens at 09:00. {unit} is literal text.",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "createdBy": "u-owner",
+      "days": [
+        1
+      ],
+      "enabled": true,
+      "id": "clock-golden",
+      "lastAt": null,
+      "name": "Monday office note",
+      "nextAt": "2026-06-22T09:00:00.000Z",
+      "recipientIds": [
+        "u-owner"
+      ],
+      "subject": "Monday office note",
+      "updatedAt": "2026-06-15T15:30:00.000Z",
+      "wallTime": "09:00",
+      "zone": "Europe/Warsaw"
+    },
+    "status": 200
+  },
+  "/v1/time-alerts/{id}/occurrences": {
+    "body": {
+      "occurrences": [
+        {
+          "alertId": "clock-golden",
+          "alertName": "Monday office note",
+          "body": "The office opens at 09:00. {unit} is literal text.",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "id": "occurrence-golden",
+          "recipients": [
+            {
+              "email": "owner@example.com",
+              "name": "Olga Owner",
+              "role": "owner",
+              "status": "pending",
+              "userId": "u-owner"
+            }
+          ],
+          "result": "Waiting for the scheduled organisation-zone wall time.",
+          "scheduledAt": "2026-06-22T09:00:00.000Z",
+          "status": "pending",
+          "subject": "Monday office note",
+          "tries": 0,
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "wall": "2026-06-22T09:00",
+          "zone": "UTC"
+        }
+      ],
+      "page": 1,
+      "pageSize": 50,
+      "total": 1
+    },
+    "status": 200
+  },
   "/v1/trash": {
     "body": {
       "items": [],
@@ -5981,6 +6460,7 @@
         "unit.control",
         "unit.output",
         "unit.configure",
+        "commands.template.write",
         "report.run",
         "report.save",
         "settings.write",
@@ -6010,6 +6490,7 @@
         "unit.control",
         "unit.output",
         "unit.configure",
+        "commands.template.write",
         "report.run",
         "report.save",
         "settings.write",

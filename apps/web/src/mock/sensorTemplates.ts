@@ -3,6 +3,7 @@
 
 import {
   DIGITAL_TYPES,
+  entriesLeftOut,
   type SensorDef,
   type SensorDefs,
   type SensorTemplate,
@@ -61,6 +62,61 @@ const templates: SensorTemplate[] = [
         ...words('Fault', 'red', 'OK'),
       }),
       entry('signal', 'Signal', 'custom', 'jt808.0x30', '', 'signal'),
+    ],
+  },
+  {
+    id: 'n9m',
+    name: 'Streamax N9M',
+    units: 0,
+    entries: [
+      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+        ...words('On', 'neutral', 'Off'),
+      }),
+      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+      entry('power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug'),
+      entry('gnssFailure', 'GPS failure', 'customDigital', 'gnss.failure.alarm', '', 'power', {
+        on: { word: 'Active', tone: 'red' },
+        off: { word: 'Off', tone: 'neutral' },
+      }),
+      entry('shutdown', 'Power off', 'customDigital', 'shutdown.alarm ?? false', '', 'power', {
+        on: { word: 'Active', tone: 'red' },
+        off: { word: 'Off', tone: 'neutral' },
+      }),
+      entry('videoLoss', 'Video loss', 'customDigital', 'video.loss.alarm', '', 'power', {
+        on: { word: 'Active', tone: 'red' },
+        off: { word: 'Off', tone: 'neutral' },
+      }),
+      entry('videoBlind', 'Camera covered', 'customDigital', 'video.blind.alarm', '', 'power', {
+        on: { word: 'Active', tone: 'red' },
+        off: { word: 'Off', tone: 'neutral' },
+      }),
+      entry('lowVoltage', 'Low voltage', 'customDigital', 'low.voltage.alarm', '', 'power', {
+        on: { word: 'Active', tone: 'red' },
+        off: { word: 'Off', tone: 'neutral' },
+      }),
+      entry('emergency', 'Emergency', 'customDigital', 'emergency.alarm', '', 'power', {
+        on: { word: 'Active', tone: 'red' },
+        off: { word: 'Off', tone: 'neutral' },
+      }),
+      entry('storage', 'Storage', 'storage', 'storage.media.malfunction', '', 'hardDrive', {
+        ...words('Fault', 'red', 'OK'),
+      }),
+      entry(
+        'card1Free',
+        'Card 1 free space',
+        'custom',
+        'storage.media.free.size.1 / storage.media.total.size.1 * 100',
+        '%',
+        'hardDrive',
+      ),
+      entry(
+        'card2Free',
+        'Card 2 free space',
+        'custom',
+        'storage.media.free.size.2 / storage.media.total.size.2 * 100',
+        '%',
+        'hardDrive',
+      ),
     ],
   },
   {
@@ -260,12 +316,13 @@ export function followAnswer(unitId: string, body: Record<string, unknown>): unk
   const to = body.templateId ? templates.find((t) => t.id === body.templateId) : null;
   if (body.templateId && !to) return undefined;
   const mine = ownSensors(unitId);
+  const detached = to ? entriesLeftOut(to, mine) : [];
   handOver(unitId, followed(unitId)?.sensors ?? []);
   follows.delete(unitId);
   if (to) {
     // The server's rule: an own sensor goes for a template one of its name, case aside, or of the
     // single type it has; system sensors stay.
-    const incoming = templateSensors(to, { detached: [] });
+    const incoming = templateSensors(to, { detached });
     const clashes = (o: SensorDef) =>
       incoming.some(
         (t) =>
@@ -274,7 +331,7 @@ export function followAnswer(unitId: string, body: Record<string, unknown>): unk
       );
     const kept = mine.filter((s) => s.type === 'system' || !clashes(s));
     mine.splice(0, mine.length, ...kept);
-    follows.set(unitId, { id: to.id, detached: [] });
+    follows.set(unitId, { id: to.id, detached });
   }
   return answerFor(unitId);
 }

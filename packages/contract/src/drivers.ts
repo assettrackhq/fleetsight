@@ -2,6 +2,7 @@
 // A driver is not a user: most never sign in. Everything here is personal data, so every route
 // names an action of its own and no API key holds one.
 import { z } from 'zod';
+import { driverGroupMembership } from './driverGroups.js';
 import { answer, apiError, isoDate, isoDay, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -26,6 +27,7 @@ export type Driver = z.infer<typeof driver>;
 export const driverRow = answer({
   driver,
   current: answer({ vehicleId: z.string(), vehicleName: z.string() }).nullable(),
+  groups: z.array(driverGroupMembership).describe('Current memberships, deleted groups included.'),
 }).meta({ id: 'DriverRow' });
 export type DriverRow = z.infer<typeof driverRow>;
 
@@ -38,6 +40,10 @@ export const driverListQuery = pageQuery
   .extend({
     q: z.string().optional().describe('Text the name or employee number holds, case ignored.'),
     status: z.enum(DRIVER_STATUS).optional(),
+    groupId: z
+      .string()
+      .optional()
+      .describe('One live or soft-deleted saved group; only its current members match.'),
   })
   .meta({ id: 'DriverListQuery' });
 
@@ -55,6 +61,7 @@ export type DriverIdent = z.infer<typeof driverIdent>;
 export const driverDetail = answer({
   driver,
   current: driverRow.shape.current,
+  groups: driverRow.shape.groups,
   idents: z.array(driverIdent).describe('Current ones first, then the ended ones, newest first.'),
 }).meta({ id: 'DriverDetail' });
 export type DriverDetail = z.infer<typeof driverDetail>;

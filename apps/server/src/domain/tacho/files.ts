@@ -10,11 +10,12 @@ import {
   type TachoFileList,
 } from '@routly/contract';
 import { and, count, desc, eq, isNotNull, isNull, or, type SQL } from 'drizzle-orm';
-import { columns, db, violatedUnique } from '../../db/client.js';
+import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { driver, type TachoFileRow, tachoFile, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { media } from '../../ports/index.js';
+import { lockKey } from '../core/index.js';
 import { addIdent } from '../drivers/index.js';
 import { driverByCard, vehicleByVin } from './match.js';
 import { readTacho, VERIFIER } from './read.js';
@@ -61,32 +62,101 @@ async function rowOf(id: string): Promise<Joined | undefined> {
   return row as Joined | undefined;
 }
 
-/** The file as stored and whether this call stored it; the same bytes twice are one file. */
-export async function intake(
-  bytes: Uint8Array,
-  meta: { fileName: string | null; source: TachoFile['source'] },
-): Promise<{ file: TachoFile; created: boolean }> {
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
+export type IntakeResult = { file: TachoFile; created: boolean } | { cancelled: true };
+
+export type IntakeOptions = {
+  /// Runs inside the archive transaction after its locks; false cancels every archive, unit,
+  /// seen and media write of this call.
+  guard?: (tx: Tx) => Promise<boolean>;
+  /// Runs in the same transaction once the file row exists, whether it was stored now or before.
+  record?: (tx: Tx, fileId: string) => Promise<void>;
+};
+
+const intakeKey = (sha256: string) => `tacho-intake:${currentOrg()}:${sha256}`;
+
+async function knownFile(sha256: string): Promise<TachoFile | null> {
   const [known] = await db
     .select({ id: tachoFile.id })
     .from(tachoFile)
     .where(eq(tachoFile.sha256, sha256));
-  if (known) return { file: fileOut((await rowOf(known.id)) as Joined), created: false };
+  return known ? fileOut((await rowOf(known.id)) as Joined) : null;
+}
+
+async function fileIdBySha(tx: Tx, sha256: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ id: tachoFile.id })
+    .from(tachoFile)
+    .where(eq(tachoFile.sha256, sha256));
+  return row?.id ?? null;
+}
+
+/// Removes the media this call wrote when no archive row kept the same bytes, under the same
+/// content lock every intake takes so a concurrent upload of those bytes is never left without its
+/// original.
+async function dropUnkeptMedia(storageKey: string, sha256: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockKey(intakeKey(sha256));
+    if (!(await fileIdBySha(tx, sha256))) await media().remove(storageKey);
+  });
+}
+
+/** The file as stored and whether this call stored it; the same bytes twice are one file. */
+export async function intake(
+  bytes: Uint8Array,
+  meta: { fileName: string | null; source: TachoFile['source'] },
+): Promise<{ file: TachoFile; created: boolean }>;
+export async function intake(
+  bytes: Uint8Array,
+  meta: { fileName: string | null; source: TachoFile['source'] },
+  options: IntakeOptions,
+): Promise<IntakeResult>;
+export async function intake(
+  bytes: Uint8Array,
+  meta: { fileName: string | null; source: TachoFile['source'] },
+  options: IntakeOptions = {},
+): Promise<IntakeResult> {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const known = await knownFile(sha256);
+  if (known) {
+    if (!options.guard && !options.record) return { file: known, created: false };
+    return db.transaction(async (tx) => {
+      await lockKey(intakeKey(sha256));
+      if (options.guard && !(await options.guard(tx))) return { cancelled: true as const };
+      if (options.record) await options.record(tx, known.id);
+      return { file: known, created: false };
+    });
+  }
   const receivedAt = new Date();
   const reading = await readTacho(bytes, receivedAt);
   const storageKey = `tacho/${currentOrg()}/${sha256}`;
-  await media().write(storageKey, bytes);
   const vehicleId = reading.kind === 'vu' ? await vehicleByVin(reading.identity.vin) : null;
   const driverId =
     reading.cardType === 'driver'
       ? await driverByCard(reading.identity.cardNation, reading.identity.cardNumber)
       : null;
   const id = newId();
-  /// The row and what it records land together: a unit recorded apart from its file would be lost
-  /// for good, since the same bytes again find the file and record nothing.
+  await media().write(storageKey, bytes);
+  /// The row, what it records and the caller's marker land together under the link and organization
+  /// locks the guard takes: a unit recorded apart from its file would be lost for good, since the
+  /// same bytes again find the file and record nothing, and an invalidated import leaves none of
+  /// them behind.
+  type Stored = { id: string; created: boolean } | null;
   try {
-    await db.transaction(async () => {
-      await db.insert(tachoFile).values({
+    const stored = await db.transaction(async (tx): Promise<Stored> => {
+      await lockKey(intakeKey(sha256));
+      if (options.guard && !(await options.guard(tx))) {
+        if (!(await fileIdBySha(tx, sha256))) await media().remove(storageKey);
+        return null;
+      }
+      const other = await fileIdBySha(tx, sha256);
+      if (other) {
+        if (options.record) await options.record(tx, other);
+        return { id: other, created: false };
+      }
+      /// Another writer may have removed the bytes while no row named them.
+      if ((await media().size(storageKey)) !== bytes.byteLength)
+        await media().write(storageKey, bytes);
+      await tx.insert(tachoFile).values({
         id,
         kind: reading.kind,
         sha256,
@@ -111,12 +181,16 @@ export async function intake(
         driverId,
       });
       if (vehicleId) await recordUnit(vehicleId, reading, reading.firstDay, receivedAt);
+      if (options.record) await options.record(tx, id);
+      return { id, created: true };
     });
+    if (!stored) return { cancelled: true as const };
+    return { file: fileOut((await rowOf(stored.id)) as Joined), created: stored.created };
   } catch (error) {
-    if (violatedUnique(error) !== 'tacho_file_sha256') throw error;
-    return intake(bytes, meta);
+    if (violatedUnique(error) === 'tacho_file_sha256') return intake(bytes, meta, options);
+    await dropUnkeptMedia(storageKey, sha256).catch(() => undefined);
+    throw error;
   }
-  return { file: fileOut((await rowOf(id)) as Joined), created: true };
 }
 
 /** A page of files, newest received first. */

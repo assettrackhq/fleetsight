@@ -3,31 +3,19 @@ import {
   Camera,
   type CameraRef,
   type LngLat,
-  type LngLatBounds,
   Map as MapLibre,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
 import { LIMITS } from '@/config/limits';
-import { BASEMAP, LIFT, SPACE, TOUCH, useTheme } from '@/theme';
+import { LIFT, SPACE, TOUCH, useTheme } from '@/theme';
 import { Glass, Icon, Tap } from '@/ui';
+import { createFitGate, mapBounds } from './port';
+import { mapStyle } from './style';
 
 /** Gothenburg, where the install this app was built against keeps its yard. */
 const START: LngLat = [12.0, 57.7];
-
-const bounds = (seats: LngLat[]): LngLatBounds | null => {
-  const first = seats[0];
-  if (!first) return null;
-  let [west, south, east, north] = [first[0], first[1], first[0], first[1]];
-  for (const [lon, lat] of seats) {
-    west = Math.min(west, lon);
-    east = Math.max(east, lon);
-    south = Math.min(south, lat);
-    north = Math.max(north, lat);
-  }
-  return [west, south, east, north];
-};
 
 export interface FrameProps {
   children?: ReactNode;
@@ -57,13 +45,13 @@ export function Frame({
   const { mode } = useTheme();
   const own = useRef<CameraRef>(null);
   const camera = cameraRef ?? own;
-  const fitted = useRef(false);
   // A camera command sent before the map has finished loading is dropped, not queued, so the
   // first fit waits for the map to say it is up.
   const [ready, setReady] = useState(false);
+  const [fitGate] = useState(createFitGate);
 
   const fit = (duration = 0) => {
-    const box = bounds(seats);
+    const box = mapBounds(seats);
     if (!box) return;
     const [west, south, east, north] = box;
     // fitBounds has no ceiling of its own, and one yard's worth of places is a span of nearly
@@ -85,18 +73,15 @@ export function Frame({
   // Fit once. After that the camera belongs to whoever last moved it, which a poll must not undo.
   // biome-ignore lint/correctness/useExhaustiveDependencies: fit() reads the seats it is given
   useEffect(() => {
-    if (!ready) return;
-    if (seats.length === 0) return;
-    if (fitted.current && !refit) return;
-    fitted.current = true;
-    fit(refit ? 400 : 0);
+    const command = fitGate.claim({ ready, seatCount: seats.length, refit });
+    if (command) fit(command === 'refit' ? 400 : 0);
   }, [seats, refit, ready]);
 
   // A basemap swapped under a loaded map is not picked up, and the layers drawn on the old one
   // would be lost with it: the view is rebuilt for the other mode instead, and fits again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the mode is what this effect reacts to
   useEffect(() => {
-    fitted.current = false;
+    fitGate.reset();
     setReady(false);
   }, [mode]);
 
@@ -105,7 +90,7 @@ export function Frame({
       <MapLibre
         key={mode}
         ref={mapRef}
-        mapStyle={BASEMAP[mode]}
+        mapStyle={mapStyle(mode)}
         logo={false}
         compass={false}
         scaleBar={false}

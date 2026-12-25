@@ -38,6 +38,9 @@ func orderWriter(t *testing.T) (*Server, *writer, string) {
 		case <-done:
 		case <-time.After(3 * time.Second):
 		}
+		// The writer's goroutine removes its directory after the linger, once s.kept has
+		// let Close return; wait for that before t.TempDir removes the tree.
+		waitRemoved(t, filepath.Join(dir, "cam", "1"))
 	})
 	return s, w, dir
 }
@@ -93,6 +96,7 @@ func waitControlQueued(w *writer) bool {
 // Frames accepted before record was pressed stay out of the recording, even when they are
 // still queued when the control is appended.
 func TestFramesAcceptedBeforeStartRecordingAreNotRecorded(t *testing.T) {
+	t.Parallel()
 	_, w, dir := orderWriter(t)
 	warmWriter(t, w)
 	recordDir := filepath.Join(dir, "recordings")
@@ -143,6 +147,7 @@ func TestFramesAcceptedBeforeStartRecordingAreNotRecorded(t *testing.T) {
 // Frames accepted before the stop request was made all reach the recording before its
 // pipe closes, whether the pump or the order itself hands them over.
 func TestFramesAcceptedBeforeStopRecordingAreRecorded(t *testing.T) {
+	t.Parallel()
 	_, w, dir := orderWriter(t)
 	warmWriter(t, w)
 	recordDir := filepath.Join(dir, "recordings")

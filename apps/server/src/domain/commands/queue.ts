@@ -32,6 +32,7 @@ export async function enqueueCommand(
   body: UnitCommandBody,
   by: { id: string; name: string } | null,
   now = new Date(),
+  templateTargetId?: string,
 ): Promise<UnitCommand | null> {
   const found = (
     await db
@@ -58,6 +59,7 @@ export async function enqueueCommand(
         attempts: 0,
         askedBy: by?.id ?? null,
         askedByName: by?.name ?? null,
+        templateTargetId,
         createdAt: now,
         expiresAt: new Date(now.getTime() + limits.commands.ttl),
       })

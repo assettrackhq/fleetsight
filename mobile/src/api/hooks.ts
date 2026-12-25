@@ -11,6 +11,8 @@ import { useSession } from './session';
 export interface Load<T> {
   data: T | null;
   error: string | null;
+  /** The original typed failure for screens that must distinguish refusal from connectivity. */
+  cause?: unknown;
   /** True only while there is nothing to show: a poll over an answer already on screen is quiet. */
   loading: boolean;
   /**
@@ -64,6 +66,7 @@ export function useLoad<P extends Readable>(
   const { base, lost } = useSession();
   const [data, setData] = useState<Answer<P, 'get'> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cause, setCause] = useState<unknown>(null);
   const [turn, setTurn] = useState(0);
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
@@ -97,11 +100,13 @@ export function useLoad<P extends Readable>(
         // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
         setError(null);
+        setCause(null);
         setAnswered(key);
       } catch (reason) {
         if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setError(reason instanceof Error ? reason.message : String(reason));
+        setCause(reason);
         setAnswered(key);
       }
     };
@@ -116,6 +121,7 @@ export function useLoad<P extends Readable>(
   return {
     data,
     error,
+    cause,
     loading: data === null && error === null && !skip,
     pending: !skip && answered !== key,
     reload: useCallback(() => setTurn((n) => n + 1), []),
