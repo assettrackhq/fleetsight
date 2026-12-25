@@ -10,6 +10,7 @@ const OWN_GRAPH = [
   'api/poll.test.ts',
   'app/measurement.test.ts',
   'app/nav.test.ts',
+  'components/domain/DriverScopeRows.test.tsx',
   'components/domain/FindBar.test.tsx',
   'components/domain/MessageDetails.test.tsx',
   'components/domain/ShareLinks.test.tsx',

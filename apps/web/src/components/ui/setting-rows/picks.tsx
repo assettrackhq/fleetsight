@@ -4,12 +4,10 @@ import { Fragment, type ReactNode, useState } from 'react';
 import { Check } from '@/components/icons';
 import { m } from '@/paraglide/messages.js';
 import { SearchField } from '../field';
+import { SEARCH_FROM } from '../field/shared';
 import { MENU_ROW } from '../menu';
 import { MenuRow } from './menu-row';
 import type { Icon } from './row';
-
-/** Past this many options a menu opens with a search box. */
-const SEARCH_FROM = 8;
 
 /** `group` captions a run of options: Groups over the groups, Units over the units. `icon` leads
  *  the label: a picture of what the option is. */

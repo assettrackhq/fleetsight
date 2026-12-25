@@ -15,7 +15,7 @@ export function DriverScopeRows({
   scope: DriverScope;
   onScope: (scope: DriverScope) => void;
 }) {
-  const { drivers, groups, error } = useDrivers();
+  const { drivers, groups, error, reload } = useDrivers();
   const selected = new Set(scope.driverGroupIds ?? []);
   const deleted = groups.filter((one) => selected.has(one.id) && one.deletedAt !== null);
   const unseen = [...selected].filter((id) => !groups.some((one) => one.id === id));
@@ -71,6 +71,7 @@ export function DriverScopeRows({
               })
             : null)
         }
+        onRetry={error ? reload : undefined}
       />
     </RowGroup>
   );
