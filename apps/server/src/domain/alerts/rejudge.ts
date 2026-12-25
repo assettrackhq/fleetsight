@@ -101,17 +101,20 @@ export async function judgedLive(
             eq(interval.partitionKey, f.place?.zoneId ?? ''),
             lte(interval.begin, one.at),
             gte(interval.end, one.at),
-            lte(interval.end, f.t.timestamp),
           ),
         );
-      /// A told start at this very moment is this start under another key.
+      /// A told start at this very moment is this start under another key. An interval containing
+      /// it but ending after this start is still the same episode, not one that left no interval.
       const gone =
         ended.length === 0 &&
         one.at < f.t.timestamp &&
         (await allArrived(row, unitIdent, one.at, f.t.timestamp, ownReceived));
       let open = !gone;
       for (const { end } of ended) {
-        if (await endKnown(row, f, unitIdent, end, ownReceived)) {
+        if (
+          end <= f.t.timestamp &&
+          (await endKnown(row, f, unitIdent, end, ownReceived))
+        ) {
           open = false;
           break;
         }
