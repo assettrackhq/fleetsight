@@ -1,5 +1,5 @@
 // Camera preferences are one write: the ordered channel list and how many channels the unit has.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Switch } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
@@ -29,9 +29,22 @@ export function CameraHealth({ unit }: { unit: Unit }) {
   );
 }
 
-export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boolean }) {
+export function CameraSettings({
+  unit,
+  canWrite,
+  draftMounted = false,
+}: {
+  unit: Unit;
+  canWrite: boolean;
+  draftMounted?: boolean;
+}) {
   const { c } = useTheme();
   const save = useSend('patch', '/v1/vehicles/{id}');
+  const writable = useRef(canWrite);
+  useEffect(() => {
+    // A control removed by the permission failure must not complete a later unauthorized write.
+    writable.current = canWrite;
+  }, [canWrite]);
   const [draft, setDraft] = useState(() => cameraDraft(unit));
   const { count, channels } = draft;
   const [answeredChannels, setAnsweredChannels] = useState<Channel[] | null>(null);
@@ -64,6 +77,7 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
   };
 
   const done = async () => {
+    if (!writable.current) return;
     const answer = await saveCamera(unit.id, draft, save.send);
     if (answer === null) return feel.refused();
     setAnsweredChannels(answer.channels);
@@ -92,19 +106,22 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
       {count !== null && channels.length > 0 ? (
         <Group note="A channel switched off is private: it is neither watched live nor pulled from the card.">
           {channels.map((channel, at) =>
-            canWrite ? (
+            canWrite || draftMounted ? (
               <RowField
                 // biome-ignore lint/suspicious/noArrayIndexKey: a channel's number is its position
                 key={at}
                 value={channel.name}
                 placeholder={`Channel ${at + 1}`}
                 accessibilityLabel={`Name of channel ${at + 1}`}
-                onChangeText={(text) => change(at, { name: text })}
+                onChangeText={(text) => {
+                  if (canWrite) change(at, { name: text });
+                }}
                 autoCapitalize="words"
                 trailing={
                   <Switch
                     value={channel.on}
                     onValueChange={(on) => change(at, { on })}
+                    disabled={!canWrite}
                     trackColor={{ true: c.success }}
                     accessibilityLabel={`Watch ${channel.name}`}
                   />

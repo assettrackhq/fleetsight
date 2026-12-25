@@ -1,6 +1,7 @@
 // Real Settings composition with lightweight native controls; no runtime or network is simulated here.
 import type { ComponentProps, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { Unit } from '@/api/schema';
@@ -15,6 +16,7 @@ const probe = vi.hoisted(() => ({
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
   headerRight: undefined as (() => ReactNode) | undefined,
   canWrite: true,
+  permissionError: null as string | null,
   platform: 'ios' as string,
   error: null as string | null,
   send: vi.fn(),
@@ -31,15 +33,17 @@ vi.mock('@/api/hooks', () => ({
   useLoad: () => ({ data: unit, error: null, loading: false }),
   useSend: () => ({ send: probe.send, busy: false, error: probe.error }),
 }));
-vi.mock('@/api/access', () => ({
-  accessDecision: (_access: unknown, action: string) =>
-    probe.canWrite
-      ? { state: 'ready', message: null }
-      : {
-          state: 'denied',
-          message: `This screen needs ${action}, which your viewer role does not allow.`,
-        },
-  useAccess: () => ({}),
+vi.mock('@/api/access', async (original) => ({
+  ...(await original<typeof import('@/api/access')>()),
+  useAccess: () => {
+    const allowed = probe.canWrite ? ['settings.write'] : [];
+    return {
+      loading: false,
+      error: probe.permissionError,
+      answer: probe.permissionError ? null : { role: 'viewer', allowed },
+      can: (action: string) => !probe.permissionError && allowed.includes(action),
+    };
+  },
 }));
 vi.mock('expo-router', () => ({
   Stack: {
@@ -122,11 +126,13 @@ let unit = makeUnit();
 
 beforeEach(() => {
   unit = makeUnit();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   probe.rows.length = 0;
   probe.fields.length = 0;
   probe.buttons.length = 0;
   probe.headerRight = undefined;
   probe.canWrite = true;
+  probe.permissionError = null;
   probe.platform = 'ios';
   probe.error = null;
   vi.clearAllMocks();
@@ -237,6 +243,68 @@ describe('unit Settings ownership and permission entry', () => {
       body: { name: unit.name, plate: unit.plate, vin: unit.vin },
     });
     expect(probe.back).toHaveBeenCalledOnce();
+  });
+
+  it('retains entered fields after a mounted permission failure, but blocks new writes', async () => {
+    let widget!: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<Settings />);
+    });
+    await act(async () => {
+      probe.fields.findLast((field) => field.label === 'Name')?.onChangeText?.('Draft unit');
+    });
+    await act(async () => {
+      probe.fields
+        .findLast((field) => field.accessibilityLabel === 'Name of channel 1')
+        ?.onChangeText?.('Draft channel');
+    });
+    const detachedCameraSave = probe.buttons.findLast((button) => button.label === 'Save camera');
+    probe.permissionError =
+      'Access could not be read. Permission controls are unavailable. Offline';
+    probe.fields.length = 0;
+    probe.rows.length = 0;
+    probe.buttons.length = 0;
+    await act(async () => widget.update(<Settings />));
+    expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
+    expect(
+      probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
+    ).toBe('Draft channel');
+    await act(async () => {
+      probe.fields.findLast((field) => field.label === 'Name')?.onChangeText?.('Not permitted');
+      probe.fields
+        .findLast((field) => field.accessibilityLabel === 'Name of channel 1')
+        ?.onChangeText?.('Not permitted');
+    });
+    expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
+    expect(
+      probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
+    ).toBe('Draft channel');
+    expect(probe.headerRight).toBeUndefined();
+    expect(probe.buttons.some((button) => button.label === 'Save camera')).toBe(false);
+    await act(async () => detachedCameraSave?.onPress?.());
+    expect(probe.send).not.toHaveBeenCalled();
+    expect(JSON.stringify(widget.toJSON())).toContain(probe.permissionError);
+    probe.permissionError = null;
+    probe.fields.length = 0;
+    probe.rows.length = 0;
+    probe.buttons.length = 0;
+    await act(async () => widget.update(<Settings />));
+    expect(probe.fields.findLast((field) => field.label === 'Name')?.value).toBe('Draft unit');
+    expect(
+      probe.fields.findLast((field) => field.accessibilityLabel === 'Name of channel 1')?.value,
+    ).toBe('Draft channel');
+    expect(probe.headerRight).toBeDefined();
+    expect(probe.buttons.some((button) => button.label === 'Save camera')).toBe(true);
+    await act(async () => widget.unmount());
+    probe.permissionError =
+      'Access could not be read. Permission controls are unavailable. Offline';
+    probe.fields.length = 0;
+    await act(async () => {
+      widget = create(<Settings />);
+    });
+    expect(probe.fields).toEqual([]);
+    expect(JSON.stringify(widget.toJSON())).toContain(probe.permissionError);
+    await act(async () => widget.unmount());
   });
 
   it('opens a reader to readable unit and camera information with neither Save', () => {

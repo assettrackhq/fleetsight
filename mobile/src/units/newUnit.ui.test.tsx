@@ -11,6 +11,7 @@ const probe = vi.hoisted(() => ({
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
   refusals: [] as ReactNode[],
   allowed: [] as string[],
+  permissionError: null as string | null,
   platform: 'android' as string,
   error: null as string | null,
   sends: [] as Array<[string, string]>,
@@ -31,20 +32,17 @@ vi.mock('@/api/hooks', () => ({
     return { send: probe.send, busy: false, error: probe.error };
   },
 }));
-vi.mock('@/api/access', () => ({
-  useAccess: () => ({
-    loading: false,
-    error: null,
-    answer: { role: 'viewer', allowed: probe.allowed },
-    can: (action: string) => probe.allowed.includes(action),
-  }),
-  accessDecision: (_access: unknown, action: string) =>
-    probe.allowed.includes(action)
-      ? { state: 'ready', message: null }
-      : {
-          state: 'denied',
-          message: `This screen needs ${action}, which your viewer role does not allow.`,
-        },
+vi.mock('@/api/access', async (original) => ({
+  ...(await original<typeof import('@/api/access')>()),
+  useAccess: () => {
+    const allowed = probe.allowed;
+    return {
+      loading: false,
+      error: probe.permissionError,
+      answer: probe.permissionError ? null : { role: 'viewer', allowed },
+      can: (action: string) => !probe.permissionError && allowed.includes(action),
+    };
+  },
 }));
 vi.mock('expo-router', () => ({
   useCanGoBack: () => true,
@@ -121,6 +119,7 @@ beforeEach(() => {
   probe.buttons.length = 0;
   probe.refusals.length = 0;
   probe.allowed = ['settings.write'];
+  probe.permissionError = null;
   probe.platform = 'android';
   probe.error = null;
   probe.sends.length = 0;
@@ -195,6 +194,65 @@ describe('new unit submission', () => {
       params: { id: 'unit-new' },
     });
     expect(probe.prevent.at(-1)).toBe(false);
+    await act(async () => widget.unmount());
+  });
+
+  it('preserves a typed draft after a mounted permission failure without granting a write', async () => {
+    probe.send.mockResolvedValue({ id: 'unit-draft' });
+    let widget!: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<NewUnitScreen />);
+    });
+    await fillRequired();
+    await act(async () => {
+      field('Plate')?.onChangeText('DRAFT-9');
+      row('Teltonika')?.onPress?.();
+    });
+    const detachedAdd = button('Add unit');
+    probe.permissionError =
+      'Access could not be read. Permission controls are unavailable. Offline';
+    probe.fields.length = 0;
+    probe.rows.length = 0;
+    probe.buttons.length = 0;
+    await act(async () => widget.update(<NewUnitScreen />));
+    expect(field('Name')?.value).toBe('Van 7');
+    expect(field('Device ID')?.value).toBe('1234567890');
+    expect(field('Plate')?.value).toBe('DRAFT-9');
+    expect(row('Teltonika')?.value).toBe('Current');
+    expect(button('Add unit')?.disabled).toBe(true);
+    await act(async () => {
+      button('Add unit')?.onPress?.();
+      detachedAdd?.onPress?.();
+    });
+    expect(probe.send).not.toHaveBeenCalled();
+    expect(probe.refusals.map(String)).toContain(probe.permissionError);
+    probe.permissionError = null;
+    await act(async () => widget.update(<NewUnitScreen />));
+    expect(field('Plate')?.value).toBe('DRAFT-9');
+    expect(button('Add unit')?.disabled).toBe(false);
+    await act(async () => {
+      button('Add unit')?.onPress?.();
+    });
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      body: {
+        name: 'Van 7',
+        ident: '1234567890',
+        plate: 'DRAFT-9',
+        protocol: 'teltonika',
+      },
+    });
+    await act(async () => widget.unmount());
+
+    probe.permissionError =
+      'Access could not be read. Permission controls are unavailable. Offline';
+    probe.fields.length = 0;
+    probe.buttons.length = 0;
+    await act(async () => {
+      widget = create(<NewUnitScreen />);
+    });
+    expect(field('Name')).toBeUndefined();
+    expect(button('Add unit')).toBeUndefined();
+    expect(JSON.stringify(widget.toJSON())).toContain(probe.permissionError);
     await act(async () => widget.unmount());
   });
 

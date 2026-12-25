@@ -3,14 +3,14 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { accessDecision, useAccess } from '@/api/access';
 import { useSend } from '@/api/hooks';
-import { RequireAction } from '@/flows/access';
 import { feel } from '@/lib/feel';
 import { useBack } from '@/navigation/back';
 import { to } from '@/navigation/routes';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { CAMERA_COUNTS, CameraCountPicker } from '@/settings/CameraCountPicker';
-import { ask, Button, Group, Inset, ListRow, Page, Refusal, RowField } from '@/ui';
+import { ask, Busy, Button, Group, Inset, ListRow, Missing, Page, Refusal, RowField } from '@/ui';
 import {
   blankNewUnit,
   newUnitBody,
@@ -20,7 +20,7 @@ import {
   UNIT_PROTOCOLS,
 } from './drafts';
 
-function NewUnitForm() {
+function NewUnitForm({ canWrite, accessError }: { canWrite: boolean; accessError: string | null }) {
   const save = useSend('post', '/v1/vehicles');
   const [draft, setDraft] = useState(blankNewUnit);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -28,6 +28,11 @@ function NewUnitForm() {
   const [created, setCreated] = useState<string | null>(null);
   // State feedback lands after a render; this reference stops a second tap in the same frame.
   const sending = useRef(false);
+  const writable = useRef(canWrite);
+  useEffect(() => {
+    // A detached Add unit must withdraw immediately when the foreground permission read fails.
+    writable.current = canWrite;
+  }, [canWrite]);
   const back = useBack(to('fleet'));
   const leave = useUnsavedChanges(created === null && newUnitDirty(draft));
 
@@ -58,7 +63,7 @@ function NewUnitForm() {
   };
 
   const done = async () => {
-    if (sending.current) return;
+    if (!writable.current || sending.current) return;
     const checked = newUnitBody(draft);
     if (!checked.body) {
       setLocalError(checked.error);
@@ -141,12 +146,12 @@ function NewUnitForm() {
           onCancel={() => setPicking(false)}
         />
       ) : null}
-      <Refusal inset>{localError ?? save.error}</Refusal>
+      <Refusal inset>{accessError ?? localError ?? save.error}</Refusal>
       <Inset gap={8}>
         <Button
           label="Add unit"
           busy={save.busy}
-          disabled={Boolean(newUnitError(draft))}
+          disabled={!canWrite || Boolean(newUnitError(draft))}
           onPress={() => void done()}
         />
         <Button label="Cancel" kind="plain" onPress={() => leave(back)} />
@@ -156,9 +161,17 @@ function NewUnitForm() {
 }
 
 export default function NewUnitScreen() {
+  const decision = accessDecision(useAccess(), 'settings.write');
+  const [opened, setOpened] = useState(decision.state === 'ready');
+  if (!opened) {
+    if (decision.state === 'loading') return <Busy label="Reading your access…" />;
+    if (decision.state !== 'ready') return <Missing>{decision.message}</Missing>;
+    setOpened(true);
+  }
   return (
-    <RequireAction action="settings.write">
-      <NewUnitForm />
-    </RequireAction>
+    <NewUnitForm
+      canWrite={decision.state === 'ready'}
+      accessError={decision.state === 'unavailable' ? decision.message : null}
+    />
   );
 }
