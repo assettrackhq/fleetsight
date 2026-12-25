@@ -17,6 +17,7 @@ const { insertBoundary, saveTimeAlert } = await import('./config.js');
 const { attemptTimeOccurrence } = await import('./deliver.js');
 const { maintainTimeAlerts } = await import('./maintain.js');
 const { readTimeAlert, readTimeAlerts } = await import('./read.js');
+const { changeSettings } = await import('../settings/index.js');
 
 const person = (id: string) => ({
   id,
@@ -517,6 +518,76 @@ it('reports the persisted pending boundary instead of recalculating it after a z
   );
 });
 
+it('reschedules a pending boundary to the new organisation zone before it fires', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const before = (await rows(made.id))[0]!;
+  expect(before).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-03T08:00:00Z'),
+    status: 'pending',
+  });
+  expect(await changeSettings({ timezone: 'America/New_York' })).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect(await rows(made.id)).toEqual([
+    expect.objectContaining({
+      id: before.id,
+      wall: '2026-01-03T09:00',
+      zone: 'America/New_York',
+      scheduledAt: new Date('2026-01-03T14:00:00Z'),
+      status: 'pending',
+    }),
+  ]);
+  expect((await readTimeAlert(made.id, new Date('2026-01-03T08:00:00Z')))?.nextAt).toBe(
+    '2026-01-03T14:00:00.000Z',
+  );
+  await maintainTimeAlerts(new Date('2026-01-03T14:00:00Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect((await rows(made.id)).find((row) => row.id === before.id)).toMatchObject({
+    zone: 'America/New_York',
+    scheduledAt: new Date('2026-01-03T14:00:00Z'),
+    status: 'sent',
+  });
+});
+
+it('retires a pending boundary whose new-zone wall already elapsed instead of firing at its old hour', async () => {
+  expect(await changeSettings({ timezone: 'America/New_York' })).not.toHaveProperty('error');
+  const made = await make(new Date('2026-01-03T00:00:00Z'));
+  const before = (await rows(made.id))[0]!;
+  expect(before).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'America/New_York',
+    scheduledAt: new Date('2026-01-03T14:00:00Z'),
+    status: 'pending',
+  });
+  expect(await changeSettings({ timezone: 'Europe/Paris' })).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-03T13:00:00Z'));
+  await maintainTimeAlerts(new Date('2026-01-03T14:00:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === before.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-03T08:00:00Z'),
+    status: 'missed',
+  });
+  const next = after.find((row) => row.status === 'pending');
+  expect(next).toMatchObject({
+    wall: '2026-01-04T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-04T08:00:00Z'),
+  });
+  await maintainTimeAlerts(new Date('2026-01-04T08:00:00Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect((await rows(made.id)).find((row) => row.id === before.id)?.status).toBe('missed');
+  expect((await rows(made.id)).find((row) => row.id === next?.id)).toMatchObject({
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-04T08:00:00Z'),
+    status: 'sent',
+  });
+});
+
 it('refuses a stale pending claim after its parent schedule is paused', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const pending = (await rows(made.id))[0]!;
@@ -648,6 +719,158 @@ it('keeps a near-due boundary retryable for the remaining recipient after a dele
   expect(mail.send).toHaveBeenCalledTimes(1);
   expect(mail.send.mock.calls[0]?.[0]).toMatchObject({ to: 'deliver-a@example.com' });
   await maintainTimeAlerts(new Date('2026-01-03T08:00:11Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+});
+
+it('rebuilds a near-due recipient cancellation for the current zone instead of missing it at the old hour', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const affected = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-03T07:59:57Z'));
+  });
+  expect((await rows(made.id))[0]).toMatchObject({
+    id: affected.id,
+    wall: '2026-01-03T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-03T08:00:00Z'),
+    status: 'cancelled',
+  });
+  expect(await changeSettings({ timezone: 'America/New_York' })).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:01Z'));
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:06Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect(await rows(made.id)).toEqual([
+    expect.objectContaining({
+      id: affected.id,
+      wall: '2026-01-03T09:00',
+      zone: 'America/New_York',
+      scheduledAt: new Date('2026-01-03T14:00:00Z'),
+      status: 'pending',
+      recipients: [expect.objectContaining({ userId: 'deliver-a', status: 'pending' })],
+    }),
+  ]);
+  await maintainTimeAlerts(new Date('2026-01-03T14:00:00Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send.mock.calls[0]?.[0]).toMatchObject({ to: 'deliver-a@example.com' });
+  expect((await rows(made.id)).find((row) => row.id === affected.id)).toMatchObject({
+    zone: 'America/New_York',
+    scheduledAt: new Date('2026-01-03T14:00:00Z'),
+    status: 'sent',
+    recipients: [{ userId: 'deliver-a', status: 'sent' }],
+  });
+});
+
+it('misses a near-due recipient cancellation at the current zone hour instead of its old future instant', async () => {
+  expect(await changeSettings({ timezone: 'America/New_York' })).not.toHaveProperty('error');
+  const made = await make(new Date('2026-01-02T14:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const affected = (await rows(made.id))[0]!;
+  expect(affected).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'America/New_York',
+    scheduledAt: new Date('2026-01-03T14:00:00Z'),
+    status: 'pending',
+  });
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-03T13:59:57Z'));
+  });
+  expect(await changeSettings({ timezone: 'Europe/Paris' })).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-03T13:00:00Z'));
+  await maintainTimeAlerts(new Date('2026-01-03T14:00:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === affected.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-03T08:00:00Z'),
+    status: 'missed',
+    recipients: [{ userId: 'deliver-a', status: 'pending' }],
+  });
+  const next = after.find((row) => row.status === 'pending');
+  expect(next).toMatchObject({
+    wall: '2026-01-04T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-04T08:00:00Z'),
+  });
+  await maintainTimeAlerts(new Date('2026-01-04T08:00:00Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send.mock.calls[0]?.[0]).toMatchObject({ to: 'deliver-a@example.com' });
+});
+
+it('leaves a future recipient cancellation cancelled after the alert wall time changes', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const cancelled = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-02T08:05:00Z'));
+  });
+  expect((await rows(made.id))[0]).toMatchObject({
+    id: cancelled.id,
+    wall: '2026-01-03T09:00',
+    status: 'cancelled',
+  });
+  const edited = await saveTimeAlert(
+    { ...input, wallTime: '10:00', recipientIds: ['deliver-a'] },
+    { id: 'deliver-a', name: 'owner' },
+    made.id,
+    new Date('2026-01-02T08:10:00Z'),
+  );
+  expect(edited).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-02T08:15:00Z'));
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === cancelled.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    status: 'cancelled',
+  });
+  expect(after.filter((row) => row.status === 'pending').map((row) => row.wall)).toEqual([
+    '2026-01-02T10:00',
+  ]);
+  await maintainTimeAlerts(new Date('2026-01-02T09:00:01Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  await maintainTimeAlerts(new Date('2026-01-03T09:00:01Z'));
+  expect(mail.send).toHaveBeenCalledTimes(2);
+  expect((await rows(made.id)).find((row) => row.id === cancelled.id)?.status).toBe('cancelled');
+});
+
+it('leaves a future recipient cancellation cancelled after its weekday is removed', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const cancelled = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-02T08:05:00Z'));
+  });
+  const edited = await saveTimeAlert(
+    { ...input, days: [1, 2, 3, 4, 5, 7], recipientIds: ['deliver-a'] },
+    { id: 'deliver-a', name: 'owner' },
+    made.id,
+    new Date('2026-01-02T08:10:00Z'),
+  );
+  expect(edited).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-02T08:15:00Z'));
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === cancelled.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    status: 'cancelled',
+  });
+  expect(after.filter((row) => row.status === 'pending').map((row) => row.wall)).toEqual([
+    '2026-01-04T09:00',
+  ]);
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:01Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  await maintainTimeAlerts(new Date('2026-01-04T08:00:01Z'));
   expect(mail.send).toHaveBeenCalledTimes(1);
 });
 

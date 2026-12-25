@@ -1,6 +1,6 @@
-import type { TimeAlert } from '@routly/contract';
+import type { TimeAlert, TimeOccurrence } from '@routly/contract';
 import { wallAt } from '@routly/contract/plain';
-import { and, eq, gt, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, ne, or } from 'drizzle-orm';
 import { DAY_MS } from '../../config/time.js';
 import { type Db, db, type Tx } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
@@ -152,23 +152,25 @@ export async function insertBoundary(
   // A nonexistent wall has no instant to compare, so use its calendar wall. A missed reconstruction
   // may replace an elapsed recipient cancellation; a pending replacement still must be future.
   const localNow = new Date(wallAt(at.getTime(), zone)).toISOString().slice(0, 16);
-  if (!kept && replaceCancelled) {
+  const slotElapsed = atInstant === null ? wall <= localNow : atInstant.getTime() <= at.getTime();
+  const replacement = {
+    alertName: row.name,
+    zone,
+    scheduledAt: atInstant,
+    subject: row.subject,
+    body: row.body,
+    recipients,
+    status: recorded as TimeOccurrence['status'],
+    result,
+    tries: 0,
+    processingAt: null,
+    processingToken: null,
+    updatedAt: at,
+  };
+  if (!kept && replaceCancelled && (status === 'missed') === slotElapsed) {
     [kept] = await tx
       .update(timeOccurrence)
-      .set({
-        alertName: row.name,
-        zone,
-        scheduledAt: atInstant,
-        subject: row.subject,
-        body: row.body,
-        recipients,
-        status: recorded,
-        result,
-        tries: 0,
-        processingAt: null,
-        processingToken: null,
-        updatedAt: at,
-      })
+      .set(replacement)
       .where(
         and(
           eq(timeOccurrence.alertId, row.id),
@@ -184,7 +186,26 @@ export async function insertBoundary(
                 ? lte(timeOccurrence.wall, localNow)
                 : gt(timeOccurrence.wall, localNow),
             ),
+            // The candidate slot in the current zone decides elapsed versus future after a zone edit.
+            ne(timeOccurrence.zone, zone),
           ),
+        ),
+      )
+      .returning({ id: timeOccurrence.id });
+  }
+  // A pending boundary stored for the same local wall in the previous organisation zone moves to
+  // this zone's instant instead of holding the old zone's time until it fires.
+  if (!kept) {
+    [kept] = await tx
+      .update(timeOccurrence)
+      .set(replacement)
+      .where(
+        and(
+          eq(timeOccurrence.alertId, row.id),
+          eq(timeOccurrence.wall, wall),
+          eq(timeOccurrence.status, 'pending'),
+          ne(timeOccurrence.zone, zone),
+          isNull(timeOccurrence.processingAt),
         ),
       )
       .returning({ id: timeOccurrence.id });
