@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Switch } from 'react-native';
 import { useLoad, useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
+import { RequireAction } from '@/flows/access';
 import { feel } from '@/lib/feel';
 import { useTheme } from '@/theme';
 import { Busy, Button, Group, Missing, Page, Refusal, RowField } from '@/ui';
@@ -79,11 +80,19 @@ function Form({ unit }: { unit: Unit }) {
   );
 }
 
-export default function Settings() {
+function SettingsForm() {
   const { id } = useLocalSearchParams<{ id: string }>();
   // Read once, not polled: the form's fields are seeded from this answer when it mounts.
   const { data: unit, error, loading } = useLoad('/v1/vehicles/{id}', { params: { id } });
   if (loading) return <Busy label="Asking the install for this unit…" />;
   if (!unit) return <Missing>{error ?? 'This unit is not on the install.'}</Missing>;
   return <Form unit={unit} />;
+}
+
+export default function Settings() {
+  return (
+    <RequireAction action="settings.write">
+      <SettingsForm />
+    </RequireAction>
+  );
 }
