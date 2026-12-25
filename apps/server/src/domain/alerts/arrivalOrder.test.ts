@@ -11,6 +11,7 @@ const sensors = await import('../sensors/index.js');
 const { pendingReplays, requestReplay, runReplays } = await import(
   '../../adapters/engine/index.js'
 );
+const { limits } = await import('../../config/limits.js');
 const { asc, eq } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
@@ -245,3 +246,47 @@ it('a trip start is told after a told trip that was dropped as too short', async
   expect(starts.map((row) => row.status)).toEqual(['fired', 'fired']);
   expect(await actionsOf(starts[1]?.id ?? '')).toHaveLength(1);
 });
+
+/// The recompute finds an episode from 0 to 10 s before the told start at 100 s; `ended` closes the
+/// told one live too, so an end told later exists when the earlier end is judged.
+it.each(
+  EDGES.flatMap((edges) =>
+    [false, true].map((ended) => ({ edges, ended, title: edges.join('-') })),
+  ),
+)(
+  'an alert on $title tells an earlier episode whatever the chunk, the told one ended: $ended',
+  async ({ edges, ended, title }) => {
+    const units = limits.units as { replayChunk: number };
+    const was = units.replayChunk;
+    const told = [];
+    try {
+      for (const chunk of [1, 5000]) {
+        units.replayChunk = chunk;
+        const id = `arrival-chunk-${title}-${ended}-${chunk}`;
+        const ident = await unit(id, 'speed');
+        const alertId = await made(id, 'speed', edges);
+        await requestReplay(id, new Date(0));
+        await ingest([fix(ident, 100, true, 100)], 101);
+        if (ended) await ingest([fix(ident, 110, false, 110)], 111);
+        await ingest(
+          [0, 10, 50, 120].map((second) => fix(ident, second, second !== 50, 121)),
+          121,
+        );
+        await finish(id, 130);
+        const rows = [];
+        for (const row of await firings(alertId))
+          rows.push([
+            row.edge,
+            (row.at.getTime() - START) / S,
+            row.status,
+            (await actionsOf(row.id)).length,
+          ]);
+        told.push(rows);
+      }
+    } finally {
+      units.replayChunk = was;
+    }
+    expect(told[0]).toEqual(told[1]);
+    expect(told[0]).toContainEqual(['start', 0, 'fired', 1]);
+  },
+);

@@ -1,8 +1,10 @@
 // A start written late as a repeat while its own end was still in a later chunk of its recompute:
 // the end, once it arrives, is the boundary the repeat test lacked, so the start is judged again.
+import { eq } from 'drizzle-orm';
 import type { Judged } from '../../adapters/engine/index.js';
 import { alertTransition } from '../../adapters/engine/index.js';
-import type { AlertRow } from '../../db/schema.js';
+import { db } from '../../db/client.js';
+import { type AlertRow, alertFiring } from '../../db/schema.js';
 import type { Firing } from './fire.js';
 import { freshLate } from './late.js';
 import { repeatedEdge } from './repeat.js';
@@ -14,16 +16,16 @@ type Outcome = NonNullable<Awaited<ReturnType<typeof statusOf>>>;
 export type Promoted = { id: string; at: Date; outcome: Outcome };
 
 /**
- * Whether a firing just written proves an earlier late start was a distinct episode of its own. A
- * repeat-suppressed start has a later told start and no end between them; the end now written is
- * that boundary, so the start is judged again with it in the batch: it fires or cools as any other
- * edge of its episode would. An end passed over as late or repeated proves nothing, a start late
- * for age or the live feed was not suppressed as a repeat, and one that pulled media already acted.
+ * Whether an engine end proves an earlier late start was a distinct episode of its own. A
+ * repeat-suppressed start has a later told start and no end between them; this end is that boundary
+ * whatever it comes to itself, so the start is judged again as if both had come in one chunk: it
+ * fires or cools as any other. A start late for age or the live feed comes out late again, one that
+ * pulled media already acted, and an end written before had its start judged with it then.
  */
 export async function promotedStart(
   row: AlertRow,
   f: Firing,
-  outcome: Outcome,
+  start: Outcome['start'],
   now: Date,
   zone: string,
   judged: Judged | undefined,
@@ -31,10 +33,14 @@ export async function promotedStart(
   units: Map<string, { ident: string }>,
   checkReceivedAt: boolean,
 ): Promise<Promoted | null> {
-  const start = outcome.start;
   if (f.edge !== 'end' || !alertTransition(f.t.type)) return null;
   if (start?.status !== 'late' || start.pulled) return null;
-  if (outcome.repeated || (outcome.status === 'late' && !outcome.pull)) return null;
+  const [written] = await db
+    .select({ id: alertFiring.id })
+    .from(alertFiring)
+    .where(eq(alertFiring.key, `alert:${row.id}:${f.t.id}`))
+    .limit(1);
+  if (written) return null;
   const again: Firing = {
     t: {
       id: start.key,
