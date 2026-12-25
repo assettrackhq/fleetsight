@@ -17,6 +17,7 @@ import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { goLive, goTrack, to } from '@/navigation/routes';
+import { UnitSensorSources } from '@/provenance/UnitSensorSources';
 import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
 import {
@@ -188,6 +189,7 @@ export default function UnitScreen() {
             ))}
           </Group>
         ) : null}
+        <UnitSensorSources unitId={id} />
         <Group title="Camera">
           <ListRow
             title={camera.label}

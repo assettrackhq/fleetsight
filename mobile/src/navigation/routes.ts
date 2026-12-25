@@ -43,6 +43,26 @@ export const ROUTES = {
     parameters: ['id'],
   },
   drivers: { pathname: '/more/drivers', file: '(app)/(more)/more/drivers.tsx', parameters: [] },
+  alertRules: {
+    pathname: '/more/alert-rules',
+    file: '(app)/(more)/more/alert-rules.tsx',
+    parameters: [],
+  },
+  alertRule: {
+    pathname: '/more/alert-rule/[id]',
+    file: '(app)/(more)/more/alert-rule/[id].tsx',
+    parameters: ['id'],
+  },
+  sensorTemplates: {
+    pathname: '/more/sensor-templates',
+    file: '(app)/(more)/more/sensor-templates.tsx',
+    parameters: [],
+  },
+  sensorTemplate: {
+    pathname: '/more/sensor-template/[id]',
+    file: '(app)/(more)/more/sensor-template/[id].tsx',
+    parameters: ['id'],
+  },
   driver: {
     pathname: '/more/driver/[id]',
     file: '(app)/(more)/more/driver/[id].tsx',
@@ -98,6 +118,10 @@ export interface RouteParams {
   firings: None;
   media: { id: string };
   drivers: None;
+  alertRules: None;
+  alertRule: { id: string };
+  sensorTemplates: None;
+  sensorTemplate: { id: string };
   driver: { id: string };
   unitSearch: None;
   eventSearch: None;
