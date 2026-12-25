@@ -82,6 +82,8 @@ export function useLoad<P extends Readable>(
   const generation = useRef(0);
   const held = useRef<Answer<P, 'get'> | null>(null);
   const failed = useRef(false);
+  // Accepted completion is synchronous too: React's answered state may settle a render later.
+  const completed = useRef<string | null>(null);
   const owned = useRef<string | null>(null);
   const { skip } = options;
   const resetOnKeyChange = options.resetOnKeyChange === true;
@@ -104,6 +106,7 @@ export function useLoad<P extends Readable>(
       setError(null);
       setCause(null);
       failed.current = false;
+      completed.current = null;
       owned.current = null;
       setAnswered(null);
     }
@@ -123,9 +126,16 @@ export function useLoad<P extends Readable>(
         const { params, query } = asked.current;
         const answer = await call(base, 'get', path, { params, query, signal: mine.signal });
         if (mine.signal.aborted) return;
-        // An ordinary clean equal poll returns before any state setter. A matching successful
-        // response still clears a previous poll error; failed stays current across settled renders.
-        if (!trackLifecycle && !fresh && !failed.current && same(held.current, answer)) return;
+        // An ordinary clean equal poll returns before any state setter only after this key has
+        // been answered. A matching recovery success still clears a previous poll failure.
+        if (
+          !trackLifecycle &&
+          !fresh &&
+          completed.current === key &&
+          !failed.current &&
+          same(held.current, answer)
+        )
+          return;
         failed.current = false;
         // An equal poll answer is the same screen: keeping the held object spares every list and
         // every map marker a redraw fifteen seconds apart.
@@ -134,6 +144,7 @@ export function useLoad<P extends Readable>(
         setError(null);
         setCause(null);
         owned.current = key;
+        completed.current = key;
         setAnswered(key);
       } catch (reason) {
         if (mine.signal.aborted) return;
@@ -143,6 +154,7 @@ export function useLoad<P extends Readable>(
         setCause(reason);
         if (trackLifecycle) setRevision(begun);
         owned.current = key;
+        completed.current = key;
         setAnswered(key);
       }
     };

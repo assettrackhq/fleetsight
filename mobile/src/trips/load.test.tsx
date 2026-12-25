@@ -55,10 +55,10 @@ function Harness({ day, reset }: { day: string; reset: boolean }) {
   return null;
 }
 
-function PollingHarness() {
+function PollingHarness({ day = '2026-03-29' }: { day?: string }) {
   const read = usePoll('/v1/vehicles/{id}/trips', {
     params: { id: 'unit-1' },
-    query: { day: '2026-03-29' },
+    query: { day },
     every: 1000,
   });
   current = { ...read };
@@ -218,6 +218,39 @@ describe('ordinary polling', () => {
         cause: null,
       });
       expect(pollingRenders).toBe(5);
+      await act(async () => screen?.unmount());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('changed-key polling', () => {
+  it('accepts an equal poll for a new key after cancelling its fresh read', async () => {
+    vi.useFakeTimers();
+    let screen: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        screen = create(<PollingHarness day="first" />);
+      });
+      await act(async () => replies.get('first')?.resolve({ trips: [] }));
+      expect(current).toMatchObject({ data: { trips: [] }, pending: false });
+      await act(async () => screen?.update(<PollingHarness day="second" />));
+      expect(current).toMatchObject({ data: { trips: [] }, pending: true });
+      const cancelledFresh = requests.mock.calls.at(-1)?.[3].signal as AbortSignal;
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(cancelledFresh.aborted).toBe(true);
+      await act(async () => replies.get('second')?.resolve({ trips: [] }));
+      expect(current).toMatchObject({ data: { trips: [] }, pending: false });
+      expect(pollingRenders).toBe(4);
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      await act(async () => replies.get('second')?.resolve({ trips: [] }));
+      expect(current).toMatchObject({ data: { trips: [] }, pending: false });
+      expect(pollingRenders).toBe(4);
       await act(async () => screen?.unmount());
     } finally {
       vi.useRealTimers();
