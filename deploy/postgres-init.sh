@@ -14,6 +14,8 @@
 psql -v ON_ERROR_STOP=1 \
 	--username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
 \getenv app_password FS_DB_APP_PASSWORD
+-- The statements below are not logged.
+SET log_statement = 'none'; SET log_min_error_statement = 'panic'; SET log_min_duration_statement = -1;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'routly_app') THEN

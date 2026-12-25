@@ -71,6 +71,14 @@ it('gives psql its settings by name and lets it read the password itself', () =>
     expect(status).toBe(0);
     expect(stdout).toContain('\\getenv app_password FS_DB_APP_PASSWORD\n');
     expect(stdout).not.toContain('test-password');
+    const first = stdout.search(/^(DO|ALTER|CREATE) /m);
+    for (const setting of [
+      "SET log_statement = 'none';",
+      "SET log_min_error_statement = 'panic';",
+      'SET log_min_duration_statement = -1;',
+    ]) {
+      expect(stdout.slice(0, first)).toContain(setting);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
