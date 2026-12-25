@@ -8,7 +8,10 @@ describe('deep-link parameters', () => {
     expect(dayParam(undefined, days, '2026-12-25')).toBe('2026-12-25');
     expect(dayParam(['2026-12-24', '2026-12-25'], days, '2026-12-25')).toBe('2026-12-25');
   });
-  test.each(['2024-01-01', 'not-a-date', '2026-12-25T00:00:00Z'])(
+  test('retains an explicit older event day outside the picker history', () => {
+    expect(dayParam('2024-01-01', days, '2026-12-25')).toBe('2024-01-01');
+  });
+  test.each(['2026-02-30', '2025-02-29', 'not-a-date', '2026-12-25T00:00:00Z'])(
     'rejects %s rather than inventing confidence',
     (day) => {
       expect(dayParam(day, days, '2026-12-25')).toBe('2026-12-25');
