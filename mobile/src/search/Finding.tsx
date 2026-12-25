@@ -31,7 +31,15 @@ const LABELS: Record<SearchGroup, string> = {
 };
 type One<K extends SearchGroup> = SearchHits[K][number];
 
-function ResultRow<K extends SearchGroup>({ group, hit }: { group: K; hit: One<K> }) {
+function ResultRow<K extends SearchGroup>({
+  group,
+  hit,
+  zone,
+}: {
+  group: K;
+  hit: One<K>;
+  zone?: string;
+}) {
   const href = hitHref(group, hit);
   switch (group) {
     case 'units': {
@@ -51,7 +59,7 @@ function ResultRow<K extends SearchGroup>({ group, hit }: { group: K; hit: One<K
         <ListRow
           title={eventLabel(card.event.type)}
           value={card.vehicleName ?? card.event.ident}
-          subtitle={dateTime(card.event.occurredAt)}
+          subtitle={dateTime(card.event.occurredAt, zone)}
           icon="exclamationmark.circle.fill"
           onPress={href ? go(href) : undefined}
         />
@@ -63,7 +71,7 @@ function ResultRow<K extends SearchGroup>({ group, hit }: { group: K; hit: One<K
         <ListRow
           title={mediaTitle(item)}
           value={item.vehicleName ?? undefined}
-          subtitle={dateTime(item.startedAt)}
+          subtitle={dateTime(item.startedAt, zone)}
           icon="video.fill"
           onPress={href ? go(href) : undefined}
         />
@@ -89,7 +97,9 @@ function ResultRow<K extends SearchGroup>({ group, hit }: { group: K; hit: One<K
           title={report.name}
           icon="doc.text"
           chevron={false}
-          subtitle={report.lastRunAt ? `Last run ${dateTime(report.lastRunAt)}` : 'Not run yet'}
+          subtitle={
+            report.lastRunAt ? `Last run ${dateTime(report.lastRunAt, zone)}` : 'Not run yet'
+          }
         />
       );
     }
@@ -107,6 +117,8 @@ export function SearchSections({
   retry: (group: SearchGroup) => void;
   more: (group: SearchGroup) => void;
 }) {
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   return groups.map((group) => {
     const section = state[group];
     return (
@@ -133,7 +145,7 @@ export function SearchSections({
           <ListRow title="No matches" chevron={false} />
         ) : null}
         {section.rows.map((hit) => (
-          <ResultRow key={hitId(group, hit)} group={group} hit={hit} />
+          <ResultRow key={hitId(group, hit)} group={group} hit={hit} zone={zone} />
         ))}
         {section.more && !section.busy ? (
           <ListRow

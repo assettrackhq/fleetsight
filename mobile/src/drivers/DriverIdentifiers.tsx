@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useSend } from '@/api/hooks';
 import type { DriverIdent } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
@@ -20,6 +21,8 @@ export function DriverIdentifiers({
   canWrite: boolean;
   onIdents: (idents: DriverIdent[]) => void;
 }) {
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const add = useSend('post', '/v1/drivers/{id}/idents');
   const end = useSend('post', '/v1/drivers/{id}/idents/{identId}/end');
   const [adding, setAdding] = useState(false);
@@ -71,8 +74,8 @@ export function DriverIdentifiers({
                 ident.issuingState ? `Issued ${ident.issuingState}` : null,
                 ident.expiresOn ? `Expires ${ident.expiresOn}` : null,
                 ident.validTo
-                  ? `Ended ${dateTime(ident.validTo)}`
-                  : `Current since ${dateTime(ident.validFrom)}`,
+                  ? `Ended ${dateTime(ident.validTo, zone)}`
+                  : `Current since ${dateTime(ident.validFrom, zone)}`,
               ]
                 .filter(Boolean)
                 .join(' · ')}

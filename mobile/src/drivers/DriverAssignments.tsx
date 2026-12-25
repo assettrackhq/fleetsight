@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useLoad, usePoll, useSend } from '@/api/hooks';
 import type { DriverAssignment } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
@@ -15,6 +16,8 @@ import { assignmentRange, SOURCE_LABELS } from './labels';
 type Form = { mode: 'add' } | { mode: 'edit'; row: DriverAssignment } | null;
 
 export function DriverAssignments({ driverId, canWrite }: { driverId: string; canWrite: boolean }) {
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const paging = usePaging('');
   const load = usePoll('/v1/drivers/{id}/assignments', {
     params: { id: driverId },
@@ -134,7 +137,7 @@ export function DriverAssignments({ driverId, canWrite }: { driverId: string; ca
               <ListRow
                 key={row.id}
                 title={row.vehicleName}
-                subtitle={assignmentRange(row, dateTime)}
+                subtitle={assignmentRange(row, (iso) => dateTime(iso, zone))}
                 value={manual ? source : `${source} · read-only`}
                 chevron={manual && canWrite}
                 onPress={manual && canWrite ? () => openEdit(row) : undefined}

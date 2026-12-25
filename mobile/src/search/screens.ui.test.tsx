@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { MediaItem, SavedReport, Unit } from '@/api/schema';
 import { placed } from '@/domain/meta';
+import { dateTime } from '@/lib/format';
 import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
 import About from '../../app/(app)/(more)/more/about';
 import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
@@ -14,17 +15,18 @@ import Help from '../../app/(app)/(more)/more/help';
 import EventScreen from '../../app/(app)/(queue)/event/[id]';
 import MediaScreen from '../../app/(app)/(videos)/media/[id]';
 import { Finding, SearchSections } from './Finding';
-import { searchIdle } from './reader';
+import { type SearchHits, searchIdle } from './reader';
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
 const probe = vi.hoisted(() => ({
-  rows: [] as { title?: string; onPress?: () => void }[],
+  rows: [] as { title?: string; subtitle?: ReactNode; onPress?: () => void }[],
   buttons: [] as { label: string; onPress?: () => void }[],
   open: vi.fn(),
   replace: vi.fn(),
   back: vi.fn(),
   load: vi.fn(),
   poll: vi.fn(),
+  readerTimezone: null as string | null,
 }));
 type Children = { children?: ReactNode };
 type ListRowProps = ComponentProps<typeof import('@/ui')['ListRow']>;
@@ -40,6 +42,7 @@ vi.mock('@/api/session', () => ({
     base: 'https://fleet.example.com',
     lost: vi.fn(),
     measurement: 'metric',
+    readerTimezone: probe.readerTimezone,
   }),
 }));
 vi.mock('@/api/access', () => ({
@@ -154,6 +157,7 @@ const reading = (data: unknown = null) => ({
 beforeEach(() => {
   probe.rows.length = 0;
   probe.buttons.length = 0;
+  probe.readerTimezone = null;
   vi.clearAllMocks();
   probe.load.mockReturnValue(reading());
   probe.poll.mockReturnValue(reading());
@@ -200,6 +204,46 @@ describe('grouped results', () => {
     expect(retry).toHaveBeenCalledWith('events');
     expect(more).toHaveBeenCalledWith('media');
     expect(probe.rows.find(({ title }) => title === 'Fuel report')?.onPress).toBeUndefined();
+  });
+
+  it('shows event, media and report times in the reader zone across midnight', () => {
+    probe.readerTimezone = 'America/New_York';
+    const instant = '2026-12-25T23:30:00.000Z';
+    const reader = dateTime(instant, probe.readerTimezone);
+    const phone = dateTime(instant);
+    expect(reader).not.toBe(phone);
+    const state = searchIdle();
+    state.events = {
+      ...state.events,
+      answered: true,
+      rows: [
+        {
+          event: { id: 'e1', type: 'speeding', occurredAt: instant, ident: 'e-ident' },
+          vehicleName: 'North van',
+        },
+      ] as SearchHits['events'],
+    };
+    state.media = {
+      ...state.media,
+      answered: true,
+      rows: [{ id: 'm1', title: 'Depot clip', startedAt: instant } as MediaItem],
+    };
+    state.reports = {
+      ...state.reports,
+      answered: true,
+      rows: [{ id: 'r1', name: 'Fuel report', lastRunAt: instant } as SavedReport],
+    };
+    const markup = renderToStaticMarkup(
+      <SearchSections
+        groups={['events', 'media', 'reports']}
+        state={state}
+        retry={vi.fn()}
+        more={vi.fn()}
+      />,
+    );
+    expect(markup).toContain(reader);
+    expect(markup).not.toContain(phone);
+    expect(probe.rows.map((row) => row.subtitle)).toEqual([reader, reader, `Last run ${reader}`]);
   });
 
   it('renders the real empty Search screen without a driver suggestion', () => {
