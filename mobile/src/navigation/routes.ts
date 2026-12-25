@@ -1,9 +1,14 @@
 // One ownership list for the files expo-router serves and the inputs each destination accepts.
 // A future screen becomes visible only by adding its real route file and its row here together.
+import { EVENT_FILTER_NAMES, type EventFilterName } from '@/events/query';
 export const ROUTES = {
   signIn: { pathname: '/sign-in', file: 'sign-in.tsx', parameters: [] },
   fleet: { pathname: '/', file: '(app)/(fleet)/index.tsx', parameters: [] },
-  events: { pathname: '/events', file: '(app)/(queue)/events.tsx', parameters: [] },
+  events: {
+    pathname: '/events',
+    file: '(app)/(queue)/events.tsx',
+    parameters: EVENT_FILTER_NAMES,
+  },
   find: {
     pathname: '/find',
     file: '(app)/(find)/find.tsx',
@@ -107,7 +112,7 @@ type None = Record<never, never>;
 export interface RouteParams {
   signIn: None;
   fleet: None;
-  events: None;
+  events: Partial<Record<EventFilterName, string>>;
   find: { unit?: string };
   videos: None;
   more: None;
@@ -150,7 +155,9 @@ export function to<K extends RouteName>(
 ): RouteHref<K> {
   const params = args[0];
   return (
-    params ? { pathname: ROUTES[name].pathname, params } : { pathname: ROUTES[name].pathname }
+    params && Object.keys(params).length > 0
+      ? { pathname: ROUTES[name].pathname, params }
+      : { pathname: ROUTES[name].pathname }
   ) as RouteHref<K>;
 }
 

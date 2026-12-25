@@ -1,23 +1,27 @@
-// One card: the clip first, because that is what the reviewer came for, then the speed either
-// side of the moment, where it happened, the ways out of the install, and the thread.
+// The review keeps its evidence, related timeline and comments together. A refused edit leaves the
+// published card untouched; the returned event is the only review state this screen adopts.
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
-import type { EventDetails, MediaRow } from '@/api/schema';
+import type { EventCard, EventDetails, MediaRow } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { around } from '@/domain/find';
 import { CARD_STATUS, eventLabel, severityLabel } from '@/domain/meta';
+import { inThreadOrder, type ReviewField, type ReviewValue } from '@/events/query';
+import { ReviewControls } from '@/events/ReviewControls';
+import { go } from '@/flows/go';
 import { useReview } from '@/flows/review';
 import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
-import { dateTime, speed, time } from '@/lib/format';
+import { dateTime, dayOf, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
-import { to } from '@/navigation/routes';
+import { goTrack, to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import {
   Bars,
@@ -87,54 +91,65 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
 
 function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: () => void }) {
   const { measurement: units, readerTimezone } = useSession();
+  const { can } = useAccess();
+  const canWrite = can('card.write');
+  const [held, setHeld] = useState<EventDetails>(card);
+  // Comments and focus reload through the parent; accepted writes still adopt their returned card.
+  useEffect(() => setHeld(card), [card]);
+  const adopt = useCallback(
+    (answer: EventCard) => {
+      setHeld((previous) => ({ ...previous, ...answer }));
+      // Cancel any pre-write focus read before its older snapshot can replace the accepted card.
+      reload();
+    },
+    [reload],
+  );
+  const moved = useReview(adopt);
+  const people = useLoad('/v1/users', { skip: !canWrite });
+  const link = useShareLink();
+  const pull = usePullClip();
+  const say = useSend('post', '/v1/events/{id}/comments');
+  const [draft, setDraft] = useState('');
   const zone = readerTimezone ?? undefined;
-  const { event } = card;
-  const clips = card.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
+  const { event } = held;
+  const clips = held.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
   const seat =
     event.position.latitude !== null && event.position.longitude !== null
       ? { lat: event.position.latitude, lon: event.position.longitude }
       : null;
   const state = CARD_STATUS[event.reviewStatus];
-  const moved = useReview(reload);
-  const link = useShareLink();
-  const pull = usePullClip();
-  const say = useSend('post', '/v1/events/{id}/comments');
-  const [draft, setDraft] = useState('');
-
-  const title = `${eventLabel(event.type)}, ${card.vehicleName ?? 'unclaimed camera'}`;
-
+  const title = `${eventLabel(event.type)}, ${held.vehicleName ?? 'unclaimed camera'}`;
   const fetchFromCard = async () => {
     if (!event.vehicleId) return;
     await pull.pull({
       vehicleId: event.vehicleId,
-      // An alarm the camera raised without naming a lens is the road-facing one, channel 1.
       channels: [event.channel ?? 1],
       ...around(event.occurredAt, LIMITS.clipPadS),
     });
   };
-
+  const edit = (field: ReviewField, value: ReviewValue) => void moved.change(held, field, value);
   const comment = async () => {
     const body = draft.trim();
-    if (!body) return;
+    if (!body || !canWrite) return;
     if ((await say.send({ params: { id }, body: { body } })) === null) return feel.refused();
     setDraft('');
     reload();
   };
-
   return (
     <Page>
       <Stack.Screen
         options={{
           title: eventLabel(event.type),
-          headerRight: () => (
-            <Button
-              label={state.label}
-              icon={state.icon}
-              kind="plain"
-              busy={moved.busy}
-              onPress={() => moved.choose(id, event.reviewStatus)}
-            />
-          ),
+          headerRight: () =>
+            canWrite ? (
+              <Button
+                label={state.label}
+                icon={state.icon}
+                kind="plain"
+                busy={moved.busy}
+                onPress={() => moved.choose(held)}
+              />
+            ) : null,
         }}
       />
       <Inset>
@@ -142,23 +157,70 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
       </Inset>
       <Group>
         <ListRow
-          title={card.vehicleName ?? 'Unclaimed camera'}
-          subtitle={card.vehiclePlate ?? undefined}
+          title={held.vehicleName ?? 'Unclaimed camera'}
+          subtitle={held.vehiclePlate ?? undefined}
           value={dateTime(event.occurredAt, zone)}
-          chevron={false}
+          onPress={event.vehicleId ? go(to('unit', { id: event.vehicleId })) : undefined}
+          chevron={Boolean(event.vehicleId)}
         />
         {event.position.speed === null ? null : (
           <ListRow title="Speed" value={speed(event.position.speed, units)} chevron={false} />
         )}
         <ListRow title="Severity" value={severityLabel(event.severity)} chevron={false} />
         {event.address ? <ListRow title={event.address} lines={2} chevron={false} /> : null}
-        {event.outcome ? <ListRow title="Outcome" value={event.outcome} chevron={false} /> : null}
       </Group>
+      <ReviewControls
+        card={held}
+        people={people.data}
+        canWrite={canWrite}
+        busy={moved.busy}
+        error={people.error}
+        onEdit={(body) => {
+          const field =
+            body.status !== undefined
+              ? 'status'
+              : body.assigneeId !== undefined
+                ? 'assigneeId'
+                : 'outcome';
+          edit(field, body[field]);
+        }}
+      />
+      {!canWrite ? (
+        <Inset>
+          <Txt face="footnote" tone="muted">
+            Review and comments require card.write. This card, its clips and its activity remain
+            readable.
+          </Txt>
+        </Inset>
+      ) : null}
       <Speed vehicleId={event.vehicleId} at={event.occurredAt} />
       {seat ? (
         <Frame height={180}>
           <TrackMap points={[]} pin={seat} fitLabel="Centre the place" />
         </Frame>
+      ) : null}
+      {held.trip || held.related.length > 0 ? (
+        <Group title="Related activity">
+          {held.trip && event.vehicleId ? (
+            <ListRow
+              title="Trip at this moment"
+              subtitle={`${dateTime(held.trip.begin, zone)} to ${dateTime(held.trip.end, zone)}`}
+              onPress={go(goTrack(event.vehicleId, dayOf(new Date(held.trip.begin), zone)))}
+            />
+          ) : null}
+          {held.related.map((related) => (
+            <ListRow
+              key={related.id}
+              title={eventLabel(related.type)}
+              subtitle={
+                dateTime(related.occurredAt, zone) +
+                (related.assigneeName ? ` · ${related.assigneeName}` : '')
+              }
+              value={CARD_STATUS[related.reviewStatus].label}
+              onPress={go(to('event', { id: related.id }))}
+            />
+          ))}
+        </Group>
       ) : null}
       <Group title="Export" note={pull.asked ? `Asked the SD card. ${PULL_LANDS}` : undefined}>
         {clips.length > 0 ? (
@@ -186,12 +248,13 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
       <Refusal inset>{moved.error ?? link.error ?? pull.error}</Refusal>
       <Thread
         zone={zone}
-        entries={card.thread}
+        entries={inThreadOrder(held.thread)}
         draft={draft}
         onDraft={setDraft}
         onPost={() => void comment()}
         busy={say.busy}
         error={say.error}
+        canWrite={canWrite}
       />
       <TownsCredit />
     </Page>
@@ -204,9 +267,9 @@ export default function EventScreen() {
   if (card.loading) return <Busy label="Asking the install for the card…" />;
   if (!card.data)
     return (
-      <RecordMissing fallback={to('events')}>
+      <RecordMissing fallback={to('events', {})}>
         {readFailure(card.error ?? 'This card is not on the install.', card.cause)}
       </RecordMissing>
     );
-  return <Opened id={id} card={card.data} reload={card.reload} />;
+  return <Opened key={id} id={id} card={card.data} reload={card.reload} />;
 }
