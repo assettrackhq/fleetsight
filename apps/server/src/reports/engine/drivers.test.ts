@@ -163,6 +163,88 @@ it('keeps a range occurrence whole for the driver on duty at its start', () => {
   ]);
 });
 
+it('attributes driver fields without an explicit driver selection', async () => {
+  const event = (at: string, driverSpans: Raw['driverSpans']): Raw => ({
+    unitId: 'u',
+    at: Date.parse(at),
+    events: 1,
+    driverSpans,
+  });
+  const span = (id: string, name: string, from: string, to: string) => ({
+    id,
+    name,
+    from: Date.parse(from),
+    to: Date.parse(to),
+    groupIds: [],
+  });
+  const loaded = [
+    event('2026-01-01T10:00:00Z', [
+      span('one', 'One', '2026-01-01T09:00:00Z', '2026-01-01T10:05:00Z'),
+    ]),
+    event('2026-01-01T10:10:00Z', [
+      span('two', 'Two', '2026-01-01T10:05:00Z', '2026-01-01T10:15:00Z'),
+    ]),
+    event('2026-01-01T10:20:00Z', []),
+  ];
+  const reports = createReports({
+    catalog: FLEET_CATALOG,
+    loaders: Object.fromEntries(
+      Object.keys(FLEET_CATALOG.sources).map((source) => [
+        source,
+        async () => loaded.map(({ at, events, unitId }) => ({ at, events, unitId })),
+      ]),
+    ) as never,
+    driverRows: async (rows) =>
+      rows.map((one) => ({
+        ...one,
+        begin: one.at,
+        end: one.at,
+        driverSpans: loaded.find((event) => event.at === one.at)?.driverSpans,
+      })),
+    units: { list: async () => [{ id: 'u', name: 'Unit', attrs: {} }] },
+    groupLevels: 2,
+    mostBuckets: 100,
+    mostDays: 100,
+  });
+  const window = { from: '2026-01-01', to: '2026-01-02' };
+  const run = async (question: Record<string, unknown>) => {
+    const parsed = reports.parseSpec({ source: 'events', window, ...question });
+    if ('error' in parsed) throw new Error(parsed.error);
+    return (await reports.runSpec(parsed.spec, 'UTC')).rows;
+  };
+
+  await expect(
+    run({
+      groupBy: [{ field: 'driverName' }],
+      columns: ['driverName', 'events'],
+      metrics: [{ field: 'events', agg: 'sum' }],
+      sort: [{ by: 'driverName' }],
+    }),
+  ).resolves.toEqual([
+    { events: 1 },
+    { driverName: 'One', events: 1 },
+    { driverName: 'Two', events: 1 },
+  ]);
+  expect((await run({ columns: ['driverName'] })).map((one) => one.driverName)).toEqual([
+    'One',
+    'Two',
+    undefined,
+  ]);
+  await expect(
+    run({
+      groupBy: ['unit'],
+      metrics: [
+        {
+          field: 'events',
+          agg: 'sum',
+          as: 'oneEvents',
+          where: [{ field: 'driverName', op: '=', value: 'One' }],
+        },
+      ],
+    }),
+  ).resolves.toEqual([{ unit: 'Unit', oneEvents: 1 }]);
+});
+
 it('counts a handover trip once in a unit aggregate that selects both drivers', async () => {
   const handover: Raw = {
     ...row,
