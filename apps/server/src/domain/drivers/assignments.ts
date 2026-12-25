@@ -5,7 +5,7 @@ import {
   type DriverAssignment,
   type DriverAssignments,
 } from '@routly/contract';
-import { and, count, desc, eq, gt, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNull, lt, lte, ne, or, type SQL, sql } from 'drizzle-orm';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { driver, driverAssignment, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
@@ -13,6 +13,31 @@ import { atomically, lockKey } from '../core/index.js';
 import { putInTrash } from '../trash/index.js';
 import { instantField, type Refusal, refused } from './input.js';
 import './trash.js';
+
+/// The live driver's single current assignment is this vehicle, by the same precedence the
+/// driver-message target uses. A stale queued display message must not reach the next driver.
+export async function driverOwnsVehicle(
+  driverId: string,
+  vehicleId: string,
+  at: Date,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ vehicleId: driverAssignment.vehicleId })
+    .from(driverAssignment)
+    .innerJoin(driver, eq(driver.id, driverAssignment.driverId))
+    .where(
+      and(
+        eq(driverAssignment.driverId, driverId),
+        eq(driver.status, 'active'),
+        isNull(driver.erasedAt),
+        lte(driverAssignment.beganAt, at),
+        or(isNull(driverAssignment.endedAt), gt(driverAssignment.endedAt, at)),
+      ),
+    )
+    .orderBy(sourceRank, desc(driverAssignment.beganAt), asc(driverAssignment.id))
+    .limit(1);
+  return row?.vehicleId === vehicleId;
+}
 
 /// Rank of an assignment's source in the order of trust, lowest first.
 export const sourceRank = sql`array_position(array[${sql.join(

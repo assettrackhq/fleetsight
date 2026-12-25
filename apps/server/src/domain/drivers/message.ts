@@ -40,7 +40,7 @@ async function deliver(
   const { enqueueCommand } = await import('../commands/index.js');
   const command = await enqueueCommand(
     current.vehicleId,
-    { name: 'device.message', properties: { text } },
+    { name: 'device.message', properties: { text, driverId: person.id } },
     null,
   );
   if (!command || command.state === 'cancelled')

@@ -56,9 +56,11 @@ export async function dispatchCommands(
   const seen = new Set<string>();
   for (const { ident, ...row } of queue) {
     if (seen.has(row.vehicleId)) continue;
+    const after = await deliver(row, ident, now);
+    if (after.state === 'cancelled') continue;
     seen.add(row.vehicleId);
     sent += 1;
-    if ((await deliver(row, ident, now)).state === 'failed') failed += 1;
+    if (after.state === 'failed') failed += 1;
   }
 
   return { sent, expired, failed };

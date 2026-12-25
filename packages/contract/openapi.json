@@ -19919,9 +19919,14 @@
                   "text": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "driverId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The recipient driver; dispatch cancels the text if they no longer drive this unit."
                   }
                 },
-                "required": ["text"],
+                "required": ["text", "driverId"],
                 "additionalProperties": false
               },
               "command": {
@@ -30482,9 +30487,14 @@
                   "text": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "driverId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The recipient driver; dispatch cancels the text if they no longer drive this unit."
                   }
                 },
-                "required": ["text"],
+                "required": ["text", "driverId"],
                 "additionalProperties": false
               }
             },

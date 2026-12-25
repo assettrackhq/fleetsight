@@ -5,7 +5,7 @@ process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
 const { limits } = await import('../../config/limits.js');
 const { db } = await import('../../db/client.js');
-const { unitCommand, user, vehicle } = await import('../../db/schema.js');
+const { driver, driverAssignment, unitCommand, user, vehicle } = await import('../../db/schema.js');
 const { dispatchCommands, enqueueCommand, listCommands } = await import('./index.js');
 
 await db.insert(vehicle).values([
@@ -13,6 +13,14 @@ await db.insert(vehicle).values([
   { id: 'veh2', ident: 'cam-2', name: 'Van Beta', connected: false },
   { id: 'veh3', ident: 'cam-3', name: 'Van Gamma', connected: false },
 ]);
+await db.insert(driver).values({ id: 'cmd-driver', name: 'Command Driver' });
+await db.insert(driverAssignment).values({
+  id: 'cmd-driver-assignment',
+  driverId: 'cmd-driver',
+  vehicleId: 'veh1',
+  beganAt: new Date(Date.now() - 60_000),
+  source: 'manual',
+});
 
 type Answer = Response | null;
 const asked: Array<{ url: string; body: Record<string, unknown> }> = [];
@@ -187,7 +195,10 @@ it('keeps terminal response evidence without inventing device reply text', async
     });
   const made = await enqueueCommand(
     'veh1',
-    { name: 'device.message', properties: { text: 'Exact display text' } },
+    {
+      name: 'device.message',
+      properties: { text: 'Exact display text', driverId: 'cmd-driver' },
+    },
     null,
   );
   expect(made).toMatchObject({ state: 'answered', reply: null, rttMs: 12 });
@@ -202,7 +213,10 @@ it('refuses a transport boolean as terminal evidence and never sends a settled f
   gateway = () => json({ state: 'sent' });
   const made = await enqueueCommand(
     'veh1',
-    { name: 'device.message', properties: { text: 'Uncorroborated' } },
+    {
+      name: 'device.message',
+      properties: { text: 'Uncorroborated', driverId: 'cmd-driver' },
+    },
     null,
   );
   expect(made).toMatchObject({

@@ -8,12 +8,21 @@ import { newId } from '../../infra/id.js';
 import { atomically, lockKey } from '../core/index.js';
 import { deliver } from './deliver.js';
 
+/// The recipient ID is dispatch metadata, not public command history: every role may read the
+/// history, while driver records need drivers.read. Only device.message ever stored it.
+function visibleProperties(row: UnitCommandRow): UnitCommandRow['properties'] {
+  if (row.name !== 'device.message') return row.properties;
+  const visible = { ...row.properties };
+  delete visible.driverId;
+  return visible;
+}
+
 export function commandAnswer(row: UnitCommandRow): UnitCommand {
   return {
     id: row.id,
     vehicleId: row.vehicleId,
     name: row.name,
-    properties: row.properties,
+    properties: visibleProperties(row),
     state: row.state,
     attempts: row.attempts,
     askedBy: row.askedByName,
