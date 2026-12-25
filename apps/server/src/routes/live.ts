@@ -108,7 +108,10 @@ live.post('/:vehicleId/record', may('video.record'), async (c) => {
   const found = await cameraOf(c.req.param('vehicleId'), channel);
   if (isRefusal(found)) return refused(c, found);
 
-  const answer = await askCamera(found.ident, '/record', { channel, stop: body.stop === true });
+  const answer = await askCamera(found.ident, '/record', {
+    channel,
+    ...(body.stop === undefined ? {} : { stop: body.stop }),
+  });
   if (isRefusal(answer)) return refused(c, answer);
   await audited(c, 'live.record', found.ident, { channel, stop: body.stop === true });
   const text = await bodyText(answer);
