@@ -88,7 +88,7 @@ export async function listTimeOccurrences(alertId: string | null, page: number, 
     .select()
     .from(timeOccurrence)
     .where(where)
-    .orderBy(desc(timeOccurrence.wall))
+    .orderBy(desc(timeOccurrence.wall), desc(timeOccurrence.id))
     .offset((page - 1) * pageSize)
     .limit(pageSize);
   return { occurrences: rows.map(shownOccurrence), total, page, pageSize };
