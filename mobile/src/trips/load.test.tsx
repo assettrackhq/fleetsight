@@ -32,6 +32,7 @@ let current: {
   revision: number;
   generation: () => number;
   reload: () => void;
+  cause?: unknown;
 } | null = null;
 let pollingRenders = 0;
 
@@ -49,6 +50,7 @@ function Harness({ day, reset }: { day: string; reset: boolean }) {
     revision: read.revision,
     generation: read.generation,
     reload: read.reload,
+    cause: read.cause,
   };
   return null;
 }
@@ -155,7 +157,7 @@ describe('key-specific trip reads', () => {
 });
 
 describe('ordinary polling', () => {
-  it('does not rerender for an unchanged real usePoll answer', async () => {
+  it('keeps clean real usePoll answers render-free and recovers poll failures', async () => {
     vi.useFakeTimers();
     let screen: ReactTestRenderer | undefined;
     try {
@@ -179,6 +181,7 @@ describe('ordinary polling', () => {
         data: current?.data,
         pending: current?.pending,
         error: current?.error,
+        cause: current?.cause,
       }).toEqual({
         pollingRenders: 2,
         calls: 2,
@@ -187,12 +190,34 @@ describe('ordinary polling', () => {
         data: { trips: [{ begin: '2026-03-28T22:45:00.000Z' }] },
         pending: false,
         error: null,
+        cause: null,
       });
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
       await act(async () => replies.get('2026-03-29')?.resolve({ trips: [{ begin: 'changed' }] }));
       expect(pollingRenders).toBe(3);
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      const refusal = new Error('Polling refused');
+      await act(async () => replies.get('2026-03-29')?.reject(refusal));
+      expect(current).toMatchObject({
+        data: { trips: [{ begin: 'changed' }] },
+        error: 'Polling refused',
+        cause: refusal,
+      });
+      expect(pollingRenders).toBe(4);
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      await act(async () => replies.get('2026-03-29')?.resolve({ trips: [{ begin: 'changed' }] }));
+      expect(current).toMatchObject({
+        data: { trips: [{ begin: 'changed' }] },
+        error: null,
+        cause: null,
+      });
+      expect(pollingRenders).toBe(5);
       await act(async () => screen?.unmount());
     } finally {
       vi.useRealTimers();

@@ -81,6 +81,7 @@ export function useLoad<P extends Readable>(
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const held = useRef<Answer<P, 'get'> | null>(null);
+  const failed = useRef(false);
   const owned = useRef<string | null>(null);
   const { skip } = options;
   const resetOnKeyChange = options.resetOnKeyChange === true;
@@ -102,6 +103,7 @@ export function useLoad<P extends Readable>(
       setData(null);
       setError(null);
       setCause(null);
+      failed.current = false;
       owned.current = null;
       setAnswered(null);
     }
@@ -121,9 +123,10 @@ export function useLoad<P extends Readable>(
         const { params, query } = asked.current;
         const answer = await call(base, 'get', path, { params, query, signal: mine.signal });
         if (mine.signal.aborted) return;
-        // An ordinary equal poll returns before any state setter, not just before data replacement.
-        // A committed answer is compared by ref, so later polls still bail out after a prior change.
-        if (!trackLifecycle && !fresh && same(held.current, answer)) return;
+        // An ordinary clean equal poll returns before any state setter. A matching successful
+        // response still clears a previous poll error; failed stays current across settled renders.
+        if (!trackLifecycle && !fresh && !failed.current && same(held.current, answer)) return;
+        failed.current = false;
         // An equal poll answer is the same screen: keeping the held object spares every list and
         // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
@@ -135,6 +138,7 @@ export function useLoad<P extends Readable>(
       } catch (reason) {
         if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
+        failed.current = true;
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
         if (trackLifecycle) setRevision(begun);
