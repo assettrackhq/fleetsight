@@ -10,7 +10,7 @@ import {
   type ReportSpec,
   type Row,
 } from '../spec.js';
-import { driverMatches } from './drivers.js';
+import { DRIVER_ORIGINAL, driverMatches } from './drivers.js';
 import type { Level, Raw } from './types.js';
 
 export type Sort = NonNullable<ReportSpec['sort']>[number];
@@ -71,10 +71,21 @@ export const sum = (values: number[]) => values.reduce((total, one) => total + o
 /// counting kinds and no answer at all for the rest: a unit that never moved has no first move.
 export function aggregate(rows: Raw[], metric: Metric, personal = driverMatches): unknown {
   const picked = metric.where ? rows.filter((row) => matches(row, metric.where, personal)) : rows;
-  const present = picked
-    .map((row) => row[metric.field])
-    .filter((value) => value !== undefined && value !== null);
-  if (metric.agg === 'count') return present.length;
+  const presentIn = picked.filter(
+    (row) => row[metric.field] !== undefined && row[metric.field] !== null,
+  );
+  const present = presentIn.map((row) => row[metric.field]);
+  if (metric.agg === 'count') {
+    // Temporal fragments are views of one source row, not additional records in the same bucket.
+    const originals = new Set<unknown>();
+    return presentIn.filter((row) => {
+      const original = row[DRIVER_ORIGINAL];
+      if (original === undefined) return true;
+      if (originals.has(original)) return false;
+      originals.add(original);
+      return true;
+    }).length;
+  }
   if (metric.agg === 'countDistinct') return new Set(present.map(String)).size;
   /// Not a measure of the group but a value out of it, so the rows are read in the order the
   /// dataset handed them over and nothing is converted to a number on the way.

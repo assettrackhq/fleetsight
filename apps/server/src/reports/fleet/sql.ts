@@ -132,7 +132,9 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
         share
       : 0;
     const times = timesBy.get(unitId) ?? [];
-    row.events = lowerBound(times, to) - lowerBound(times, from);
+    const eventTimes = times.slice(lowerBound(times, from), lowerBound(times, to));
+    row.eventTimes = eventTimes;
+    row.events = eventTimes.length;
     const parsed = typeof span.metrics === 'string' ? JSON.parse(span.metrics) : span.metrics;
     if (typeof parsed?.route === 'string') routes.set(row, parsed.route);
     return row;

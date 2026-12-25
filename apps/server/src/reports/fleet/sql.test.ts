@@ -48,6 +48,17 @@ describe('interval loaders', () => {
     expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02', '2026-03-02']);
   });
 
+  it('keeps event instants for temporal driver attribution', async () => {
+    const occurred = start + 90 * 60_000;
+    const rows = await fleetLoaders(
+      async (sql) =>
+        sql.includes('from "interval"') ? [spans[2]!] : [{ unitId: 'a', at: occurred }],
+      async (spots) => spots.map(() => null),
+      9,
+    ).trips!({ units: [], ids: ['a'], start, end, zone }, undefined);
+    expect(rows[0]).toMatchObject({ events: 1, eventTimes: [occurred] });
+  });
+
   it('counts a stop that sticks out of the window for its time inside', async () => {
     const stops: Raw[] = [
       { unitId: 'a', kind: 'parking', began: start - 3 * HOUR, ended: start + HOUR, lat: null },

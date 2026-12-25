@@ -29,6 +29,8 @@ export type FieldDef = {
   align?: 'right';
   /// A measure whose rows do not add up — a top speed, a severity — kept out of a totals line.
   additive?: false;
+  /// One occurrence over a range, attributed whole to the assignment at its start when split.
+  whole?: true;
   /// Whose data it is when it is not the fleet's own. Carried by the answer, not the field catalogue.
   credit?: DataCredit;
 };
@@ -74,6 +76,7 @@ const fieldSchema = z.strictObject({
   unit: z.enum(UNITS).optional(),
   align: z.literal('right').optional(),
   additive: z.literal(false).optional(),
+  whole: z.literal(true).optional(),
   credit: dataCredit.optional(),
 });
 

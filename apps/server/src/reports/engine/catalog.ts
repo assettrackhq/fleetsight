@@ -32,10 +32,12 @@ export function shapesOf(
   const FIELDS: Record<Source, Field[]> = Object.fromEntries(
     Object.entries(sources).map(([source, def]) => [
       source,
-      Object.entries(def.fields).map(([key, { unit: _unit, credit: _credit, ...field }]) => ({
-        key,
-        ...field,
-      })),
+      Object.entries(def.fields).map(
+        ([key, { unit: _unit, credit: _credit, whole: _whole, ...field }]) => ({
+          key,
+          ...field,
+        }),
+      ),
     ]),
   );
 
