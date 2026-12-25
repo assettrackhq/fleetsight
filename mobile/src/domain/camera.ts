@@ -44,6 +44,22 @@ export const cameraLine = (unit: Unit, ago: (iso: string) => string): string | n
   return first.since && first.code !== 'offline' ? `${text} · ${ago(first.since)}` : text;
 };
 
+export interface CameraHealthLine {
+  reason: CameraHealthReason;
+  text: string;
+}
+
+/** Every health reason, not just the summary a fleet row has room for. */
+export const cameraHealthLines = (unit: Unit, ago: (iso: string) => string): CameraHealthLine[] => {
+  if (!needsLooking(unit)) return [];
+  return unit.cameraHealth.reasons.map((reason) => ({
+    reason,
+    text: reason.since
+      ? `${reasonText(unit, reason)} · ${ago(reason.since)}`
+      : reasonText(unit, reason),
+  }));
+};
+
 export interface FleetSection {
   key: string;
   title: string;
