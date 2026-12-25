@@ -91,6 +91,65 @@ it('splits assignment durations once and leaves event points whole', () => {
   expect(atHandover[0]?.events).toBe(1);
 });
 
+it('keeps the loader day for events, trips and every health row when splitting', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const spans = (from: string, to: string) => [
+    { id: 'd', name: 'Driver', from: at(from), to: at(to), groupIds: [] },
+  ];
+  const event = splitDriverIntervals(
+    [
+      {
+        ...row,
+        begin: at('2026-05-04T22:30:00Z'),
+        end: at('2026-05-04T22:30:00Z'),
+        day: '2026-05-05',
+        events: 1,
+        driverSpans: spans('2026-05-04T22:00:00Z', '2026-05-04T23:00:00Z'),
+      },
+    ],
+    { ...spec([{ field: 'day' }]), source: 'events' } as never,
+    [{ field: 'day' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(event.map((one) => [one.day, one.events])).toEqual([['2026-05-05', 1]]);
+  const trip = splitDriverIntervals(
+    [
+      {
+        ...row,
+        begin: at('2026-05-09T23:00:00Z'),
+        end: at('2026-05-10T01:00:00Z'),
+        day: '2026-05-10',
+        driverSpans: spans('2026-05-09T22:00:00Z', '2026-05-10T02:00:00Z'),
+      },
+    ],
+    { ...spec([{ field: 'day' }]), source: 'trips' } as never,
+    [{ field: 'day' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(trip.map((one) => [one.day, one.durationMin])).toEqual([['2026-05-10', 60 * 60_000]]);
+  const day = 24 * 60 * 60_000;
+  const first = at('2026-05-04T21:00:00Z');
+  const health = splitDriverIntervals(
+    ['2026-05-05', '2026-05-06', '2026-05-07'].map((label, index) => ({
+      ...row,
+      day: label,
+      begin: first + index * day,
+      end: first + (index + 1) * day,
+      onlineHours: 1,
+      windowHours: 24,
+      driverSpans: spans('2026-05-04T20:00:00Z', '2026-05-08T00:00:00Z'),
+    })),
+    { ...spec([{ field: 'day' }, { field: 'driverId' }]), source: 'health' } as never,
+    [{ field: 'day' }, { field: 'driverId' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(health.map((one) => [one.day, one.driverId])).toEqual([
+    ['2026-05-05', 'd'],
+    ['2026-05-06', 'd'],
+    ['2026-05-07', 'd'],
+  ]);
+});
+
 it('overlapping group rows never add up twice in the totals', async () => {
   const reports = createReports({
     catalog: FLEET_CATALOG,
