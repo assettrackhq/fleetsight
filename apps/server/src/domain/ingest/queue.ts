@@ -2,7 +2,20 @@
 // job takes the batches out in the order they came.
 
 import type { IngestBatch } from '@routly/contract';
-import { and, asc, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import {
+  and,
+  arrayContained,
+  asc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  not,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { deleteInBites } from '../../db/bites.js';
 import { changed, db } from '../../db/client.js';
@@ -12,6 +25,7 @@ import { failed, log } from '../../infra/log.js';
 import { jobs } from '../../ports/index.js';
 import { ingestBatch, type Owed, settleOwed } from './ingest.js';
 import { DeletedOrganization, liveOrganizations, splitByOrg, unitsOf } from './owners.js';
+import { cancelWakeAfter, wakeAt } from './retryWake.js';
 
 export { DeletedOrganization } from './owners.js';
 
@@ -75,25 +89,85 @@ type Head = {
   owed: unknown;
 };
 
-/** A unit is distinct in each organisation, while every batch here is read across them. */
-const unitKeys = (head: Head) => head.units.map((unit) => `${head.orgId}\0${unit}`);
-
 /**
- * The batches that may go now, without two of them sharing a unit. Two batches of one unit applied
- * out of order would hand the engine its road backwards, so a batch waiting for its next try, or
- * already running, holds back every batch behind it that shares a unit with it, and those hold
- * back the ones that share a unit with them.
+ * The batches that may go now, without two of them sharing a unit, and when the first retry not held
+ * back falls due. Two batches of one unit applied out of order would hand the engine its road
+ * backwards, so a batch waiting for its next try, or already running, holds back every batch behind
+ * it that shares a unit with it, and those hold back the ones that share a unit with them.
+ *
+ * Reads on until `room` is filled or the queue ends. A batch whose units are all held can neither go
+ * nor hold back another, so the database passes it by: every row read adds a unit or is a batch of
+ * uploads alone, and a unit's long queue costs no pages.
  */
-function readyHeads(heads: Head[], now: number, held: Set<string>, room: number): Head[] {
+async function readyHeads(running: Head[], room: number, signal?: AbortSignal) {
   const ready: Head[] = [];
-  for (const head of heads) {
-    const keys = unitKeys(head);
-    const waits = head.retryAt !== null && head.retryAt.getTime() > now;
-    if (ready.length < room && !waits && !keys.some((unit) => held.has(unit))) ready.push(head);
-    for (const unit of keys) held.add(unit);
+  const now = Date.now();
+  let due: number | undefined;
+  let after = 0;
+  const seqs = new Set(running.map((head) => head.seq));
+  const held = new Map<string, Set<string>>();
+  const heldIn = (head: Head) => {
+    const units = held.get(head.orgId) ?? new Set();
+    held.set(head.orgId, units);
+    return units;
+  };
+  /// A unit is distinct in each organisation, while every batch here is read across them.
+  const hold = (head: Head) => {
+    const units = heldIn(head);
+    for (const unit of head.units) units.add(unit);
+  };
+  for (const head of running) hold(head);
+  while (ready.length < room && !signal?.aborted) {
+    const heads = await headsAfter(after, held);
+    for (const head of heads) {
+      after = head.seq;
+      /// A batch of uploads alone holds no unit, so a running one is known by its place only.
+      if (seqs.has(head.seq)) continue;
+      const units = heldIn(head);
+      if (ready.length < room && !head.units.some((unit) => units.has(unit))) {
+        const at = head.retryAt?.getTime() ?? 0;
+        if (at <= now) ready.push(head);
+        else due = Math.min(due ?? at, at);
+      }
+      hold(head);
+    }
+    if (!heads.length || heads.length < limits.intake.scan) break;
   }
-  return ready;
+  return { ready, due };
 }
+
+const headsAfter = (seq: number, held: Map<string, Set<string>>): Promise<Head[]> =>
+  acrossOrgs(() =>
+    db
+      .select({
+        seq: batchQueue.seq,
+        orgId: batchQueue.orgId,
+        units: batchQueue.units,
+        tries: batchQueue.tries,
+        retryAt: batchQueue.retryAt,
+        owed: batchQueue.owed,
+      })
+      .from(batchQueue)
+      .innerJoin(organization, eq(organization.id, batchQueue.orgId))
+      .where(
+        and(
+          gt(batchQueue.seq, seq),
+          isNull(batchQueue.failedAt),
+          isNull(organization.deletedAt),
+          ...[...held]
+            .filter(([, units]) => units.size > 0)
+            .map(([orgId, units]) =>
+              or(
+                ne(batchQueue.orgId, orgId),
+                eq(batchQueue.units, []),
+                not(arrayContained(batchQueue.units, [...units])),
+              ),
+            ),
+        ),
+      )
+      .orderBy(asc(batchQueue.seq))
+      .limit(limits.intake.scan),
+  );
 
 async function applyHead(head: Head): Promise<void> {
   if (head.owed) return settleOwed(head.owed as Owed);
@@ -145,54 +219,74 @@ async function runHead(head: Head): Promise<boolean> {
 /**
  * Applies up to `FS_INTAKE_AT_ONCE` batches that share no unit, and says how many went in. A batch
  * that fails waits, with the batches of its units behind it, until it has failed often enough to
- * be set aside. A batch queued meanwhile starts as soon as a place is free and no earlier batch
- * holds its units. Stops starting batches once `signal` is aborted and waits for the ones under way.
+ * be set aside. A batch queued meanwhile, or whose wait for its next try is over, starts as soon as
+ * a place is free and no earlier batch holds its units. Stops starting batches once `signal` is aborted and waits for the ones under way.
  */
 // note: one process drains the queue; a second worker would need the rows claimed with
-// FOR UPDATE SKIP LOCKED. The scan reads the first FS_INTAKE_SCAN rows, so past that many held
-// batches the ones behind wait for the next run.
+// FOR UPDATE SKIP LOCKED.
 export async function drainQueue(signal?: AbortSignal): Promise<number> {
   let applied = 0;
   const active = new Map<number, { head: Head; done: Promise<void> }>();
   try {
     while (!signal?.aborted || active.size) {
       const arrived = arrival;
-      if (!signal?.aborted) {
-        const heads = await acrossOrgs(() =>
-          db
-            .select({
-              seq: batchQueue.seq,
-              orgId: batchQueue.orgId,
-              units: batchQueue.units,
-              tries: batchQueue.tries,
-              retryAt: batchQueue.retryAt,
-              owed: batchQueue.owed,
-            })
-            .from(batchQueue)
-            .innerJoin(organization, eq(organization.id, batchQueue.orgId))
-            .where(and(isNull(batchQueue.failedAt), isNull(organization.deletedAt)))
-            .orderBy(asc(batchQueue.seq))
-            .limit(limits.intake.scan),
+      /// Taken before the queue is read: a batch that ends during the read still held its units in it,
+      /// so its end has to start another.
+      const running = [...active.values()];
+      let due: number | undefined;
+      if (!signal?.aborted && running.length < limits.intake.atOnce) {
+        const next = await readyHeads(
+          running.map((run) => run.head),
+          limits.intake.atOnce - running.length,
+          signal,
         );
-        const held = new Set<string>();
-        for (const run of active.values()) for (const key of unitKeys(run.head)) held.add(key);
-        /// Uploads-only batches have no unit keys, so active seqs must also stay out of the scan.
-        const candidates = heads.filter((head) => !active.has(head.seq));
-        const ready = readyHeads(candidates, Date.now(), held, limits.intake.atOnce - active.size);
-        for (const head of ready) {
+        due = next.due;
+        for (const head of next.ready) {
+          if (signal?.aborted) break;
           const done = runHead(head)
             .then((appliedOne) => {
               if (appliedOne) applied += 1;
             })
             .finally(() => active.delete(head.seq));
-          active.set(head.seq, { head, done });
+          const run = { head, done };
+          active.set(head.seq, run);
+          running.push(run);
         }
       }
-      if (!active.size) break;
-      const wakes = [...active.values()].map((run) => run.done);
-      /// With no place free, or none to be given, an arrival changes nothing.
-      if (!signal?.aborted && active.size < limits.intake.atOnce) wakes.push(arrived);
-      await Promise.race(wakes);
+      if (!running.length && (signal?.aborted || due === undefined)) break;
+      /// Only work already under way belongs to this run. A due retry must wake the shared job
+      /// rather than hold its promise open while no batch is running.
+      if (!running.length) {
+        wakeAt(due as number, signal, () => jobs().run(INTAKE));
+        break;
+      }
+      const wakes = running.map((run) => run.done);
+      let timer: NodeJS.Timeout | undefined;
+      /// With no place free, a retry or a new arrival changes nothing.
+      if (!signal?.aborted && running.length < limits.intake.atOnce) {
+        wakes.push(arrived);
+        if (due !== undefined) {
+          const wait = Math.max(0, due - Date.now());
+          wakes.push(new Promise((resolve) => (timer = setTimeout(resolve, wait))));
+        }
+      }
+      let abortWait: (() => void) | undefined;
+      if (signal && !signal.aborted) {
+        wakes.push(
+          new Promise<void>((resolve) => {
+            abortWait = () => resolve();
+            signal.addEventListener('abort', abortWait, { once: true });
+            /// An abort between the guard and registering the listener must still wake the race.
+            if (signal.aborted) resolve();
+          }),
+        );
+      }
+      try {
+        await Promise.race(wakes);
+      } finally {
+        clearTimeout(timer);
+        if (abortWait) signal?.removeEventListener('abort', abortWait);
+      }
     }
     return applied;
   } catch (error) {
@@ -200,6 +294,8 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
     /// rows again and exceed the connection bound. Later failures do not hide the first one.
     await Promise.allSettled([...active.values()].map((run) => run.done));
     throw error;
+  } finally {
+    cancelWakeAfter(signal);
   }
 }
 
