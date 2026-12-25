@@ -207,10 +207,11 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
         set: { state: sql`excluded.state`, updatedAt: new Date() },
       });
 
-  /// A live report or event received at or after the learning report is on the new side, even
-  /// when a backward offset change makes its local timestamp look older. Other history predates
-  /// the change when its local timestamp precedes the boundary in the predecessor's clock. The
-  /// live reports that taught a no-fix boundary are on the new side too.
+  /// A live report or event received at or after the learning report is on the new side when its
+  /// new-offset reading reaches that instant. A buffered event that reads before it under both
+  /// offsets stays on the old side even when catch-up delivery gives it a later receipt. If only
+  /// the new reading crosses the boundary, the batch cannot tell which side the event belongs to;
+  /// it keeps the new-offset reading. The live reports that taught a no-fix boundary are new too.
   const utc = (ident: string, at: string, receivedAt?: string) => {
     const unit = ids.get(ident);
     const taught = learned.get(unit?.id ?? '');
@@ -218,7 +219,10 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     const beforeBoundary = taught && rawAt < taught.at + taught.before;
     const atBoundary = taught && rawAt === taught.at + taught.after;
     const afterReceipt =
-      taught && receivedAt !== undefined && Date.parse(receivedAt) >= taught.receivedAt;
+      taught &&
+      receivedAt !== undefined &&
+      Date.parse(receivedAt) >= taught.receivedAt &&
+      rawAt - taught.after >= taught.at;
     const fresh =
       taught !== undefined && receivedAt !== undefined && (taught.fresh?.includes(rawAt) ?? false);
     const offsetMs =

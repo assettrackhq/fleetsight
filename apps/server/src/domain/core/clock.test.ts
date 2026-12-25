@@ -41,6 +41,12 @@ await db.insert(vehicle).values([
     expectedProtocol: 'jt808',
   },
   {
+    id: 'veh-buffered-setback',
+    ident: 'cam-buffered-setback',
+    name: 'Buffered event setback camera',
+    expectedProtocol: 'jt808',
+  },
+  {
     id: 'veh-event-blind-setback',
     ident: 'cam-event-blind-setback',
     name: 'Blind event setback camera',
@@ -77,6 +83,7 @@ await db.insert(calcState).values([
   { deviceKey: 'veh-delayed', name: 'clock', state: { offsetMs: 0 } },
   { deviceKey: 'veh-retried', name: 'clock', state: { offsetMs: 0 } },
   { deviceKey: 'veh-event-setback', name: 'clock', state: { offsetMs: 2 * 3_600_000 } },
+  { deviceKey: 'veh-buffered-setback', name: 'clock', state: { offsetMs: 2 * 3_600_000 } },
   { deviceKey: 'veh-event-blind-setback', name: 'clock', state: { offsetMs: 2 * 3_600_000 } },
 ]);
 await db.insert(sdRequest).values({
@@ -363,6 +370,26 @@ it('stores an event received after a live fix sets the clock back at its real UT
     '2026-10-25T12:00:05.000Z',
   ]);
   expect(await offsetOf('veh-event-setback')).toBe(3_600_000);
+});
+
+it('keeps a buffered event before a clock setback separate from a later event', async () => {
+  const ident = 'cam-buffered-setback';
+  const before = alarm('buffered', ident, '2026-10-25T08:00:00.000Z', '2026-10-25T12:00:05.000Z');
+  const fix = {
+    ...report('2026-10-25T13:00:00.000Z', '2026-10-25T12:00:00.000Z'),
+    ident,
+  };
+  const after = alarm('after', ident, '2026-10-25T13:00:05.000Z', '2026-10-25T12:00:05.000Z');
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: after.receivedAt,
+    positions: [fix],
+    events: [before, after],
+  });
+  expect(out.events?.map((e) => e.occurredAt)).toEqual([
+    '2026-10-25T06:00:00.000Z',
+    '2026-10-25T12:00:05.000Z',
+  ]);
 });
 
 it('stores an event received after a no-fix clock setback at its real UTC time', async () => {
