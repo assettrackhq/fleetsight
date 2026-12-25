@@ -48,6 +48,71 @@ const unit = async (ident: string) =>
   (
     await db.select().from(vehicle).where(eq(vehicle.ident, ident))
   )[0] as typeof vehicle.$inferSelect;
+const file = (key: string, requestId?: string) => ({
+  key,
+  ident: 'cam-c1',
+  kind: 'clip',
+  startedAt: '2026-05-04T10:00:00.000Z',
+  durationMs: 1000,
+  sizeBytes: 1,
+  status: 'ready',
+  storageKey: `${key}.mp4`,
+  contentType: 'video/mp4',
+  fileName: `${key}.mp4`,
+  ...(requestId ? { requestId, utc: false } : {}),
+});
+
+it('stores each split pull at its own footage moment', async () => {
+  const requestId = 'pull-split-clock';
+  await db.insert(sdRequest).values({
+    id: requestId,
+    vehicleId: 'veh-c1',
+    channels: [1],
+    from: new Date(at(0)),
+    to: new Date(at(10)),
+    mediaIds: [],
+    status: 'running',
+    sentAt: new Date(at(0)),
+  });
+  // The request was dispatched at camera time, two hours ahead of UTC. Continuations
+  // retain that raw origin in StartedAt and their own camera timestamp in FilmedAt.
+  const normalized = await toUtc(
+    batch({
+      media: [
+        {
+          ...file('pull-part-2', requestId),
+          filmedAt: '2026-05-04T10:00:05.000Z',
+        },
+      ],
+    }),
+  );
+  expect(normalized.media?.map((row) => row.startedAt)).toEqual([
+    new Date(Date.parse(at(0)) + 5_000).toISOString(),
+  ]);
+  for (const [part, delta] of [
+    ['pull-part-1', 0],
+    ['pull-part-2', 5_000],
+  ] as const) {
+    await ingestBatch(
+      batch({
+        media: [
+          {
+            ...file(part, requestId),
+            filmedAt: new Date(Date.parse('2026-05-04T10:00:00.000Z') + delta).toISOString(),
+          },
+        ],
+      }),
+    );
+  }
+  const rows = await db
+    .select()
+    .from(media)
+    .where(inArray(media.key, ['pull-part-1', 'pull-part-2']));
+  expect(rows.map((row) => row.startedAt.toISOString()).sort()).toEqual([
+    at(0),
+    new Date(Date.parse(at(0)) + 5_000).toISOString(),
+  ]);
+});
 const fixesOf = async (ident: string) =>
   (await db.select().from(telemetry).where(eq(telemetry.ident, ident))).sort(
     (a, b) => a.at.getTime() - b.at.getTime(),

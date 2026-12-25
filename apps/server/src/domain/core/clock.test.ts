@@ -553,6 +553,26 @@ it('stores the reports of a camera on a local clock in UTC, and only its own cli
   expect(await offsetOf('veh1')).toBe(2 * 3_600_000);
 });
 
+it('keeps each split pull offset from the raw request origin', async () => {
+  const out = await toUtc({
+    gateway: 'gw',
+    sentAt: '2026-12-06T11:39:33.000Z',
+    media: [
+      clip({
+        key: 'p1-continuation',
+        requestId: 'p1',
+        startedAt: '2026-12-05T00:26:12.000Z',
+        filmedAt: '2026-12-05T00:26:17.432Z',
+      }),
+    ],
+  });
+
+  expect(out.media?.[0]).toMatchObject({
+    startedAt: '2026-12-04T22:26:17.432Z',
+    filmedAt: '2026-12-04T22:26:17.432Z',
+  });
+});
+
 it('asks for footage in the camera time and reads its answer back as UTC', async () => {
   expect(await onCamera('veh1', new Date('2026-12-04T22:26:12.000Z'))).toBe(
     '2026-12-05T00:26:12.000Z',

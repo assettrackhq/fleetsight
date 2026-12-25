@@ -116,6 +116,79 @@ func waitForRecorderKey(t *testing.T, rec *recorder) {
 	}
 }
 
+func TestAPullFailureBeforeTheRecorderStartsCompletesItsOffset(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, keeps, keeps)
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := make(pullSink, 2)
+	b.opts.Recorded = Collector{Files: media.Keeper{Store: store, Sink: rows}}.Keep
+	filmed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	key := chanKey("cam", 1)
+	b.ArmPull("cam", 1, Arm{RequestID: "pull", FootageAt: filmed})
+	b.at = 50_000
+	b.feed(1, true)
+	first := b.writers[key]
+	first.mu.Lock()
+	rec := first.rec
+	first.mu.Unlock()
+	if rec == nil || rec.keyed.Load() {
+		t.Fatal("one frame unexpectedly published a recording origin")
+	}
+	// Before the first rate is sampled, beginning arms without launching a process.
+	held, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	// Also stop an unfinished successor before newOrderBench waits in its cleanup.
+	defer func() { unblock(); b.EndFeed("cam", 1) }()
+	rec.beforeFirstKey = func() { close(held); <-release }
+	b.writerFailed(key, "cam", first, errors.New("live failed before the first key published"))
+	go first.keep(rec, 25)
+	go first.segment(25, false) // Drain the old segmenter's queued input off the real pipe.
+	select {
+	case <-held:
+	case <-time.After(promptly):
+		t.Fatal("the recorder did not consume the queued key frame")
+	}
+	if rec.keyed.Load() {
+		t.Fatal("the test consumed the key before the live failure")
+	}
+	b.at = 52_000
+	b.feed(30, true)
+	second := b.writers[key]
+	unblock()
+	select {
+	case <-rec.finished:
+	case <-time.After(promptly):
+		t.Fatal("the released key frame did not finish the first recording")
+	}
+	if got := rec.first.Load(); got != 50_000 {
+		t.Fatalf("the queued key frame published origin %d, want 50000", got)
+	}
+
+	waitForRecorderKey(t, second.rec)
+	second.mu.Lock()
+	carried := second.rec.arm
+	origin := second.rec.origin.Load()
+	second.mu.Unlock()
+	if carried.previous != rec || origin != 50_000 {
+		t.Fatalf("the continuation carried %+v with origin %d, want the queued frame at 50000", carried, origin)
+	}
+	b.EndFeed("cam", 1)
+	for i, want := range []time.Time{filmed, filmed.Add(2 * time.Second)} {
+		select {
+		case recording := <-rows:
+			if !recording.StartedAt.Equal(filmed) || recording.FilmedAt == nil || !recording.FilmedAt.Equal(want) {
+				t.Fatalf("part %d has origin %s and start %v, want origin %s and start %s", i+1, recording.StartedAt, recording.FilmedAt, filmed, want)
+			}
+		case <-time.After(promptly):
+			t.Fatalf("part %d was not collected", i+1)
+		}
+	}
+}
+
 func TestAPullFailureBeforeTheRecorderStartsKeepsItsOrigin(t *testing.T) {
 	t.Parallel()
 	b := newOrderBench(t, keeps, keeps)
@@ -137,8 +210,11 @@ func TestAPullFailureBeforeTheRecorderStartsKeepsItsOrigin(t *testing.T) {
 	if rec == nil || fps != 0 || rec.keyed.Load() {
 		t.Fatalf("one frame unexpectedly published a recording origin: rec=%p fps=%d", rec, fps)
 	}
-	// With no sampled rate, neither sink goroutine has launched. The live failure
-	// therefore precedes the recorder's publication of this nonzero camera frame.
+	// With no sampled rate, neither sink goroutine has launched. Discard the queued
+	// frame so the live failure leaves no recorded camera origin at all.
+	if _, ok := rec.next(); !ok {
+		t.Fatal("the first recording did not hold its key frame")
+	}
 	first.onError(errors.New("live failed before recorder start"))
 	go first.keep(rec, 15)
 	go first.segment(15, false) // Keep the old playlist away from the replacement's directory.
@@ -146,15 +222,13 @@ func TestAPullFailureBeforeTheRecorderStartsKeepsItsOrigin(t *testing.T) {
 	b.at += 2000
 	b.feed(30, true)
 	b.EndFeed("cam", 1)
-	for i := 0; i < 2; i++ {
-		select {
-		case recording := <-rows:
-			if !recording.StartedAt.Equal(filmed) {
-				t.Fatalf("part %d starts at %s after a pre-publication failure, want the inherited %s", i+1, recording.StartedAt, filmed)
-			}
-		case <-time.After(promptly):
-			t.Fatalf("part %d was not collected", i+1)
+	select {
+	case recording := <-rows:
+		if !recording.StartedAt.Equal(filmed) || recording.FilmedAt == nil || !recording.FilmedAt.Equal(filmed) {
+			t.Fatalf("the first recorded part has request origin %s and footage start %v, want the inherited %s", recording.StartedAt, recording.FilmedAt, filmed)
 		}
+	case <-time.After(promptly):
+		t.Fatal("the part after an empty recording was not collected")
 	}
 }
 
@@ -241,8 +315,8 @@ func TestASplitPullKeepsBothParts(t *testing.T) {
 		if a.part.SizeBytes == 0 {
 			t.Fatalf("part %d is empty: %+v", i+1, a.part)
 		}
-		if !a.part.StartedAt.Equal(a.want) {
-			t.Fatalf("part %d starts at %s, want its camera-clock position %s", i+1, a.part.StartedAt, a.want)
+		if !a.part.StartedAt.Equal(filmed) || a.part.FilmedAt == nil || !a.part.FilmedAt.Equal(a.want) {
+			t.Fatalf("part %d has origin %s and start %v, want origin %s and start %s", i+1, a.part.StartedAt, a.part.FilmedAt, filmed, a.want)
 		}
 		for j, b := range parts[:i] {
 			if a.part.Key == b.part.Key {

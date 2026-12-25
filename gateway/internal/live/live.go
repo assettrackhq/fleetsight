@@ -372,6 +372,9 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 		// yet touches no disk, and the recording starts with the writer's first launch.
 		if arm, armed := s.pending[key]; armed {
 			delete(s.pending, key)
+			if failed := s.pendingFrom[key]; failed != nil {
+				arm.previous = failed.latest.Load()
+			}
 			delete(s.pendingFrom, key)
 			if _, err := w.beginRecording(s.opts.recordDir(), ident, channel, arm); err != nil {
 				s.log.Warn("pending recording did not start",
@@ -397,13 +400,13 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 		w.mu.Lock()
 		w.liveFailed = true
 		if w.rec != nil {
-			arm := w.rec.arm
+			rec, arm := w.rec, w.rec.arm
 			// The next stream is later footage of the same pull, not its first part
-			// again. The playback feed keeps one camera clock across replacement writers.
-			// Only the first live failure establishes the camera-clock origin. Every
-			// later part counts from the same beginning of this request.
-			if !arm.continued && w.rec.keyed.Load() {
-				arm.first = w.rec.first.Load()
+			// again. Only the first live failure establishes the camera-clock origin.
+			// If a queued key publishes later, the next recorder reads it off its own
+			// goroutine instead, without holding a live or writer lock.
+			if !arm.continued && rec.keyed.Load() {
+				arm.first = rec.origin.Load()
 				arm.continued = true
 			}
 			s.pending[key], s.pendingFrom[key] = arm, w

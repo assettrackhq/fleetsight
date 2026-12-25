@@ -96,8 +96,8 @@ type Media struct {
 	// link there is: the file name is the camera's, and it says nothing about who asked.
 	RequestID string `json:"requestId,omitempty"`
 	// FilmedAt is when the footage was filmed, by the camera's clock, on a recording a viewer
-	// made of a card played back: StartedAt stays the moment it was kept, which is what ties
-	// it to the viewer's recording.
+	// made of a card played back. A split recording keeps its request's camera-clock origin
+	// in StartedAt, so the server can resolve UTC without discarding this part's offset.
 	FilmedAt *time.Time `json:"filmedAt,omitempty"`
 	// UTC is true when the gateway already converted this row's time to UTC.
 	UTC bool `json:"utc,omitempty"`

@@ -55,8 +55,13 @@ func (c Collector) Keep(r Recording) {
 		// start distinguishes the parts; redelivering one part repeats its key.
 		m.Key = "pull:" + r.RequestID + ":" + strconv.Itoa(channel) + ":" + r.StartedAt.UTC().Format(time.RFC3339Nano)
 		m.Kind = "clip"
-		m.StartedAt = r.FootageAt.UTC()
-		m.FilmedAt = nil
+		m.StartedAt = r.FootageFrom.UTC()
+		if m.StartedAt.IsZero() {
+			// A caller-built recording predates the origin anchor. Its requested
+			// time is the same as its footage time, with no split to resolve.
+			m.StartedAt = r.FootageAt.UTC()
+		}
+		m.FilmedAt = filmedAt(r.FootageAt)
 		m.RequestID = r.RequestID
 		m.UTC = false
 	}
