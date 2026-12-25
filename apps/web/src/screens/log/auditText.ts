@@ -14,6 +14,10 @@ const ACTIONS: Record<string, string> = {
   'dashboard.refused': m.settings_text_audit_dashboard_refused(),
   'dashboard.share': m.labels_select_audit_screen_shared(),
   'dashboard.share.revoke': m.settings_text_audit_dashboard_share_revoke(),
+  'driver-groups.create': m.settings_text_audit_driver_groups_create(),
+  'driver-groups.delete': m.settings_text_audit_driver_groups_delete(),
+  'driver-groups.update': m.settings_text_audit_driver_groups_update(),
+  'driver-groups.restore': m.settings_text_audit_driver_groups_restore(),
   'drivers.assign': m.settings_text_audit_drivers_assign(),
   'drivers.assignment.delete': m.settings_text_audit_drivers_assignment_delete(),
   'drivers.assignment.update': m.settings_text_audit_drivers_assignment_update(),
@@ -121,6 +125,7 @@ const KINDS: Record<string, string> = {
   time: m.timealerts_nav_title(),
   card: m.common_term_event(),
   dashboard: m.settings_term_screen(),
+  'driver-groups': m.driverGroups_tab_groups(),
   drivers: m.common_term_driver(),
   keys: m.settings_term_key(),
   live: m.common_term_unit(),
@@ -165,6 +170,7 @@ export const KNOWN_ACTIONS = [
 const DANGER = new Set([
   'alerts.delete',
   'dashboard.refused',
+  'driver-groups.delete',
   'drivers.assignment.delete',
   'drivers.erase',
   'media.delete',
@@ -270,6 +276,7 @@ const unitHref = (target: string, unitIds: Map<string, string>) => {
 const PAGES: Record<string, string> = {
   alerts: '/settings/templates/alerts',
   drivers: '/objects/drivers',
+  'driver-groups': '/objects/drivers/groups',
   keys: '/settings/access',
   'unit-groups': '/objects/units/groups',
   users: '/settings/users',
@@ -289,6 +296,7 @@ export function targetHref(entry: AuditEntry, unitIds: Map<string, string>): str
   if (action === 'media.event' || family === 'card') return `/events/${id}`;
   if (family === 'media') return action === 'media.delete' ? null : `/video/library?open=${id}`;
   if (family === 'dashboard') return `/dashboards/${id}`;
+  if (family === 'driver-groups') return `/objects/drivers/groups?group=${id}`;
   if (action === 'report.save') return reportHref(entry, id);
   if (family === 'live' || family === 'sd' || family === 'unit') return unitHref(target, unitIds);
   return PAGES[family] ?? null;
