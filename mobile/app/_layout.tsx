@@ -7,11 +7,17 @@ import {
   Stack,
 } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { View } from 'react-native';
-import { SessionProvider } from '@/api/session';
+import { SessionProvider, useSession } from '@/api/session';
 import { ThemeProvider, useTheme } from '@/theme';
 import { Button, Empty, SheetHost } from '@/ui';
+
+// The saved theme lives on `me`, so the palette sits inside the session that reads it.
+function AccountTheme({ children }: { children: ReactNode }) {
+  const { me } = useSession();
+  return <ThemeProvider look={me?.appearance?.theme}>{children}</ThemeProvider>;
+}
 
 function Shell() {
   const { mode, c } = useTheme();
@@ -38,15 +44,16 @@ function Shell() {
     <NavTheme value={chrome}>
       <View style={{ flex: 1, backgroundColor: c.background }}>
         <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
-        <SessionProvider>
-          <Stack
-            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}
-          >
-            <Stack.Screen name="sign-in" />
-            <Stack.Screen name="(app)" />
-          </Stack>
-          <SheetHost />
-        </SessionProvider>
+        <Stack
+          screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}
+        >
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="forgot" />
+          <Stack.Screen name="reset" />
+          <Stack.Screen name="confirm-email/[token]" />
+          <Stack.Screen name="(app)" />
+        </Stack>
+        <SheetHost />
       </View>
     </NavTheme>
   );
@@ -54,9 +61,11 @@ function Shell() {
 
 export default function Root() {
   return (
-    <ThemeProvider>
-      <Shell />
-    </ThemeProvider>
+    <SessionProvider>
+      <AccountTheme>
+        <Shell />
+      </AccountTheme>
+    </SessionProvider>
   );
 }
 

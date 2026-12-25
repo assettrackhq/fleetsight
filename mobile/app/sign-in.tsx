@@ -1,6 +1,6 @@
 // Three things to type and sometimes a fourth: this app is not tied to one install, so the
 // address is asked for first and kept for next time.
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, type TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -154,6 +154,7 @@ export default function SignIn() {
           busy={busy}
           disabled={!ready}
         />
+        <Button label="Forgot password?" kind="plain" onPress={() => router.push(to('forgot'))} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
