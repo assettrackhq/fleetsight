@@ -335,3 +335,47 @@ it.each(
     expect(told[0]).toContainEqual(['start', 0, 'fired', 1]);
   },
 );
+
+/// Buffered messages arrive 1000 s after they were stamped, so the second recompute cannot tell from
+/// the live feed's reach that the moved start at 40 belongs to the episode told at 30.
+it.each([1, 5000])(
+  'a second recompute in chunks of %d leaves a moved start of a told episode silent',
+  async (chunk) => {
+    const units = limits.units as { replayChunk: number };
+    const was = units.replayChunk;
+    try {
+      units.replayChunk = chunk;
+      const id = `arrival-moved-again-${chunk}`;
+      const ident = await unit(id, 'speed');
+      const alertId = await made(id, 'speed', ['start']);
+      await db
+        .update(alert)
+        .set({ timing: { forAtLeastS: 15, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null } })
+        .where(eq(alert.id, alertId));
+      const send = (seconds: number[], slow: number[], now: number) =>
+        ingest(
+          seconds.map((second) => fix(ident, second, !slow.includes(second), now)),
+          now,
+        );
+      await requestReplay(id, new Date(0));
+      await send([0, 10], [0], 1000);
+      await send([20, 30], [], 1010);
+      await send([15, 40, 50, 60, 70, 80], [15, 70, 80], 1020);
+      await finish(id, 1021);
+      const moved = async () =>
+        (await firings(alertId)).slice(0, 2).map((row) => [row.at, row.status]);
+      const told = [
+        [at(30), 'fired'],
+        [at(40), 'late'],
+      ];
+      expect(await moved()).toEqual(told);
+      await send([90, 100, 110, 120], [90], 1030);
+      await requestReplay(id, new Date(0));
+      await send([130], [], 1040);
+      await finish(id, 1050);
+      expect(await moved()).toEqual(told);
+    } finally {
+      units.replayChunk = was;
+    }
+  },
+);

@@ -1,13 +1,13 @@
 // A start written late as a repeat while its own end was still in a later chunk of its recompute:
 // the end, once it arrives, is the boundary the repeat test lacked, so the start is judged again.
-import { eq } from 'drizzle-orm';
+import { and, eq, gte, lte, or } from 'drizzle-orm';
 import type { Judged } from '../../adapters/engine/index.js';
 import { alertTransition } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, alertFiring } from '../../db/schema.js';
 import type { Firing } from './fire.js';
 import { freshLate } from './late.js';
-import { repeatedEdge } from './repeat.js';
+import { beganAt, repeatedEdge, sameZone } from './repeat.js';
 import { statusOf } from './status.js';
 
 type Outcome = NonNullable<Awaited<ReturnType<typeof statusOf>>>;
@@ -20,7 +20,8 @@ export type Promoted = { id: string; at: Date; outcome: Outcome };
  * repeat-suppressed start has a later told start and no end between them; this end is that boundary
  * whatever it comes to itself, so the start is judged again as if both had come in one chunk: it
  * fires or cools as any other. A start late for age or the live feed comes out late again, one that
- * pulled media already acted, and an end written before had its start judged with it then.
+ * pulled media already acted, an end written before had its start judged with it then, and a told
+ * start inside the end's own episode told that episode: a late message moved its start.
  */
 export async function promotedStart(
   row: AlertRow,
@@ -35,12 +36,26 @@ export async function promotedStart(
 ): Promise<Promoted | null> {
   if (f.edge !== 'end' || !alertTransition(f.t.type)) return null;
   if (start?.status !== 'late' || start.pulled) return null;
-  const [written] = await db
+  /// The end's key names its episode's beginning alone, so one written at another moment is not it.
+  const [known] = await db
     .select({ id: alertFiring.id })
     .from(alertFiring)
-    .where(eq(alertFiring.key, `alert:${row.id}:${f.t.id}`))
+    .where(
+      or(
+        and(eq(alertFiring.key, `alert:${row.id}:${f.t.id}`), eq(alertFiring.at, f.t.timestamp)),
+        and(
+          eq(alertFiring.alertId, row.id),
+          eq(alertFiring.vehicleId, f.t.vehicleId),
+          eq(alertFiring.edge, 'start'),
+          eq(alertFiring.status, 'fired'),
+          gte(alertFiring.at, beganAt(f) ?? start.at),
+          lte(alertFiring.at, f.t.timestamp),
+          sameZone(f),
+        ),
+      ),
+    )
     .limit(1);
-  if (written) return null;
+  if (known) return null;
   const again: Firing = {
     t: {
       id: start.key,
