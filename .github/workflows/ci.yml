@@ -376,6 +376,7 @@ jobs:
           chmod +x "$driver"
           "$driver" --version
       - if: steps.scope.outputs.mobile == 'true'
+        timeout-minutes: 18
         env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
           E2E_PORT: 5189
@@ -401,7 +402,13 @@ jobs:
           done
           curl --fail --silent http://localhost:8081/status
           driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          set +e
           "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/ios-evidence/final-screen.png"
+          xcrun simctl spawn "$SIMULATOR" log show --last 5m --style compact --info --debug --predicate 'process == "Routly"' > "$RUNNER_TEMP/ios-evidence/simulator.log" 2>&1 || true
+          test "$status" -eq 0
           node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           for name in 00-sign-in 01-fleet 02-events 03-find 04-videos; do
