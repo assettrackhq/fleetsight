@@ -377,27 +377,30 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 // and the writer's own teardown removes it from the server.
 var errWriterStopped = errors.New("stream closed")
 
-// writerFailed removes a broken writer from the server's maps and stops it.
+// writerFailed disconnects a broken live segmenter from the channel, whose next keyed stream
+// inherits the recording. The failed writer is still current under s.mu until its file is closed.
 func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 	s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
 	s.mu.Lock()
-	held := s.writers[key] == w
-	if held {
+	if s.writers[key] == w {
 		delete(s.writers, key)
 		delete(s.refused, key)
-		// HLS and recording have separate ffmpeg processes. Preserve the request for the next
-		// keyed stream; w.stop still drains and finishes the current file in its own time.
 		w.mu.Lock()
+		w.liveFailed = true
 		if w.rec != nil {
 			s.pending[key] = w.rec.arm
 		}
+		w.endRecording()
 		w.mu.Unlock()
-	}
-	s.mu.Unlock()
-	if held {
-		w.stop()
+		w.seg.close()
+		cmd := w.seg.cmd
+		if cmd != nil {
+			s.kept.Add(1)
+			go w.retireLive(cmd)
+		}
 		s.kept.Done()
 	}
+	s.mu.Unlock()
 }
 
 // demuxerFor turns the payload type in the packet into the raw stream ffmpeg is about
@@ -487,9 +490,10 @@ type writer struct {
 
 	// mu guards the fields below. The camera's reader and every order take it, so it is never
 	// held while a process starts, a pipe is written or a queue is waited for.
-	mu   sync.Mutex
-	done bool
-	rec  *recorder
+	mu         sync.Mutex
+	done       bool
+	liveFailed bool
+	rec        *recorder
 	// ended are the recordings taken off this stream whose queues may still be going out.
 	ended []*recorder
 	// latest is the recording a stop order is about when rec is nil: the last one begun here, or
@@ -637,11 +641,34 @@ func (w *writer) stop() {
 	w.stopOnce.Do(w.shutdown)
 }
 
+// retireLive closes the failed segmenter and eventually removes its playlist. Nobody feeding
+// the surviving camera has to wait behind ffmpeg, and neither this nor a later duplicate live
+// error ends the recording belonging to the next keyed writer.
+func (w *writer) retireLive(cmd *exec.Cmd) {
+	w.seg.drain()
+	if err := reap(cmd, segmenterWait); err != nil {
+		w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", w.problems.String()))
+	}
+	w.kept.Done()
+	go func() {
+		// The viewer's player is still a few segments behind the live edge; the files
+		// outlive the camera by a minute so the tail of the session can finish.
+		time.Sleep(w.linger)
+		if !w.replaced() {
+			_ = os.RemoveAll(w.dir)
+		}
+	}()
+}
+
 // shutdown ends the recording and the segmenter's queue at once, and returns when the segmenter
 // has taken its frames or has stalled. The recording is finished on its own; Close waits for it.
 func (w *writer) shutdown() {
 	w.mu.Lock()
 	w.done = true
+	if w.liveFailed {
+		w.mu.Unlock()
+		return
+	}
 	// A stream that ended inside its first second still leaves what it sent.
 	if w.fps == 0 {
 		fps, _ := w.seg.rate()

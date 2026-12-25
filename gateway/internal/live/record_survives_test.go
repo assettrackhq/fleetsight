@@ -40,6 +40,9 @@ func TestRecordingContinuesAcrossALiveSegmenterExit(t *testing.T) {
 	if !armed {
 		t.Fatal("the next keyed stream did not inherit the recording request")
 	}
+	// First-generation processing is owned by the failed writer and may finish after
+	// the next keyed frame starts its file. Drain it before stopping that successor.
+	b.handsOver(before, promptly)
 	// A replacement stream carries a later camera clock; a repeated clock is ordered
 	// against the old stream by the recorder on purpose.
 	b.at += 2000
@@ -51,16 +54,35 @@ func TestRecordingContinuesAcrossALiveSegmenterExit(t *testing.T) {
 	if !b.Recording("cam", 1) {
 		t.Fatal("the next stream did not take over the recording")
 	}
-	b.ends()
-	for _, want := range [][]byte{before, after} {
-		select {
-		case rec := <-b.kept:
-			bytesEqual(t, rec.Path, want)
-		case <-time.After(promptly):
-			t.Fatal("a recording was not drained")
-		}
+	stopped, err := b.Record("cam", 1, false)
+	if err != nil || stopped == nil {
+		t.Fatalf("the replacement recording did not stop normally: %v", err)
 	}
-	b.answers(delivered)
+	select {
+	case got := <-b.kept:
+		if got.Path != stopped.Path {
+			t.Fatalf("answered %q, delivered %q", stopped.Path, got.Path)
+		}
+		bytesEqual(t, got.Path, after)
+	case <-time.After(promptly):
+		t.Fatal("the replacement recording was not drained")
+	}
+}
+
+// A recording process dying on its own takes away no live delivery. Its status says false,
+// and the ordinary start order still applies to the stream that survived it.
+func TestARecorderFailureLeavesTheLiveStreamOpen(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, `head -c 1 > /dev/null; exit 1`, keeps)
+	b.ArmRecord("cam", 1)
+	b.feedNumbered(60, 60<<10)
+	b.ends()
+	if !b.Streaming("cam", 1) {
+		t.Fatal("the recorder failure removed the live stream")
+	}
+	if _, err := b.Record("cam", 1, true); err != nil {
+		t.Fatalf("the surviving live stream refused a new recording: %v", err)
+	}
 }
 
 func bytesEqual(t *testing.T, file string, slices ...[]byte) {
