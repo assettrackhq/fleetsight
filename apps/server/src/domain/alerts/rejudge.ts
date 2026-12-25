@@ -8,13 +8,21 @@ import {
   isHeard,
   type Judged,
   judgedAt,
+  type Partitioned,
   placedFix,
   stampedInTime,
   toRow,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { type AlertRow, alertFiring, interval, telemetry, vehicle } from '../../db/schema.js';
+import {
+  type AlertRow,
+  alertFiring,
+  calcState,
+  interval,
+  telemetry,
+  vehicle,
+} from '../../db/schema.js';
 import { beganAt, type Firing } from './fire.js';
 
 /**
@@ -27,8 +35,8 @@ import { beganAt, type Firing } from './fire.js';
  *   this start, or the first message after its end that the alert reads (a placed fix, or a heard
  *   message the alert hears) arrived after this start's own message did; rows without receipt times
  *   stay unknown, and a heard span past `judgedSpanMessages` stays unknown. One whose episode the
- *   recompute did not keep, a trip too short or an alert not held long enough, has no interval and
- *   is over once every message between the two arrived by this start's own.
+ *   recompute did not keep, a trip too short or an alert not held long enough, has no interval or
+ *   open calculator state and is over once every message between the two arrived by this start's own.
  *
  * An end is passed over when:
  * - its start was late and pulled nothing;
@@ -103,18 +111,17 @@ export async function judgedLive(
             gte(interval.end, one.at),
           ),
         );
-      /// A told start at this very moment is this start under another key. An interval containing
-      /// it but ending after this start is still the same episode, not one that left no interval.
+      /// Reaching this start, even ending exactly at it, makes the interval the same told episode.
+      if (ended.some(({ end }) => end >= f.t.timestamp)) return true;
+      if (ended.length === 0 && (await openAt(row, f, one.at))) return true;
+      /// Only a genuinely vanished episode is gone; the same start also stays open under a new key.
       const gone =
         ended.length === 0 &&
         one.at < f.t.timestamp &&
         (await allArrived(row, unitIdent, one.at, f.t.timestamp, ownReceived));
       let open = !gone;
       for (const { end } of ended) {
-        if (
-          end <= f.t.timestamp &&
-          (await endKnown(row, f, unitIdent, end, ownReceived))
-        ) {
+        if (end <= f.t.timestamp && (await endKnown(row, f, unitIdent, end, ownReceived))) {
           open = false;
           break;
         }
@@ -131,6 +138,25 @@ export async function judgedLive(
     .where(and(mine(alertFiring), eq(alertFiring.edge, 'end'), gte(alertFiring.at, since)))
     .limit(1);
   return ended !== undefined;
+}
+
+/// Whether the calculator still holds an episode for this alert and partition whose beginning
+/// contains the told start. A pending episode has no `openedAt` and cannot count as the told one.
+async function openAt(row: AlertRow, f: Firing, told: Date): Promise<boolean> {
+  const [held] = await db
+    .select({ state: calcState.state })
+    .from(calcState)
+    .where(
+      and(
+        eq(calcState.deviceKey, f.t.vehicleId),
+        eq(calcState.name, `interval:${alertSlug(row.id)}`),
+        or(isNull(calcState.expiresAt), gt(calcState.expiresAt, new Date())),
+      ),
+    )
+    .limit(1);
+  const part = (held?.state as Partitioned | undefined)?.[f.place?.zoneId ?? ''];
+  const opened = Date.parse(part?.openedAt ?? '');
+  return !Number.isNaN(opened) && opened <= told.getTime();
 }
 
 /// Whether every message the alert's thread reads between two moments arrived no later than
