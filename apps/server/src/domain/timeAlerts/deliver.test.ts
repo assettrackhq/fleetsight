@@ -8,11 +8,11 @@ vi.mock('../../infra/mail.js', async (original) => ({
   sendMailDetailed: mail.send,
 }));
 
-const { and, eq, inArray } = await import('drizzle-orm');
+const { and, asc, eq, inArray } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { setting, audit, timeAlert, timeOccurrence, user } = await import('../../db/schema.js');
 const { currentOrg, withOrg } = await import('../../db/org.js');
-const { saveTimeAlert } = await import('./config.js');
+const { insertBoundary, saveTimeAlert } = await import('./config.js');
 const { attemptTimeOccurrence, maintainTimeAlerts } = await import('./deliver.js');
 const { readTimeAlerts } = await import('./read.js');
 
@@ -46,8 +46,11 @@ const input = {
 };
 
 beforeEach(async () => {
-  // Each case starts with live people, including the removal and snapshot-history cases.
-  await db.insert(user).values(['deliver-a', 'deliver-b'].map(person)).onConflictDoNothing();
+  await db.update(setting).set({ value: 'Europe/Paris' }).where(eq(setting.key, 'timezone'));
+  // Each case starts with one alert family and live people, including the removal cases.
+  await db.delete(timeAlert);
+  await db.delete(user).where(inArray(user.id, ['deliver-a', 'deliver-b']));
+  await db.insert(user).values(['deliver-a', 'deliver-b'].map(person));
   mail.send.mockReset();
   mail.send.mockResolvedValue({ sent: true, detail: undefined });
 });
@@ -58,11 +61,15 @@ async function make(at: Date, change: Record<string, unknown> = {}): Promise<Tim
     undefined,
     at,
   );
-  if (!('id' in made)) throw new Error(made.error);
-  return made;
+  if ('error' in made) throw new Error(made.error);
+  return made.alert;
 }
 const rows = (alertId: string) =>
-  db.select().from(timeOccurrence).where(eq(timeOccurrence.alertId, alertId));
+  db
+    .select()
+    .from(timeOccurrence)
+    .where(eq(timeOccurrence.alertId, alertId))
+    .orderBy(asc(timeOccurrence.wall));
 
 it('delivers a pre-existing due wall once and persists the next wall before the next tick', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
@@ -118,6 +125,64 @@ it('keeps a DST gap visible without an invented instant, and advances to the nex
   expect(after.find((row) => row.status === 'pending')?.scheduledAt).toEqual(
     new Date('2026-03-30T00:30:00Z'),
   );
+});
+
+it('recovers a first repeated wall by its earliest real instant and continues to the next', async () => {
+  await db.update(setting).set({ value: 'Europe/Berlin' }).where(eq(setting.key, 'timezone'));
+  const made = await make(new Date('2026-10-23T12:00:00Z'), {
+    wallTime: '02:30',
+    days: [7],
+  });
+  await db.delete(timeOccurrence).where(eq(timeOccurrence.alertId, made.id));
+  await db.insert(timeOccurrence).values({
+    id: 'repeated-wall-history',
+    alertId: made.id,
+    alertName: made.name,
+    wall: '2026-10-18T02:30',
+    zone: 'Europe/Berlin',
+    scheduledAt: new Date('2026-10-18T00:30:00Z'),
+    subject: made.subject,
+    body: made.body,
+    recipients: [],
+    status: 'sent',
+    result: 'The old boundary stays in history.',
+  });
+  await maintainTimeAlerts(new Date('2026-10-25T01:00:00Z'));
+  expect(await rows(made.id)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        status: 'missed',
+        wall: '2026-10-25T02:30',
+        scheduledAt: new Date('2026-10-25T00:30:00Z'),
+      }),
+      expect.objectContaining({
+        status: 'pending',
+        wall: '2026-11-01T02:30',
+        scheduledAt: new Date('2026-11-01T01:30:00Z'),
+      }),
+    ]),
+  );
+  expect(mail.send).not.toHaveBeenCalled();
+  await db.update(setting).set({ value: 'Europe/Paris' }).where(eq(setting.key, 'timezone'));
+});
+
+it('does not reconstruct missed history while an alert stays disabled', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const before = await rows(made.id);
+  await db
+    .update(timeOccurrence)
+    .set({ status: 'sent' })
+    .where(eq(timeOccurrence.id, before[0]!.id));
+  await saveTimeAlert(
+    { ...input, enabled: false },
+    { id: 'deliver-a', name: 'owner' },
+    made.id,
+    new Date('2026-01-02T09:00:00Z'),
+  );
+  const disabled = await rows(made.id);
+  await maintainTimeAlerts(new Date('2026-01-12T09:00:00Z'));
+  expect(await rows(made.id)).toEqual(disabled);
+  expect(mail.send).not.toHaveBeenCalled();
 });
 
 it('separates concurrent claims and turns an expired claim into a retryable outcome without resending', async () => {
@@ -187,6 +252,80 @@ it('commits each recipient result before the next provider call and retries only
   expect(saved.recipients.every((one) => one.status === 'sent')).toBe(true);
   expect(saved.alertId).toBe(made.id);
   expect(saved.orgId).toBe(currentOrg());
+});
+
+it('recovers the first repeated Berlin wall before the second real instant', async () => {
+  await db.update(setting).set({ value: 'Europe/Berlin' }).where(eq(setting.key, 'timezone'));
+  const made = await make(new Date('2026-10-24T00:00:00Z'), {
+    wallTime: '02:30',
+    days: [1, 2, 3, 4, 5, 6, 7],
+  });
+  await db
+    .update(timeOccurrence)
+    .set({ status: 'sent' })
+    .where(eq(timeOccurrence.alertId, made.id));
+  // 2026-10-25 is 02:15 CEST: its first 02:30 was 00:30Z, its second is still to come at 01:30Z.
+  await maintainTimeAlerts(new Date('2026-10-25T01:15:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect(await rows(made.id)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        wall: '2026-10-25T02:30',
+        scheduledAt: new Date('2026-10-25T00:30:00Z'),
+        status: 'missed',
+      }),
+      expect.objectContaining({ wall: '2026-10-26T02:30', status: 'pending' }),
+    ]),
+  );
+});
+
+it('never retries an eligibility skip, but keeps provider-failed snapshots retryable', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const pending = (await rows(made.id))[0]!;
+  await db.delete(user).where(eq(user.id, 'deliver-a'));
+  const skipped = await attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!);
+  expect(skipped).toMatchObject({ status: 'failed', recipients: [{ status: 'skipped' }] });
+  expect(mail.send).not.toHaveBeenCalled();
+  const retried = await attemptTimeOccurrence(pending.id, 'retry');
+  expect(retried?.recipients).toEqual(skipped?.recipients);
+  expect(mail.send).not.toHaveBeenCalled();
+});
+
+it('records an empty saved recipient membership as failed, never sent or mailed', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  const pending = (await rows(made.id))[0]!;
+  await db.update(timeOccurrence).set({ recipients: [] }).where(eq(timeOccurrence.id, pending.id));
+  const done = await attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!);
+  expect(done).toMatchObject({
+    status: 'failed',
+    recipients: [],
+    result: 'This occurrence contains no saved recipients. No mail was sent.',
+  });
+  expect(mail.send).not.toHaveBeenCalled();
+});
+
+it('renews the claim fence before each provider exchange and stops when ownership is lost', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const pending = (await rows(made.id))[0]!;
+  let passes = 0;
+  const done = await attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!, async () => {
+    passes += 1;
+    // The first provider result becomes unknowable here, before the next recipient's renewal.
+    if (passes === 1) {
+      await db
+        .update(timeOccurrence)
+        .set({ processingAt: null, processingToken: null })
+        .where(eq(timeOccurrence.id, pending.id));
+    }
+  });
+  expect(done).toBeNull();
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect((await rows(made.id))[0]?.recipients.map((one) => one.status)).toEqual([
+    'pending',
+    'pending',
+  ]);
 });
 
 it('retries the original snapshot after a first failure even if its person was removed', async () => {
@@ -268,6 +407,98 @@ it('keeps old history when a person is removed and cancels only their future con
   expect(updated.recipientIds).toEqual([]);
 });
 
+it('keeps a healthy saved recipient when another becomes ineligible', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const old = (await rows(made.id))[0]!;
+  await db.update(timeOccurrence).set({ status: 'sent' }).where(eq(timeOccurrence.id, old.id));
+  // Removing a person must not delete occurrence history or its snapshot membership.
+  // A legacy invalid address is ineligible; immutable past snapshots retain its original address.
+  await db.update(user).set({ email: 'invalid-legacy-address' }).where(eq(user.id, 'deliver-b'));
+  // A stored address in history does not make a removed person eligible for a later save.
+  const refused = await saveTimeAlert(
+    { ...input, recipientIds: ['deliver-a', 'deliver-b'] },
+    { id: 'deliver-a', name: 'owner' },
+  );
+  expect(refused).toMatchObject({
+    field: 'recipientIds',
+    error: 'deliver-b has no valid email address. Choose a recipient with an email address.',
+  });
+  await maintainTimeAlerts(new Date('2026-01-04T08:00:00Z'));
+  const boundaries = await rows(made.id);
+  const pending = boundaries.find((row) => row.status === 'pending')!;
+  expect(pending.wall).toBe('2026-01-05T09:00');
+  expect(pending.recipients).toEqual([
+    {
+      userId: 'deliver-a',
+      name: 'deliver-a',
+      email: 'deliver-a@example.com',
+      role: 'viewer',
+      status: 'pending',
+    },
+    {
+      userId: 'deliver-b',
+      name: 'deliver-b',
+      email: '',
+      role: 'viewer',
+      status: 'skipped',
+      error: 'Not an eligible console recipient at this boundary.',
+    },
+  ]);
+  const delivered = await attemptTimeOccurrence(pending.id, 'due', pending.scheduledAt!);
+  expect(delivered?.status).toBe('partial');
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send.mock.calls[0]?.[0].to).toBe('deliver-a@example.com');
+  const retried = await attemptTimeOccurrence(pending.id, 'retry');
+  expect(retried?.recipients).toEqual(delivered?.recipients);
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(boundaries.find((row) => row.id === old.id)?.recipients).toEqual(old.recipients);
+});
+
+it('records a no-eligible-recipient boundary without pending or invented mail', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'));
+  await db
+    .update(user)
+    .set({ email: 'invalid-legacy-address-alone' })
+    .where(eq(user.id, 'deliver-a'));
+  // The saved legacy selection contains no currently eligible person; it must never send.
+  const at = new Date('2026-01-04T08:00:00Z');
+  await insertBoundary(
+    db,
+    (await db.select().from(timeAlert).where(eq(timeAlert.id, made.id)))[0]!,
+    { wall: '2026-01-04T09:00', instants: [at.getTime()] },
+    'pending',
+    at,
+  );
+  const [next] = await db
+    .select()
+    .from(timeOccurrence)
+    .where(eq(timeOccurrence.wall, '2026-01-04T09:00'));
+  expect(next).toMatchObject({
+    status: 'failed',
+    wall: '2026-01-04T09:00',
+    scheduledAt: at,
+    result:
+      "No eligible active console recipient remains in this boundary's saved membership. No mail was sent.",
+    recipients: [
+      {
+        userId: 'deliver-a',
+        name: 'deliver-a',
+        email: '',
+        role: 'viewer',
+        status: 'skipped',
+        error: 'Not an eligible console recipient at this boundary.',
+      },
+    ],
+  });
+  expect((await readTimeAlerts(at)).alerts.find((alert) => alert.id === made.id)?.enabled).toBe(
+    false,
+  );
+  await maintainTimeAlerts(at);
+  expect(mail.send).not.toHaveBeenCalled();
+});
+
 it('replaces a cancelled same-wall future and sends its new snapshot at the first boundary', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const before = (await rows(made.id)).find((row) => row.status === 'pending')!;
@@ -277,7 +508,16 @@ it('replaces a cancelled same-wall future and sends its new snapshot at the firs
     made.id,
     new Date('2026-01-02T08:30:00Z'),
   );
-  expect(changed).toMatchObject({ name: 'New name', nextAt: before.scheduledAt?.toISOString() });
+  expect(changed).not.toHaveProperty('error');
+  if (!('error' in changed)) {
+    expect(changed.alert).toMatchObject({
+      name: 'New name',
+      nextAt: before.scheduledAt?.toISOString(),
+    });
+    expect(
+      await db.select().from(timeOccurrence).where(eq(timeOccurrence.id, changed.occurrenceId!)),
+    ).toHaveLength(1);
+  }
   const pending = (await rows(made.id)).filter((row) => row.status === 'pending');
   expect(pending).toHaveLength(1);
   expect(pending[0]).toMatchObject({

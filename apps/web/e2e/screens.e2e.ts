@@ -14,7 +14,7 @@ const SCREENS = {
   settings: '/settings/general',
   'sensor-template': '/settings/templates/sensors/eh26',
   'time-alert-editor': '/settings/time-alerts/weekly-note',
-  'time-alerts-history': '/settings/time-alerts?history=1',
+  'time-alert-history': '/settings/time-alerts?history=1',
 };
 
 // What only shows after a click: a picture of the screen as it opens says nothing about these.
@@ -51,8 +51,6 @@ const STATES: Record<string, { path: string; open: (page: Page) => Promise<void>
   },
   'time-alert-letter': {
     path: '/settings/time-alerts/weekly-note',
-    open: (page) =>
-      page.getByRole('heading', { name: 'The fixed letter', exact: true }).scrollIntoViewIfNeeded(),
   },
   'time-alert-empty-recipients': {
     path: '/settings/time-alerts/new',
@@ -131,7 +129,15 @@ for (const theme of ['light', 'dark']) {
             });
             expect(text.left).toBeGreaterThanOrEqual(0);
             expect(text.right).toBeLessThanOrEqual(text.width);
-          } else if (name === 'time-alert-letter') {
+          }
+          await page.evaluate(() => document.fonts.ready);
+          if (name === 'time-alert-letter') {
+            await page
+              .getByText(
+                'Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.',
+                { exact: true },
+              )
+              .scrollIntoViewIfNeeded();
             for (const text of [
               'The exact subject and body are sent as written. There are no unit fields, measurements or substitutions.',
               'Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.',
@@ -139,7 +145,6 @@ for (const theme of ['light', 'dark']) {
               await expect(page.getByText(text, { exact: true })).toBeInViewport();
             }
           }
-          await page.evaluate(() => document.fonts.ready);
           const shot = `${name}-${theme}-${viewport.width}`;
           // Where no baseline may be written, Playwright takes no picture of a screen that has
           // none, and the picture is what the next baseline is made from.

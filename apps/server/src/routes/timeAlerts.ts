@@ -20,19 +20,14 @@ const paging = (c: Parameters<typeof audited>[0]) => pageOf(c, limits.firings.hi
 async function auditSave(
   c: Parameters<typeof audited>[0],
   action: 'time.alert.create' | 'time.alert.replace',
-  saved: TimeAlert,
+  saved: { alert: TimeAlert; occurrenceId: string | null },
 ) {
-  const target = saved.enabled
-    ? (await listTimeOccurrences(saved.id, 1, 1)).occurrences.find(
-        (one) => one.status === 'pending' && one.tries === 0,
-      )?.id
-    : undefined;
-  if (saved.enabled && !target) throw new Error('The pending clock occurrence was not persisted');
-  // The same occurrence id links this write to every later claim, outcome and explicit retry.
-  await audited(c, action, target ?? saved.id, {
-    alertId: saved.id,
-    name: saved.name,
-    enabled: saved.enabled,
+  const { alert, occurrenceId } = saved;
+  // The exact persisted target comes from the same transaction, not a racy later lookup.
+  await audited(c, action, occurrenceId ?? alert.id, {
+    alertId: alert.id,
+    name: alert.name,
+    enabled: alert.enabled,
   });
 }
 
@@ -52,7 +47,7 @@ timeAlerts.post('/', may('alerts.write'), async (c) => {
     return c.json({ error: result.error, ...(result.field ? { field: result.field } : {}) }, 400);
   }
   await auditSave(c, 'time.alert.create', result);
-  return c.json(result, 201);
+  return c.json(result.alert, 201);
 });
 timeAlerts.put('/:id', may('alerts.write'), async (c) => {
   const result = await saveTimeAlert(await bodyOf(c), by(c), c.req.param('id'));
@@ -63,7 +58,7 @@ timeAlerts.put('/:id', may('alerts.write'), async (c) => {
     );
   }
   await auditSave(c, 'time.alert.replace', result);
-  return c.json(result);
+  return c.json(result.alert);
 });
 timeAlerts.get('/:id', may('alerts.read'), async (c) => {
   const result = await readTimeAlert(c.req.param('id'));

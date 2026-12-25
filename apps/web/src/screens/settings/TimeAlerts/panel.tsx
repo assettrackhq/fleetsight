@@ -102,15 +102,20 @@ export function TimeAlertPanel({
           disabled={off}
           onChange={(e) => change({ name: e.currentTarget.value })}
         />
-        <InputRow
-          icon={Clock}
-          label={m.timealerts_field_wall_time()}
-          type="time"
-          value={draft.wallTime}
-          required
-          disabled={off}
-          onChange={(e) => change({ wallTime: e.currentTarget.value })}
-        />
+        <div className="grid min-w-0">
+          <InputRow
+            icon={Clock}
+            label={m.timealerts_field_wall_time()}
+            type="time"
+            value={draft.wallTime}
+            required
+            disabled={off}
+            onChange={(e) => change({ wallTime: e.currentTarget.value })}
+          />
+          <p className="min-w-0 px-4 pb-3 text-small text-muted-foreground">
+            {m.timealerts_text_repeat()}
+          </p>
+        </div>
         <ValueRow
           icon={CalendarDays}
           label={m.timealerts_field_zone()}

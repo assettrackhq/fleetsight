@@ -12,7 +12,10 @@ export const TIME_OCCURRENCE_STATES = [
   'cancelled',
 ] as const;
 export const TIME_DELIVERY_STATES = ['pending', 'sent', 'failed', 'missed', 'skipped'] as const;
-const wallTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Wall time must be HH:mm.');
+const wallTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Wall time must be HH:mm.')
+  .describe('IANA-zone local wall time. A repeated local wall uses its first real instant.');
 const days = z
   .array(z.number().int().min(1).max(7))
   .min(1, 'Choose at least one weekday.')
@@ -25,16 +28,23 @@ const personIds = z
   .min(1, 'Choose at least one active console recipient.')
   .max(200);
 /** Deliberately no unit/evaluation fields or recipient addresses: people are resolved in the live org. */
+const writableTimeAlert = {
+  name: z.string().trim().min(1, 'Name is required.').max(120),
+  wallTime,
+  days,
+  subject: z.string().trim().min(1, 'Subject is required.').max(200),
+  body: z.string().trim().min(1, 'Body is required.').max(4000),
+  enabled: z.boolean(),
+};
+export const createTimeAlertBody = z
+  .object({ ...writableTimeAlert, recipientIds: personIds })
+  .meta({
+    id: 'CreateTimeAlertBody',
+  });
+export type CreateTimeAlertBody = z.infer<typeof createTimeAlertBody>;
+/// A saved membership retains removed recipients, including an empty one after the last removal.
 export const timeAlertBody = z
-  .object({
-    name: z.string().trim().min(1, 'Name is required.').max(120),
-    wallTime,
-    days,
-    subject: z.string().trim().min(1, 'Subject is required.').max(200),
-    body: z.string().trim().min(1, 'Body is required.').max(4000),
-    recipientIds: personIds,
-    enabled: z.boolean(),
-  })
+  .object({ ...writableTimeAlert, recipientIds: z.array(z.string().min(1)).max(200) })
   .meta({ id: 'TimeAlertBody' });
 export type TimeAlertBody = z.infer<typeof timeAlertBody>;
 
@@ -46,7 +56,12 @@ export const timeAlert = answer({
   zone: z.string().describe('The organisation IANA zone used to resolve this clock.'),
   subject: z.string(),
   body: z.string(),
-  recipientIds: personIds,
+  recipientIds: z
+    .array(z.string().min(1))
+    .max(200)
+    .describe(
+      'Saved membership; removing the last person disables the alert and may leave this empty.',
+    ),
   enabled: z.boolean(),
   nextAt: z.iso.datetime().nullable(),
   lastAt: z.iso.datetime().nullable(),
@@ -124,7 +139,7 @@ export const TIME_ALERT_ROUTES = [
     path: '/v1/time-alerts',
     summary,
     action: 'alerts.write',
-    body: timeAlertBody,
+    body: createTimeAlertBody,
     answers: { 201: timeAlert, 400: timeRefusal, ...refused },
   },
   {
@@ -132,7 +147,7 @@ export const TIME_ALERT_ROUTES = [
     path: '/v1/time-alerts/{id}',
     summary,
     action: 'alerts.write',
-    body: timeAlertBody,
+    body: createTimeAlertBody,
     answers: { 200: timeAlert, 400: timeRefusal, 404: apiError, ...refused },
   },
   {

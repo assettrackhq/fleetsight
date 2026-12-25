@@ -8360,7 +8360,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TimeAlertBody"
+                "$ref": "#/components/schemas/CreateTimeAlertBody"
               }
             }
           }
@@ -8448,7 +8448,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TimeAlertBody"
+                "$ref": "#/components/schemas/CreateTimeAlertBody"
               }
             }
           }
@@ -19653,6 +19653,55 @@
         "required": ["comments"],
         "additionalProperties": false
       },
+      "CreateTimeAlertBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "wallTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "IANA-zone local wall time. A repeated local wall uses its first real instant."
+          },
+          "days": {
+            "minItems": 1,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "recipientIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": ["name", "wallTime", "days", "subject", "body", "enabled", "recipientIds"],
+        "additionalProperties": false
+      },
       "Dashboard": {
         "type": "object",
         "properties": {
@@ -27928,7 +27977,8 @@
           },
           "wallTime": {
             "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "IANA-zone local wall time. A repeated local wall uses its first real instant."
           },
           "days": {
             "minItems": 1,
@@ -27951,13 +28001,13 @@
             "type": "string"
           },
           "recipientIds": {
-            "minItems": 1,
             "maxItems": 200,
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "Saved membership; removing the last person disables the alert and may leave this empty."
           },
           "enabled": {
             "type": "boolean"
@@ -28028,7 +28078,8 @@
           },
           "wallTime": {
             "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "IANA-zone local wall time. A repeated local wall uses its first real instant."
           },
           "days": {
             "minItems": 1,
@@ -28050,20 +28101,19 @@
             "minLength": 1,
             "maxLength": 4000
           },
+          "enabled": {
+            "type": "boolean"
+          },
           "recipientIds": {
-            "minItems": 1,
             "maxItems": 200,
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
             }
-          },
-          "enabled": {
-            "type": "boolean"
           }
         },
-        "required": ["name", "wallTime", "days", "subject", "body", "recipientIds", "enabled"],
+        "required": ["name", "wallTime", "days", "subject", "body", "enabled", "recipientIds"],
         "additionalProperties": false
       },
       "TimeAlerts": {

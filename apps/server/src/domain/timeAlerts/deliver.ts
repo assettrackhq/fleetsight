@@ -1,9 +1,9 @@
 import type { TimeOccurrence } from '@routly/contract';
 import { wallAt } from '@routly/contract/plain';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne } from 'drizzle-orm';
 import { notifyLimits as limits } from '../../config/notifyLimits.js';
 import { db } from '../../db/client.js';
-import { timeAlert, timeOccurrence, user } from '../../db/schema.js';
+import { timeAlert, timeOccurrence } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import type { MailDeliveryOutcome } from '../../infra/mail.js';
 import { sendMailDetailed } from '../../infra/mail.js';
@@ -13,6 +13,7 @@ import { nextSlot, slotsBetween, wallLabel } from './calendar.js';
 import { insertBoundary } from './config.js';
 import { clockLetter } from './letter.js';
 import { shownOccurrence, timeOccurrenceFor } from './read.js';
+import { recipientsAtBoundary } from './recipients.js';
 import { traceTimeOccurrence, traceTimeOutcome, writeOccurrenceAudit } from './trace.js';
 
 type Row = typeof timeOccurrence.$inferSelect;
@@ -51,6 +52,17 @@ async function claim(
   return { row: claimed, token };
 }
 
+async function renewClaim(id: string, token: string) {
+  // A lease can expire during a long recipient list. Confirm its fence and renew before another
+  // provider exchange so an interrupted old sender can never issue an unrecorded next letter.
+  const [row] = await db
+    .update(timeOccurrence)
+    .set({ processingAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(timeOccurrence.id, id), eq(timeOccurrence.processingToken, token)))
+    .returning({ id: timeOccurrence.id });
+  return row !== undefined;
+}
+
 /** Each recipient outcome is committed before the next provider exchange, under the attempt's fence. */
 async function saveRecipients(id: string, token: string, recipients: Row['recipients']) {
   return (
@@ -65,6 +77,17 @@ async function saveRecipients(id: string, token: string, recipients: Row['recipi
 }
 
 function outcome(recipients: Row['recipients'], row: Row) {
+  if (recipients.length === 0)
+    return {
+      status: 'failed' as const,
+      result: 'This occurrence contains no saved recipients. No mail was sent.',
+    };
+  if (recipients.every((one) => one.status === 'skipped'))
+    return {
+      status: 'failed' as const,
+      result:
+        "No eligible active console recipient remains in this occurrence's saved membership. No mail was sent.",
+    };
   const sent = recipients.filter((one) => one.status === 'sent');
   const unsent = recipients.filter((one) => one.status !== 'sent');
   const wall = `${wallLabel(row.wall)} ${row.zone}`;
@@ -100,28 +123,19 @@ export async function attemptTimeOccurrence(
   // A first attempt never selects removed users. A retry uses only its snapshot,
   // even when that person was removed after a genuine earlier attempt.
   const live =
-    row.tries === 0
-      ? await db
-          .select({ id: user.id, role: user.role })
-          .from(user)
-          .where(
-            inArray(
-              user.id,
-              recipients.map((one) => one.userId),
-            ),
-          )
-      : [];
-  const active = new Set(
-    live.filter((one) => !one.role.startsWith('uiGuest_')).map((one) => one.id),
-  );
+    row.tries === 0 ? await recipientsAtBoundary(recipients.map((one) => one.userId)) : [];
+  const active = new Set(live.map((one) => one.id));
   for (const person of recipients) {
     if (person.status === 'sent') continue;
+    // Eligibility-skipped people never enter a later retry; a provider-failed person still can.
+    if (person.status === 'skipped') continue;
     if ((row.tries === 0 && !active.has(person.userId)) || !person.email) {
       person.status = 'skipped';
       person.error = 'This recipient is no longer an active console user. No mail was sent.';
       if (!(await saveRecipients(id, token, recipients))) return null;
       continue;
     }
+    if (!(await renewClaim(id, token))) return null;
     let result: MailDeliveryOutcome;
     await processPerson(row);
     try {
@@ -190,18 +204,28 @@ async function restoreMissedWalls(now: Date) {
   const zone = await installZone();
   const alerts = await db.select().from(timeAlert).orderBy(asc(timeAlert.id));
   for (const alert of alerts) {
+    // A pause reconstructs no new missed mail, even when the alert already has retained history.
+    if (!alert.enabled) continue;
     const [last] = await db
-      .select({ wall: timeOccurrence.wall })
+      .select({ wall: timeOccurrence.wall, at: timeOccurrence.scheduledAt })
       .from(timeOccurrence)
       .where(and(eq(timeOccurrence.alertId, alert.id), ne(timeOccurrence.status, 'cancelled')))
       .orderBy(desc(timeOccurrence.wall))
       .limit(1);
-    if (!last && !alert.enabled) continue;
     const clock = { wallTime: alert.wallTime, days: alert.days, zone };
     if (last) {
-      for (const slot of slotsBetween(clock, last.wall, now.getTime()))
+      // Compare actual candidate instants: the first repeated instant may be past while the saved
+      // wall for the next repeat remains in the future. A null boundary date uses that wall's first.
+      const anchor = last.at
+        ? last.at.toISOString()
+        : new Date(wallAt(new Date(`${last.wall}:00Z`).getTime(), zone)).toISOString();
+      for (const slot of slotsBetween(clock, anchor, now.getTime()))
         await insertBoundary(db, alert, slot, 'missed', now);
-      if (alert.enabled) {
+      const [current] = await db
+        .select({ enabled: timeAlert.enabled })
+        .from(timeAlert)
+        .where(eq(timeAlert.id, alert.id));
+      if (current?.enabled) {
         const next = nextSlot(clock, now.getTime());
         if (next) await insertBoundary(db, alert, next, 'pending', now);
       }

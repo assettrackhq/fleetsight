@@ -1,4 +1,4 @@
-import { type TimeAlertBody, type TimeRefusal, timeAlertBody } from '@routly/contract';
+import { type CreateTimeAlertBody, createTimeAlertBody, type TimeRefusal } from '@routly/contract';
 import { asc, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, Tx } from '../../db/client.js';
@@ -7,7 +7,7 @@ import { user } from '../../db/schema.js';
 import { mailConfigured } from '../../infra/mail.js';
 import { bad, type Refusal } from './bad.js';
 
-export async function draftOf(input: unknown): Promise<TimeAlertBody | Refusal> {
+export async function draftOf(input: unknown): Promise<CreateTimeAlertBody | Refusal> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return bad('recipientIds', 'Choose at least one active console recipient.');
   }
@@ -18,11 +18,11 @@ export async function draftOf(input: unknown): Promise<TimeAlertBody | Refusal> 
   if (ids.some((one) => typeof one !== 'string' || !one) || new Set(ids).size !== ids.length) {
     return bad('recipientIds', 'Choose each active console user only once.');
   }
-  const parsed = timeAlertBody.strict().safeParse(input);
+  const parsed = createTimeAlertBody.strict().safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = String(issue?.path[0] ?? '');
-    if (field in timeAlertBody.shape)
+    if (field in createTimeAlertBody.shape)
       return bad(
         field as NonNullable<TimeRefusal['field']>,
         `${field}: ${issue?.message ?? 'is required'}`,
@@ -44,15 +44,51 @@ export async function draftOf(input: unknown): Promise<TimeAlertBody | Refusal> 
 }
 
 /** Explicitly scoped by the caller's current org as well as protected by row-level security. */
+async function recipientRows(ids: string[], tx: Db | Tx) {
+  return ids.length === 0
+    ? []
+    : await tx
+        .select({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        })
+        .from(user)
+        .where(inArray(user.id, ids))
+        .orderBy(asc(user.id));
+}
+
+function acceptingMail<T extends { role: string; email: string }>(rows: T[]): T[] {
+  return rows.filter(
+    (one) => !one.role.startsWith('uiGuest_') && z.email().safeParse(one.email).success,
+  );
+}
+
+/** Only saved member IDs are read: this never opts in another currently eligible person. */
+export async function recipientsAtBoundary(ids: string[], tx: Db | Tx = db) {
+  return acceptingMail(await recipientRows(ids, tx));
+}
+
+/** Still-visible saved people are retained even if their eligibility has changed. */
+export async function recipientsForSnapshot(ids: string[], tx: Db | Tx = db) {
+  const found = await recipientRows(ids, tx);
+  return ids.map((id) => {
+    const person = found.find((row) => row.id === id);
+    const eligible = person !== undefined && acceptingMail([person]).length === 1;
+    return {
+      userId: id,
+      name: person?.name || 'Recipient no longer available',
+      email: eligible ? person.email : '',
+      role: person?.role ?? null,
+      status: eligible ? ('pending' as const) : ('skipped' as const),
+      error: eligible ? undefined : 'Not an eligible console recipient at this boundary.',
+    };
+  });
+}
+
 export async function recipientsFor(ids: string[], tx: Db | Tx = db) {
-  const rows =
-    ids.length === 0
-      ? []
-      : await tx
-          .select({ id: user.id, name: user.name, email: user.email, role: user.role })
-          .from(user)
-          .where(inArray(user.id, ids))
-          .orderBy(asc(user.id));
+  const rows = await recipientRows(ids, tx);
   if (rows.length !== ids.length) {
     return bad(
       'recipientIds',
@@ -73,5 +109,5 @@ export async function recipientsFor(ids: string[], tx: Db | Tx = db) {
       );
     }
   }
-  return { users: rows };
+  return { users: acceptingMail(rows) };
 }

@@ -45,6 +45,7 @@ await db
     person('clock-viewer'),
     person('clock-person', 'owner', 'recipient@example.com'),
     person('clock-no-mail', 'viewer', ''),
+    person('clock-last-person'),
   ]);
 await acrossOrgs(() => db.insert(organization).values({ id: 'clock-other', name: 'Other' }));
 await withOrg('clock-other', async () => {
@@ -141,7 +142,59 @@ it('keeps clock-only fields, reads and writes through the existing alert actions
   ).toBe(true);
 });
 
-it('gives field-specific refusals, never borrowing another organisation or a missing mailbox', async () => {
+it('audits the persisted earlier replacement rather than the cancelled later wall', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-01-05T08:30:00Z'));
+    const made = (await (await create({ wallTime: '10:00', days: [1] })).json()) as TimeAlert;
+    const saved = await call('PUT', `/v1/time-alerts/${made.id}`, asOwner, {
+      ...body,
+      wallTime: '09:00',
+      days: [1],
+    });
+    expect(saved.status).toBe(200);
+    expect((await saved.json()) as TimeAlert).toMatchObject({
+      nextAt: '2026-01-05T09:00:00.000Z',
+    });
+    const occurrences = await db
+      .select()
+      .from(timeOccurrence)
+      .where(eq(timeOccurrence.alertId, made.id));
+    const pending = occurrences.find((one) => one.status === 'pending');
+    const cancelled = occurrences.find((one) => one.status === 'cancelled');
+    expect(pending).toMatchObject({ wall: '2026-01-05T09:00' });
+    expect(cancelled).toMatchObject({ wall: '2026-01-05T10:00' });
+    expect(
+      (await db.select().from(audit)).some(
+        (row) => row.target === pending?.id && row.action === 'time.alert.replace',
+      ),
+    ).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('audits a disabled saved clock against the alert, without inventing a pending occurrence', async () => {
+  const made = await create({ enabled: false });
+  expect(made.status).toBe(201);
+  const alert = (await made.json()) as TimeAlert;
+  expect(
+    await db.select().from(timeOccurrence).where(eq(timeOccurrence.alertId, alert.id)),
+  ).toHaveLength(0);
+  expect(
+    (await db.select().from(audit)).some(
+      (row) => row.action === 'time.alert.create' && row.target === alert.id,
+    ),
+  ).toBe(true);
+});
+
+it('gives field-specific refusals for inactive recipients and non-clock fields', async () => {
+  const recipient = (await db.select().from(user).where(eq(user.id, 'clock-person')))[0]!;
+  await db.delete(user).where(eq(user.id, 'clock-person'));
+  const inactive = await create();
+  expect(inactive.status).toBe(400);
+  expect(await inactive.json()).toMatchObject({ field: 'recipientIds' });
+  await db.insert(user).values(recipient);
   const cases = [
     [{ recipientIds: [] }, 'recipientIds'],
     [{ recipientIds: ['missing'] }, 'recipientIds'],
@@ -280,4 +333,14 @@ it('retries one exact saved boundary once, returns its saved result on a repeate
       )
     ).status,
   ).toBe(404);
+});
+
+it('reads empty saved membership after removing the last recipient without a contract drift', async () => {
+  const made = (await (await create({ recipientIds: ['clock-last-person'] })).json()) as TimeAlert;
+  expect((await call('DELETE', '/v1/users/clock-last-person', asOwner)).status).toBe(200);
+  const read = await call('GET', `/v1/time-alerts/${made.id}`, asViewer);
+  expect(read.status).toBe(200);
+  expect(await read.json()).toMatchObject({ recipientIds: [], enabled: false, nextAt: null });
+  const history = await call('GET', `/v1/time-alerts/${made.id}/occurrences`, asViewer);
+  expect(history.status).toBe(200);
 });

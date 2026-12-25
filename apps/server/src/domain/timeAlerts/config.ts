@@ -1,5 +1,5 @@
 import type { TimeAlert } from '@routly/contract';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { DAY_MS } from '../../config/time.js';
 import { type Db, db, type Tx } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
@@ -9,11 +9,12 @@ import { installZone } from '../settings/index.js';
 import type { Refusal } from './bad.js';
 import { nextSlot, type Slot } from './calendar.js';
 import { readTimeAlert as getTimeAlert } from './read.js';
-import { draftOf, recipientsFor } from './recipients.js';
+import { draftOf, recipientsForSnapshot } from './recipients.js';
 import { writeOccurrenceAudit } from './trace.js';
 
 type By = { id: string; name: string };
-export type SaveTimeAlertResult = TimeAlert | Refusal;
+export type SavedTimeAlert = { alert: TimeAlert; occurrenceId: string | null };
+export type SaveTimeAlertResult = SavedTimeAlert | Refusal;
 
 /** Saving schedules only a future real boundary. It never evaluates telemetry or sends catch-up mail. */
 export async function saveTimeAlert(
@@ -25,6 +26,7 @@ export async function saveTimeAlert(
   const parsed = await draftOf(asked);
   if ('error' in parsed) return parsed;
   let madeId = alertId;
+  let occurrenceId: string | null = null;
   const refused = await db.transaction(async (tx) => {
     const old = alertId
       ? (await tx.select().from(timeAlert).where(eq(timeAlert.id, alertId)))[0]
@@ -73,13 +75,22 @@ export async function saveTimeAlert(
         ),
       );
     if (kept.enabled) {
-      await insertBoundary(tx, kept, nextOf(kept, await installZone(), at), 'pending', at, true);
+      occurrenceId = await insertBoundary(
+        tx,
+        kept,
+        nextOf(kept, await installZone(), at),
+        'pending',
+        at,
+        true,
+      );
     }
     return null;
   });
   if (refused) return refused;
   if (!madeId) return { error: 'no such clock alert', status: 404 };
-  return (await getTimeAlert(madeId, at)) ?? { error: 'no such clock alert', status: 404 };
+  const alert = await getTimeAlert(madeId, at);
+  if (!alert) return { error: 'no such clock alert', status: 404 };
+  return { alert, occurrenceId };
 }
 
 export function nextOf(row: { wallTime: string; days: number[] }, zone: string, at: Date): Slot {
@@ -99,26 +110,20 @@ export async function insertBoundary(
   at: Date,
   replaceCancelled = false,
 ): Promise<string | null> {
-  const found = await recipientsFor(row.recipientIds, tx);
-  const users = 'error' in found ? [] : found.users;
-  const recipients = row.recipientIds.map((id) => ({
-    userId: id,
-    name: users.find((one) => one.id === id)?.name ?? 'Recipient unavailable',
-    email: users.find((one) => one.id === id)?.email ?? '',
-    role: users.find((one) => one.id === id)?.role ?? null,
-    status: 'pending' as const,
-  }));
+  const recipients = await recipientsForSnapshot(row.recipientIds, tx);
   const zone = await installZone();
   const wall = slot.wall;
-  const result =
-    'error' in found
-      ? `Not scheduled: ${found.error}`
-      : status === 'pending'
-        ? 'Waiting at the scheduled organisation-zone wall time. No mail has been sent yet.'
-        : slot.instants.length === 0
-          ? 'This local wall time did not exist. Retry explicitly to send; automatic catch-up sent no mail.'
-          : 'This boundary was missed. Retry explicitly to send; automatic catch-up sent no mail.';
+  const noEligible = !recipients.some((person) => person.status === 'pending');
+  const recorded = noEligible && status === 'pending' ? 'failed' : status;
+  const result = noEligible
+    ? "No eligible active console recipient remains in this boundary's saved membership. No mail was sent."
+    : status === 'pending'
+      ? 'Waiting at the scheduled organisation-zone wall time. No mail has been sent yet.'
+      : slot.instants.length === 0
+        ? 'This local wall time did not exist. Retry explicitly to send; automatic catch-up sent no mail.'
+        : 'This boundary was missed. Retry explicitly to send; automatic catch-up sent no mail.';
   const id = newId();
+  const atInstant = slot.instants[0] === undefined ? null : new Date(slot.instants[0]);
   const inserted = await tx
     .insert(timeOccurrence)
     .values({
@@ -128,11 +133,11 @@ export async function insertBoundary(
       alertName: row.name,
       wall,
       zone,
-      scheduledAt: slot.instants[0] === undefined ? null : new Date(slot.instants[0]),
+      scheduledAt: atInstant,
       subject: row.subject,
       body: row.body,
       recipients,
-      status,
+      status: recorded,
       result,
       createdAt: at,
       updatedAt: at,
@@ -140,18 +145,18 @@ export async function insertBoundary(
     .onConflictDoNothing()
     .returning({ id: timeOccurrence.id });
   let kept = inserted[0];
-  // The same wall after an edit can be a reconfigured future, never a historical missed/failed row.
+  // The same wall after an edit is a reconfigured future, never a historical missed/failed row.
   if (!kept && replaceCancelled) {
     [kept] = await tx
       .update(timeOccurrence)
       .set({
         alertName: row.name,
         zone,
-        scheduledAt: slot.instants[0] === undefined ? null : new Date(slot.instants[0]),
+        scheduledAt: atInstant,
         subject: row.subject,
         body: row.body,
         recipients,
-        status,
+        status: recorded,
         result,
         tries: 0,
         processingAt: null,
@@ -163,11 +168,22 @@ export async function insertBoundary(
           eq(timeOccurrence.alertId, row.id),
           eq(timeOccurrence.wall, wall),
           eq(timeOccurrence.status, 'cancelled'),
+          gt(timeOccurrence.scheduledAt, at),
         ),
       )
       .returning({ id: timeOccurrence.id });
   }
   if (!kept) return null;
-  await writeOccurrenceAudit(row.id, kept.id, { wall, zone, status, result, recipients }, tx);
+  if (noEligible && recorded === 'failed')
+    await tx
+      .update(timeAlert)
+      .set({ enabled: false, updatedAt: at })
+      .where(eq(timeAlert.id, row.id));
+  await writeOccurrenceAudit(
+    row.id,
+    kept.id,
+    { wall, zone, status: recorded, result, recipients },
+    tx,
+  );
   return kept.id;
 }

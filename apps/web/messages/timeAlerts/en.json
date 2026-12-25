@@ -14,6 +14,7 @@
   "timealerts_field_subject": "Subject",
   "timealerts_field_body": "Body",
   "timealerts_field_enabled": "Schedule this alert",
+  "timealerts_text_repeat": "A repeated local wall time uses its first instant.",
   "timealerts_text_zone": "Uses {zone}, not its recipient's reader zone.",
   "timealerts_text_fixed": "The exact subject and body are sent as written. There are no unit fields, measurements or substitutions.",
   "timealerts_text_snapshot": "Recipients and their email addresses are fixed when a boundary is saved. Changes take effect on later boundaries.",
