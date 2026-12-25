@@ -32,7 +32,7 @@ const tracker = unit('v3', 'Tracker 3', 'AB 3', 'moving', { cameraChannels: null
 const live = (units: Unit[]) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <LiveView me={me} units={units} />
+      <LiveView me={me} units={units} fleet={units} />
     </MemoryRouter>,
   );
 

@@ -176,6 +176,7 @@ export function Monitoring({ me }: { me: Me }) {
           <LiveView
             me={me}
             units={units ? shown : null}
+            fleet={units}
             asked={chosen && hasCamera(chosen) ? chosen.id : null}
             title={title}
             menu={stateMenu}

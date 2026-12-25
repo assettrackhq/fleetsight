@@ -32,28 +32,32 @@ import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
 import { LayoutBar } from './layout-bar';
-import { type Box, FIRST, fitBox, nextBox, SNAP } from './place';
+import { type Box, fitBox, nextBox } from './place';
 import { SaveLayoutDialog } from './save-layout-dialog';
-import { ASK_AFTER_MS, type Cam, onWallOf } from './wall';
+import { ASK_AFTER_MS, type Cam, onWallOf, tilesOf } from './wall';
 import { UnitWindow } from './window';
 
 export function LiveView({
   me,
-  units: fleet,
+  units: listed,
+  fleet,
   asked,
   title,
   menu,
   zones,
 }: {
   me: Me;
+  /** The units of the list, by its status filter. */
   units: Unit[] | null;
+  /** Every unit: what is watched counts whether the list has it or not. */
+  fleet: Unit[] | null;
   /** The unit with a camera the address names, once the units have loaded. */
   asked?: string | null;
   title?: string;
   menu?: ReactNode;
   zones?: Zone[];
 }) {
-  const units = fleet?.filter(hasCamera) ?? null;
+  const units = listed?.filter(hasCamera) ?? null;
   const mayRecord = can(me, 'video.record');
   const recs = useRecordings();
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
@@ -104,7 +108,7 @@ export function LiveView({
     setOrder((all) => [...all.filter((x) => x !== id), id]);
   }
 
-  const onWall = onWallOf(boxes, units);
+  const onWall = onWallOf(boxes, fleet);
   // A camera that is not online cannot be asked for a picture, so it is not offered; one that was
   // being watched stays in the list, marked Offline, until it is taken down.
   const live = units?.filter((u) => u.connected || boxes[u.id]) ?? null;
@@ -179,13 +183,7 @@ export function LiveView({
     setPaused(true);
   }, []);
 
-  const wallTiles = onWall.flatMap((id) =>
-    camsOf(id).map((channel) => ({
-      vehicleId: id,
-      channel,
-      span: ((boxes[id]?.w ?? FIRST.w) >= FIRST.w * 2 - SNAP ? 2 : 1) as 1 | 2,
-    })),
-  );
+  const wallTiles = onWall.flatMap((id) => tilesOf(id, camsOf(id), boxes[id]));
 
   async function saveLayout() {
     if (wallTiles.length === 0) return;
