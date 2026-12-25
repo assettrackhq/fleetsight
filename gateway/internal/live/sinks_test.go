@@ -145,9 +145,14 @@ func TestARecordingKeepsItsFramesWhateverTheSegmenterDoes(t *testing.T) {
 	t.Parallel()
 	t.Run("the segmenter exits", func(t *testing.T) {
 		t.Parallel()
-		b := newOrderBench(t, keeps, "head -c 200000 > /dev/null; sleep 0.5")
+		// It exits only once every frame is accepted: a failed segmenter ends the recording.
+		gate, open := newGate(t)
+		b := newOrderBench(t, keeps, `head -c 200000 > /dev/null; while [ ! -f "`+gate+`" ]; do sleep 0.05; done`)
+		t.Cleanup(open)
 		b.ArmRecord("cam", 1)
-		b.handsOver(b.feedNumbered(60, 60<<10), 15*time.Second)
+		sent := b.feedNumbered(60, 60<<10)
+		open()
+		b.handsOver(sent, 15*time.Second)
 	})
 	t.Run("the segmenter stalls and the stream ends", func(t *testing.T) {
 		t.Parallel()
@@ -185,7 +190,7 @@ func TestAStoppedRecordingOutlastsAPauseOfItsFFmpeg(t *testing.T) {
 		frames          int
 		want            outcome
 	}{
-		{"it pauses once", `head -c 200000 > "$last"; sleep 2.5; cat >> "$last"`, 40, delivered},
+		{"it pauses once", `dd bs=1000 count=200 iflag=fullblock of="$last" 2>/dev/null; sleep 2.5; cat >> "$last"`, 40, delivered},
 		{"it starts late in the first second", `sleep 2.5; cat > "$last"`, 10, delivered},
 		{"it is slow for longer than the server waits", `while dd bs=65536 count=1 iflag=fullblock of="$last.part" 2>/dev/null && ` +
 			`[ -s "$last.part" ]; do cat "$last.part" >> "$last"; sleep 1.5; done; rm -f "$last.part"`, 10, unfinished},
