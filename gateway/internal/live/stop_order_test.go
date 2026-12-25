@@ -143,10 +143,10 @@ func TestAStopOrderAnswersWhatBecameOfTheRecording(t *testing.T) {
 			b.feed(30, true)
 			b.ends()
 		}},
-		{"no ffmpeg can be started", "", "", failed, func(b *orderBench) { b.feed(30, true); b.ends() }},
-		{"the segmenter exits", keeps, exits, delivered, func(b *orderBench) { b.feed(60, true); b.ends() }},
+		{"no ffmpeg can be started", "", "", failed, func(b *orderBench) { b.feed(30, true) }},
+		{"the segmenter exits", keeps, exits, delivered, func(b *orderBench) { b.feed(60, true) }},
 		{"the segmenter stalls ahead of the order", keeps, stalls, delivered, func(b *orderBench) { b.feed(40, true) }},
-		{"the segmenter stalls and is given up on", keeps, stalls, delivered, func(b *orderBench) { b.feed(40, true); b.ends() }},
+		{"the segmenter stalls and is given up on", keeps, stalls, delivered, func(b *orderBench) { b.feed(40, true) }},
 		{"the stream ends", keeps, keeps, delivered, func(b *orderBench) { b.feed(30, true); b.EndFeed("cam", 1) }},
 		{"the stream ends and its file takes a while", keeps + "; sleep 1", keeps, delivered, func(b *orderBench) { b.feed(30, true); b.EndFeed("cam", 1) }},
 		{"the camera redials", keeps + "; sleep 1", keeps, delivered, func(b *orderBench) {

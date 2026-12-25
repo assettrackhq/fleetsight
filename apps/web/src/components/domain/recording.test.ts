@@ -102,12 +102,22 @@ describe('a running recording', () => {
     await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
     expect(armed()).toEqual([['/live/v7/record', { channel: 1, stop: false }]]);
     post.mockClear();
-    post.mockResolvedValue({ recording: false });
+    post.mockImplementation((path: string, body?: { stop?: boolean }) =>
+      Promise.resolve(path === '/live/v7/record' && !body?.stop ? { recording: false } : {}),
+    );
     await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
     expect(runningFor('v7')).toBeUndefined();
-    expect(say).toHaveBeenCalledWith('The recording ended on its own. Save or discard the stored footage.');
+    expect(say).toHaveBeenCalledWith(
+      'The recording ended on its own. Save or discard the stored footage.',
+    );
     await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 3);
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls).toEqual([
+      ['/live/v7', { channel: 1, sub: true }],
+      ['/live/v7/record', { channel: 1, stop: false }],
+      ['/live/v7/record', { channel: 1, stop: true }],
+      ['/live/v7', { channel: 1, stop: true }],
+      ['/live/v7/recordings/r7/stop', {}],
+    ]);
   });
 
   it('frees the unit and its cameras when the server refuses the recording', async () => {
@@ -130,14 +140,19 @@ describe('a running recording', () => {
     post.mockImplementation((path: string) =>
       path === '/live/v7' && down
         ? Promise.reject(new ApiError(403, 'not now'))
-        : Promise.resolve({ id: 'r7' }),
+        : path === '/live/v7/recordings'
+          ? Promise.resolve({ id: 'r7' })
+          : Promise.resolve({}),
     );
     record(unit, [1]);
     await vi.advanceTimersByTimeAsync(0);
     expect(armed()).toHaveLength(0);
     down = false;
     await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 2);
-    expect(armed()).toEqual([['/live/v7/record', { channel: 1 }]]);
+    expect(armed()).toEqual([
+      ['/live/v7/record', { channel: 1 }],
+      ['/live/v7/record', { channel: 1, stop: false }],
+    ]);
   });
 
   it('does not take a pause before the first picture out of the footage', async () => {

@@ -104,3 +104,54 @@ func commonPrefix(a, b []byte) int {
 	}
 	return i
 }
+
+func TestRecordingOrdersBeforeAndAfterLiveFailure(t *testing.T) {
+	t.Run("stop before the failure is not undone", func(t *testing.T) {
+		b := newOrderBench(t, keeps, keeps)
+		b.ArmRecord("cam", 1)
+		b.feedNumbered(60, 60)
+		first := b.writers[chanKey("cam", 1)]
+		b.answers(delivered)
+		first.onError(errors.New("live segmenter exited"))
+		if b.Recording("cam", 1) {
+			t.Fatal("the live failure revived a recording the person stopped")
+		}
+	})
+
+	t.Run("stop after the failure cancels the continuation", func(t *testing.T) {
+		b := newOrderBench(t, keeps, keeps)
+		b.ArmRecord("cam", 1)
+		b.feedNumbered(60, 60)
+		b.writers[chanKey("cam", 1)].onError(errors.New("live segmenter exited"))
+		if !b.Recording("cam", 1) {
+			t.Fatal("the live failure did not preserve the recording request")
+		}
+		b.answers(delivered)
+		if b.Recording("cam", 1) {
+			t.Fatal("the inherited recording stayed armed after it was stopped")
+		}
+	})
+
+	t.Run("start cannot attach a recorder to a failed writer", func(t *testing.T) {
+		s, w, _ := orderWriter(t)
+		key := chanKey("cam", 1)
+		s.mu.Lock()
+		s.writers[key] = w
+		w.mu.Lock()
+		w.liveFailed = true
+		w.mu.Unlock()
+		s.mu.Unlock()
+		if _, err := s.Record("cam", 1, true); err != nil {
+			t.Fatalf("the order could not wait for the replacement stream: %v", err)
+		}
+		if !s.Recording("cam", 1) {
+			t.Fatal("the next stream was not armed for recording")
+		}
+		w.mu.Lock()
+		orphaned := w.rec
+		w.mu.Unlock()
+		if orphaned != nil {
+			t.Fatal("the failed writer owns a recorder with no next frame source")
+		}
+	})
+}

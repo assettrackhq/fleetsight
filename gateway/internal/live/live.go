@@ -393,11 +393,8 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 		w.endRecording()
 		w.mu.Unlock()
 		w.seg.close()
-		cmd := w.seg.cmd
-		if cmd != nil {
-			s.kept.Add(1)
-			go w.retireLive(cmd)
-		}
+		s.kept.Add(1)
+		go w.retireLive(w.seg.cmd)
 		s.kept.Done()
 	}
 	s.mu.Unlock()
@@ -646,8 +643,10 @@ func (w *writer) stop() {
 // error ends the recording belonging to the next keyed writer.
 func (w *writer) retireLive(cmd *exec.Cmd) {
 	w.seg.drain()
-	if err := reap(cmd, segmenterWait); err != nil {
-		w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", w.problems.String()))
+	if cmd != nil {
+		if err := reap(cmd, segmenterWait); err != nil {
+			w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", w.problems.String()))
+		}
 	}
 	w.kept.Done()
 	go func() {

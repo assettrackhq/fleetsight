@@ -138,16 +138,40 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 	key := chanKey(ident, channel)
 	s.mu.Lock()
 	w := s.writers[key]
+	if w != nil {
+		w.mu.Lock()
+		failed := w.liveFailed
+		w.mu.Unlock()
+		if failed {
+			w = nil
+			if on {
+				// A failed writer cannot accept a recorder. The start belongs to the next
+				// keyed stream instead, just as one left waiting by writerFailed does.
+				if _, armed := s.pending[key]; !armed {
+					s.pending[key] = Arm{}
+				}
+				s.mu.Unlock()
+				return nil, nil
+			}
+		}
+	}
 	arm, armed := s.pending[key]
 	if w == nil {
 		// Stopping what never opened is the pending intent going away, not a fault:
 		// the person changed their mind while the camera was still dialling.
 		if !on && armed {
-			if arm.RequestID == "" {
-				delete(s.pending, key)
+			if arm.RequestID != "" {
+				s.mu.Unlock()
+				return nil, nil
 			}
+			delete(s.pending, key)
+			// Continuing after a live failure may still leave a previous file to finish.
+			w = s.latest[key]
 			s.mu.Unlock()
-			return nil, nil
+			if w == nil {
+				return nil, nil
+			}
+			return w.stopRecording()
 		}
 		// The stream has ended, and its recording may still be on its way to a file.
 		if !on {
@@ -245,7 +269,7 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) (*recorder, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.done {
+	if w.done || w.liveFailed {
 		return nil, fmt.Errorf("%w: the stream has ended", ErrNothingToRecord)
 	}
 	if w.rec != nil {

@@ -8,14 +8,12 @@ import { api, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';
 import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
-import { hd, id, openStream, switchStream } from './live-order';
+import { hd, id, switchStream } from './live-order';
 import { fresh, type Rec } from './recording-rec';
+import { isKeeping, keepRecording, stopKeeping } from './recording-watch';
 
 export { isSd, openStream } from './live-order';
-
-/** The gateway drops an idle session ~45 s after the last order (a camera stopped publishing at
- * 45.8 s); two orders inside that window keep the pictures coming, one arrives too late. */
-export const KEEPALIVE_MS = 25 * SECOND_MS;
+export { KEEPALIVE_MS } from './recording-watch';
 /** A recording left running stops by itself: a forgotten one would spend the camera's data all day. */
 export const longestRecording = () => limits().recordingLongestMinutes * MINUTE_MS;
 /** Less footage than this is thrown away on stop instead of offered for saving. */
@@ -28,7 +26,6 @@ export type { Rec } from './recording-rec';
 let recs: Rec[] = [];
 let next = 1;
 const listeners = new Set<() => void>();
-const beats = new Map<string, number>();
 const caps = new Map<number, number>();
 /** What a recording asked to end before the server had named it still owes that server once the id arrives. */
 const owed = new Map<number, 'stop' | 'discard'>();
@@ -68,7 +65,7 @@ export const runningFor = (unitId: string) =>
   recs.find((r) => r.unitId === unitId && r.endedAt === null);
 
 /** True while a recording keeps this stream open: a tile going away must leave it running. */
-const isHeld = (unitId: string, channel: number) => beats.has(id(unitId, channel));
+const isHeld = (unitId: string, channel: number) => isKeeping(id(unitId, channel));
 
 /** Change a stream's quality. The camera sends one stream per channel, so the old one is closed
  * first, its recording kept as a clip, and the new one asked for once the gateway has let it go;
@@ -84,7 +81,7 @@ export async function setQuality(
   if (sd) hd.delete(k);
   else hd.add(k);
   // A card's stream has no beats to tell it is recorded; its restart arms the file again.
-  const wasHeld = card ? recorded(unitId, channel) : beats.has(k);
+  const wasHeld = card ? recorded(unitId, channel) : isKeeping(k);
   // One fMP4 cannot change resolution, so the clip is closed and the same recording opens a new
   // clip once the new stream dials. The recording row stays running; nothing is stopped or discarded.
   await switchStream(unitId, channel, async (order) => {
@@ -93,7 +90,7 @@ export async function setQuality(
     // shortcut: a fixed wait for the gateway to drop the old connection; ask it instead if it ever says when.
     await new Promise((done) => window.setTimeout(done, SWITCH_WAIT_MS));
     // Read again after the wait: a recording armed during the switch must arm the new stream too.
-    const held = card ? recorded(unitId, channel) : beats.has(k);
+    const held = card ? recorded(unitId, channel) : isKeeping(k);
     // A recording restarts with nobody watching; a picture nobody watches is not ordered again.
     if (!held && !watched()) return;
     await order(card ? { from: card.from, record: held } : { record: held });
@@ -200,45 +197,14 @@ function arm(unitId: string, channel: number) {
       void api.post(`/live/${unitId}/record`, { channel }).catch(() => {});
     return;
   }
-  // Not streaming yet: armed, the gateway starts the file on the camera's first frame.
   const streaming = (viewers.get(k) ?? 0) > 0;
-  let ordered = false;
-  // Released since: an order now would leave the camera writing with nothing to stop it.
-  const order = async () => {
-    if (beats.get(k) !== beat) return;
-    if (ordered) {
-      const answer = await api.post<{ recording?: boolean }>(`/live/${unitId}/record`, {
-        channel,
-        stop: false,
-      });
-      if (beats.get(k) !== beat) return;
-      if (answer.recording === false) {
-        const rec = runningFor(unitId);
-        if (rec) {
-          stop(rec.key);
-          say(m.parts_receipt_recording_ended());
-        }
-      }
-    } else {
-      await api.post(`/live/${unitId}/record`, { channel });
-      ordered = true;
+  keepRecording(unitId, channel, streaming, () => {
+    const rec = runningFor(unitId);
+    if (rec) {
+      stop(rec.key, true);
+      say(m.parts_receipt_recording_ended());
     }
-  };
-  const beat = window.setInterval(
-    () =>
-      void openStream(unitId, channel)
-        .then((sent) => {
-          if (sent) return order();
-        })
-        .catch(() => {}),
-    KEEPALIVE_MS,
-  );
-  beats.set(k, beat);
-  void openStream(unitId, channel, { record: !streaming })
-    .then((sent) => {
-      if (sent) return order();
-    })
-    .catch(() => {});
+  });
 }
 
 /** Stop the cameras writing without ending the recording. Clips find their recording by time,
@@ -275,10 +241,7 @@ export const ranFor = (rec: Rec, now: number) =>
 
 function release(unitId: string, channel: number) {
   const k = id(unitId, channel);
-  window.clearInterval(beats.get(k));
-  beats.delete(k);
-  // Closing the file is what makes the gateway deliver it as the clip.
-  void api.post(`/live/${unitId}/record`, { channel, stop: true }).catch(() => {});
+  stopKeeping(k, unitId, channel);
   if ((viewers.get(k) ?? 0) === 0 && !cards.has(k))
     void api.post(`/live/${unitId}`, { channel, stop: true }).catch(() => {});
 }
@@ -303,7 +266,7 @@ function halt(rec: Rec) {
 }
 
 /** Stop every camera; the clips stay in the library unless asked otherwise. */
-export function stop(key: number) {
+export function stop(key: number, byItself = false) {
   const rec = find(key);
   if (!rec || rec.endedAt !== null) return;
   halt(rec);
@@ -314,8 +277,9 @@ export function stop(key: number) {
       .post(`/live/${rec.unitId}/recordings/${rec.id}/stop`, {})
       .catch(() => say(m.parts_receipt_recording_not_stopped({ unit: rec.unitName })));
   else if (!owed.has(key)) owed.set(key, 'stop');
-  // No picture yet, or under a second of it, is nothing worth asking about.
-  if (ranFor(rec, endedAt) < NOTHING_MS) void decide(key, 'discard');
+  // No picture yet, or under a second of it, is nothing worth asking about. A recording that
+  // ended on its own keeps its footage for the save/discard choice announced above instead.
+  if (!byItself && ranFor(rec, endedAt) < NOTHING_MS) void decide(key, 'discard');
 }
 
 /** Keep in the library, or throw away. Either stops it first. */
