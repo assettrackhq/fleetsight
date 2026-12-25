@@ -15,6 +15,13 @@ describe('destination registry', () => {
         expect(code).toContain('useLocalSearchParams');
         expect(code).toMatch(new RegExp(`\\b${parameter}\\??:\\s*string`));
       }
+      const native = route.file
+        .split('/')
+        .filter((segment) => !/^\([^)]+\)$/.test(segment))
+        .join('/')
+        .replace(/\.tsx$/, '')
+        .replace(/(^|\/)index$/, '');
+      expect(native || '/').toBe(route.pathname.slice(1) || '/');
     });
   }
 

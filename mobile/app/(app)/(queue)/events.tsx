@@ -14,6 +14,7 @@ import { go } from '@/flows/go';
 import { useReview } from '@/flows/review';
 import { byDay } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
+import { to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
   Busy,
@@ -84,9 +85,14 @@ export default function Events() {
         options={{
           title: 'Events',
           headerRight: () => (
-            <Tap onPress={go('/firings')} label="Alert firings">
-              <Icon name="bell.badge" size={22} tone="accent" />
-            </Tap>
+            <View style={{ flexDirection: 'row', gap: SPACE.lg }}>
+              <Tap onPress={go(to('eventSearch'))} label="Search events">
+                <Icon name="magnifyingglass" size={22} tone="accent" />
+              </Tap>
+              <Tap onPress={go('/firings')} label="Alert firings">
+                <Icon name="bell.badge" size={22} tone="accent" />
+              </Tap>
+            </View>
           ),
         }}
       />

@@ -3,6 +3,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
 import type { EventDetails, MediaRow } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -15,6 +16,8 @@ import { feel } from '@/lib/feel';
 import { dateTime, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
+import { RecordMissing } from '@/navigation/RecordMissing';
+import { to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import {
   Bars,
@@ -26,7 +29,6 @@ import {
   Group,
   Inset,
   ListRow,
-  Missing,
   Page,
   Refusal,
   Segments,
@@ -200,6 +202,11 @@ export default function EventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const card = useLoad('/v1/events/{id}', { params: { id } });
   if (card.loading) return <Busy label="Asking the install for the card…" />;
-  if (!card.data) return <Missing>{card.error ?? 'This card is not on the install.'}</Missing>;
+  if (!card.data)
+    return (
+      <RecordMissing fallback={to('events')}>
+        {readFailure(card.error ?? 'This card is not on the install.', card.cause)}
+      </RecordMissing>
+    );
   return <Opened id={id} card={card.data} reload={card.reload} />;
 }

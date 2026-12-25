@@ -13,6 +13,7 @@ export default function FleetStack() {
   return (
     <Stack screenOptions={stackLook(c)}>
       <Stack.Screen name="index" options={{ title: 'Fleet' }} />
+      <Stack.Screen name="search/units" options={{ title: 'Search units', headerLeft: back }} />
       <Stack.Screen name="unit/[id]/index" options={{ title: 'Unit', headerLeft: back }} />
       <Stack.Screen name="unit/[id]/track" options={{ title: 'Route', headerLeft: back }} />
       <Stack.Screen name="unit/[id]/settings" options={{ title: 'Settings', headerLeft: back }} />

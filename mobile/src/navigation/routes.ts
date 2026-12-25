@@ -43,6 +43,29 @@ export const ROUTES = {
     parameters: ['id'],
   },
   drivers: { pathname: '/more/drivers', file: '(app)/(more)/more/drivers.tsx', parameters: [] },
+  driver: {
+    pathname: '/more/driver/[id]',
+    file: '(app)/(more)/more/driver/[id].tsx',
+    parameters: ['id'],
+  },
+  unitSearch: { pathname: '/search/units', file: '(app)/(fleet)/search/units.tsx', parameters: [] },
+  eventSearch: {
+    pathname: '/search/events',
+    file: '(app)/(queue)/search/events.tsx',
+    parameters: [],
+  },
+  mediaSearch: {
+    pathname: '/search/media',
+    file: '(app)/(videos)/search/media.tsx',
+    parameters: [],
+  },
+  recordSearch: {
+    pathname: '/more/finding',
+    file: '(app)/(more)/more/finding.tsx',
+    parameters: [],
+  },
+  help: { pathname: '/more/help', file: '(app)/(more)/more/help.tsx', parameters: [] },
+  about: { pathname: '/more/about', file: '(app)/(more)/more/about.tsx', parameters: [] },
   tachograph: {
     pathname: '/more/tacho',
     file: '(app)/(more)/more/tacho.tsx',
@@ -75,6 +98,13 @@ export interface RouteParams {
   firings: None;
   media: { id: string };
   drivers: None;
+  driver: { id: string };
+  unitSearch: None;
+  eventSearch: None;
+  mediaSearch: None;
+  recordSearch: None;
+  help: None;
+  about: None;
   tachograph: None;
   account: None;
   fleetDrivers: None;
