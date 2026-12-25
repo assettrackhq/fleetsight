@@ -380,6 +380,35 @@ it.each(['17', ''])('respects the pending expiry over a partial final record: %j
   expect(native.files.has(pending)).toBe(false);
 });
 
+it('normalizes configured deadline arithmetic for cold recovery', async () => {
+  let durationMs = 1000.9;
+  vi.resetModules();
+  vi.doMock('@/config/limits', () => ({
+    LIMITS: {
+      ...LIMITS,
+      get shareFileRetentionMs() {
+        return durationMs;
+      },
+    },
+  }));
+  const bounded = await import('./handoff');
+  const file = bounded.createHandoffFile('.csv');
+  await bounded.handoffFile(file, 'text/csv');
+  const deadline = Date.now() + 1000;
+  expect(new TextDecoder().decode(native.files.get(`${file.uri}-expiry`))).toBe(String(deadline));
+
+  durationMs = Number.MAX_VALUE;
+  const huge = bounded.createHandoffFile('.csv');
+  await bounded.handoffFile(huge, 'text/csv');
+  const capped = Number(new TextDecoder().decode(native.files.get(`${huge.uri}-expiry`)));
+  expect(capped).toBe(Number.MAX_SAFE_INTEGER);
+  vi.resetModules();
+  const { pruneHandoffFiles } = await import('./handoff');
+  pruneHandoffFiles(Number.MAX_SAFE_INTEGER);
+  expect(huge.exists).toBe(false);
+  vi.doUnmock('@/config/limits');
+});
+
 it('prunes generic and legacy timestamps by age while protecting unrelated files', () => {
   // This file predates in-process bookkeeping and expiry sidecars, so legacy pruning still applies.
   const expiresBefore = Date.now() - LIMITS.shareFileRetentionMs - 1;

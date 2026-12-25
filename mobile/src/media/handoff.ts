@@ -58,6 +58,11 @@ function expiryValue(text: string): number | null {
   return Number.isSafeInteger(value) && value >= expiryFloor ? value : null;
 }
 
+function retentionDeadline(now: number): number {
+  // Fractional and overflowing durations must still produce canonical, recoverable expiry names.
+  return Math.min(now + Math.trunc(LIMITS.shareFileRetentionMs), Number.MAX_SAFE_INTEGER);
+}
+
 function readFileExpiry(expiry: File): number | null | undefined {
   if (!expiry.exists) return undefined;
   try {
@@ -151,13 +156,12 @@ export function pruneHandoffFiles(now = Date.now()): void {
       const stored = readFileExpiry(entry);
       // A pending marker outranks the rename target: on Android 24--25 the latter can be a partial
       // copy. Its numeric payload also preserves the first deadline of an earlier unencoded marker.
-      let expiresAt =
-        encoded ?? stored ?? memoryExpiries.get(source.uri) ?? durable ?? undefined;
+      let expiresAt = encoded ?? stored ?? memoryExpiries.get(source.uri) ?? durable ?? undefined;
       if (expiresAt === undefined) {
         // An unencoded legacy marker with no recoverable payload gets exactly one in-process
         // deadline. Once its synchronous payload write succeeds, the same deadline survives cold
         // recovery and subsequent publication failures instead of advancing on every prune.
-        expiresAt = now + LIMITS.shareFileRetentionMs;
+        expiresAt = retentionDeadline(now);
       }
       memoryExpiries.set(source.uri, expiresAt);
       if (expiresAt <= now) {
@@ -242,7 +246,7 @@ export async function handoffFile(
         : 'The system save or share sheet did not complete its handoff.',
     );
   }
-  const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+  const expiresAt = retentionDeadline(Date.now());
   activeFiles.delete(destination.uri);
   // The memory expiry is authoritative too: a cache bookkeeping failure cannot erode retention.
   memoryExpiries.set(destination.uri, expiresAt);
