@@ -13,18 +13,24 @@ const valid = (prefix = 'V86687CW7Z') => `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>`;
 
 const dump = (xml, arm64 = false) => {
-  const hex = Buffer.from(xml, 'utf8')
-    .toString('hex')
-    .padEnd(Math.ceil(xml.length / 4) * 8, '0');
-  const words = hex.match(/.{8}/g);
-  const contents = words.map((word) => (arm64 ? word.match(/../g).reverse().join('') : word));
+  const bytes = [...Buffer.from(xml, 'utf8')];
+  const words = arm64
+    ? Array.from({ length: Math.ceil(bytes.length / 4) }, (_, offset) =>
+        Buffer.from(bytes.slice(offset * 4, offset * 4 + 4))
+          .reverse()
+          .toString('hex'),
+      )
+    : bytes.map((byte) => byte.toString(16).padStart(2, '0'));
   const prefix = arm64 ? '0000000100012000' : '0000000000001000';
-  return `Contents of (__TEXT,__entitlements) section\n${prefix} ${contents.slice(0, 4).join(' ')}\n${contents.slice(4).join(' ')}`;
+  return `Contents of (__TEXT,__entitlements) section\n${prefix} ${words.slice(0, 4).join(' ')}\n${words.slice(4).join(' ')}`;
 };
 
-test('decodes byte-oriented and ARM64 otool section dumps, addresses and padding', () => {
-  assert.equal(decodeOtoolSection(dump(valid())), valid());
-  assert.equal(decodeOtoolSection(dump(valid(), true)), valid());
+test('decodes native byte tokens, ARM64 words, addresses and NUL padding', () => {
+  const unaligned = valid().padEnd(valid().length + (4 - (valid().length % 4)) + 1, ' ');
+  assert.ok(Buffer.byteLength(unaligned) % 4 !== 0);
+  assert.equal(decodeOtoolSection(dump(unaligned)), unaligned);
+  assert.equal(decodeOtoolSection(dump(unaligned, true)), unaligned);
+  assert.equal(decodeOtoolSection(dump(`${valid()}\0`)), valid());
   assert.equal(decodeOtoolSection(dump(valid()).replace(/^Contents.*\n/, '')), valid());
 });
 

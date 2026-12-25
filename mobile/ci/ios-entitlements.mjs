@@ -41,15 +41,15 @@ export function decodeOtoolSection(output) {
     return columns;
   });
   assert.ok(
-    words.length > 0 && words.every((word) => /^[\da-f]{8}$/i.test(word)),
-    'Invalid otool section words.',
+    words.length > 0 && words.every((word) => /^[\da-f]{2}([\da-f]{6})?$/i.test(word)),
+    'Invalid otool hexadecimal words.',
   );
-  // ARM64 prints little-endian words backwards; x86_64 emits bytes in place.
+  // ARM64 reverses whole little-endian words, but emits trailing bytes in place.
   const arm64 = words[0] === '6d783f3c';
-  assert.ok(arm64 || words[0] === '3c3f786d', 'The entitlement section is not XML.');
-  const hex = arm64
-    ? words.map((word) => word.match(/../g).reverse().join('')).join('')
-    : words.join('');
+  assert.ok(arm64 || words.join('').startsWith('3c3f786d'), 'The entitlement section is not XML.');
+  const hex = words
+    .map((word) => (arm64 && word.length === 8 ? word.match(/../g).reverse().join('') : word))
+    .join('');
   return Buffer.from(hex, 'hex').toString('utf8').replace(/\0+$/, '');
 }
 
