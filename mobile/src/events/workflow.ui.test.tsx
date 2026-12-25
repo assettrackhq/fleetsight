@@ -3,7 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Comment, Event, EventCard, EventDetails, MediaRow, User } from '@/api/schema';
+import type { LoadOptions } from '@/api/hooks';
+import type {
+  Comment,
+  Event,
+  EventCard,
+  EventDetails,
+  MediaRow,
+  Readable,
+  User,
+} from '@/api/schema';
 import { MEDIA_FILE } from '@/media/media.fixtures';
 import { ThemeProvider } from '@/theme';
 import EventScreen from '../../app/(app)/(queue)/event/[id]';
@@ -13,6 +22,11 @@ vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRO
 const probe = vi.hoisted(() => ({
   canWrite: true,
   read: vi.fn(),
+  fetch: vi.fn(),
+  lost: vi.fn(),
+  realCardRead: false,
+  zone: 'UTC',
+  refresh: undefined as (() => void) | undefined,
   send: vi.fn(),
   push: vi.fn(),
   ask: vi.fn(),
@@ -29,23 +43,40 @@ const probe = vi.hoisted(() => ({
   }[],
 }));
 
-vi.mock('expo-router', () => ({
-  Stack: {
-    Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => {
-      probe.options.push(options);
-      return null;
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react');
+  return {
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => {
+        probe.options.push(options);
+        return null;
+      },
     },
-  },
-  useLocalSearchParams: () => ({ id: 'event-1' }),
-  router: { push: probe.push, back: vi.fn(), replace: vi.fn() },
-}));
-vi.mock('@/api/hooks', () => ({
-  useLoad: (path: string, options: unknown) => probe.read(path, options),
-  useSend: (method: string, path: string) => ({
-    send: (options: { body?: unknown }) => probe.send(method, path, options),
-    busy: false,
-    error: null,
-  }),
+    useFocusEffect: (effect: () => undefined | (() => void)) => useEffect(effect, [effect]),
+    useLocalSearchParams: () => ({ id: 'event-1' }),
+    router: { push: probe.push, back: vi.fn(), replace: vi.fn() },
+  };
+});
+vi.mock('@/api/hooks', async () => {
+  const actual = await vi.importActual<typeof import('@/api/hooks')>('@/api/hooks');
+  return {
+    useLoad: <P extends Readable>(path: P, options: LoadOptions<P>) => {
+      const real = path === '/v1/events/{id}' && probe.realCardRead;
+      // Other reads use the stable harness answer but obey the real hook's skipped lifecycle.
+      const read = actual.useLoad(path, { ...options, skip: !real });
+      if (real) probe.refresh = read.reload;
+      return real ? read : { ...read, ...probe.read(path, options) };
+    },
+    useSend: (method: string, path: string) => ({
+      send: (options: { body?: unknown }) => probe.send(method, path, options),
+      busy: false,
+      error: null,
+    }),
+  };
+});
+vi.mock('@/api/client', async () => ({
+  ...(await vi.importActual<typeof import('@/api/client')>('@/api/client')),
+  call: (...args: unknown[]) => probe.fetch(...args),
 }));
 vi.mock('@/api/access', () => ({
   useAccess: () => ({ can: (action: string) => action === 'card.write' && probe.canWrite }),
@@ -53,7 +84,9 @@ vi.mock('@/api/access', () => ({
 vi.mock('@/api/session', () => ({
   useSession: () => ({
     measurement: { speed: 'kmh' },
-    readerTimezone: 'UTC',
+    base: 'https://example.invalid',
+    lost: probe.lost,
+    readerTimezone: probe.zone,
     me: { id: 'u-self', name: 'Reviewer' },
   }),
 }));
@@ -256,8 +289,11 @@ beforeEach(() => {
     list.length = 0;
   probe.canWrite = true;
   current = card();
+  probe.realCardRead = false;
+  probe.zone = 'UTC';
+  probe.refresh = undefined;
   reload.mockReset();
-  for (const mock of [probe.read, probe.send, probe.push, probe.ask]) mock.mockReset();
+  for (const mock of [probe.read, probe.fetch, probe.send, probe.push, probe.ask]) mock.mockReset();
   probe.read.mockImplementation((path: string) =>
     path === '/v1/users' ? { ...read(), data: { users: [user] } } : read(),
   );
@@ -444,14 +480,69 @@ describe('event workflow', () => {
     expect(chooseState()).toContain('Done');
   });
 
-  it('links unit, trip, related event and retains the ready source clip', async () => {
+  it('aborts a deferred pre-write read instead of reverting an accepted review', async () => {
+    probe.realCardRead = true;
+    probe.fetch.mockResolvedValueOnce(current);
+    await show();
+    const stale = card({ reviewStatus: 'done', assigneeId: null, outcome: 'Stale read' });
+    const accepted = card({
+      reviewStatus: 'action_needed',
+      assigneeId: 'u-self',
+      outcome: 'Accepted outcome',
+    });
+    let oldAnswer: ((value: EventDetails) => void) | undefined;
+    let newAnswer: ((value: EventDetails) => void) | undefined;
+    probe.fetch
+      .mockReturnValueOnce(new Promise((resolve) => (oldAnswer = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (newAnswer = resolve)));
+    // This stands for the focus refetch: the real hook keeps old detail while its GET is out.
+    await act(async () => {
+      probe.refresh?.();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      probe.thread.at(-1)?.onDraft?.('Keep while reviews change');
+    });
+    probe.send.mockResolvedValue(accepted);
+    openState();
+    await act(async () => {
+      probe.ask.mock.calls.at(-1)?.[2](1);
+      await Promise.resolve();
+    });
+    expect(sent()).toEqual({ status: 'action_needed' });
+    expect(probe.fetch).toHaveBeenCalledTimes(3);
+    expect((probe.fetch.mock.calls[1]![3] as { signal: AbortSignal }).signal.aborted).toBe(true);
+    await act(async () => {
+      oldAnswer?.(stale);
+      await Promise.resolve();
+    });
+    expect(chooseState()).toContain('Action needed');
+    expect(probe.thread.at(-1)?.draft).toBe('Keep while reviews change');
+    await act(async () => {
+      newAnswer?.(accepted);
+      await Promise.resolve();
+    });
+    expect(probe.rows.filter((row) => row.title === 'Assignee').at(-1)?.value).toBe('Reviewer');
+    expect(probe.rows.filter((row) => row.title === 'Outcome').at(-1)?.value).toBe(
+      'Accepted outcome',
+    );
+  });
+
+  it('links unit, related event and ready clip using the local trip day', async () => {
+    probe.zone = 'America/Los_Angeles';
+    current = card();
+    current.trip = {
+      begin: '2026-12-25T07:30:00Z',
+      end: '2026-12-25T08:00:00Z',
+      purpose: 'business',
+    };
     await show();
     probe.rows.find((row) => row.title === 'Van')?.onPress?.();
     expect(probe.push).toHaveBeenCalledWith({ pathname: '/unit/[id]', params: { id: 'u1' } });
     probe.rows.find((row) => row.title === 'Trip at this moment')?.onPress?.();
     expect(probe.push).toHaveBeenCalledWith({
       pathname: '/unit/[id]/track',
-      params: { id: 'u1', day: '2026-12-25' },
+      params: { id: 'u1', day: '2026-12-24' },
     });
     probe.rows
       .filter((row) => row.title === 'Speed')

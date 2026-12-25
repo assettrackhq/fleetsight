@@ -17,7 +17,7 @@ import { go } from '@/flows/go';
 import { useReview } from '@/flows/review';
 import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
-import { dateTime, speed, time } from '@/lib/format';
+import { dateTime, dayOf, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
@@ -96,9 +96,14 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
   const [held, setHeld] = useState<EventDetails>(card);
   // Comments and focus reload through the parent; accepted writes still adopt their returned card.
   useEffect(() => setHeld(card), [card]);
-  const adopt = useCallback((answer: EventCard) => {
-    setHeld((previous) => ({ ...previous, ...answer }));
-  }, []);
+  const adopt = useCallback(
+    (answer: EventCard) => {
+      setHeld((previous) => ({ ...previous, ...answer }));
+      // Cancel any pre-write focus read before its older snapshot can replace the accepted card.
+      reload();
+    },
+    [reload],
+  );
   const moved = useReview(adopt);
   const people = useLoad('/v1/users', { skip: !canWrite });
   const link = useShareLink();
@@ -200,7 +205,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
             <ListRow
               title="Trip at this moment"
               subtitle={`${dateTime(held.trip.begin, zone)} to ${dateTime(held.trip.end, zone)}`}
-              onPress={go(goTrack(event.vehicleId, held.trip.begin.slice(0, 10)))}
+              onPress={go(goTrack(event.vehicleId, dayOf(new Date(held.trip.begin), zone)))}
             />
           ) : null}
           {held.related.map((related) => (
