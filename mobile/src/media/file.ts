@@ -7,6 +7,17 @@ import type { MediaRow } from '@/api/schema';
 import { createHandoffFile, HandoffError, handoffFile, removeHandoffFile } from './handoff';
 
 const incomplete = () => new Error('The whole file did not arrive. Nothing was saved or shared.');
+class LocalFileError extends Error {
+  name = 'LocalFileError';
+}
+
+async function local<T>(operation: () => T | Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (reason) {
+    throw new LocalFileError('The native file could not be prepared.', { cause: reason });
+  }
+}
 
 export async function prepareFile(
   base: string,
@@ -17,7 +28,7 @@ export async function prepareFile(
 ): Promise<number> {
   // A server-provided name can add a display extension, never a path or a whole name.
   const extension = file.fileName?.match(/\.[a-z0-9]{1,10}$/i)?.[0] ?? '';
-  const destination = createHandoffFile(extension);
+  const destination = await local(() => createHandoffFile(extension));
   let pendingWrites = Promise.resolve();
   let handedOff = false;
   let acceptingBody = true;
@@ -32,14 +43,17 @@ export async function prepareFile(
         // Abort can reject receive's read before its already-delivered chunk callback has settled.
         const next = pendingWrites.then(() => {
           if (!acceptingBody) return;
-          return destination.write(bytes, { append: true });
+          return local(() => destination.write(bytes, { append: true }));
         });
         pendingWrites = next.catch(() => {});
         return next;
       },
     });
     if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
-    if (result.received !== file.sizeBytes || destination.size !== file.sizeBytes)
+    if (
+      result.received !== file.sizeBytes ||
+      (await local(() => destination.size)) !== file.sizeBytes
+    )
       throw incomplete();
     if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
     handoff?.();
@@ -65,6 +79,9 @@ export const downloadFailure = (reason: unknown): string => {
   }
   if (reason instanceof ApiError && reason.cancelled) {
     return 'Download cancelled. Nothing was saved or shared.';
+  }
+  if (reason instanceof LocalFileError) {
+    return 'The file could not be written on this phone. Nothing was saved or shared.';
   }
   if (reason instanceof Error && reason.message === incomplete().message) {
     return reason.message;

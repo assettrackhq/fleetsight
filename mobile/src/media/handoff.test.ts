@@ -7,6 +7,7 @@ const native = vi.hoisted(() => ({
   directories: new Set<string>(),
   directoryCreate: vi.fn(),
   files: new Map<string, Uint8Array>(),
+  writeSync: vi.fn<(uri: string, content: string) => void>(),
   share: vi.fn<(uri: string, options: object) => Promise<void>>(),
 }));
 
@@ -65,11 +66,22 @@ vi.mock('expo-file-system', () => {
     }
 
     writeSync(content: string) {
-      native.files.set(this.uri, new TextEncoder().encode(content));
+      native.writeSync(this.uri, content);
     }
 
     textSync() {
       return new TextDecoder().decode(native.files.get(this.uri));
+    }
+
+    rename(name: string) {
+      const parts = this.uri.split('/');
+      parts[parts.length - 1] = name;
+      const uri = parts.join('/');
+      const bytes = native.files.get(this.uri);
+      if (bytes === undefined) throw new Error('file to rename does not exist');
+      native.files.delete(this.uri);
+      native.files.set(uri, bytes);
+      this.uri = uri;
     }
 
     delete() {
@@ -86,6 +98,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   native.available.mockResolvedValue(true);
   native.share.mockResolvedValue(undefined);
+  native.writeSync.mockImplementation((uri, content) => {
+    native.files.set(uri, new TextEncoder().encode(content));
+  });
 });
 
 afterEach(() => {
@@ -94,6 +109,7 @@ afterEach(() => {
   native.available.mockReset();
   native.directoryCreate.mockReset();
   native.share.mockReset();
+  native.writeSync.mockReset();
   native.directories.clear();
   native.files.clear();
 });
@@ -156,19 +172,103 @@ it('reschedules a long configured retention without deleting at the native timer
   expect(native.files.has(file.uri)).toBe(false);
 });
 
+it('keeps retention monotonic when the wall clock moves backwards', async () => {
+  const file = createHandoffFile('.csv');
+  native.files.set(file.uri, new Uint8Array([1]));
+  await handoffFile(file, 'text/csv');
+  vi.setSystemTime(Date.now() - LIMITS.shareFileRetentionMs * 2);
+  await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs - 1);
+  expect(native.files.has(file.uri)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(native.files.has(file.uri)).toBe(false);
+});
+
+it('protects an active file from a second download before its handoff settles', async () => {
+  let settleShare: (() => void) | undefined;
+  native.share.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      settleShare = resolve;
+    }),
+  );
+  const active = createHandoffFile('.csv');
+  const handoff = handoffFile(active, 'text/csv');
+  await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs + 1);
+  const next = createHandoffFile('.csv');
+  expect(native.share).not.toHaveBeenCalledWith(next.uri, expect.anything());
+  expect(() => pruneHandoffFiles()).not.toThrow();
+  expect(native.files.has(active.uri)).toBe(true);
+  pruneHandoffFiles();
+  if (settleShare === undefined) throw new Error('Expected the handoff to be pending.');
+  settleShare();
+  await handoff;
+  expect(native.files.has(active.uri)).toBe(true);
+  pruneHandoffFiles(Date.now() + LIMITS.shareFileRetentionMs);
+  expect(native.files.has(active.uri)).toBe(false);
+});
+
+async function rejectedHandoffWithInvalidExpiry(value: string, sequence: number): Promise<void> {
+  const uri = `file:///cache/routly-shared/routly-${Date.now()}-${sequence}.mp4`;
+  const bytes = new TextEncoder().encode('saved bytes');
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, bytes);
+  native.files.set(`${uri}.expiry`, new TextEncoder().encode(value));
+  expect(native.files.has(uri)).toBe(true);
+  expect(native.files.has(`${uri}.expiry`)).toBe(true);
+  pruneHandoffFiles(Date.now() + LIMITS.shareFileRetentionMs + 1_000_000);
+  expect(native.files.get(uri), value).toEqual(bytes);
+}
+
+it('rejects blank, zero, negative, malformed and infinite restart expiry records', async () => {
+  let sequence = 0;
+  for (const value of ['', ' ', '0', '-1', 'not-a-deadline', 'Infinity']) {
+    sequence += 1;
+    await rejectedHandoffWithInvalidExpiry(value, sequence);
+  }
+});
+
+it('keeps the settled handoff with in-memory expiry when metadata creation rejects', async () => {
+  const file = createHandoffFile('.mp4');
+  native.files.set(file.uri, new Uint8Array([1, 2]));
+  native.writeSync.mockImplementationOnce(() => {
+    throw new Error('expiry creation failed');
+  });
+  await expect(handoffFile(file, 'video/mp4')).resolves.toBeUndefined();
+  pruneHandoffFiles(Date.now() + LIMITS.shareFileRetentionMs - 1);
+  expect(native.files.has(file.uri)).toBe(true);
+  await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs);
+  expect(native.files.has(file.uri)).toBe(false);
+});
+
+it('keeps the settled handoff with in-memory expiry when metadata writing rejects', async () => {
+  const file = createHandoffFile('.mp4');
+  native.files.set(file.uri, new Uint8Array([1, 2]));
+  native.writeSync.mockImplementationOnce(() => {
+    throw new Error('expiry write failed');
+  });
+  await expect(handoffFile(file, 'video/mp4')).resolves.toBeUndefined();
+  pruneHandoffFiles(Date.now() + LIMITS.shareFileRetentionMs - 1);
+  expect(native.files.has(file.uri)).toBe(true);
+  await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs);
+  expect(native.files.has(file.uri)).toBe(false);
+});
+
 it('prunes generic and legacy timestamps by age while protecting unrelated files', () => {
-  const expiredCsv = createHandoffFile('.csv');
+  // This file predates in-process bookkeeping and expiry sidecars, so legacy pruning still applies.
+  const expiresBefore = Date.now() - LIMITS.shareFileRetentionMs - 1;
+  const expiredCsv = `file:///cache/routly-shared/routly-${expiresBefore}-1.csv`;
   vi.advanceTimersByTime(LIMITS.shareFileRetentionMs + 1);
-  const createdAt = Date.now() - LIMITS.shareFileRetentionMs - 1;
-  const oldMedia = `file:///cache/routly-shared/routly-media-${createdAt}-1.mp4`;
-  const protectedName = `file:///cache/routly-shared/user-named-${createdAt}-1.csv`;
+  const oldMedia = `file:///cache/routly-shared/routly-media-${expiresBefore}-1.mp4`;
+  const protectedName = `file:///cache/routly-shared/user-named-${expiresBefore}-1.csv`;
   const outside = 'file:///another-cache/user-report.csv';
   native.files.set(oldMedia, new Uint8Array([1]));
+  native.files.set(expiredCsv, new Uint8Array([1]));
+  native.directories.add('file:///cache/routly-shared');
   native.files.set(protectedName, new Uint8Array([2]));
   native.files.set(outside, new Uint8Array([3]));
-  createHandoffFile('.csv');
-  expect(native.files.has(expiredCsv.uri)).toBe(false);
+  pruneHandoffFiles();
   expect(native.files.has(oldMedia)).toBe(false);
+  expect(native.files.has(expiredCsv)).toBe(false);
+  pruneHandoffFiles();
   expect(native.files.has(protectedName)).toBe(true);
   expect(native.files.has(outside)).toBe(true);
 });

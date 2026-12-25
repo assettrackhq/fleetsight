@@ -77,6 +77,15 @@ vi.mock('expo-file-system', () => {
       return new TextDecoder().decode(native.files.get(this.uri));
     }
 
+    rename(newName: string) {
+      const previous = this.uri;
+      this.uri = `${previous.slice(0, previous.lastIndexOf('/') + 1)}${newName}`;
+      const bytes = native.files.get(previous);
+      if (bytes === undefined) throw new Error('file does not exist');
+      native.files.delete(previous);
+      native.files.set(this.uri, bytes);
+    }
+
     writeSync(content: string) {
       native.files.set(this.uri, new TextEncoder().encode(content));
     }
@@ -367,6 +376,19 @@ describe('media download preparation', () => {
     );
     expect(downloadFailure(reason)).not.toContain('could not be reached');
     expect(native.share).toHaveBeenCalledOnce();
+    expect(native.files.size).toBe(0);
+  });
+
+  it('reports a rejected native append as a local write failure and removes the file', async () => {
+    fetched.mockResolvedValue(new Response('x'.repeat(MEDIA_FILE.sizeBytes)));
+    native.write.mockRejectedValueOnce(new Error('disk full'));
+    const rejection = await prepareFile(BASE, MEDIA_FILE).catch((reason: unknown) => reason);
+    expect(rejection).toMatchObject({ name: 'LocalFileError' });
+    expect(downloadFailure(rejection)).toBe(
+      'The file could not be written on this phone. Nothing was saved or shared.',
+    );
+    expect(downloadFailure(rejection)).not.toContain('could not be reached');
+    expect(native.share).not.toHaveBeenCalled();
     expect(native.files.size).toBe(0);
   });
 
