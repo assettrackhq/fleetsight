@@ -35,10 +35,11 @@ export function StageControls({
 }) {
   const [scrubber, time] = Children.toArray(children);
   return (
-    // They stay while paused and fade under a playing video until the pointer comes in.
+    // They stay while paused and fade under a playing video until the pointer comes in. The shade
+    // above them lets clicks through to the tile under it.
     <div
       className={cn(
-        'absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-media-scrim/85 via-media-scrim/50 to-transparent px-3 pt-8 pb-2 text-media-ink transition-opacity',
+        'pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-media-scrim/85 via-media-scrim/50 to-transparent px-3 pt-8 pb-2 text-media-ink transition-opacity *:pointer-events-auto',
         playing &&
           'opacity-0 group-hover/stage:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
       )}
