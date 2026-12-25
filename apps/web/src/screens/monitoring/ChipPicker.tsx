@@ -27,6 +27,7 @@ export function ChipPicker({
   onChips,
   sensors,
   offer,
+  instead,
   most = Number.POSITIVE_INFINITY,
   onOpenChange,
   children,
@@ -37,6 +38,8 @@ export function ChipPicker({
   sensors?: Sensor[];
   /** These chips alone, for a place that is not a unit's card. */
   offer?: Chip[];
+  /** Stands where the chips would while there is nothing to offer yet: loading, or why not. */
+  instead?: ReactNode;
   /** How many may be picked; at that many, the ones not picked are off. */
   most?: number;
   onOpenChange: (open: boolean) => void;
@@ -118,7 +121,8 @@ export function ChipPicker({
                 </div>
               ) : null;
             })}
-            {all.length || lines ? null : (
+            {instead ? <div className="px-1.5 py-1">{instead}</div> : null}
+            {instead || all.length || lines ? null : (
               <p className={CAPTION}>{m.common_empty_nothing_matches()}</p>
             )}
           </div>

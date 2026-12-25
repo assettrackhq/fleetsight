@@ -99,6 +99,8 @@ test('each target opens its own place, and the rest of the line opens the unit',
   const { vehicles } = await readings(page);
   const [first, second] = vehicles;
   await choose(page, KEYS.slice(0, 3));
+  // Already on every chart: a sensor pressed here joins them.
+  await page.addInitScript(() => localStorage.setItem('fs.event.chart', 'speed:0'));
   await page.route('**/v1/vehicles', async (route) => {
     const answer = await route.fetch();
     const json = (await answer.json()) as Units;
@@ -109,14 +111,14 @@ test('each target opens its own place, and the rest of the line opens the unit',
   await line(page, second!.name).getByRole('button', { name: 'Battery: 12.6V' }).click();
   await expect(page).toHaveURL(new RegExp(`unit=${second!.id}`));
   await expect(page).toHaveURL(/module=sensors/);
-  await expect(page).toHaveURL(/sensor=own-1-0/);
+  await expect(page).toHaveURL(/sensor=speed(,|%2C)own-1-0/);
 
   await page.goto('/');
   await line(page, first!.name)
     .getByRole('button', { name: /more sensor/ })
     .click();
   await page.getByRole('dialog').getByRole('button', { name: /Fuel/ }).click();
-  await expect(page).toHaveURL(/sensor=own-0-2/);
+  await expect(page).toHaveURL(/sensor=speed(,|%2C)own-0-2/);
 
   await page.goto('/');
   // Under the name, on the location: no target of its own.
@@ -167,6 +169,7 @@ test('lines are customized over the list: five at most, in an order the keyboard
   // A unit opened meanwhile takes the list's place, and Escape closes the unit, not the editor.
   await row.getByRole('button', { name: vehicles[0]!.name, exact: true }).click();
   await expect(page).toHaveURL(/unit=/);
+  await expect(editor).toBeHidden();
   await expect(async () => {
     // The unit may have a trip open, which goes first; the list is back once the editor shows.
     if (!(await editor.isVisible())) await page.keyboard.press('Escape');
@@ -179,6 +182,19 @@ test('lines are customized over the list: five at most, in an order the keyboard
   await expect(editor).toHaveCount(0);
   await page.reload();
   await expect(line(page, vehicles[0]!.name).locator('[data-line-sensor]')).toHaveCount(4);
+});
+
+test('the picker says why there is nothing to choose from', async ({ page }) => {
+  await page.route(/\/v1\/sensors(\?|$)/, (route) =>
+    route.fulfill({ status: 500, json: { error: 'the readings are not there' } }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Customize lines' }).click();
+  await page.getByRole('button', { name: 'Add sensor' }).click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByText('the readings are not there')).toBeVisible();
+  await expect(picker.getByText('Nothing matches')).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {

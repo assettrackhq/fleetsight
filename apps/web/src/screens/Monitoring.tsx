@@ -8,7 +8,7 @@ import { POLL_MS } from '@/api/rhythm';
 import { useEventClock } from '@/components/domain/event';
 import { FleetMap, type Mark } from '@/components/domain/maps';
 import { useRecordings } from '@/components/domain/recording';
-import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
+import { setPicked, toggled, usePicked, withPick } from '@/components/domain/timeline';
 import { Beacon, History, MapIcon, Radio } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
 import { Dot } from '@/components/ui/badge';
@@ -19,6 +19,7 @@ import { CAMERAS, camerasToLook } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
+import { type Asked, SavedCommand } from './monitoring/actions/SavedCommand';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
 import { DockPane, useDock } from './monitoring/dock';
@@ -67,6 +68,7 @@ export function Monitoring({ me }: { me: Me }) {
   );
   const title = unitsTitle(status, looking.length);
   const [customizing, setCustomizing] = useState(false);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const stateMenu = (
     <StateMenu
       status={status}
@@ -86,11 +88,14 @@ export function Monitoring({ me }: { me: Me }) {
   const setUrl = useRef(url.set);
   setUrl.current = url.set;
   const select = useCallback((id: string) => setUrl.current({ unit: id, trip: null }), []);
-  // One sensor pressed on a line is the one charted: earlier picks are another question's.
-  const openSensor = useCallback((id: string, key: string | null) => {
-    if (key) setPicked(toggled([], key));
-    setUrl.current({ ...CLOSE_MODULE, unit: id, module: 'sensors', sensor: key });
-  }, []);
+  // The pressed sensor joins the picks every chart shares, and the address names them all, as the
+  // unit's own list of sensors does.
+  const openSensor = (id: string, key: string | null) => {
+    const next = key ? withPick(picked, key) : [];
+    if (key) setPicked(next);
+    const sensor = next.map((p) => p.key).join(',') || null;
+    set({ ...CLOSE_MODULE, unit: id, module: 'sensors', sensor });
+  };
   const track = sensorKeys.length ? sensorTrack : points;
   const moment = useMoment(track, clock, series);
 
@@ -214,6 +219,8 @@ export function Monitoring({ me }: { me: Me }) {
                     editing={customizing && !chosen}
                     onEditing={setCustomizing}
                     onSensor={openSensor}
+                    onCommand={setAsked}
+                    away={Boolean(chosen)}
                     className={className}
                     title={title}
                     menu={stateMenu}
@@ -253,6 +260,13 @@ export function Monitoring({ me }: { me: Me }) {
           </>
         )}
       </Sheet>
+      {asked ? (
+        <SavedCommand
+          // The unit as it is now: it may have gone offline since the menu was opened.
+          asked={{ ...asked, unit: units?.find((one) => one.id === asked.unit.id) ?? asked.unit }}
+          onClose={() => setAsked(null)}
+        />
+      ) : null}
     </div>
   );
 }

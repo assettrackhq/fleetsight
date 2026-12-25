@@ -106,7 +106,7 @@ function List({
           readings: loading ? null : READINGS,
           error: null,
           onSensor: () => {},
-          actions: (unit) => <UnitActions unit={unit} me={me} />,
+          actions: (unit) => <UnitActions unit={unit} me={me} onCommand={() => {}} />,
         }}
       />
     </div>
@@ -164,7 +164,8 @@ const press =
     for (const name of names) {
       await new Promise((done) => setTimeout(done, 300));
       const button = [...document.querySelectorAll('button')].find(
-        (b) => b.getAttribute('aria-label') === name || b.textContent?.trim().endsWith(name),
+        // "+N" holds a text for every width, so a name is looked for anywhere in it.
+        (b) => b.getAttribute('aria-label') === name || b.textContent?.includes(name),
       );
       button?.click();
     }
@@ -178,7 +179,18 @@ const menu = (...names: string[]): StoryObj => ({
   ),
   play: press(...names),
 });
-export const MoreSensors = menu('+2 more sensors, one in alarm');
+const picker = (error: string | null): StoryObj => ({
+  render: () => (
+    <div className="flex min-h-80 rounded-lg bg-card" style={{ width: 400 }}>
+      <LineEditor keys={[]} onKeys={() => {}} offer={null} error={error} onDone={() => {}} />
+    </div>
+  ),
+  play: press('Add sensor'),
+});
+
+export const PickerLoading = picker(null);
+export const PickerFailed = picker('The server did not answer.');
+export const MoreSensors = menu('more sensors');
 export const Actions = menu(ACTIONS);
 export const Commands = menu(ACTIONS, 'Commands');
 export const UnitGroups = menu(ACTIONS, 'Unit groups');
@@ -209,6 +221,7 @@ export const OnTheScreen: StoryObj = {
         chosen={null}
         onPick={() => {}}
         onSensor={() => {}}
+        onCommand={() => {}}
         editing={false}
         onEditing={() => {}}
       />

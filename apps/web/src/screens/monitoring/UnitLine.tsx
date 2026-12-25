@@ -238,19 +238,19 @@ function More({
         >
           {shown.slice(1).map((one, i) => {
             const hidden = shown.slice(i + 1);
-            const alarm = hidden.some((h) => h.tone === 'red');
+            const alarms = hidden.filter((h) => h.tone === 'red').length;
             return (
               <span
                 key={one.chip.key}
                 className={cn(
-                  alarm ? 'font-medium text-danger' : 'text-muted-foreground',
+                  alarms ? 'font-medium text-danger' : 'text-muted-foreground',
                   FIT_EXACTLY[i],
                 )}
               >
                 <span aria-hidden>+{hidden.length}</span>
                 <span className="sr-only">
-                  {alarm
-                    ? m.monitoring_tip_more_sensors_alarm({ count: hidden.length })
+                  {alarms
+                    ? m.monitoring_tip_more_sensors_alarm({ count: hidden.length, alarms })
                     : m.monitoring_tip_more_sensors({ count: hidden.length })}
                 </span>
               </span>

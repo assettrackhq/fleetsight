@@ -49,6 +49,8 @@ export function useLeaveOnEscape(on: boolean, leave: () => void) {
     if (!on) return;
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // A dialog or a menu over the editor goes first, and takes this one itself.
+      if (e.target instanceof Element && e.target.closest('dialog, [role=dialog]')) return;
       e.preventDefault();
       e.stopPropagation();
       now.current();

@@ -163,10 +163,11 @@
     {
       "declarations": [
         "input count",
+        "input alarms",
         "local countPlural = count: plural"
       ],
       "match": {
-        "countPlural=*": "{count} more sensors, one in alarm",
+        "countPlural=*": "{count} more sensors, {alarms} in alarm",
         "countPlural=one": "{count} more sensor, in alarm"
       },
       "selectors": [

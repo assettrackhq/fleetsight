@@ -1,20 +1,17 @@
 // A unit line's ⚡: the saved commands that fit it, and its groups. Picking a command closes the
-// menu and always asks whether to send it.
+// menu and sends nothing: the screen asks first.
 
 import type { CommandTemplate, CommandTemplates } from '@routly/contract';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { can } from '@/access';
-import { allPages, type Me, say, type Unit, useLoad, useSend } from '@/api';
+import { allPages, type Me, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
-import { Boxes, Send, TriangleExclamationPoint } from '@/components/icons';
+import { Boxes, Send } from '@/components/icons';
 import { m } from '@/paraglide/messages.js';
-import { COMMAND_LABEL, carried } from '@/screens/unit/commands/meta';
-import { OutputDialog } from '@/screens/unit/commands/outputs';
 import { templateRefusal } from '@/screens/unit/commands/templates';
 import { type ActionEntry, ActionMenu } from './ActionMenu';
-import { CommandCheck } from './CommandCheck';
 import { CommandList } from './CommandList';
-import { runSaved } from './run';
+import type { Asked } from './SavedCommand';
 import { UnitGroupList } from './UnitGroupList';
 
 const allTemplates = allPages<CommandTemplates>('templates');
@@ -45,27 +42,17 @@ function UnitCommandList({
   );
 }
 
-export function UnitActions({ unit, me }: { unit: Unit; me: Me }) {
+export function UnitActions({
+  unit,
+  me,
+  onCommand,
+}: {
+  unit: Unit;
+  me: Me;
+  /** A command was picked: the screen asks whether to send it. */
+  onCommand: (asked: Asked) => void;
+}) {
   const button = useRef<HTMLButtonElement>(null);
-  /** The command waiting for a yes. */
-  const [picked, setPicked] = useState<CommandTemplate | null>(null);
-  const { send, busy, error, clear } = useSend();
-
-  const close = () => {
-    setPicked(null);
-    clear();
-    // The dialog took the focus the menu had given back to the line.
-    requestAnimationFrame(() => button.current?.focus());
-  };
-  const confirm = async () => {
-    if (!picked) return false;
-    const state = await send(() => runSaved(unit.id, picked));
-    if (state === undefined) return false;
-    say(state === 'queued' ? m.commands_receipt_queued() : m.commands_receipt_sent());
-    close();
-    return true;
-  };
-
   const entries: ActionEntry[] = [];
   if (can(me, 'unit.control'))
     entries.push({
@@ -78,7 +65,7 @@ export function UnitActions({ unit, me }: { unit: Unit; me: Me }) {
           me={me}
           onPick={(template) => {
             shut();
-            setPicked(template);
+            onCommand({ unit, template, from: button.current });
           }}
         />
       ),
@@ -92,42 +79,10 @@ export function UnitActions({ unit, me }: { unit: Unit; me: Me }) {
     });
 
   return (
-    <>
-      <ActionMenu
-        label={m.monitoring_menu_actions({ name: unit.name })}
-        triggerRef={button}
-        entries={entries}
-      />
-      {picked?.command === 'output.set' ? (
-        // An output can stop a vehicle, saved or not: it asks for the unit's name, as its page does.
-        <OutputDialog
-          unit={unit}
-          {...(picked.properties as { index: number; on: boolean })}
-          commands={{ busy, error, order: confirm }}
-          onClose={close}
-        />
-      ) : picked ? (
-        <CommandCheck
-          title={m.commands_dialog_confirm({ command: picked.name, name: unit.name })}
-          text={COMMAND_LABEL[picked.command]()}
-          values={carried({
-            name: picked.command,
-            properties: picked.properties ?? {},
-          })}
-          verb={unit.connected ? m.commands_button_send() : m.commands_button_queue()}
-          busy={busy}
-          error={error}
-          onSend={() => void confirm()}
-          onClose={close}
-        >
-          {unit.connected ? null : (
-            <p className="flex gap-2 rounded-md bg-warning/15 px-3 py-2 text-warning">
-              <TriangleExclamationPoint className="mt-0.5 size-4 shrink-0" />
-              {m.commands_dialog_offline({ name: unit.name })}
-            </p>
-          )}
-        </CommandCheck>
-      ) : null}
-    </>
+    <ActionMenu
+      label={m.monitoring_menu_actions({ name: unit.name })}
+      triggerRef={button}
+      entries={entries}
+    />
   );
 }

@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { moveTo } from '@/components/domain/arrange';
 import { GripVertical, PlusStill, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { ghostStyle } from '../events/drag';
@@ -31,19 +33,22 @@ export function LineEditor({
   keys,
   onKeys,
   offer,
+  error = null,
   onDone,
 }: {
   keys: string[];
   onKeys: (next: string[]) => void;
-  /** Every sensor the fleet reports. */
-  offer: Chip[];
+  /** Every sensor the fleet reports; null until that is known. */
+  offer: Chip[] | null;
+  /** Why it is not known. */
+  error?: string | null;
   onDone: () => void;
 }) {
   const [picking, setPicking] = useState(false);
   const wrap = useRef<HTMLElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const limit = useId();
-  const chips = chosenChips(keys, offer);
+  const chips = chosenChips(keys, offer ?? []);
   const { drag, start, shift } = useChipOrder(wrap, keys, onKeys, STEP);
   const order = drag ? moveTo(chips, drag.from, drag.over) : chips;
   const dragged = drag && chips[drag.from];
@@ -114,7 +119,14 @@ export function LineEditor({
         <ChipPicker
           chips={keys}
           onChips={onKeys}
-          offer={offer}
+          offer={offer ?? []}
+          instead={
+            offer ? null : error ? (
+              <Problem error={error} />
+            ) : (
+              <Skeletons n={3} className="my-1 h-control w-full" />
+            )
+          }
           most={LINE_SENSORS_MOST}
           onOpenChange={setPicking}
         >
