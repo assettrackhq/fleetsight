@@ -74,7 +74,9 @@ it('names driver-group audit actions and targets', () => {
   expect(actionLabel('driver-groups.delete')).toBe('Driver group deleted');
   expect(actionLabel('driver-groups.restore')).toBe('Driver group restored');
   expect(targetLabel(row('driver-groups.update', 'abcdefg'), names)).toBe('Driver groups abcdefg');
-  expect(targetLabel(row('driver-groups.update', 'abcdefghi'), names)).toBe('Driver groups abcdef…');
+  expect(targetLabel(row('driver-groups.update', 'abcdefghi'), names)).toBe(
+    'Driver groups abcdef…',
+  );
 });
 
 it('has words for clock configurations, snapshots, retries and outcomes', () => {
