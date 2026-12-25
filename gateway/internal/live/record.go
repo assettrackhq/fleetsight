@@ -54,6 +54,7 @@ func (s *Server) ArmRecord(ident string, channel int) {
 		return
 	}
 	s.pending[key] = Arm{}
+	delete(s.pendingFrom, key)
 }
 
 // Arm is what a recording armed before the camera dials will be: a plain one, or the
@@ -67,7 +68,9 @@ type Arm struct {
 func (s *Server) ArmPull(ident string, channel int, arm Arm) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pending[chanKey(ident, channel)] = arm
+	key := chanKey(ident, channel)
+	s.pending[key] = arm
+	delete(s.pendingFrom, key)
 }
 
 // DisarmRecord drops the intent: stopping the stream before it opened. A card pull's intent
@@ -78,6 +81,7 @@ func (s *Server) DisarmRecord(ident string, channel int) {
 	key := chanKey(ident, channel)
 	if s.pending[key].RequestID == "" {
 		delete(s.pending, key)
+		delete(s.pendingFrom, key)
 	}
 }
 
@@ -111,6 +115,7 @@ func (s *Server) EndPull(ident string, channel int, requestID string) {
 	key := chanKey(ident, channel)
 	if s.pending[key].RequestID == requestID {
 		delete(s.pending, key)
+		delete(s.pendingFrom, key)
 	}
 	w := s.latest[key]
 	s.mu.Unlock()
@@ -160,31 +165,32 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 		}
 	}
 	arm, armed := s.pending[key]
-	if w == nil {
-		if on {
-			if !awaitStream {
-				s.mu.Unlock()
-				return nil, fmt.Errorf("%w: no live stream for %s channel %d", ErrNothingToRecord, ident, channel)
-			}
-			// A failed writer cannot accept a recorder. The start belongs to the next
-			// keyed stream instead, just as one left waiting by writerFailed does.
-			if !armed {
-				s.pending[key] = Arm{}
-			}
+	carried := s.pendingFrom[key]
+	if w == nil && on {
+		if !awaitStream {
 			s.mu.Unlock()
-			return nil, nil
+			return nil, fmt.Errorf("%w: no live stream for %s channel %d", ErrNothingToRecord, ident, channel)
 		}
+		// A failed writer cannot accept a recorder. The start belongs to the next
+		// keyed stream instead, just as one left waiting by writerFailed does.
+		if !armed {
+			s.pending[key] = Arm{}
+		}
+		s.mu.Unlock()
+		return nil, nil
+	}
+	if w == nil && !on {
 		// The stream has ended, and its recording may still be on its way to a file.
 		w = s.latest[key]
-		// Stopping what never opened removes the pending plain arm. A request-ID arm
-		// still belongs to EndPull, but this order has no file outcome of its own.
-		if armed && w == nil {
-			if arm.RequestID == "" {
-				delete(s.pending, key)
-			}
-			s.mu.Unlock()
-			return nil, nil
+	}
+	if !on && armed && carried == nil && (w == nil || writerPendingArm(w)) {
+		// A stop cancels an arm that no recorder has accepted yet, even as its stream
+		// opens. A failure-carried arm instead keeps its failed writer's file outcome.
+		if arm.RequestID == "" {
+			delete(s.pending, key)
 		}
+		s.mu.Unlock()
+		return nil, nil
 	}
 	if w == nil {
 		s.mu.Unlock()
@@ -194,11 +200,21 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 	// cannot inherit a recording this order stopped, or discard this order's start.
 	// Only the recording's own result is waited for after the server lock is released.
 	rec, err := w.takeRecording(nil)
-	if err == nil && s.pending[key].RequestID == "" {
-		delete(s.pending, key)
+	if err == nil {
+		if s.pending[key].RequestID == "" {
+			delete(s.pending, key)
+		}
+		delete(s.pendingFrom, key)
 	}
 	s.mu.Unlock()
 	return w.answerRecording(rec, err)
+}
+
+// An installed writer with no recorder still has only an armed intent to cancel.
+func writerPendingArm(w *writer) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.rec == nil
 }
 
 // Recording says whether this channel is being kept, for a screen that has to show it.

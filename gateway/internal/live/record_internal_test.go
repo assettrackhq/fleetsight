@@ -127,6 +127,28 @@ func TestStoppingAnArmedChannelAsItsStreamOpensStillStopsIt(t *testing.T) {
 	}
 }
 
+func TestAnOpeningStreamCanBeDisarmedBeforeItsRecorderIsBegun(t *testing.T) {
+	t.Parallel()
+	s := New(Options{})
+	key := chanKey("cam", 1)
+	old := standInRecorder(Arm{})
+	old.answered.Store(true)
+	opening := &writer{kept: &s.kept}
+	opening.latest.Store(old)
+	s.writers[key], s.latest[key], s.pending[key] = opening, opening, Arm{}
+
+	recording, err := s.Record("cam", 1, false)
+	if recording != nil || err != nil {
+		t.Fatalf("an unstarted recording borrowed an old writer's outcome: %+v, %v", recording, err)
+	}
+	if s.Recording("cam", 1) {
+		t.Fatal("the opening stream's arm survived its stop")
+	}
+	if !s.Streaming("cam", 1) {
+		t.Fatal("a recording stop removed the still-opening stream")
+	}
+}
+
 func TestAFeedRecordingCarriesTheUTCMark(t *testing.T) {
 	t.Parallel()
 	s := New(Options{Dir: t.TempDir(), FFmpeg: orderFFmpeg(t), Linger: time.Millisecond})

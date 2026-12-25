@@ -85,6 +85,10 @@ type Server struct {
 	// dialled: a record flag on the start command arrives before the stream it
 	// applies to, so the first key frame is what acts on it.
 	pending map[string]Arm
+	// pendingFrom identifies the failed writer whose recording owns a pending arm.
+	// An ordinary pre-stream arm is disarmed by a stop, but a failed writer still
+	// has to answer with its own file result before this handover is forgotten.
+	pendingFrom map[string]*writer
 	// grabs are the one-shot waits for a channel's next key frame: a still off the card.
 	grabs map[string]chan KeyFrame
 	// cards are the channels told to play their card: the next stream on one keeps its whole
@@ -129,7 +133,7 @@ func New(o Options) *Server {
 		opts: o, log: o.Logger, conns: o.Meter.Conns(),
 		gate:    admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now),
 		writers: map[string]*writer{}, latest: map[string]*writer{}, senders: map[*stream.Stream]sender{},
-		refused: map[string]any{}, pending: map[string]Arm{}, cards: map[string]struct{}{},
+		refused: map[string]any{}, pending: map[string]Arm{}, pendingFrom: map[string]*writer{}, cards: map[string]struct{}{},
 	}
 	s.srv = stream.New(stream.Config{
 		Addr:    o.Addr,
@@ -170,6 +174,7 @@ func (s *Server) Close() error {
 	}
 	s.writers = map[string]*writer{}
 	s.pending = map[string]Arm{}
+	s.pendingFrom = map[string]*writer{}
 	s.mu.Unlock()
 	// In parallel and under closeWait: a writer waits for its segmenter to take what is queued.
 	for _, w := range writers {
@@ -367,6 +372,7 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 		// yet touches no disk, and the recording starts with the writer's first launch.
 		if arm, armed := s.pending[key]; armed {
 			delete(s.pending, key)
+			delete(s.pendingFrom, key)
 			if _, err := w.beginRecording(s.opts.recordDir(), ident, channel, arm); err != nil {
 				s.log.Warn("pending recording did not start",
 					slog.String("camera", ident), slog.Int("channel", channel), slog.Any("err", err))
@@ -391,7 +397,7 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 		w.mu.Lock()
 		w.liveFailed = true
 		if w.rec != nil {
-			s.pending[key] = w.rec.arm
+			s.pending[key], s.pendingFrom[key] = w.rec.arm, w
 		}
 		w.endRecording()
 		w.mu.Unlock()
