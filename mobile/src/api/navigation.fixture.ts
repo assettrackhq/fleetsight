@@ -27,6 +27,7 @@ const PERSON: Me = {
   notifying: null,
   readerTimezone: 'UTC',
   organizationTimezone: null,
+  timezone: null,
   limits: {
     shareDefaultDays: 7,
     shareMostDays: 90,

@@ -574,6 +574,7 @@
       "organizationTimezone": "Europe/Warsaw",
       "readerTimezone": "Europe/Warsaw",
       "role": "owner",
+      "timezone": null,
       "twoFactor": false
     },
     "status": 200

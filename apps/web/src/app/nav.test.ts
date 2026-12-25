@@ -29,6 +29,7 @@ const owner: Me = {
   notifying: null,
   readerTimezone: me.readerTimezone,
   organizationTimezone: me.organizationTimezone,
+  timezone: null,
   limits: me.limits,
 };
 const viewer: Me = { ...owner, id: 'p2', role: 'viewer' };

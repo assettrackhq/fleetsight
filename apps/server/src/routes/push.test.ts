@@ -30,6 +30,7 @@ const me: User = {
   signInVersion: 1,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: { ...PLAIN_NOTIFYING, atLeast: 5 },
   createdAt: new Date(0),
   lastSeenAt: null,

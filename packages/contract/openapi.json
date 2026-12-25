@@ -806,6 +806,64 @@
         }
       }
     },
+    "/v1/auth/timezone": {
+      "put": {
+        "summary": "Keep your own IANA time zone, or null to inherit one.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalTimezone"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/notifying": {
       "put": {
         "summary": "Where your own alarms reach you, and which ones are worth it.",
@@ -21425,10 +21483,14 @@
           },
           "readerTimezone": {
             "type": "string",
-            "description": "The IANA zone this person's days are read in: the organization's, else the one the request names, else UTC."
+            "description": "The IANA zone this person's days are read in: their own, the organization's, else the one the request names, else UTC."
           },
           "organizationTimezone": {
             "description": "Null while the organization has set none.",
+            "type": ["string", "null"]
+          },
+          "timezone": {
+            "description": "This person's saved IANA zone, or null while their zone is inherited.",
             "type": ["string", "null"]
           },
           "limits": {
@@ -21451,6 +21513,7 @@
           "notifying",
           "readerTimezone",
           "organizationTimezone",
+          "timezone",
           "limits"
         ],
         "additionalProperties": false
@@ -22859,6 +22922,15 @@
           }
         },
         "required": ["users", "invites"],
+        "additionalProperties": false
+      },
+      "PersonalTimezone": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": ["string", "null"]
+          }
+        },
         "additionalProperties": false
       },
       "ProfileBody": {

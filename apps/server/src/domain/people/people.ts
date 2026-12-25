@@ -11,6 +11,7 @@ import {
   measurementOf,
   type Notifying,
   notifying,
+  zoneNamed,
 } from '@routly/contract';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { revokeKeysOf } from '../../access/apikey.js';
@@ -209,6 +210,19 @@ export async function personMeasurement(id: string): Promise<Measurement> {
     await db.select({ measurement: user.measurement }).from(user).where(eq(user.id, id))
   )[0];
   return measurementOf(found?.measurement);
+}
+
+/** Saves only the named person's valid IANA zone, or clears it. The route needs no audit row. */
+export async function setTimezone(
+  id: string,
+  body: { timezone?: string | null },
+): Promise<boolean> {
+  const timezone = body.timezone ?? null;
+  if (timezone !== null && !zoneNamed(timezone)) return false;
+  return (
+    (await db.update(user).set({ timezone }).where(eq(user.id, id)).returning({ id: user.id }))
+      .length === 1
+  );
 }
 
 /// A person's own name, in its two parts; the whole name is kept from them.
