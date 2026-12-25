@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { EventHotspots } from '@routly/contract';
+import { EVENT_CATALOG } from '@routly/contract/plain';
 import { read } from './read.ts';
 
 test('a failed question shows its failure, not the answer before it', async ({ page }) => {
@@ -10,10 +11,19 @@ test('a failed question shows its failure, not the answer before it', async ({ p
   const pane = page.getByRole('region', { name: 'Event hotspots' });
   await expect(pane.getByRole('listitem').first()).toBeVisible();
 
+  let type = '';
+  for (const event of EVENT_CATALOG) {
+    const { hotspots } = await read<EventHotspots>(page, `/v1/events/hotspots?type=${event.type}`);
+    if (hotspots.length > 0) {
+      type = event.name;
+      break;
+    }
+  }
+  expect(type).not.toBe('');
   const typed = /\/v1\/events\/hotspots\?.*type=/;
   await page.route(typed, (route) => route.fulfill({ status: 500, json: { error: 'down' } }));
   await pane.getByRole('combobox', { name: 'Event type' }).click();
-  await page.getByRole('option').nth(1).click();
+  await page.getByRole('option', { name: type, exact: true }).click();
   const retry = pane.getByRole('button', { name: 'Try again' });
   await expect(retry).toBeInViewport();
   await expect(pane.getByRole('listitem')).toHaveCount(0);
