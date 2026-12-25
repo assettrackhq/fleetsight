@@ -1,0 +1,240 @@
+package live
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"sync"
+	"testing"
+	"time"
+)
+
+// A dead preview does not end the recording the camera is still feeding.
+func TestRecordingContinuesAcrossALiveSegmenterExit(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, keeps, keeps)
+	b.ArmRecord("cam", 1)
+	before := b.feedNumbered(60, 60)
+	first := b.writers[chanKey("cam", 1)]
+	if first == nil {
+		t.Fatal("the live stream never started")
+	}
+	select {
+	case <-first.seg.launched:
+	case <-time.After(promptly):
+		t.Fatal("the live segmenter never started")
+	}
+	// The process's reader reaches this callback for an unexpected ffmpeg exit. Keep
+	// the fixture's cat processes, but fail just the live process's reporting path.
+	first.onError(errors.New("live segmenter exited"))
+	if b.Streaming("cam", 1) {
+		t.Fatal("the failed live stream is still registered")
+	}
+	first.mu.Lock()
+	if first.rec != nil {
+		t.Fatal("the failed stream still owns its recorder")
+	}
+	first.mu.Unlock()
+	b.mu.Lock()
+	_, armed := b.pending[chanKey("cam", 1)]
+	b.mu.Unlock()
+	if !armed {
+		t.Fatal("the next keyed stream did not inherit the recording request")
+	}
+	// First-generation processing is owned by the failed writer and may finish after
+	// the next keyed frame starts its file. Drain it before stopping that successor.
+	b.handsOver(before, promptly)
+	// A replacement stream carries a later camera clock; a repeated clock is ordered
+	// against the old stream by the recorder on purpose.
+	b.at += 2000
+	after := b.feedNumbered(60, 60)
+	second := b.writers[chanKey("cam", 1)]
+	if second == nil || second == first {
+		t.Fatal("the next key frame did not start a new stream")
+	}
+	if !b.Recording("cam", 1) {
+		t.Fatal("the next stream did not take over the recording")
+	}
+	stopped, err := b.Record("cam", 1, false)
+	if err != nil || stopped == nil {
+		t.Fatalf("the replacement recording did not stop normally: %v", err)
+	}
+	select {
+	case got := <-b.kept:
+		if got.Path != stopped.Path {
+			t.Fatalf("answered %q, delivered %q", stopped.Path, got.Path)
+		}
+		bytesEqual(t, got.Path, after)
+	case <-time.After(promptly):
+		t.Fatal("the replacement recording was not drained")
+	}
+}
+
+// A recording process dying on its own takes away no live delivery. Its status says false,
+// and the ordinary start order still applies to the stream that survived it.
+func TestARecorderFailureLeavesTheLiveStreamOpen(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, `head -c 1 > /dev/null; exit 1`, keeps)
+	b.ArmRecord("cam", 1)
+	b.feedNumbered(60, 60<<10)
+	b.ends()
+	if !b.Streaming("cam", 1) {
+		t.Fatal("the recorder failure removed the live stream")
+	}
+	if _, err := b.Record("cam", 1, true); err != nil {
+		t.Fatalf("the surviving live stream refused a new recording: %v", err)
+	}
+}
+
+func bytesEqual(t *testing.T, file string, slices ...[]byte) {
+	t.Helper()
+	got, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := bytes.Join(slices, nil)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("record %s: %d of %d bytes survived", file, commonPrefix(got, want), len(want))
+	}
+}
+
+func commonPrefix(a, b []byte) int {
+	i := 0
+	for i < len(a) && i < len(b) && a[i] == b[i] {
+		i++
+	}
+	return i
+}
+
+func TestRecordingOrdersBeforeAndAfterLiveFailure(t *testing.T) {
+	t.Run("stop before the failure is not undone", func(t *testing.T) {
+		b := newOrderBench(t, keeps, keeps)
+		b.ArmRecord("cam", 1)
+		b.feedNumbered(60, 60)
+		first := b.writers[chanKey("cam", 1)]
+		b.answers(delivered)
+		first.onError(errors.New("live segmenter exited"))
+		if b.Recording("cam", 1) {
+			t.Fatal("the live failure revived a recording the person stopped")
+		}
+	})
+
+	t.Run("stop after the failure cancels the continuation", func(t *testing.T) {
+		b := newOrderBench(t, keeps, keeps)
+		b.ArmRecord("cam", 1)
+		b.feedNumbered(60, 60)
+		b.writers[chanKey("cam", 1)].onError(errors.New("live segmenter exited"))
+		if !b.Recording("cam", 1) {
+			t.Fatal("the live failure did not preserve the recording request")
+		}
+		b.answers(delivered)
+		if b.Recording("cam", 1) {
+			t.Fatal("the inherited recording stayed armed after it was stopped")
+		}
+	})
+
+	t.Run("start cannot attach a recorder to a failed writer", func(t *testing.T) {
+		s, w, _ := orderWriter(t)
+		key := chanKey("cam", 1)
+		s.mu.Lock()
+		s.writers[key] = w
+		w.mu.Lock()
+		w.liveFailed = true
+		w.mu.Unlock()
+		s.mu.Unlock()
+		if _, err := s.Record("cam", 1, true); err != nil {
+			t.Fatalf("the order could not wait for the replacement stream: %v", err)
+		}
+		if !s.Recording("cam", 1) {
+			t.Fatal("the next stream was not armed for recording")
+		}
+		w.mu.Lock()
+		orphaned := w.rec
+		w.mu.Unlock()
+		if orphaned != nil {
+			t.Fatal("the failed writer owns a recorder with no next frame source")
+		}
+	})
+}
+
+type orderAnswer struct {
+	rec *Recording
+	err error
+}
+
+func TestRecordOrderOwnsTheWriterDecisionAcrossLiveFailure(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		name := "start is not lost"
+		if !on {
+			name = "stop cannot be rearmed"
+		}
+		t.Run(name, func(t *testing.T) {
+			b := newOrderBench(t, keeps, keeps)
+			if !on {
+				b.ArmRecord("cam", 1)
+			}
+			b.feed(30, true)
+			first := b.writers[chanKey("cam", 1)]
+			entered, answered, unblock := pauseOrderBeforeWriterDecision(t, b, on)
+			<-entered
+			failure := startLiveFailure(first)
+			unblock()
+			answer := receive(t, answered)
+			<-failure
+			b.beforeRecordOrder = nil
+			if answer.err != nil || !on && answer.rec == nil {
+				t.Fatalf("the ordered recording decision failed: %+v", answer)
+			}
+			if on && !b.Recording("cam", 1) {
+				t.Fatal("the failed live stream did not inherit the ordered start")
+			}
+			if !on && b.Recording("cam", 1) {
+				t.Fatal("the live failure rearmed the ordered stop")
+			}
+			b.feed(30, true)
+			if on {
+				b.answers(delivered)
+			} else if b.Recording("cam", 1) {
+				t.Fatal("the keyed replacement stream restarted the stopped recording")
+			}
+		})
+	}
+}
+
+func pauseOrderBeforeWriterDecision(t *testing.T, b *orderBench, on bool) (<-chan struct{}, <-chan orderAnswer, func()) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+	b.beforeRecordOrder = func() {
+		close(entered)
+		<-release
+	}
+	answered := make(chan orderAnswer, 1)
+	go func() {
+		rec, err := b.Record("cam", 1, on)
+		answered <- orderAnswer{rec: rec, err: err}
+	}()
+	return entered, answered, unblock
+}
+
+func startLiveFailure(w *writer) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		w.onError(errors.New("live segmenter exited"))
+		close(done)
+	}()
+	return done
+}
+
+func receive(t *testing.T, answered <-chan orderAnswer) orderAnswer {
+	t.Helper()
+	select {
+	case answer := <-answered:
+		return answer
+	case <-time.After(promptly):
+		t.Fatal("the record order did not answer")
+		return orderAnswer{}
+	}
+}

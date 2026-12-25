@@ -145,7 +145,8 @@ func TestARecordingKeepsItsFramesWhateverTheSegmenterDoes(t *testing.T) {
 	t.Parallel()
 	t.Run("the segmenter exits", func(t *testing.T) {
 		t.Parallel()
-		// It exits only once every frame is accepted: a failed segmenter ends the recording.
+		// A live failure finishes its recording; every frame accepted for that file
+		// still reaches ffmpeg even after its failed segmenter is closed.
 		gate, open := newGate(t)
 		b := newOrderBench(t, keeps, `head -c 200000 > /dev/null; while [ ! -f "`+gate+`" ]; do sleep 0.05; done`)
 		t.Cleanup(open)

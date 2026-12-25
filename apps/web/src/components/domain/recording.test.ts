@@ -3,9 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const post = vi.fn();
+const say = vi.fn();
 vi.mock('@/api', async (real) => ({
   ...(await real<Record<string, unknown>>()),
   api: { post },
+  say,
 }));
 
 const { ApiError } = await import('@/api');
@@ -82,6 +84,7 @@ describe('a running recording', () => {
   const armed = () => post.mock.calls.filter(([path]) => path === '/live/v7/record');
 
   beforeEach(() => {
+    say.mockClear();
     adoptLimits({ recordingLongestMinutes: 30 } as Parameters<typeof adoptLimits>[0]);
     post.mockResolvedValue({ id: 'r7' });
   });
@@ -89,6 +92,32 @@ describe('a running recording', () => {
     const rec = runningFor('v7');
     if (rec) stop(rec.key);
     await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it('ends and says so when the gateway says the recorder ended on its own', async () => {
+    record(unit, [1]);
+    await vi.advanceTimersByTimeAsync(0);
+    post.mockClear();
+    post.mockResolvedValue({ recording: true });
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    expect(armed()).toEqual([['/live/v7/record', { channel: 1, stop: false }]]);
+    post.mockClear();
+    post.mockImplementation((path: string, body?: { stop?: boolean }) =>
+      Promise.resolve(path === '/live/v7/record' && !body?.stop ? { recording: false } : {}),
+    );
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    expect(runningFor('v7')).toBeUndefined();
+    expect(say).toHaveBeenCalledWith(
+      'The recording ended on its own. Save or discard the stored footage.',
+    );
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 3);
+    expect(post.mock.calls).toEqual([
+      ['/live/v7', { channel: 1, sub: true }],
+      ['/live/v7/record', { channel: 1, stop: false }],
+      ['/live/v7/record', { channel: 1, stop: true }],
+      ['/live/v7', { channel: 1, stop: true }],
+      ['/live/v7/recordings/r7/stop', {}],
+    ]);
   });
 
   it('frees the unit and its cameras when the server refuses the recording', async () => {
@@ -111,14 +140,19 @@ describe('a running recording', () => {
     post.mockImplementation((path: string) =>
       path === '/live/v7' && down
         ? Promise.reject(new ApiError(403, 'not now'))
-        : Promise.resolve({ id: 'r7' }),
+        : path === '/live/v7/recordings'
+          ? Promise.resolve({ id: 'r7' })
+          : Promise.resolve({}),
     );
     record(unit, [1]);
     await vi.advanceTimersByTimeAsync(0);
     expect(armed()).toHaveLength(0);
     down = false;
     await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 2);
-    expect(armed()).toEqual([['/live/v7/record', { channel: 1 }]]);
+    expect(armed()).toEqual([
+      ['/live/v7/record', { channel: 1 }],
+      ['/live/v7/record', { channel: 1, stop: false }],
+    ]);
   });
 
   it('does not take a pause before the first picture out of the footage', async () => {

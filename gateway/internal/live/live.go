@@ -78,10 +78,17 @@ type Server struct {
 	// complaint was about, so a camera sending a codec this deployment cannot cut does not
 	// write a line per frame and the entry leaves with the connection.
 	refused map[string]any
+	// beforeRecordOrder lets the lock-ordering tests pause an order after it owns the writer
+	// decision and before it changes that writer. It is nil outside those tests.
+	beforeRecordOrder func()
 	// pending remembers the channels somebody asked to keep before the camera
 	// dialled: a record flag on the start command arrives before the stream it
 	// applies to, so the first key frame is what acts on it.
 	pending map[string]Arm
+	// pendingFrom identifies the failed writer whose recording owns a pending arm.
+	// An ordinary pre-stream arm is disarmed by a stop, but a failed writer still
+	// has to answer with its own file result before this handover is forgotten.
+	pendingFrom map[string]*writer
 	// grabs are the one-shot waits for a channel's next key frame: a still off the card.
 	grabs map[string]chan KeyFrame
 	// cards are the channels told to play their card: the next stream on one keeps its whole
@@ -126,7 +133,7 @@ func New(o Options) *Server {
 		opts: o, log: o.Logger, conns: o.Meter.Conns(),
 		gate:    admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now),
 		writers: map[string]*writer{}, latest: map[string]*writer{}, senders: map[*stream.Stream]sender{},
-		refused: map[string]any{}, pending: map[string]Arm{}, cards: map[string]struct{}{},
+		refused: map[string]any{}, pending: map[string]Arm{}, pendingFrom: map[string]*writer{}, cards: map[string]struct{}{},
 	}
 	s.srv = stream.New(stream.Config{
 		Addr:    o.Addr,
@@ -167,6 +174,7 @@ func (s *Server) Close() error {
 	}
 	s.writers = map[string]*writer{}
 	s.pending = map[string]Arm{}
+	s.pendingFrom = map[string]*writer{}
 	s.mu.Unlock()
 	// In parallel and under closeWait: a writer waits for its segmenter to take what is queued.
 	for _, w := range writers {
@@ -364,6 +372,7 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 		// yet touches no disk, and the recording starts with the writer's first launch.
 		if arm, armed := s.pending[key]; armed {
 			delete(s.pending, key)
+			delete(s.pendingFrom, key)
 			if _, err := w.beginRecording(s.opts.recordDir(), ident, channel, arm); err != nil {
 				s.log.Warn("pending recording did not start",
 					slog.String("camera", ident), slog.Int("channel", channel), slog.Any("err", err))
@@ -377,20 +386,27 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 // and the writer's own teardown removes it from the server.
 var errWriterStopped = errors.New("stream closed")
 
-// writerFailed removes a broken writer from the server's maps and stops it.
+// writerFailed disconnects a broken live segmenter from the channel, whose next keyed stream
+// inherits the recording. The failed writer is still current under s.mu until its file is closed.
 func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 	s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
 	s.mu.Lock()
-	held := s.writers[key] == w
-	if held {
+	if s.writers[key] == w {
 		delete(s.writers, key)
 		delete(s.refused, key)
-	}
-	s.mu.Unlock()
-	if held {
-		w.stop()
+		w.mu.Lock()
+		w.liveFailed = true
+		if w.rec != nil {
+			s.pending[key], s.pendingFrom[key] = w.rec.arm, w
+		}
+		w.endRecording()
+		w.mu.Unlock()
+		w.seg.close()
+		s.kept.Add(1)
+		go w.retireLive(w.seg.cmd)
 		s.kept.Done()
 	}
+	s.mu.Unlock()
 }
 
 // demuxerFor turns the payload type in the packet into the raw stream ffmpeg is about
@@ -480,9 +496,10 @@ type writer struct {
 
 	// mu guards the fields below. The camera's reader and every order take it, so it is never
 	// held while a process starts, a pipe is written or a queue is waited for.
-	mu   sync.Mutex
-	done bool
-	rec  *recorder
+	mu         sync.Mutex
+	done       bool
+	liveFailed bool
+	rec        *recorder
 	// ended are the recordings taken off this stream whose queues may still be going out.
 	ended []*recorder
 	// latest is the recording a stop order is about when rec is nil: the last one begun here, or
@@ -630,11 +647,36 @@ func (w *writer) stop() {
 	w.stopOnce.Do(w.shutdown)
 }
 
+// retireLive closes the failed segmenter and eventually removes its playlist. Nobody feeding
+// the surviving camera has to wait behind ffmpeg, and neither this nor a later duplicate live
+// error ends the recording belonging to the next keyed writer.
+func (w *writer) retireLive(cmd *exec.Cmd) {
+	w.seg.drain()
+	if cmd != nil {
+		if err := reap(cmd, segmenterWait); err != nil {
+			w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", w.problems.String()))
+		}
+	}
+	w.kept.Done()
+	go func() {
+		// The viewer's player is still a few segments behind the live edge; the files
+		// outlive the camera by a minute so the tail of the session can finish.
+		time.Sleep(w.linger)
+		if !w.replaced() {
+			_ = os.RemoveAll(w.dir)
+		}
+	}()
+}
+
 // shutdown ends the recording and the segmenter's queue at once, and returns when the segmenter
 // has taken its frames or has stalled. The recording is finished on its own; Close waits for it.
 func (w *writer) shutdown() {
 	w.mu.Lock()
 	w.done = true
+	if w.liveFailed {
+		w.mu.Unlock()
+		return
+	}
 	// A stream that ended inside its first second still leaves what it sent.
 	if w.fps == 0 {
 		fps, _ := w.seg.rate()
