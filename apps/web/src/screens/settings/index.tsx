@@ -9,6 +9,7 @@ import { FLEET_PAGES } from '@/app/extensions';
 import { useMove } from '@/components/nav';
 import { usePhone } from '@/lib/usePhone';
 import { AlertsSettings } from './Alerts';
+import { CommandTemplatesSettings } from './CommandTemplates';
 import { General } from './General.tsx';
 import { KeysSettings } from './Keys';
 import { PeopleSettings } from './People';
@@ -62,6 +63,7 @@ export function SettingsRoutes({
         <Route path="trash" element={<TrashSettings />} />
         <Route path="templates/sensors/*" element={<SensorTemplatesSettings />} />
         <Route path="templates/alerts/*" element={<AlertsSettings />} />
+        <Route path="templates/commands/*" element={<CommandTemplatesSettings />} />
         {FLEET_SCREENS.map(({ path, Screen }) => (
           <Route
             key={path}

@@ -6,6 +6,7 @@ import { ALERT_TEST_ROUTES } from './alertTest.js';
 import { API_REQUEST_ROUTES } from './apiRequests.js';
 import { BRAND_ROUTES } from './brand.js';
 import { COMMAND_ROUTES } from './commands.js';
+import { COMMAND_TEMPLATE_ROUTES } from './commandTemplates.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
 import { DEVICE_ROUTES } from './device.js';
 import { DRIVER_ROUTES } from './drivers.js';
@@ -51,6 +52,7 @@ export const ROUTES: Route[] = [
   ...SETTINGS_ROUTES,
   ...BRAND_ROUTES,
   ...COMMAND_ROUTES,
+  ...COMMAND_TEMPLATE_ROUTES,
   ...UNIT_VIEW_ROUTES,
   ...UNIT_GROUP_ROUTES,
   ...ZONE_ROUTES,

@@ -612,6 +612,122 @@
     },
     "status": 200
   },
+  "/v1/commands/templates": {
+    "body": {
+      "page": 1,
+      "pageSize": 100,
+      "templates": [
+        {
+          "command": "reboot",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "createdBy": "u-owner",
+          "createdByName": "Olga Owner",
+          "id": "command-template-golden",
+          "name": "Reboot the recorder",
+          "ownerId": "u-owner",
+          "ownerName": "Olga Owner",
+          "profile": "Another model",
+          "properties": {},
+          "protocol": "jt808",
+          "revision": 1,
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        }
+      ],
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/commands/templates/results": {
+    "body": {
+      "page": 1,
+      "pageSize": 100,
+      "runs": [
+        {
+          "actorId": "u-owner",
+          "actorName": "Olga Owner",
+          "command": "reboot",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "groupId": null,
+          "id": "command-run-golden",
+          "profile": "Another model",
+          "properties": {},
+          "protocol": "jt808",
+          "targets": [
+            {
+              "commandId": null,
+              "compatible": false,
+              "error": null,
+              "protocol": "jt808",
+              "refusal": "Warszawa 01 is model Mercedes Sprinter, not Another model. No command was sent.",
+              "reply": null,
+              "state": null,
+              "unitId": "id000004",
+              "unitName": "Warszawa 01"
+            }
+          ],
+          "templateId": "command-template-golden",
+          "templateName": "Reboot the recorder",
+          "templateRevision": 1,
+          "unitIds": [
+            "id000004"
+          ]
+        }
+      ],
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/commands/templates/results/{id}": {
+    "body": {
+      "actorId": "u-owner",
+      "actorName": "Olga Owner",
+      "command": "reboot",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "groupId": null,
+      "id": "command-run-golden",
+      "profile": "Another model",
+      "properties": {},
+      "protocol": "jt808",
+      "targets": [
+        {
+          "commandId": null,
+          "compatible": false,
+          "error": null,
+          "protocol": "jt808",
+          "refusal": "Warszawa 01 is model Mercedes Sprinter, not Another model. No command was sent.",
+          "reply": null,
+          "state": null,
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        }
+      ],
+      "templateId": "command-template-golden",
+      "templateName": "Reboot the recorder",
+      "templateRevision": 1,
+      "unitIds": [
+        "id000004"
+      ]
+    },
+    "status": 200
+  },
+  "/v1/commands/templates/{id}": {
+    "body": {
+      "command": "reboot",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "createdBy": "u-owner",
+      "createdByName": "Olga Owner",
+      "id": "command-template-golden",
+      "name": "Reboot the recorder",
+      "ownerId": "u-owner",
+      "ownerName": "Olga Owner",
+      "profile": "Another model",
+      "properties": {},
+      "protocol": "jt808",
+      "revision": 1,
+      "updatedAt": "2026-06-15T15:30:00.000Z"
+    },
+    "status": 200
+  },
   "/v1/dashboards": {
     "body": {
       "dashboards": [
@@ -6215,6 +6331,7 @@
         "unit.control",
         "unit.output",
         "unit.configure",
+        "commands.template.write",
         "report.run",
         "report.save",
         "settings.write",
@@ -6244,6 +6361,7 @@
         "unit.control",
         "unit.output",
         "unit.configure",
+        "commands.template.write",
         "report.run",
         "report.save",
         "settings.write",

@@ -21,6 +21,12 @@ export const gatewayLimits = {
     frameDeadline: num('FS_GATEWAY_FRAME_SECONDS', 50) * SECOND_MS,
   },
 
+  /// Protects each result page: one run's recent target rows. Older submissions are opened by
+  /// run id and page their targets independently, rather than making every group on a page expand.
+  commandTemplateResults: num('FS_COMMAND_TEMPLATE_RESULTS', 50),
+  /// Protects the server: one submission queues at most a modest fleet. Larger groups are refused
+  /// whole, never truncated, and a person can split them explicitly into smaller groups.
+  commandTemplateGroup: num('FS_COMMAND_TEMPLATE_GROUP', 250),
   commands: {
     /// A command for a parked vehicle waits for the next morning's ignition; one older than a day
     /// is no longer what anyone meant.

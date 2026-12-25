@@ -28,10 +28,13 @@ export const unitCommand = pgTable(
     sentAt: stamp('sent_at'),
     answeredAt: stamp('answered_at'),
     rttMs: integer('rtt_ms'),
+    /// An immutable link back to the target snapshot that caused this dispatch.
+    templateTargetId: text('template_target_id'),
   },
   (t) => [
     index('unit_command_queue').on(t.state, t.createdAt),
     index('unit_command_vehicle').on(t.vehicleId, t.createdAt),
+    index('unit_command_template_target').on(t.templateTargetId),
     byOrg('unit_command', t),
   ],
 );

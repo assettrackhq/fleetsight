@@ -104,7 +104,7 @@ describe('SETTINGS_SECTIONS', () => {
       'Alerts',
       'Commands',
     ]);
-    expect(SETTINGS_SECTIONS.filter((s) => s.disabled).map((s) => s.label)).toEqual(['Commands']);
+    expect(SETTINGS_SECTIONS.filter((s) => s.disabled)).toEqual([]);
   });
 
   it('gates Access and Alerts as their pages were gated', () => {
@@ -265,8 +265,8 @@ describe('screenName', () => {
     expect(screenName('/log/video-requests')).toBe('Video requests');
   });
 
-  it('names a disabled or unknown settings address as Account', () => {
-    expect(screenName('/settings/commands')).toBe('Account');
+  it('names an unknown settings address as Account', () => {
+    expect(screenName('/settings/templates/commands')).toBe('Commands');
     expect(screenName('/settings/nowhere')).toBe('Account');
   });
 

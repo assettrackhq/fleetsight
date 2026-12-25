@@ -15,6 +15,7 @@ import { isOpen, offered } from './meta';
 import { OutputsCard } from './outputs';
 import { pageView } from './paging';
 import { commandsPath, useCommands } from './send';
+import { UnitTemplates } from './templates';
 
 export function UnitCommands({ unit, me }: { unit: Unit; me: Me }) {
   // A different unit starts from the first page with every dialog, form and error closed.
@@ -55,6 +56,7 @@ function CommandsForUnit({ unit, me }: { unit: Unit; me: Me }) {
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         <ActionsCard unit={unit} me={me} commands={commands} />
+        <UnitTemplates unit={unit} me={me} />
         {offered(unit).includes('output.set') ? (
           <OutputsCard unit={unit} me={me} commands={commands} />
         ) : null}
