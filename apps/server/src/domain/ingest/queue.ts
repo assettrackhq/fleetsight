@@ -34,6 +34,7 @@ export const INTAKE = 'intake';
 /// also learns of a batch that arrived while it read.
 let announceArrival = () => {};
 let arrival = nextArrival();
+let retryWake: RetryWake | undefined;
 
 function nextArrival(): Promise<void> {
   return new Promise((resolve) => {
@@ -42,6 +43,42 @@ function nextArrival(): Promise<void> {
       resolve();
     };
   });
+}
+
+type RetryWake = {
+  at: number;
+  timer: NodeJS.Timeout;
+  signal?: AbortSignal;
+  abort: () => void;
+};
+
+function cancelWake(wake: RetryWake): void {
+  if (retryWake !== wake) return;
+  clearTimeout(wake.timer);
+  wake.signal?.removeEventListener('abort', wake.abort);
+  retryWake = undefined;
+}
+
+/// A retry is a process-wide job wake, not a reason to keep an otherwise idle job running. In
+/// particular, its wall-clock timer must not hold open a job whose caller has stopped its clock.
+function wakeAt(due: number, signal?: AbortSignal): void {
+  if (retryWake && retryWake.at <= due) return;
+  if (retryWake) cancelWake(retryWake);
+  let wake: RetryWake;
+  const timer = setTimeout(
+    () => {
+      cancelWake(wake);
+      jobs()
+        .run(INTAKE)
+        .catch((err: unknown) => failed('intake not run', err));
+    },
+    Math.max(0, due - Date.now()),
+  );
+  timer.unref();
+  wake = { at: due, timer, signal, abort: () => cancelWake(wake) };
+  retryWake = wake;
+  signal?.addEventListener('abort', wake.abort, { once: true });
+  if (signal?.aborted) cancelWake(wake);
 }
 
 /**
@@ -253,9 +290,15 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
         }
       }
       if (!running.length && (signal?.aborted || due === undefined)) break;
+      /// Only work already under way belongs to this run. A due retry must wake the shared job
+      /// rather than hold its promise open while no batch is running.
+      if (!running.length) {
+        wakeAt(due as number, signal);
+        break;
+      }
       const wakes = running.map((run) => run.done);
       let timer: NodeJS.Timeout | undefined;
-      /// With no place free, or none to be given, an arrival or a retry changes nothing.
+      /// With no place free, a retry or a new arrival changes nothing.
       if (!signal?.aborted && running.length < limits.intake.atOnce) {
         wakes.push(arrived);
         if (due !== undefined) {
@@ -287,6 +330,8 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
     /// rows again and exceed the connection bound. Later failures do not hide the first one.
     await Promise.allSettled([...active.values()].map((run) => run.done));
     throw error;
+  } finally {
+    if (signal?.aborted && retryWake) cancelWake(retryWake);
   }
 }
 

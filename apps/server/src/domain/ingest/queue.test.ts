@@ -390,19 +390,19 @@ it('starts a retry when it is due with no other batch running', async () => {
   try {
     const running = drainQueue();
     await vi.advanceTimersByTimeAsync(0);
+    expect(await running).toBe(0);
     expect(vi.getTimerCount()).toBe(1);
     expect(Date.now()).toBeLessThan(due);
     expect((await queued()).map((head) => head.tries)).toEqual([1]);
     await vi.advanceTimersToNextTimerAsync();
-    expect(await running).toBe(1);
+    await vi.waitFor(async () => expect(await queued()).toEqual([]));
     expect(Date.now()).toBeGreaterThanOrEqual(due);
-    expect(await queued()).toEqual([]);
   } finally {
     vi.useRealTimers();
   }
 });
 
-it('stops an idle retry wait when cancelled', async () => {
+it('returns from an idle retry wake when cancelled', async () => {
   const due = Date.now() + 60_000;
   await db.insert(batchQueue).values({
     batch: batch(49, OTHER),
@@ -416,9 +416,10 @@ it('stops an idle retry wait when cancelled', async () => {
     const running = drainQueue(controller.signal);
     await vi.advanceTimersByTimeAsync(0);
     expect(vi.getTimerCount()).toBe(1);
+    expect(await running).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
     /// Neither the due timer nor the queue-arrival notification fires.
     controller.abort();
-    expect(await running).toBe(0);
     expect(Date.now()).toBeLessThan(due);
     expect(vi.getTimerCount()).toBe(0);
     const [waiting] = await queued();
