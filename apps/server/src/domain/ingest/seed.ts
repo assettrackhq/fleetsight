@@ -13,7 +13,7 @@ import {
   usesPrev,
 } from '../sensors/index.js';
 import { FIX, type Moment, type MomentBound, momentCursor, OVERLAY } from './along.js';
-import { lastCaptured } from './capturedInputs.js';
+import { lastCaptured, lastNamedCarried, NAMED_PARAMS } from './capturedInputs.js';
 import {
   carry,
   holds,
@@ -94,12 +94,12 @@ const withoutUndecided = (run: Run) =>
 /// The one parameter a sensor's value comes from, when a message without it reads null: its last
 /// value is then what the last message that carried the parameter gave it. A parameter kept in a
 /// column of the message has no stored changes to ask.
-function soleParameter(set: CompiledSet, def: SensorDef): string | undefined {
+function soleParameter(set: CompiledSet, def: SensorDef, captured = false): string | undefined {
   const [only, ...rest] = new Set(parametersOf(set, def));
   return only !== undefined &&
     rest.length === 0 &&
     only !== FIX &&
-    !OVERLAY.includes(only) &&
+    (!OVERLAY.includes(only) || (captured && NAMED_PARAMS.includes(only))) &&
     readsNoPrev(set, def) &&
     nullBare(set, def)
     ? only
@@ -112,7 +112,7 @@ function soleParameter(set: CompiledSet, def: SensorDef): string | undefined {
  * null. A value the sensor reads as null, or one a `bounded` read cannot tell, leaves the need to
  * the pages.
  */
-async function lastReported(
+export async function lastReported(
   ident: string,
   set: CompiledSet,
   before: Date,
@@ -123,14 +123,28 @@ async function lastReported(
   const seed = midHistory();
   const asked = [...needs].flatMap((key) => {
     const def = key.startsWith('s:') ? set.byId.get(key.slice(2)) : undefined;
-    const parameter = def && soleParameter(set, def);
+    const parameter = def && soleParameter(set, def, captured);
     return parameter ? [{ id: def.id, parameter }] : [];
   });
   const parameters = [...new Set(asked.map((a) => a.parameter))];
   const sent = captured
     ? new Map([
-        ...(await lastCarried(ident, parameters, before, false)),
-        ...(await lastCaptured(ident, parameters, before)),
+        ...(await lastCarried(
+          ident,
+          parameters.filter((key) => !NAMED_PARAMS.includes(key)),
+          before,
+          false,
+        )),
+        ...(await lastCaptured(
+          ident,
+          parameters.filter((key) => !NAMED_PARAMS.includes(key)),
+          before,
+        )),
+        ...(await lastNamedCarried(
+          ident,
+          parameters.filter((key) => NAMED_PARAMS.includes(key)),
+          before,
+        )),
       ])
     : await lastCarried(ident, parameters, before, bounded);
   const told = [...sent].flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]));
