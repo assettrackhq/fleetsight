@@ -764,6 +764,29 @@ describe('unit route identity and errors', () => {
     expect(markup).not.toContain('Old unit fuel');
   });
 
+  it('keeps a loaded unit with an inline refusal when a same-unit poll fails', () => {
+    probe.id = 'unit-2';
+    probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitTwo, {
+      error: 'The install could not be reached. Try again.',
+      cause: new ApiError(503, 'Unavailable'),
+    });
+    probe.responses['/v1/vehicles/{id}/sensors|unit-2'] = reading({
+      sensors: [unitSensor({ label: 'Current unit fuel' })],
+    });
+    probe.responses['/v1/vehicles/{id}/sensors/config|unit-2'] = reading(
+      configWith('Current config sensor'),
+    );
+    probe.responses['/v1/sensor-templates'] = reading({ templates: [] });
+    const markup = renderToStaticMarkup(<UnitScreen />);
+    expect(markup).toContain('South van');
+    expect(markup).toContain('The install could not be reached. Try again.');
+    expect(markup).toContain('Current unit fuel');
+    expect(markup).toContain('Current config sensor');
+    expect(markup).not.toContain('North van');
+    expect(markup).not.toContain('Back');
+    expect(probe.reads.every(({ method }) => method === 'GET')).toBe(true);
+  });
+
   it('shows the new 404 instead of the previous unit and its sources', () => {
     probe.id = 'unit-2';
     probe.responses['/v1/vehicles/{id}|unit-2'] = reading(unitOne, {
@@ -782,6 +805,10 @@ describe('unit route identity and errors', () => {
     expect(markup).not.toContain('Old unit fuel');
     expect(markup).not.toContain('Old config');
     expect(markup).not.toContain('Sensor sources');
+    expect(markup).not.toContain('Live');
+    expect(markup).not.toContain('Trips');
+    expect(markup).not.toContain('Find');
+    expect(probe.reads.every(({ method }) => method === 'GET')).toBe(true);
   });
 
   it('hides a unit answer whose id is not the route id while not pending', () => {
