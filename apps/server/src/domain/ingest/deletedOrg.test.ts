@@ -22,7 +22,7 @@ const { REPLAY, identLane, serially, unitLane, waitingKeys } = await import(
   '../../adapters/engine/index.js'
 );
 const { db } = await import('../../db/client.js');
-const { acrossOrgs } = await import('../../db/org.js');
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
 const {
   ORG,
   alert,
@@ -30,6 +30,7 @@ const {
   alertFiring,
   batchQueue,
   calcState,
+  media,
   organization,
   telemetry,
   user,
@@ -41,6 +42,9 @@ const { defaultInstallName, restoreOrganization, softDeleteOrganization } = awai
   '../settings/index.js'
 );
 const { DeletedOrganization, INTAKE, apply, dropSetAside, queueBatch } = await import('./index.js');
+
+/// Two transactions at once need several connections: set FS_TEST_DATABASE_URL to a disposable Postgres.
+const pooled = it.skipIf(deps().database.singleConnection);
 
 const IDENT = 'cam-unclaimed';
 const batch = (minute: number) => ({
@@ -215,22 +219,45 @@ it('clears what a deleted organisation keeps once retention passes it, clip file
   /// A resent clip lands on the same key, so the kept batch still needs the file.
   const clip = (name: string) => ({
     ...batch(1),
-    media: [{ storageKey: `${name}.mp4` }, { storageKey: 'resent.mp4' }],
+    media: [
+      { storageKey: `${name}.mp4` },
+      { storageKey: 'resent.mp4' },
+      { storageKey: 'stored.mp4' },
+    ],
   });
   const cut = new Date('2026-06-01T00:00:00.000Z');
+  /// Another organisation's clip: the sweep runs in its own and still has to see it.
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: 'other', name: 'Other' }).onConflictDoNothing(),
+  );
+  await withOrg('other', () =>
+    db.insert(media).values({
+      id: 'stored',
+      key: 'stored',
+      ident: 'cam-other',
+      kind: 'clip',
+      startedAt: old,
+      storageKey: 'stored.mp4',
+    }),
+  );
   try {
     await db.insert(batchQueue).values([
       { batch: clip('old'), units: [IDENT], receivedAt: old },
-      { batch: clip('new'), units: [IDENT], receivedAt: new Date('2026-12-01T00:00:00.000Z') },
+      {
+        batch: { ...clip('new'), media: [{ storageKey: 'resent.mp4' }] },
+        units: [IDENT],
+        receivedAt: new Date('2026-12-01T00:00:00.000Z'),
+      },
     ]);
     /// A live organisation's old batch still goes in, so the same sweep leaves it alone.
     expect(await dropSetAside(cut)).toBe(0);
     await mark(new Date());
     expect(await dropSetAside(cut)).toBe(1);
-    expect(await queued()).toMatchObject([{ batch: { media: clip('new').media } }]);
+    expect(await queued()).toMatchObject([{ batch: { media: [{ storageKey: 'resent.mp4' }] } }]);
     await vi.waitFor(() => expect(removed).toEqual(['old.mp4']));
   } finally {
     install(ports);
+    await withOrg('other', () => db.delete(media));
   }
 });
 
@@ -243,4 +270,37 @@ it('takes back the rows of a batch whose organisation is deleted before it commi
   expect(await softDeleteOrganization(defaultInstallName)).toEqual({ ok: true });
   await expect(apply(batch(3) as never, row?.seq)).rejects.toThrow(DeletedOrganization);
   expect(await db.$count(telemetry)).toBe(before);
+});
+
+it('takes back the rows of a batch whose queue row retention has cleared', async () => {
+  const [row] = await db
+    .insert(batchQueue)
+    .values({ batch: batch(3) as never, units: [IDENT] })
+    .returning({ seq: batchQueue.seq });
+  await db.delete(batchQueue);
+  await expect(apply(batch(3) as never, row?.seq)).rejects.toThrow(DeletedOrganization);
+  expect(await storedAt()).toEqual([]);
+});
+
+pooled('keeps an old batch when a restore commits while retention runs', async () => {
+  await db
+    .insert(batchQueue)
+    .values({ batch: batch(1), units: [IDENT], receivedAt: new Date('2026-01-01T00:00:00.000Z') });
+  await mark(new Date());
+  let commit = () => {};
+  let restored = () => {};
+  const written = new Promise<void>((done) => (restored = done));
+  const restore = db.transaction(async () => {
+    await restoreOrganization(ORG);
+    restored();
+    await new Promise<void>((done) => (commit = done));
+  });
+  await written;
+  const swept = dropSetAside(new Date('2026-06-01T00:00:00.000Z'));
+  /// The sweep has either finished, which is the loss, or waits for the restore.
+  await Promise.race([swept, new Promise((done) => setTimeout(done, 500))]);
+  commit();
+  await restore;
+  expect(await swept).toBe(0);
+  expect(await queued()).toHaveLength(1);
 });

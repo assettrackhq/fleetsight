@@ -1,10 +1,10 @@
 // Positions, sensor changes and queued batches past the install's retention days.
 import type { IngestBatch } from '@routly/contract';
-import { and, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { deleteInBites } from '../../db/bites.js';
 import { db } from '../../db/client.js';
-import { acrossOrgs } from '../../db/org.js';
+import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { batchQueue, organization, sensorChange, telemetry } from '../../db/schema.js';
 import { dropFiles } from './ingestRows.js';
 
@@ -62,26 +62,32 @@ async function stillQueued(keys: string[]): Promise<Set<string>> {
  * of a deleted organisation, with the files of their clips, and says how many.
  */
 export async function dropSetAside(cut: Date): Promise<number> {
-  const deleted = db
-    .select({ id: organization.id })
-    .from(organization)
-    .where(isNotNull(organization.deletedAt));
-  const past = or(
-    lt(batchQueue.failedAt, cut),
-    and(lt(batchQueue.receivedAt, cut), inArray(batchQueue.orgId, deleted)),
-  );
   const bite = limits.retention.batch;
   let dropped = 0;
   for (;;) {
-    const rows = await db
-      .delete(batchQueue)
-      .where(
-        inArray(
-          batchQueue.seq,
-          db.select({ seq: batchQueue.seq }).from(batchQueue).where(past).limit(bite),
-        ),
-      )
-      .returning({ media: sql<IngestBatch['media'] | null>`${batchQueue.batch} -> 'media'` });
+    const rows = await db.transaction(async (tx) => {
+      /// Held until the batches are gone: a restore waits for them, or has committed and keeps them.
+      const [deleted] = await acrossOrgs(() =>
+        tx
+          .select({ id: organization.id })
+          .from(organization)
+          .where(and(eq(organization.id, currentOrg()), isNotNull(organization.deletedAt)))
+          .for('share'),
+      );
+      const past = or(
+        lt(batchQueue.failedAt, cut),
+        deleted && and(eq(batchQueue.orgId, deleted.id), lt(batchQueue.receivedAt, cut)),
+      );
+      return await tx
+        .delete(batchQueue)
+        .where(
+          inArray(
+            batchQueue.seq,
+            tx.select({ seq: batchQueue.seq }).from(batchQueue).where(past).limit(bite),
+          ),
+        )
+        .returning({ media: sql<IngestBatch['media'] | null>`${batchQueue.batch} -> 'media'` });
+    });
     const keys = rows.flatMap((row) => (row.media ?? []).map((clip) => clip.storageKey));
     const waiting = await stillQueued(keys);
     await dropFiles(keys.filter((key) => !waiting.has(key)));

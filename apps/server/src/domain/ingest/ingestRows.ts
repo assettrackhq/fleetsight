@@ -285,9 +285,10 @@ export async function dropFiles(keys: string[]): Promise<void> {
 
 /**
  * Writes what the batch owes onto its queue row, last in the transaction, and throws
- * `DeletedOrganization` when the organisation is deleted by then. The rows written before hold the
- * organisation through their foreign key, and a deletion takes its row `FOR UPDATE` first, so it is
- * either committed and seen here, or waits for this commit.
+ * `DeletedOrganization` when the organisation is deleted by then, or when retention has cleared the
+ * queue row, which it does under a running batch for a deleted organisation only. The rows written
+ * before hold the organisation through their foreign key, and a deletion takes its row `FOR UPDATE`
+ * first, so it is either committed and seen here, or waits for this commit.
  */
 export async function keepOwed(tx: Tx, seq: number, owed: Owed): Promise<void> {
   const [row] = await tx
@@ -296,5 +297,5 @@ export async function keepOwed(tx: Tx, seq: number, owed: Owed): Promise<void> {
     .from(organization)
     .where(and(eq(batchQueue.seq, seq), eq(organization.id, batchQueue.orgId)))
     .returning({ deletedAt: organization.deletedAt });
-  if (row?.deletedAt) throw new DeletedOrganization('organization is deleted');
+  if (!row || row.deletedAt) throw new DeletedOrganization('organization is deleted');
 }
