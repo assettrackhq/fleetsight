@@ -198,6 +198,81 @@ it('starts a batch queued while a slow one runs, and keeps the slow unit in orde
   expect(await queued()).toEqual([]);
 });
 
+it('applies another unit behind more batches of a slow one than a scan reads', async () => {
+  const slow = deferred();
+  const begun: string[] = [];
+  control.ingest = async (sent) => {
+    const ident = sent.positions?.[0]?.ident ?? '';
+    begun.push(ident);
+    if (ident === IDENT) await slow.promise;
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  await db
+    .insert(batchQueue)
+    .values([
+      ...Array.from({ length: limits.intake.scan + 1 }, () => ({
+        batch: batch(46),
+        units: [IDENT],
+      })),
+      { batch: batch(46, OTHER), units: [OTHER] },
+    ]);
+  const running = drainQueue();
+  try {
+    await vi.waitFor(() => expect(begun).toEqual([IDENT, OTHER]));
+  } finally {
+    control.ingest = async () => ({ positions: 1, events: 0, media: 0, unknownIdents: [] });
+    slow.resolve();
+    expect(await running).toBe(limits.intake.scan + 2);
+  }
+}, 20_000);
+
+it('keeps a hold it found in an earlier page of the queue', async () => {
+  const waits = { tries: 1, retryAt: new Date(Date.now() + 60_000) };
+  const filler = Array.from({ length: limits.intake.scan }, (_, i) => `cam-queue-page-${i}`);
+  const begun: string[] = [];
+  control.ingest = async (sent) => {
+    begun.push(sent.positions?.[0]?.ident ?? '');
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  await db
+    .insert(batchQueue)
+    .values([
+      ...filler.map((ident) => ({ batch: batch(47, ident), units: [ident], ...waits })),
+      { batch: batch(47), units: [filler[0] as string, IDENT] },
+      { batch: batch(48), units: [IDENT] },
+      { batch: batch(48, OTHER), units: [OTHER] },
+    ]);
+  expect(await drainQueue()).toBe(1);
+  expect(begun).toEqual([OTHER]);
+});
+
+it('starts a retry when it is due while another unit is still running', async () => {
+  const slow = deferred();
+  const started = deferred();
+  const due = Date.now() + 1_000;
+  let retried = 0;
+  control.ingest = async (sent) => {
+    if (sent.positions?.[0]?.ident === IDENT) {
+      started.resolve();
+      await slow.promise;
+    } else retried = Date.now();
+    return { positions: 1, events: 0, media: 0, unknownIdents: [] };
+  };
+  await db.insert(batchQueue).values([
+    { batch: batch(49), units: [IDENT] },
+    { batch: batch(49, OTHER), units: [OTHER], tries: 1, retryAt: new Date(due) },
+  ]);
+  const running = drainQueue();
+  try {
+    await started.promise;
+    await vi.waitFor(() => expect(retried).toBeGreaterThan(0), 5_000);
+    expect(retried).toBeGreaterThanOrEqual(due);
+  } finally {
+    slow.resolve();
+    expect(await running).toBe(2);
+  }
+});
+
 it('runs no more batches at once than the limit when they arrive one by one', async () => {
   const slow = deferred();
   const { atOnce } = limits.intake;
