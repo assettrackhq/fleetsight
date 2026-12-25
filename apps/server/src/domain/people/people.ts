@@ -20,6 +20,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
 import { type ApiKey, organization, type User, user } from '../../db/schema.js';
+import { writeAudit } from '../../infra/audit.js';
 import { newId } from '../../infra/id.js';
 import { putInTrash } from '../trash/index.js';
 import { fullName, splitName } from './names.js';
@@ -246,7 +247,7 @@ const erasePerson = (
   by: { id: string | null; name: string },
   expected?: Pick<User, 'id' | 'signInVersion'>,
 ): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
-  db.transaction(async () => {
+  db.transaction(async (tx) => {
     const owners = await lockOwners();
     // Non-owners are not among the owner rows above; locking the target covers them too.
     const found = await lockPerson(id);
@@ -254,6 +255,18 @@ const erasePerson = (
     if (expected && found.signInVersion !== expected.signInVersion) return 'stale' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
     const revoked = await revokeKeysOf(id);
+    const { forgetTimeAlertPerson } = await import('../timeAlerts/index.js');
+    for (const alertId of await forgetTimeAlertPerson(id, tx))
+      await writeAudit(
+        {
+          actorId: by.id,
+          actorName: by.name,
+          action: 'time.alert.replace',
+          target: alertId,
+          detail: { personRemoved: id },
+        },
+        tx,
+      );
     await putInTrash('person', id, by);
     return { revoked };
   });

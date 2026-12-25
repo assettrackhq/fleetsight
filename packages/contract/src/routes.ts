@@ -31,6 +31,7 @@ import { TACHO_COMPLIANCE_ROUTES } from './tachoCompliance.js';
 import { TACHO_DUE_ROUTES } from './tachoDue.js';
 import { TACHO_SYNC_ROUTES } from './tachoSync.js';
 import { TELEMETRY_ROUTES } from './telemetry.js';
+import { TIME_ALERT_ROUTES } from './time-alerts.js';
 import { TRASH_ROUTES } from './trash.js';
 import { TRIP_ROUTES } from './trips.js';
 import { UNIT_GROUP_ROUTES } from './unitGroups.js';
@@ -64,6 +65,7 @@ export const ROUTES: Route[] = [
   ...TACHO_COMPLIANCE_ROUTES,
   ...ALERT_ROUTES,
   ...ALERT_TEST_ROUTES,
+  ...TIME_ALERT_ROUTES,
   ...WEBHOOK_ROUTES,
   ...TRASH_ROUTES,
   ...UNIT_IMPORT_ROUTES,

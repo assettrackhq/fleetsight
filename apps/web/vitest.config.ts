@@ -53,6 +53,7 @@ const OWN_GRAPH = [
   'screens/settings/People/panel.test.tsx',
   'screens/settings/SectionHead.test.tsx',
   'screens/settings/Shell.test.tsx',
+  'screens/settings/TimeAlerts.test.tsx',
   'screens/settings/Trash/trash.test.tsx',
   'screens/settings/index.test.tsx',
   'screens/settings/listScreens.test.tsx',

@@ -44,22 +44,25 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       create role held_owner nosuperuser;
       grant fs_system to held_owner with inherit false, set true;
       grant usage, create on schema public, drizzle to held_owner;
+      grant usage on schema app to held_owner;
       grant all on all tables in schema drizzle to held_owner;
       grant all on all sequences in schema drizzle to held_owner;
       grant create on database postgres to held_owner;
       alter table "user" owner to held_owner;
+      alter table organization owner to held_owner;
       set session authorization held_owner;
     `);
     const before = await client.query<{ id: number }>(
-      'select id from drizzle.__drizzle_migrations order by created_at, id',
+      'select id from drizzle.__drizzle_migrations',
+    );
+    await migrate(database, { migrationsFolder: through() });
+    // 0064 adds the reader zone; Clock alerts' generated 0065 follows it on this branch.
+    expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
+      before.rows.length + 2,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 1,
-    );
-    await migrate(database, { migrationsFolder: through() });
-    expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 1,
+      before.rows.length + 2,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([
