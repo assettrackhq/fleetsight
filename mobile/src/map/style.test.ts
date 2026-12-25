@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('react-native', () => ({ StyleSheet: { hairlineWidth: 1 } }));
 
 import { BASEMAP, PALETTE } from '@/theme/tokens';
-import { mapStyle } from './style';
+import { hostedMapOffline, mapStyle } from './style';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -24,5 +24,10 @@ test('hosted evidence keeps app layers over a local background with no remote ma
       ],
     });
     expect(JSON.stringify(style)).not.toContain('http');
+    expect(hostedMapOffline()).toBe(true);
   }
+});
+
+test('the normal app draws its glyph-backed labels', () => {
+  expect(hostedMapOffline()).toBe(false);
 });
