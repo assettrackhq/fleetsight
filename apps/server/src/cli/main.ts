@@ -139,7 +139,8 @@ async function seed(_words: string[], flags: Flags): Promise<void> {
     say(`owner ${made.email} already exists, nothing to do`);
   } else {
     say(`owner     ${made.email}`);
-    say(`password  ${made.password}`);
+    // A caller-supplied password is already in its own input; repeating it would retain it in a pipe or CI log.
+    if (typeof flags.password !== 'string') say(`password  ${made.password}`);
     say('This is the only time it is shown.');
   }
   if (made.vehicle) say(`vehicle   ${made.vehicle} waiting for its camera`);

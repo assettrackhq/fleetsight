@@ -401,6 +401,8 @@ jobs:
             sleep 2
           done
           curl --fail --silent http://localhost:8081/status
+          # A cold package launch cannot display sign-in before Metro's first (minutes-long) bundle.
+          curl --fail --silent --show-error --max-time 600 'http://localhost:8081/node_modules/expo-router/entry.bundle?platform=ios&dev=true&minify=false' -o "$RUNNER_TEMP/entry.bundle"
           driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
           set +e
           "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"
