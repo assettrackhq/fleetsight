@@ -230,6 +230,7 @@ describe('reports catalogue', () => {
     expect(titles).toEqual([
       'Sensor templates',
       'Search records',
+      'Zones',
       'Drivers',
       'Tachograph',
       'Reports',
