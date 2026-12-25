@@ -11,7 +11,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { SessionProvider } from '@/api/session';
 import { ThemeProvider, useTheme } from '@/theme';
-import { Button, Empty } from '@/ui';
+import { Button, Empty, SheetHost } from '@/ui';
 
 function Shell() {
   const { mode, c } = useTheme();
@@ -45,6 +45,7 @@ function Shell() {
             <Stack.Screen name="sign-in" />
             <Stack.Screen name="(app)" />
           </Stack>
+          <SheetHost />
         </SessionProvider>
       </View>
     </NavTheme>
