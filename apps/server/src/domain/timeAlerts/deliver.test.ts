@@ -14,7 +14,7 @@ const { setting, audit, timeAlert, timeOccurrence, user } = await import('../../
 const { currentOrg, withOrg } = await import('../../db/org.js');
 const { insertBoundary, saveTimeAlert } = await import('./config.js');
 const { attemptTimeOccurrence, maintainTimeAlerts } = await import('./deliver.js');
-const { readTimeAlerts } = await import('./read.js');
+const { readTimeAlert, readTimeAlerts } = await import('./read.js');
 
 const person = (id: string) => ({
   id,
@@ -419,6 +419,26 @@ it('rebuilds a cancelled future wall for the healthy recipient after a deletion'
     status: 'sent',
     recipients: [{ userId: 'deliver-a', status: 'sent' }],
   });
+});
+
+it('removes a saved recipient without cancelling an unrelated snapshot or resuming a paused schedule', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const affected = (await rows(made.id))[0]!;
+  await db.update(timeAlert).set({ enabled: false }).where(eq(timeAlert.id, made.id));
+  const unrelated = await make(new Date('2026-01-02T08:00:00Z'), { name: 'Unrelated words' });
+  const reservation = (await rows(unrelated.id))[0]!;
+  await db.delete(user).where(eq(user.id, 'deliver-b'));
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await forgetTimeAlertPerson('deliver-b');
+  const saved = await readTimeAlert(made.id);
+  expect(saved).toMatchObject({ id: made.id, recipientIds: ['deliver-a'], enabled: false });
+  expect((await rows(made.id))[0]).toMatchObject({ id: affected.id, status: 'cancelled' });
+  expect((await rows(unrelated.id))[0]).toMatchObject({ id: reservation.id, status: 'pending' });
+  await maintainTimeAlerts(new Date('2026-01-19T08:00:01Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect((await rows(made.id)).some((row) => row.status === 'pending')).toBe(false);
 });
 
 it('keeps old history when a person is removed and cancels only their future configuration', async () => {

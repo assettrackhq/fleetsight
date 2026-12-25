@@ -12,7 +12,8 @@ export async function forgetTimeAlertPerson(
     .update(timeAlert)
     .set({
       recipientIds: sql`${remaining}`,
-      enabled: sql`jsonb_array_length(${remaining}) > 0`,
+      // Removing a person must not resume a deliberately paused schedule.
+      enabled: sql`case when jsonb_array_length(${remaining}) = 0 then false else ${timeAlert.enabled} end`,
       updatedAt: new Date(),
     })
     .where(sql`${timeAlert.recipientIds} ? ${userId}`)
@@ -29,6 +30,7 @@ export async function forgetTimeAlertPerson(
       and(
         eq(timeOccurrence.status, 'pending'),
         isNull(timeOccurrence.processingAt),
+        sql`${timeOccurrence.recipients} @> ${JSON.stringify([{ userId }])}::jsonb`,
         inArray(
           timeOccurrence.alertId,
           rows.map((row) => row.id),
