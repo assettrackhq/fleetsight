@@ -34,6 +34,7 @@ const person = (id: string, role: User['role'] = 'viewer', email = `${id}@exampl
   appearance: null,
   measurement: null,
   notifying: null,
+  timezone: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 });
