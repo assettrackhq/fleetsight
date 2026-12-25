@@ -160,12 +160,14 @@ describe('trip day navigation and states', () => {
   });
 
   it('retains an event-linked day outside history through the real Track selection', async () => {
-    probe.day = dayOf(new Date(TRIP.begin), 'Europe/Berlin');
+    const begin = '2026-02-28T23:45:00.000Z';
+    probe.day = dayOf(new Date(begin), 'Europe/Berlin');
+    probe.reads[TRIPS] = reading({ trips: [{ ...TRIP, begin }] });
     let screen!: ReactTestRenderer;
     await act(async () => {
       screen = create(<Track />);
     });
-    expect(probe.day).toBe('2026-03-28');
+    expect(probe.day).toBe('2026-03-01');
     expect(probe.chips.at(-1)?.chosen).toBe(probe.day);
     expect(probe.chips.at(-1)?.choices).toContainEqual({
       value: probe.day,
@@ -185,7 +187,7 @@ describe('trip day navigation and states', () => {
     await act(async () => probe.rows.at(-1)?.onPress?.());
     expect(probe.push).toHaveBeenCalledExactlyOnceWith({
       pathname: '/unit/[id]/trip',
-      params: { id: 'unit-1', day: probe.day, begin: TRIP.begin },
+      params: { id: 'unit-1', day: probe.day, begin },
     });
     await act(async () => {
       probe.day = '2026-03-29';
