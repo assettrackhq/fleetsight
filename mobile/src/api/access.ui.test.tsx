@@ -96,26 +96,26 @@ const reading = (
   role: keyof typeof ACCESS_FIXTURES,
   path: string,
   story: MediaItem = MEDIA_STORY,
+  allowed?: string[],
 ): unknown => ({
   error: null,
   loading: false,
   reload: vi.fn(),
   data:
     path === '/v1/users/allowed'
-      ? {
-          ...ACCESS_FIXTURES[role],
-          allowed:
-            role === 'viewer'
-              ? ACCESS_FIXTURES[role].allowed
-              : [...ACCESS_FIXTURES[role].allowed, 'media.download'],
-        }
+      ? { ...ACCESS_FIXTURES[role], allowed: allowed ?? ACCESS_FIXTURES[role].allowed }
       : path === '/v1/media/{id}/comments'
         ? { comments: MEDIA_COMMENTS }
         : story,
 });
 
-const show = (story: MediaItem = MEDIA_STORY, role: keyof typeof ACCESS_FIXTURES = 'viewer') => {
-  vi.mocked(useLoad).mockImplementation(((path: string) => reading(role, path, story)) as never);
+const show = (
+  story: MediaItem = MEDIA_STORY,
+  role: keyof typeof ACCESS_FIXTURES = 'viewer',
+  allowed?: string[],
+) => {
+  vi.mocked(useLoad).mockImplementation(((path: string) =>
+    reading(role, path, story, allowed)) as never);
   return renderToStaticMarkup(
     <ThemeProvider>
       <MediaScreen />
@@ -165,13 +165,23 @@ describe('capability-gated screens', () => {
   it('hides only media.delete for the operator fixture and keeps the 403 exact', () => {
     const denial = 'Your role does not allow media.delete.';
     vi.mocked(useSend).mockReturnValue({ busy: false, error: denial, send: vi.fn() });
-    const markup = show(MEDIA_STORY, 'operator');
+    const markup = show(MEDIA_STORY, 'operator', [
+      ...ACCESS_FIXTURES.operator.allowed,
+      'media.download',
+    ]);
     expect(markup).not.toContain('Delete');
     expect(markup).toContain('Save name');
     expect(markup).toContain('Share a link');
     expect(markup).toContain('Say something');
     expect(markup).toContain('Download file');
     expect(markup).toContain(denial);
+  });
+
+  it('allows sharing without granting file downloads', () => {
+    const markup = show(MEDIA_STORY, 'operator', ['media.share']);
+    expect(markup).toContain('Share a link');
+    expect(markup).not.toContain('Download file');
+    expect(markup).toContain('Downloading requires media.download.');
   });
 
   it('shows every part, retention facts and the present unit and event destinations', () => {

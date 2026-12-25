@@ -122,7 +122,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
       ) : null}
       <Group>
         <ListRow title="Recorded" value={dateTime(item.startedAt, zone)} chevron={false} />
-        {shareable.length > 0 && access.can('media.share') && access.can('media.download') ? (
+        {shareable.length > 0 && access.can('media.share') ? (
           <ShareOptions
             busy={link.busy}
             onShare={(preferences) =>
