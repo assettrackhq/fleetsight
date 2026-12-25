@@ -50,9 +50,14 @@ const partsOf = (when: Date, zone?: string) => {
   if (Number.isNaN(when.getTime())) return null;
   const made = formatIn('parts', zone);
   if (!made) return utcParts(when);
-  const parts: Record<string, string> = {};
-  for (const part of made.formatToParts(when)) parts[part.type] = part.value;
-  return parts;
+  try {
+    const parts: Record<string, string> = {};
+    for (const part of made.formatToParts(when)) parts[part.type] = part.value;
+    return parts;
+  } catch {
+    // Constructed formatters are not guaranteed to have a working parts reader.
+    return utcParts(when);
+  }
 };
 
 const dateText = (pattern: Exclude<Pattern, 'parts'>, iso: string, zone?: string): string => {
@@ -116,21 +121,40 @@ export const dayChoices = (count: number, zone?: string, today = dayStamp(0, zon
     return { value: day, label: dayLabel(day, zone, today) };
   });
 
-// Iteratively compare the intended wall clock with what Intl reports. This uses the phone's tzdata
-// directly and resolves the offset in force at the answer, including either side of a clock change.
+const wallAt = (instant: number, zone: string): number | null => {
+  const parts = partsOf(new Date(instant), zone);
+  return parts
+    ? Date.UTC(
+        Number(parts.year),
+        Number(parts.month) - 1,
+        Number(parts.day),
+        Number(parts.hour),
+        Number(parts.minute),
+        Number(parts.second),
+      )
+    : null;
+};
+
+// Wall-clock offsets can change on either side of a requested local time. Validate candidates from
+// both neighboring days so two valid answers for a repeated midnight sort to its first occurrence.
 const wallTime = (wall: number, zone: string): number => {
+  const offsets = new Set<number>();
+  for (const sample of [wall - DAY_MS, wall, wall + DAY_MS]) {
+    const shown = wallAt(sample, zone);
+    if (shown !== null) offsets.add(shown - sample);
+  }
+  const candidates = [...offsets]
+    .map((offset) => wall - offset)
+    .filter((candidate) => wallAt(candidate, zone) === wall)
+    .sort((a, b) => a - b);
+  if (candidates[0] !== undefined) return candidates[0];
+
+  // A skipped local hour has no valid answer. Keep the old bounded march, rather than Date's
+  // host-zone normalization, so a gap remains valid and independent of the phone's reader zone.
   let instant = wall;
   for (let turn = 0; turn < 3; turn += 1) {
-    const parts = partsOf(new Date(instant), zone);
-    if (!parts) return wall;
-    const shown = Date.UTC(
-      Number(parts.year),
-      Number(parts.month) - 1,
-      Number(parts.day),
-      Number(parts.hour),
-      Number(parts.minute),
-      Number(parts.second),
-    );
+    const shown = wallAt(instant, zone);
+    if (shown === null) return wall;
     const correction = wall - shown;
     instant += correction;
     if (correction === 0) break;

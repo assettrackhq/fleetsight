@@ -54,7 +54,7 @@ describe('reader-zone calendar helpers', () => {
     });
   });
 
-  it('keeps a whole UTC range across DST and picks a valid overlap answer', () => {
+  it('keeps whole ranges across DST and picks the first valid overlap answer', () => {
     expect(dayWindow('2026-03-29', READER_ZONE)).toEqual({
       from: '2026-03-28T23:00:00.000Z',
       to: '2026-03-29T21:59:59.999Z',
@@ -64,11 +64,25 @@ describe('reader-zone calendar helpers', () => {
       to: '2026-10-25T22:59:59.999Z',
     });
     expect(new Date(instantAt('2026-10-25', '02', READER_ZONE)).toISOString()).toBe(
-      '2026-10-25T01:00:00.000Z',
+      '2026-10-25T00:00:00.000Z',
     );
     expect(new Date(instantAt('2026-03-08', '02', 'America/New_York')).toISOString()).toBe(
       '2026-03-08T07:00:00.000Z',
     );
+  });
+
+  it('chooses the first repeated midnight and the preceding day boundary', () => {
+    expect(new Date(instantAt('2020-10-24', '00', 'Asia/Gaza')).toISOString()).toBe(
+      '2020-10-23T21:00:00.000Z',
+    );
+    expect(dayWindow('2020-10-24', 'Asia/Gaza')).toEqual({
+      from: '2020-10-23T21:00:00.000Z',
+      to: '2020-10-24T21:59:59.999Z',
+    });
+    expect(dayWindow('2020-10-23', 'Asia/Gaza')).toEqual({
+      from: '2020-10-22T21:00:00.000Z',
+      to: '2020-10-23T20:59:59.999Z',
+    });
   });
 
   it('retains explicit organization and UTC day behaviour', () => {
@@ -81,6 +95,35 @@ describe('reader-zone calendar helpers', () => {
       from: '2026-06-15T00:00:00.000Z',
       to: '2026-06-15T23:59:59.999Z',
     });
+  });
+
+  it('degrades safely when a constructed parts reader is missing or throws', async () => {
+    for (const capability of ['missing', 'throwing'] as const) {
+      const original = Intl.DateTimeFormat;
+      const brokenParts = class extends original {
+        constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+          super(locales, options);
+          Object.defineProperty(this, 'formatToParts', {
+            value:
+              capability === 'missing'
+                ? undefined
+                : () => {
+                    throw new Error('parts unsupported');
+                  },
+          });
+        }
+      };
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: brokenParts });
+      vi.resetModules();
+      const fresh = await import('./format');
+      expect(fresh.dayOf(TODAY, 'Asia/Kolkata')).toBe('2026-06-15');
+      expect(fresh.dayWindow('2026-06-16', 'Asia/Gaza')).toEqual({
+        from: '2026-06-16T00:00:00.000Z',
+        to: '2026-06-16T23:59:59.999Z',
+      });
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: original });
+      vi.resetModules();
+    }
   });
 
   it('degrades to UTC instead of locking out the viewer when no zone formatter exists', async () => {

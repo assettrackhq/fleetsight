@@ -91,6 +91,33 @@ describe('call', () => {
     }
   });
 
+  it('omits an invalid captured device zone from sign-in and later calls', async () => {
+    vi.resetModules();
+    const original = Intl.DateTimeFormat;
+    const invalidZone = class extends original {
+      override resolvedOptions(): Intl.ResolvedDateTimeFormatOptions {
+        return { ...super.resolvedOptions(), timeZone: 'Not/AZone' };
+      }
+    };
+    vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: invalidZone });
+    fetched.mockImplementation(async () => Response.json({ user: null }));
+
+    try {
+      const { call: callWithoutZone } = await import('./client');
+      await callWithoutZone(BASE, 'post', '/v1/auth/sign-in', {
+        body: { email: 'driver@example.test', password: 'secret' },
+      });
+      await callWithoutZone(BASE, 'get', '/v1/auth/me');
+      expect(fetched).toHaveBeenCalledTimes(2);
+      for (const [, init] of fetched.mock.calls) {
+        expect(new Headers(init?.headers).has(TIME_ZONE_HEADER)).toBe(false);
+      }
+    } finally {
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: original });
+      vi.resetModules();
+    }
+  });
+
   it('answers undefined for 204', async () => {
     fetched.mockResolvedValue(new Response(null, { status: 204 }));
     await expect(call(BASE, 'get', '/v1/auth/me')).resolves.toBeUndefined();
