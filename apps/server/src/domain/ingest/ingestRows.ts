@@ -3,12 +3,14 @@ import type { IngestBatch } from '@routly/contract';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { event, media, vehicle } from '../../db/schema.js';
+import { batchQueue, event, media, organization, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import type { Moment } from '../alerts/index.js';
 import type { Tx } from '../fleet/index.js';
 import { recordingForClip, recordingForPull } from '../media/index.js';
 import { channelOf, kindOf } from './camerafile.js';
+import type { Owed } from './ingest.js';
+import { DeletedOrganization } from './owners.js';
 
 export type Part<K extends keyof IngestBatch> = NonNullable<IngestBatch[K]>;
 
@@ -254,4 +256,20 @@ export async function writeMedia(
       where ${vehicle.ident} = u.ident`);
   }
   return written;
+}
+
+/**
+ * Writes what the batch owes onto its queue row, last in the transaction, and throws
+ * `DeletedOrganization` when the organisation is deleted by then. The rows written before hold the
+ * organisation through their foreign key, so a deletion is either committed and seen here, or waits
+ * for this commit.
+ */
+export async function keepOwed(tx: Tx, seq: number, owed: Owed): Promise<void> {
+  const [row] = await tx
+    .update(batchQueue)
+    .set({ owed })
+    .from(organization)
+    .where(and(eq(batchQueue.seq, seq), eq(organization.id, batchQueue.orgId)))
+    .returning({ deletedAt: organization.deletedAt });
+  if (row?.deletedAt) throw new DeletedOrganization('organization is deleted');
 }
