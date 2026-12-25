@@ -259,6 +259,8 @@ export async function writeFirings(
       if (end && end.getTime() >= g.t.timestamp.getTime()) episodeEnds.set(g, end);
     }
   }
+  /// Starts written here were judged beside the ends of this batch, so none of those brings one back.
+  const begun = new Set<string>();
   let written = 0;
   for (const f of mine) {
     const row = byId.get(f.alertId);
@@ -284,17 +286,20 @@ export async function writeFirings(
       );
     let outcome = await judge();
     if (!outcome) continue;
-    const promoted = await promotedStart(
-      row,
-      f,
-      outcome.start,
-      now,
-      zone,
-      judged,
-      heardOf,
-      unitsById,
-      checkReceivedAt,
-    );
+    const promoted =
+      outcome.start && begun.has(outcome.start.key)
+        ? null
+        : await promotedStart(
+            row,
+            f,
+            outcome.start,
+            now,
+            zone,
+            judged,
+            heardOf,
+            unitsById,
+            checkReceivedAt,
+          );
     if (promoted) {
       await promote(row, promoted);
       /// An end goes as its start went, and the start has just changed.
@@ -334,7 +339,9 @@ export async function writeFirings(
       await addActions(tx, firing.id, row, status, pull, at);
       return true;
     });
-    if (made) written += 1;
+    if (!made) continue;
+    written += 1;
+    if (f.edge === 'start') begun.add(key);
   }
   return written;
 }
