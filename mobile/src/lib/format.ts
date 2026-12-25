@@ -5,21 +5,18 @@ import type { Measurement } from '@/api/schema';
 const KM_PER_MILE = 1.609344;
 const LITRES_PER_GALLON = 3.785411784;
 
-// One formatter per option set: building an Intl.DateTimeFormat costs more than formatting, and
-// these run for every row of every list. The device's locale and zone are read when the formatters
-// are built, as the session's own DEVICE_ZONE is.
-const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-const DAY_FORMAT = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
+export {
+  byDay,
+  dateTime,
+  dayChoices,
+  dayLabel,
+  dayOf,
+  dayStamp,
+  dayWindow,
+  hourOf,
+  instantAt,
+  time,
+} from './readerTime';
 
 const SPEED_TEXT = { kmh: 'km/h', mph: 'mph' } as const;
 const DISTANCE_TEXT = { km: 'km', mi: 'mi' } as const;
@@ -133,54 +130,6 @@ const unitKey = (unit: string): string =>
     .replace(/\s+/g, ' ')
     .replace(/ ?\/ ?/g, '/')
     .replace(/° ?/g, '°');
-
-// `Intl.DateTimeFormat.format` throws on an invalid date where the old `toLocale*` calls returned
-// "Invalid Date"; a malformed timestamp must not take its screen down with it.
-const dateText = (formatter: Intl.DateTimeFormat, when: Date): string =>
-  Number.isNaN(when.getTime()) ? 'Invalid Date' : formatter.format(when);
-
-export const time = (iso: string): string => dateText(TIME_FORMAT, new Date(iso));
-
-export const dateTime = (iso: string): string => dateText(DATE_TIME_FORMAT, new Date(iso));
-
-export const dayLabel = (day: string, today = dayStamp(0)): string => {
-  if (day === today) return 'Today';
-  if (day === dayStamp(1)) return 'Yesterday';
-  return dateText(DAY_FORMAT, new Date(`${day}T12:00:00Z`));
-};
-
-/** `YYYY-MM-DD` in the phone's own zone, which is what the day routes take. */
-export const dayOf = (when: Date): string => {
-  const month = `${when.getMonth() + 1}`.padStart(2, '0');
-  const day = `${when.getDate()}`.padStart(2, '0');
-  return `${when.getFullYear()}-${month}-${day}`;
-};
-
-/** Rows under a heading per day, in the order they came; `at` is each row's ISO time. */
-export function byDay<T>(rows: T[], at: (row: T) => string): { title: string; data: T[] }[] {
-  const days = new Map<string, T[]>();
-  for (const row of rows) {
-    const day = dayOf(new Date(at(row)));
-    const bucket = days.get(day);
-    if (bucket) bucket.push(row);
-    else days.set(day, [row]);
-  }
-  return [...days].map(([day, data]) => ({ title: dayLabel(day), data }));
-}
-
-// Calendar arithmetic, not milliseconds: a day with a clock change is 23 or 25 hours long.
-export const dayStamp = (back: number): string => {
-  const when = new Date();
-  when.setDate(when.getDate() - back);
-  return dayOf(when);
-};
-
-/** The last `count` days, today first, labelled against `today` so the caller decides when it ends. */
-export const dayChoices = (count: number, today = dayStamp(0)) =>
-  Array.from({ length: count }, (_, back) => {
-    const day = dayStamp(back);
-    return { value: day, label: dayLabel(day, today) };
-  });
 
 /** How long ago, in the one unit that is worth saying out loud. */
 export const since = (iso: string | null): string => {

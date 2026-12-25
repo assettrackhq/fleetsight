@@ -1,19 +1,23 @@
 // An MCP write against a unit whose lane an engine turn holds: on PGlite the write's transaction
 // holds the one connection to its end, so it waits for the lane before opening the transaction. The
 // pooled tests run on that one connection too: a query that settles shows no transaction is open.
+
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { IngestPosition } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 import type { ApiKey } from '../db/schema.js';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { calcState, unitGroup, unitGroupMember, vehicle, zone } = await import('../db/schema.js');
+const { alert, audit, calcState, telemetry, unitGroup, unitGroupMember, vehicle, zone } =
+  await import('../db/schema.js');
 const { keyCeiling } = await import('../access/apikey.js');
 const { ALL, heldKeys, identLane, REPLAY, serially, unitLane, waitingKeys } = await import(
   '../adapters/engine/index.js'
 );
 const { deps, install } = await import('../ports/index.js');
+const { ingestBatch } = await import('../domain/ingest/index.js');
 const { createFleetMcpServer } = await import('./server.js');
 
 const key: ApiKey = {
@@ -230,6 +234,82 @@ it('does not take the process lane on a pooled database, so another unit turn ru
       expect(row?.name).toBe('After');
     } finally {
       holder.release();
+    }
+  } finally {
+    install(saved);
+  }
+});
+
+it('creates an alert beside a held unit turn and another unit batch on a pooled database', async () => {
+  const saved = deps();
+  install({ ...saved, database: { ...saved.database, singleConnection: false } });
+  try {
+    await db.insert(vehicle).values([
+      { id: 'mc-alert-held', ident: 'mc-alert-held-ident', name: 'Held', protocol: 'jt808' },
+      { id: 'mc-alert-other', ident: 'mc-alert-other-ident', name: 'Other', protocol: 'jt808' },
+    ]);
+    const client = await connect();
+    const holder = holdingLane('mc-alert-held');
+    const position: IngestPosition = {
+      ident: 'mc-alert-other-ident',
+      timestamp: '2026-05-04T08:00:00.000Z',
+      receivedAt: '2026-05-04T08:00:00.000Z',
+      'position.latitude': 59.33,
+      'position.longitude': 18.06,
+      'position.speed': 50,
+      'position.direction': 0,
+      'position.altitude': 20,
+      params: { 'position.valid': true, 'jt808.status': 1 },
+    };
+    const write = client.callTool({
+      name: 'save_alert',
+      arguments: {
+        name: 'Independent alert',
+        level: 'critical',
+        trigger: { kind: 'event', types: ['fatigue'] },
+        actions: [{ kind: 'task', assignee: null, note: '' }],
+      },
+    });
+    const batch = ingestBatch({
+      gateway: 'mc-alert-create',
+      sentAt: '2026-05-04T08:00:01.000Z',
+      positions: [position],
+    });
+    const calls = Promise.all([write, batch]);
+    try {
+      const [answer, applied] = await within(
+        calls,
+        'creating an alert held back another unit batch',
+        1_200,
+      );
+      expect(answer.isError).toBeFalsy();
+      const created = answer.structuredContent as Record<string, unknown> | undefined;
+      expect(created).toMatchObject({
+        name: 'Independent alert',
+        level: 'critical',
+        trigger: { kind: 'event', types: ['fatigue'] },
+        createdByName: 'lane key (key)',
+      });
+      expect(applied).toEqual({ positions: 1, events: 0, media: 0, unknownIdents: [] });
+      const id = String(created?.id);
+      expect((await db.select().from(alert).where(eq(alert.id, id)))[0]).toMatchObject({
+        id,
+        name: 'Independent alert',
+        createdByName: 'lane key (key)',
+      });
+      expect(
+        await db.select().from(telemetry).where(eq(telemetry.ident, position.ident)),
+      ).toHaveLength(1);
+      expect(await db.select().from(audit).where(eq(audit.action, 'alerts.create'))).toHaveLength(
+        1,
+      );
+    } finally {
+      holder.release();
+      await within(
+        Promise.all([calls, holder.turn]),
+        'alert-create test cleanup deadlocked',
+        5_000,
+      );
     }
   } finally {
     install(saved);

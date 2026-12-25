@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import type { Zone } from '@/api/schema';
 import { zoneNames, zoneOutlines } from '@/domain/zones';
 import { useTheme } from '@/theme';
+import type { ZoneShapes } from './port';
 
 /** The deepest zoom a band is scaled to; MapLibre interpolates its width between 0 and this. */
 const MAX_ZOOM = 24;
@@ -13,8 +14,8 @@ const NAMES_ZOOM = 10;
 
 export function ZoneLayer({ zones }: { zones: Zone[] }) {
   const { c } = useTheme();
-  const outlines = useMemo(() => zoneOutlines(zones), [zones]);
-  const names = useMemo(() => zoneNames(zones), [zones]);
+  const outlines = useMemo<ZoneShapes>(() => zoneOutlines(zones), [zones]);
+  const names = useMemo<ZoneShapes>(() => zoneNames(zones), [zones]);
   const band = [
     'interpolate',
     ['exponential', 2],

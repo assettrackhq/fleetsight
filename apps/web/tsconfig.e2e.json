@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // These scenarios assert locator and row existence through Playwright rather than indexed types.
+    "noUncheckedIndexedAccess": false,
+    "types": ["node"]
+  },
+  "include": ["e2e", "playwright.config.ts"]
+}

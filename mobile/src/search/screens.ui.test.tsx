@@ -1,0 +1,257 @@
+// Real screen composition, rendered without loading Expo's native shells.
+
+import type { ComponentProps, ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
+import type { MediaItem, SavedReport, Unit } from '@/api/schema';
+import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
+import About from '../../app/(app)/(more)/more/about';
+import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
+import Help from '../../app/(app)/(more)/more/help';
+import EventScreen from '../../app/(app)/(queue)/event/[id]';
+import MediaScreen from '../../app/(app)/(videos)/media/[id]';
+import { Finding, SearchSections } from './Finding';
+import { searchIdle } from './reader';
+
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
+const probe = vi.hoisted(() => ({
+  rows: [] as { title?: string; onPress?: () => void }[],
+  buttons: [] as { label: string; onPress?: () => void }[],
+  open: vi.fn(),
+  replace: vi.fn(),
+  back: vi.fn(),
+  load: vi.fn(),
+  poll: vi.fn(),
+}));
+type Children = { children?: ReactNode };
+type ListRowProps = ComponentProps<typeof import('@/ui')['ListRow']>;
+type ButtonProps = ComponentProps<typeof import('@/ui')['Button']>;
+
+vi.mock('@/api/hooks', () => ({
+  useLoad: probe.load,
+  usePoll: probe.poll,
+  useSend: () => ({ send: vi.fn(), busy: false, error: null }),
+}));
+vi.mock('@/api/session', () => ({
+  useSession: () => ({
+    base: 'https://fleet.example.com',
+    lost: vi.fn(),
+    measurement: 'metric',
+  }),
+}));
+vi.mock('@/api/access', () => ({
+  useAccess: () => ({ can: () => true, error: null, answer: null, loading: false }),
+}));
+vi.mock('expo-constants', () => ({
+  default: {
+    nativeAppVersion: '2.4.1',
+    nativeBuildVersion: '19',
+    expoConfig: {
+      version: '2.4.0',
+      runtimeVersion: { policy: 'appVersion' },
+      ios: { buildNumber: '18' },
+      extra: { legalNotice: 'Routly Mobile\nApache License 2.0\nAssetTrack HQ attribution' },
+    },
+  },
+}));
+vi.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({ id: 'secret-record-id' }),
+  useCanGoBack: () => false,
+  router: { back: probe.back, replace: probe.replace },
+}));
+vi.mock('react-native', () => ({
+  View: 'div',
+  Text: 'span',
+  ScrollView: 'div',
+  Pressable: 'button',
+  TextInput: 'input',
+  ActivityIndicator: 'progress',
+  Platform: { OS: 'ios', select: ({ ios }: { ios: unknown }) => ios },
+  StyleSheet: { hairlineWidth: 0.5 },
+  useColorScheme: () => 'light',
+  Linking: { openURL: probe.open },
+}));
+vi.mock('expo-haptics', () => ({
+  selectionAsync: vi.fn(),
+  impactAsync: vi.fn(),
+  notificationAsync: vi.fn(),
+  ImpactFeedbackStyle: { Light: 'light' },
+  NotificationFeedbackType: { Success: 'success', Error: 'error' },
+}));
+vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null }));
+vi.mock('@/media', () => ({
+  Clip: () => null,
+  LiveView: () => null,
+  usePullClip: () => ({ pull: vi.fn(), asked: false, error: null }),
+  useShareLink: () => ({ share: vi.fn(), error: null }),
+}));
+vi.mock('@/flows/access', () => ({ RequireAction: ({ children }: Children) => children }));
+vi.mock('@/flows/go', () => ({ go: () => vi.fn() }));
+vi.mock('@/flows/review', () => ({
+  useReview: () => ({ choose: vi.fn(), busy: false, error: null }),
+}));
+vi.mock('@/flows/speed', () => ({
+  useSpeedAround: () => ({ values: [], mark: null, error: null }),
+}));
+vi.mock('@/ui', () => ({
+  Page: ({ children }: Children) => <main>{children}</main>,
+  Group: ({ title, note, children }: Children & { title?: string; note?: string }) => (
+    <section>
+      {title}
+      {children}
+      {note}
+    </section>
+  ),
+  Inset: ({ children }: Children) => <div>{children}</div>,
+  Refusal: ({ children }: Children) => <div>{children}</div>,
+  Busy: ({ label }: { label: string }) => <span>{label}</span>,
+  Empty: ({ children }: Children) => <div>{children}</div>,
+  ListRow: (props: ListRowProps) => {
+    probe.rows.push(props);
+    return (
+      <div>
+        {props.title}
+        {props.subtitle}
+        {props.value}
+      </div>
+    );
+  },
+  Button: (props: ButtonProps) => {
+    probe.buttons.push(props);
+    return <button type="button">{props.label}</button>;
+  },
+  Txt: ({ children }: Children) => <span>{children}</span>,
+  Segments: () => null,
+  Field: () => null,
+  Thread: () => null,
+  TownsCredit: () => null,
+  Icon: () => null,
+  Tap: ({ children }: Children) => <span>{children}</span>,
+  Row: ({ children }: Children) => <div>{children}</div>,
+  Pill: () => null,
+  Card: ({ children }: Children) => <div>{children}</div>,
+  Frame: ({ children }: Children) => <div>{children}</div>,
+  Bars: () => null,
+  ask: vi.fn(),
+}));
+
+const reading = (data: unknown = null) => ({
+  data,
+  error: null,
+  cause: null,
+  loading: false,
+  pending: false,
+  reload: vi.fn(),
+});
+
+beforeEach(() => {
+  probe.rows.length = 0;
+  probe.buttons.length = 0;
+  vi.clearAllMocks();
+  probe.load.mockReturnValue(reading());
+  probe.poll.mockReturnValue(reading());
+});
+
+describe('grouped results', () => {
+  it('renders retained rows, independent retry and paging, and noninteractive Saved Reports', () => {
+    const state = searchIdle();
+    state.units = {
+      ...state.units,
+      answered: true,
+      rows: [{ id: 'u1', name: 'North van', plate: 'N-1', ident: 'nv1' } as Unit],
+    };
+    state.events = { ...state.events, answered: true, error: 'The install could not be reached.' };
+    state.media = {
+      ...state.media,
+      answered: true,
+      more: true,
+      rows: [{ id: 'm1', title: 'Depot clip', startedAt: '2026-01-01T00:00:00Z' } as MediaItem],
+    };
+    state.reports = {
+      ...state.reports,
+      answered: true,
+      rows: [{ id: 'r1', name: 'Fuel report', lastRunAt: null } as SavedReport],
+    };
+    const retry = vi.fn();
+    const more = vi.fn();
+    const markup = renderToStaticMarkup(
+      <SearchSections
+        groups={['units', 'events', 'media', 'reports']}
+        state={state}
+        retry={retry}
+        more={more}
+      />,
+    );
+    expect(markup).toContain('North van');
+    expect(markup).toContain('Depot clip');
+    expect(markup).toContain('Fuel report');
+    expect(markup).toContain('Retry Events search');
+    expect(markup).toContain('Load more Media');
+    expect(markup).toContain('up to 50 results');
+    probe.rows.find(({ title }) => title === 'Retry Events search')?.onPress?.();
+    probe.rows.find(({ title }) => title === 'Load more Media')?.onPress?.();
+    expect(retry).toHaveBeenCalledWith('events');
+    expect(more).toHaveBeenCalledWith('media');
+    expect(probe.rows.find(({ title }) => title === 'Fuel report')?.onPress).toBeUndefined();
+  });
+
+  it('renders the real empty Search screen without a driver suggestion', () => {
+    expect(renderToStaticMarkup(<Finding />)).toContain('fleet records your role can read');
+  });
+});
+
+describe('public Help and About screens', () => {
+  it('shows public support data and actual native versions, and opens public documentation', () => {
+    probe.load.mockReturnValue(
+      reading({
+        name: 'Example fleet',
+        supportEmail: 'support@example.com',
+        supportUrl: 'https://example.com/help',
+        privacyUrl: 'https://example.com/privacy',
+        termsUrl: 'https://example.com/terms',
+      }),
+    );
+    const help = renderToStaticMarkup(<Help />);
+    expect(help).toContain('Example fleet');
+    expect(help).toContain('support@example.com');
+    expect(help).toContain('2.4.1');
+    expect(help).toContain('19');
+    expect(help).toContain('appVersion');
+    expect(help).toContain('https://fleet.example.com');
+    probe.rows.find(({ title }) => title === 'Documentation')?.onPress?.();
+    expect(probe.open).toHaveBeenCalledWith(
+      'https://github.com/assettrackhq/routly/blob/main/README.md',
+    );
+    const about = renderToStaticMarkup(<About />);
+    expect(about).toContain('Apache License 2.0');
+    expect(about).toContain('AssetTrack HQ attribution');
+    expect(about).toContain('2.4.1');
+    expect(about).toContain('19');
+  });
+});
+
+describe('terminal record links', () => {
+  it.each([
+    [UnitScreen, 403, 'Your role does not allow this record.', '/'],
+    [EventScreen, 404, 'This record is no longer available.', '/events'],
+    [MediaScreen, 410, 'This media has expired and is no longer available.', '/videos'],
+    [DriverScreen, 403, 'Your role does not allow this record.', '/more'],
+  ])('keeps a safe message and working Back for %s', (Screen, status, message, fallback) => {
+    const failure = {
+      ...reading(),
+      error: `Secret name ${status} at /var/lib/routly/private`,
+      cause: new ApiError(status, `Secret name ${status} at /var/lib/routly/private`),
+    };
+    probe.load.mockReturnValue(failure);
+    probe.poll.mockReturnValue(failure);
+    const markup = renderToStaticMarkup(<Screen />);
+    expect(markup).toContain(message);
+    expect(markup).toContain('Back');
+    expect(markup).not.toContain('Secret name');
+    expect(markup).not.toContain('secret-record-id');
+    probe.buttons.find(({ label }) => label === 'Back')?.onPress?.();
+    expect(probe.replace).toHaveBeenCalledWith({ pathname: fallback });
+  });
+});

@@ -29,6 +29,7 @@ const person = (id: string, role: User['role']): User => ({
   signInVersion: 1,
   appearance: null,
   measurement: null,
+  timezone: null,
   notifying: null,
   createdAt: new Date(0),
   lastSeenAt: null,

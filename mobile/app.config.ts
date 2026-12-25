@@ -1,4 +1,5 @@
 // Everything an installer changes to rebrand or point the app at their own install.
+import { readFileSync } from 'node:fs';
 import type { ExpoConfig } from 'expo/config';
 
 const name = process.env.EXPO_PUBLIC_APP_NAME ?? 'Routly';
@@ -46,6 +47,8 @@ const config: ExpoConfig = {
   experiments: {
     typedRoutes: true,
   },
+  // The actual checked-in NOTICE reaches the packaged About screen, not a second legal text.
+  extra: { legalNotice: readFileSync(new URL('NOTICE', import.meta.url), 'utf8') },
 };
 
 export default config;

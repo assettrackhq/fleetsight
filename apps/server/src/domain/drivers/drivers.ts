@@ -24,9 +24,18 @@ import {
 } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { type DriverRow, driver, driverAssignment, driverIdent, vehicle } from '../../db/schema.js';
+import {
+  type DriverRow,
+  driver,
+  driverAssignment,
+  driverGroup,
+  driverGroupMember,
+  driverIdent,
+  vehicle,
+} from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { sourceRank } from './assignments.js';
+import { groupsOfDrivers } from './groups.js';
 import { identOut } from './idents.js';
 import { dayField, type Refusal, refused } from './input.js';
 
@@ -83,10 +92,11 @@ async function currentOf(ids: string[]): Promise<Map<string, DriverListRow['curr
   return found;
 }
 
-/** A page of drivers by name, narrowed by text and status. */
+/** A page of drivers by name, narrowed by text, status and one group's current live members. */
 export async function listDrivers(query: {
   q?: string;
   status?: string;
+  groupId?: string;
   offset: number;
   limit: number;
 }): Promise<Omit<DriverList, 'page' | 'pageSize'> | Refusal> {
@@ -95,6 +105,25 @@ export async function listDrivers(query: {
     if (!(DRIVER_STATUS as readonly string[]).includes(query.status))
       return { error: `status is one of ${DRIVER_STATUS.join(', ')}` };
     where.push(eq(driver.status, query.status as Driver['status']));
+  }
+  if (query.groupId) {
+    const exists = (
+      await db
+        .select({ id: driverGroup.id })
+        .from(driverGroup)
+        .where(eq(driverGroup.id, query.groupId))
+    )[0];
+    if (!exists) return { error: 'no such driver group' };
+    where.push(eq(driver.status, 'active'), isNull(driver.erasedAt));
+    where.push(
+      inArray(
+        driver.id,
+        db
+          .select({ id: driverGroupMember.driverId })
+          .from(driverGroupMember)
+          .where(eq(driverGroupMember.groupId, query.groupId)),
+      ),
+    );
   }
   const q = query.q?.trim();
   if (q) {
@@ -112,9 +141,16 @@ export async function listDrivers(query: {
       .limit(query.limit),
     db.select({ n: count() }).from(driver).where(filter),
   ]);
-  const current = await currentOf(rows.map((row) => row.id));
+  const [current, groups] = await Promise.all([
+    currentOf(rows.map((row) => row.id)),
+    groupsOfDrivers(rows.map((row) => row.id)),
+  ]);
   return {
-    drivers: rows.map((row) => ({ driver: driverOut(row), current: current.get(row.id) ?? null })),
+    drivers: rows.map((row) => ({
+      driver: driverOut(row),
+      current: current.get(row.id) ?? null,
+      groups: groups.get(row.id) ?? [],
+    })),
     total: total[0]?.n ?? 0,
   };
 }
@@ -146,6 +182,7 @@ export async function getDriver(id: string): Promise<DriverDetail | undefined> {
   return {
     driver: driverOut(row),
     current: (await currentOf([id])).get(id) ?? null,
+    groups: (await groupsOfDrivers([id])).get(id) ?? [],
     idents: idents.map(identOut),
   };
 }

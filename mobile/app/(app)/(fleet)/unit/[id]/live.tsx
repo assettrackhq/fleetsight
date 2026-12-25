@@ -1,7 +1,7 @@
 // A camera full screen: pick the channel, the quality, record what it shows, or keep the half
 // minute that has just gone by, which the SD card still holds.
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePoll } from '@/api/hooks';
@@ -9,13 +9,32 @@ import type { Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
 import { LiveView, PULL_LANDS, usePullClip, useRecord } from '@/media';
+import { useBack } from '@/navigation/back';
+import { channelParam } from '@/navigation/params';
 import { FIXED, GUTTER, RADIUS, SPACE } from '@/theme';
 import { Busy, Button, Glass, Icon, Refusal, Row, Segments, Tap, Txt } from '@/ui';
 
 function Watching({ unit }: { unit: Unit }) {
   const inset = useSafeAreaInsets();
   const channels = usableChannels(unit);
-  const [channel, setChannel] = useState(channels[0]?.n ?? 1);
+  const { channel: linked } = useLocalSearchParams<{ id: string; channel?: string | string[] }>();
+  const requestedText = channelParam(
+    linked,
+    channels.map((item) => item.n),
+  );
+  const requested = requestedText === null ? null : Number(requestedText);
+  const initial =
+    requested !== null && channels.some((item) => item.n === requested)
+      ? requested
+      : (channels[0]?.n ?? 1);
+  const [channel, setChannel] = useState(initial);
+  useEffect(() => {
+    // Keep a shared link and the visible camera selection on the same channel.
+    if (requested !== null && channels.some((item) => item.n === requested)) setChannel(requested);
+    else if (linked !== undefined && linked !== String(channel)) {
+      router.setParams({ channel: String(channel) });
+    }
+  }, [channel, channels, linked, requested]);
   const [hd, setHd] = useState(false);
   const record = useRecord(unit.id, channel);
   const keep = usePullClip();
@@ -59,7 +78,10 @@ function Watching({ unit }: { unit: Unit }) {
           <Segments
             choices={channels.map((c) => ({ value: String(c.n), label: c.name }))}
             chosen={String(channel)}
-            onChoose={(n) => setChannel(Number(n))}
+            onChoose={(n) => {
+              setChannel(Number(n));
+              router.setParams({ channel: n });
+            }}
             label="Channel"
           />
         ) : null}
@@ -100,7 +122,7 @@ export default function Live() {
   return (
     <View style={{ flex: 1, backgroundColor: FIXED.ground }}>
       {unit ? (
-        <Watching unit={unit} />
+        <Watching key={unit.id} unit={unit} />
       ) : loading ? (
         <Busy label="Asking the install for this unit…" />
       ) : (
@@ -122,7 +144,7 @@ export default function Live() {
             </Txt>
           </Glass>
           <Glass radius={RADIUS.pill}>
-            <Tap onPress={() => router.back()} label="Close">
+            <Tap onPress={useBack('/')} label="Close">
               <Icon name="xmark" size={18} colour={FIXED.ink} />
             </Tap>
           </Glass>
