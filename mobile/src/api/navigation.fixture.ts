@@ -151,7 +151,6 @@ export const navigationReads: readonly FixtureRead[] = [
 ];
 
 export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
-  let authenticated = false;
   return fixtureTransport((url, init): FixtureResponse | null => {
     if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-in') {
       try {
@@ -164,7 +163,6 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
           'password' in value &&
           value.password === 'fixture-password'
         ) {
-          authenticated = true;
           return { status: 200, answer: PERSON, headers: { 'Set-Cookie': COOKIE } };
         }
       } catch {
@@ -185,7 +183,9 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
     for (const fixture of navigationReads) {
       if (fixture.path === '/v1/auth/me' && read(url, fixture)) {
         const cookie = init?.headers ? new Headers(init.headers).get('Cookie') : null;
-        return authenticated && cookie === 'fs_session=fixture-session'
+        // The process has no session flag after a native restart; SecureStore supplies this
+        // fixture's persisted cookie, just as it would for an ordinary install's session.
+        return cookie === 'fs_session=fixture-session'
           ? { status: 200, answer: PERSON }
           : { status: 401, answer: { error: 'Not signed in' } };
       }

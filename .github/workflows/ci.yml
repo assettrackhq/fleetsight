@@ -290,6 +290,7 @@ jobs:
       - if: steps.scope.outputs.mobile == 'true'
         run: npm run type-check
       - if: steps.scope.outputs.mobile == 'true'
+        working-directory: .
         run: pnpm --filter @routly/contract mobile-navigation
       - if: steps.scope.outputs.mobile == 'true'
         run: node --test ci/evidence.test.mjs

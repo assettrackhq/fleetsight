@@ -267,6 +267,8 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.match(job.env.NODE_VERSION, /^\d+\.\d+\.\d+$/);
   assert.match(job.env.NPM_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(job.defaults.run['working-directory'], 'mobile');
+  const fixtures = job.steps.find((step) => step.run?.includes('mobile-navigation'));
+  assert.equal(fixtures['working-directory'], '.');
 });
 
 test('hosted navigation restores its persisted session before opening the tabs', () => {

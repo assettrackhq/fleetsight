@@ -13,9 +13,8 @@ appId: app.routly.mobile
       id: Install address
     timeout: 180000
 - takeScreenshot: 00-sign-in
-- tapOn:
-    id: Install address
-- inputText: http://routly-fixture.invalid
+# The app recovers its install address from the build's configured initial session.
+# Only the credentials need typing; inputText would append to this already-populated field.
 - assertVisible:
     id: Install address
     text: http://routly-fixture.invalid

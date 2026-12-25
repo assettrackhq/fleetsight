@@ -99,6 +99,27 @@ describe('the transport refusal and provenance rules', () => {
     expect(JSON.stringify(fixture.requests)).not.toMatch(/fs_session|fixture-session/);
   });
 
+  test('the persisted fixture cookie authenticates a new process', async () => {
+    const previous = createFixtureTransport();
+    const signIn = await previous.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+    });
+    expect(signIn.status).toBe(200);
+    const next = createFixtureTransport();
+    expect((await next.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`)).status).toBe(401);
+    expect(
+      (await next.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`, { headers: { Cookie: 'wrong' } })).status,
+    ).toBe(401);
+    expect(
+      (
+        await next.fetch(`${FIXTURE_ORIGIN}/v1/auth/me`, {
+          headers: { Cookie: 'fs_session=fixture-session' },
+        })
+      ).status,
+    ).toBe(200);
+  });
+
   test('wrong origin, unexpected query, missing path and write are distinct visible refusals', async () => {
     const fixture = createFixtureTransport();
     expect((await fixture.fetch('https://example.test/v1/vehicles')).status).toBe(503);
