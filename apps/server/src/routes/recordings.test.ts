@@ -140,3 +140,21 @@ it('files a recording of a card played back at when it was filmed, and keeps it 
   expect(row?.startedAt.toISOString()).toBe(filmed);
   expect(row?.recordingId).toBe(rec.id);
 });
+
+it('keeps two clips of one channel that began in the same second', async () => {
+  const at = T0 + 10_800_000;
+  const keys = ['10:00:00.1Z', '10:00:00.25Z'].map((s) => `live:${IDENT}:1:2026-05-04T${s}`);
+  for (const [i, key] of keys.entries()) {
+    const res = await ingestNow({
+      gateway: 't',
+      sentAt: new Date().toISOString(),
+      media: [{ ...clip(1, at), key, storageKey: `${IDENT}/2026-05-04/second-${i}.mp4` }],
+    });
+    expect(res.status).toBe(202);
+  }
+  const rows = await db
+    .select({ key: media.key })
+    .from(media)
+    .where(eq(media.startedAt, new Date(at)));
+  expect(rows.map((r) => r.key).sort()).toEqual(keys.map((k) => `${k}:1`).sort());
+});

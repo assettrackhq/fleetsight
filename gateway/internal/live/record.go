@@ -255,7 +255,7 @@ func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) (*recor
 		return nil, errors.New("the recordings before this one are still being written")
 	}
 	started := time.Now().UTC()
-	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
+	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405.000000000Z")))
 	log := w.log.With(slog.String("camera", ident), slog.Int("channel", channel), slog.String("sink", "recording"))
 	rec := &recorder{sink: newSink(log), path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm, finished: make(chan struct{})}
 	w.rec = rec

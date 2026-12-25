@@ -161,7 +161,7 @@ function mediaRow(
 ): MediaRow {
   // A recording of a card played back is filed at the footage's moment, not at when it was kept.
   const startedAt = ms(m.filmedAt ?? m.startedAt);
-  // A recorded live tile. The gateway keys it by camera and start second, so two channels
+  // A recorded live tile. The gateway keys it by camera and start time, so two channels
   // recorded together would collide; the channel makes each its own clip.
   const live = m.kind === 'live_record';
   const recordingId = rec?.id ?? pullRecording;
