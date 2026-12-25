@@ -25,6 +25,7 @@ import { failed, log } from '../../infra/log.js';
 import { jobs } from '../../ports/index.js';
 import { ingestBatch, type Owed, settleOwed } from './ingest.js';
 import { DeletedOrganization, liveOrganizations, splitByOrg, unitsOf } from './owners.js';
+import { cancelWakeAfter, wakeAt } from './retryWake.js';
 
 export { DeletedOrganization } from './owners.js';
 
@@ -34,7 +35,6 @@ export const INTAKE = 'intake';
 /// also learns of a batch that arrived while it read.
 let announceArrival = () => {};
 let arrival = nextArrival();
-let retryWake: RetryWake | undefined;
 
 function nextArrival(): Promise<void> {
   return new Promise((resolve) => {
@@ -43,42 +43,6 @@ function nextArrival(): Promise<void> {
       resolve();
     };
   });
-}
-
-type RetryWake = {
-  at: number;
-  timer: NodeJS.Timeout;
-  signal?: AbortSignal;
-  abort: () => void;
-};
-
-function cancelWake(wake: RetryWake): void {
-  if (retryWake !== wake) return;
-  clearTimeout(wake.timer);
-  wake.signal?.removeEventListener('abort', wake.abort);
-  retryWake = undefined;
-}
-
-/// A retry is a process-wide job wake, not a reason to keep an otherwise idle job running. In
-/// particular, its wall-clock timer must not hold open a job whose caller has stopped its clock.
-function wakeAt(due: number, signal?: AbortSignal): void {
-  if (retryWake && retryWake.at <= due) return;
-  if (retryWake) cancelWake(retryWake);
-  let wake: RetryWake;
-  const timer = setTimeout(
-    () => {
-      cancelWake(wake);
-      jobs()
-        .run(INTAKE)
-        .catch((err: unknown) => failed('intake not run', err));
-    },
-    Math.max(0, due - Date.now()),
-  );
-  timer.unref();
-  wake = { at: due, timer, signal, abort: () => cancelWake(wake) };
-  retryWake = wake;
-  signal?.addEventListener('abort', wake.abort, { once: true });
-  if (signal?.aborted) cancelWake(wake);
 }
 
 /**
@@ -293,7 +257,7 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
       /// Only work already under way belongs to this run. A due retry must wake the shared job
       /// rather than hold its promise open while no batch is running.
       if (!running.length) {
-        wakeAt(due as number, signal);
+        wakeAt(due as number, signal, () => jobs().run(INTAKE));
         break;
       }
       const wakes = running.map((run) => run.done);
@@ -331,7 +295,7 @@ export async function drainQueue(signal?: AbortSignal): Promise<number> {
     await Promise.allSettled([...active.values()].map((run) => run.done));
     throw error;
   } finally {
-    if (signal?.aborted && retryWake) cancelWake(retryWake);
+    cancelWakeAfter(signal);
   }
 }
 
