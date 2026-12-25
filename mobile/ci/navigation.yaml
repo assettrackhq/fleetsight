@@ -28,11 +28,12 @@ appId: app.routly.mobile
 - tapOn:
     id: Password
 - inputText: e2e smoke password
-- pressKey: Enter
 - assertVisible:
     id: Sign in
     enabled: true
+# Password's Go action submits and replaces this form. The new screen must follow next.
 - takeScreenshot: 01-filled-sign-in
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: Fleet
