@@ -18,7 +18,7 @@ const SCREENS = {
 };
 
 // What only shows after a click: a picture of the screen as it opens says nothing about these.
-const STATES: Record<string, { path: string; open: (page: Page) => Promise<void> }> = {
+const STATES: Record<string, { path: string; open?: (page: Page) => Promise<void> }> = {
   'sensor-template-group': {
     path: '/settings/templates/sensors/eh26',
     open: async (page) => {
