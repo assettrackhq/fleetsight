@@ -7,6 +7,7 @@ import { installZone } from '../settings/index.js';
 import { nextSlot, slotsBetween } from './calendar.js';
 import { insertCurrentBoundary } from './config.js';
 import { attemptTimeOccurrence } from './deliver.js';
+import { RECIPIENTS_CHANGED_RESULT } from './forget.js';
 import { writeOccurrenceAudit } from './trace.js';
 
 /** An expired SMTP result is unknowable, so a restart never turns its claim into another automatic letter. */
@@ -72,6 +73,31 @@ async function restoreMissedWalls(now: Date) {
           result: row.result,
         });
       continue;
+    }
+    const changed = await db
+      .select({
+        wall: timeOccurrence.wall,
+        at: timeOccurrence.scheduledAt,
+        zone: timeOccurrence.zone,
+      })
+      .from(timeOccurrence)
+      .where(
+        and(
+          eq(timeOccurrence.alertId, alert.id),
+          eq(timeOccurrence.status, 'cancelled'),
+          eq(timeOccurrence.result, RECIPIENTS_CHANGED_RESULT),
+        ),
+      );
+    for (const row of changed) {
+      const localNow = new Date(wallAt(now.getTime(), row.zone)).toISOString().slice(0, 16);
+      if (row.at ? row.at > now : row.wall > localNow) continue;
+      await insertCurrentBoundary(
+        alert,
+        { wall: row.wall, instants: row.at ? [row.at.getTime()] : [] },
+        'missed',
+        now,
+        true,
+      );
     }
     const [last] = await db
       .select({ wall: timeOccurrence.wall, at: timeOccurrence.scheduledAt })

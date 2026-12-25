@@ -2,6 +2,10 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { type Db, db, type Tx } from '../../db/client.js';
 import { timeAlert, timeOccurrence } from '../../db/schema.js';
 
+/** Maintenance recognises only this cancellation as safe to rebuild after the recipients change. */
+export const RECIPIENTS_CHANGED_RESULT =
+  'The recipients changed before this boundary; no mail was sent.';
+
 /** Removing a person changes only future slots; saved occurrences keep their immutable letter. */
 export async function forgetTimeAlertPerson(
   userId: string,
@@ -24,7 +28,7 @@ export async function forgetTimeAlertPerson(
     .update(timeOccurrence)
     .set({
       status: 'cancelled',
-      result: 'The recipients changed before this boundary; no mail was sent.',
+      result: RECIPIENTS_CHANGED_RESULT,
       updatedAt: new Date(),
     })
     .where(
