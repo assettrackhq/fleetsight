@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useAccess } from '@/api/access';
 import { useLoad, useSend } from '@/api/hooks';
 import type { MediaItem, MediaRow } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
@@ -47,6 +48,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
   const drop = useSend('delete', '/v1/media/{id}');
   const link = useShareLink();
   const access = useAccess();
+  const { readerTimezone } = useSession();
   const title = mediaTitle(item);
   const back = useBack('/videos');
 
@@ -109,7 +111,11 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
         </Inset>
       ) : null}
       <Group>
-        <ListRow title="Recorded" value={dateTime(item.startedAt)} chevron={false} />
+        <ListRow
+          title="Recorded"
+          value={dateTime(item.startedAt, readerTimezone ?? undefined)}
+          chevron={false}
+        />
         {shareable.length > 0 && access.can('media.share') ? (
           <ListRow
             title="Share a link"

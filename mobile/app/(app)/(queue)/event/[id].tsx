@@ -58,6 +58,8 @@ function Footage({ clips }: { clips: MediaRow[] }) {
 
 function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
   const { values, mark, error } = useSpeedAround(vehicleId, at);
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   if (!vehicleId || (values.length === 0 && !error)) return null;
   const span = around(at, LIMITS.chartPadS);
   return (
@@ -72,8 +74,8 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
           <Bars
             values={values}
             mark={mark}
-            label={`Speed from ${time(span.from)} to ${time(span.to)}`}
-            ends={[time(span.from), time(span.to)]}
+            label={`Speed from ${time(span.from, zone)} to ${time(span.to, zone)}`}
+            ends={[time(span.from, zone), time(span.to, zone)]}
           />
         )}
       </Card>
@@ -82,7 +84,8 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
 }
 
 function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: () => void }) {
-  const { measurement: units } = useSession();
+  const { measurement: units, readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const { event } = card;
   const clips = card.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
   const seat =
@@ -139,7 +142,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
         <ListRow
           title={card.vehicleName ?? 'Unclaimed camera'}
           subtitle={card.vehiclePlate ?? undefined}
-          value={dateTime(event.occurredAt)}
+          value={dateTime(event.occurredAt, zone)}
           chevron={false}
         />
         {event.position.speed === null ? null : (
@@ -180,6 +183,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
       </Group>
       <Refusal inset>{moved.error ?? link.error ?? pull.error}</Refusal>
       <Thread
+        zone={zone}
         entries={card.thread}
         draft={draft}
         onDraft={setDraft}

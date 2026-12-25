@@ -55,6 +55,72 @@ describe('call', () => {
     });
   });
 
+  it('keeps the captured phone zone stable across sign-in and every later request', async () => {
+    fetched.mockImplementation(async () => Response.json({ token: 'one' }));
+    const signIn = call(BASE, 'post', '/v1/auth/sign-in', {
+      body: { email: 'driver@example.test', password: 'secret' },
+    });
+    await expect(signIn).resolves.toEqual({ token: 'one' });
+    holdCookie('fs_session=one');
+    await call(BASE, 'get', '/v1/events');
+    for (const [, init] of fetched.mock.calls) {
+      expect(init?.headers).toHaveProperty(TIME_ZONE_HEADER, 'Europe/Berlin');
+    }
+    expect(fetched.mock.calls.every(([url]) => !String(url).includes('Europe/Berlin'))).toBe(true);
+  });
+
+  it('omits the optional header when the phone-zone capability is unavailable', async () => {
+    vi.resetModules();
+    const original = Intl.DateTimeFormat;
+    const withoutZone = class extends original {
+      constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+        if (!options?.timeZone) throw new RangeError('resolvedOptions is unavailable');
+        super(locales, options);
+      }
+    };
+    vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: withoutZone });
+    fetched.mockResolvedValue(Response.json({ events: [] }));
+
+    try {
+      const { call: callWithoutZone } = await import('./client');
+      await callWithoutZone(BASE, 'get', '/v1/events');
+      expect(new Headers(fetched.mock.calls[0]?.[1]?.headers).has(TIME_ZONE_HEADER)).toBe(false);
+    } finally {
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: original });
+      vi.resetModules();
+    }
+  });
+
+  it('omits an invalid captured device zone from sign-in and later calls', async () => {
+    const original = Intl.DateTimeFormat;
+    for (const zone of ['Not/AZone', '+02:00']) {
+      vi.resetModules();
+      const invalidZone = class extends original {
+        override resolvedOptions(): Intl.ResolvedDateTimeFormatOptions {
+          return { ...super.resolvedOptions(), timeZone: zone };
+        }
+      };
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: invalidZone });
+      fetched.mockImplementation(async () => Response.json({ user: null }));
+
+      try {
+        const { call: callWithoutZone } = await import('./client');
+        await callWithoutZone(BASE, 'post', '/v1/auth/sign-in', {
+          body: { email: 'driver@example.test', password: 'secret' },
+        });
+        await callWithoutZone(BASE, 'get', '/v1/auth/me');
+        expect(fetched).toHaveBeenCalledTimes(2);
+        for (const [, init] of fetched.mock.calls) {
+          expect(new Headers(init?.headers).has(TIME_ZONE_HEADER)).toBe(false);
+        }
+      } finally {
+        vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: original });
+        vi.resetModules();
+        fetched.mockReset();
+      }
+    }
+  });
+
   it('answers undefined for 204', async () => {
     fetched.mockResolvedValue(new Response(null, { status: 204 }));
     await expect(call(BASE, 'get', '/v1/auth/me')).resolves.toBeUndefined();

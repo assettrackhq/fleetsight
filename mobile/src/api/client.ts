@@ -57,8 +57,22 @@ export const cancelRequests = (): void => {
 };
 
 // Read once when the app starts, as the console does: a phone that changes zone keeps one zone for
-// every request of a session, rather than asking for half a screen's days in each.
-const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+// every request of a session, rather than asking for half a screen's days in each. A missing or
+// incomplete Intl is the same as a missing header: the server answers in UTC instead of locking out
+// the viewer.
+const phoneZone = (): string | null => {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (typeof zone !== 'string' || !/^[a-z]/i.test(zone)) return null;
+    // A runtime's successful construction and reporting can still include an unsupported zone.
+    // Keep that malformed value out of headers rather than making an anonymous viewer writable.
+    new Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return zone;
+  } catch {
+    return null;
+  }
+};
+const DEVICE_ZONE = phoneZone();
 
 const bare = (base: string): string => base.replace(/\/+$/, '');
 const stopped = (): ApiError => new ApiError(0, 'The request was cancelled.', true);
@@ -102,7 +116,7 @@ async function request<T, P extends Route, M extends Verb<P>>(
   lifetime.signal.addEventListener('abort', relay);
   if (options.signal?.aborted || lifetime.signal.aborted) give.abort();
   const cookie = options.cookie === undefined ? held : options.cookie;
-  const headers: Record<string, string> = { [TIME_ZONE_HEADER]: DEVICE_ZONE };
+  const headers: Record<string, string> = DEVICE_ZONE ? { [TIME_ZONE_HEADER]: DEVICE_ZONE } : {};
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   let consuming = false;
