@@ -45,12 +45,26 @@ export const driverDirty = (draft: DriverDraft, base?: Driver): boolean => {
 export const driverError = (draft: DriverDraft): string | null =>
   draft.name.trim() ? null : "Enter the driver's name.";
 
-export const refreshedDriver = (
-  base: Driver,
-  draft: DriverDraft,
-  next: Driver,
-): { base: Driver; draft: DriverDraft } =>
-  driverDirty(draft, base) ? { base, draft } : { base: next, draft: driverDraft(next) };
+export type DriverPersonState = { base: Driver; draft: DriverDraft };
+const sameDriver = (base: Driver, next: Driver) =>
+  (Object.keys(base) as (keyof Driver)[]).every((key) => base[key] === next[key]);
+
+export type DriverPersonEvent =
+  | { kind: 'edit'; draft: DriverDraft }
+  | { kind: 'adopt'; driver: Driver }
+  | { kind: 'refresh'; driver: Driver };
+
+export function driverPersonReducer(
+  held: DriverPersonState,
+  event: DriverPersonEvent,
+): DriverPersonState {
+  if (event.kind === 'edit') return { ...held, draft: event.draft };
+  if (event.kind === 'adopt') return { base: event.driver, draft: driverDraft(event.driver) };
+  // A refresh never overwrites a person's edits. Unchanged poll data retains its state identity.
+  if (held.base === event.driver || sameDriver(held.base, event.driver)) return held;
+  if (driverDirty(held.draft, held.base)) return held;
+  return { base: event.driver, draft: driverDraft(event.driver) };
+}
 
 export const driverPatch = (draft: DriverDraft, base: Driver): DriverPatch | null => {
   const settled = settledDriver(draft);

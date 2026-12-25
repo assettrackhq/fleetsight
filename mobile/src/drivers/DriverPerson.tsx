@@ -1,13 +1,13 @@
 // The person section of a driver: read-only without drivers.write, otherwise fields sent as only
 // the changes, plus the one-way change to having left.
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { useSend } from '@/api/hooks';
 import type { Driver, DriverPatch } from '@/api/schema';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { Button, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
-import { driverDirty, driverDraft, driverError, driverPatch } from './drafts';
+import { driverDirty, driverDraft, driverError, driverPatch, driverPersonReducer } from './drafts';
 import { STATUS_LABELS } from './labels';
 
 export function DriverPerson({
@@ -20,18 +20,16 @@ export function DriverPerson({
   onChanged: (driver: Driver) => void;
 }) {
   const save = useSend('patch', '/v1/drivers/{id}');
-  const [base, setBase] = useState(driver);
-  const [draft, setDraft] = useState(() => driverDraft(driver));
+  const [{ base, draft }, change] = useReducer(driverPersonReducer, {
+    base: driver,
+    draft: driverDraft(driver),
+  });
   const [localError, setLocalError] = useState<string | null>(null);
   const writable = canWrite && driver.erasedAt === null;
   const dirty = writable && driverDirty(draft, base);
   useUnsavedChanges(dirty);
 
-  useEffect(() => {
-    if (driverDirty(draft, base)) return;
-    setBase(driver);
-    setDraft(driverDraft(driver));
-  }, [driver, base, draft]);
+  useEffect(() => change({ kind: 'refresh', driver }), [driver]);
 
   const write = async (body: DriverPatch) => {
     const answer = await save.send({ params: { id: driver.id }, body });
@@ -41,8 +39,7 @@ export function DriverPerson({
     }
     feel.done();
     setLocalError(null);
-    setBase(answer);
-    setDraft(driverDraft(answer));
+    change({ kind: 'adopt', driver: answer });
     onChanged(answer);
     return answer;
   };
@@ -72,13 +69,15 @@ export function DriverPerson({
             <RowField
               label="Name"
               value={draft.name}
-              onChangeText={(name) => setDraft((held) => ({ ...held, name }))}
+              onChangeText={(name) => change({ kind: 'edit', draft: { ...draft, name } })}
               autoCapitalize="words"
             />
             <RowField
               label="Employee number"
               value={draft.employeeNumber}
-              onChangeText={(employeeNumber) => setDraft((held) => ({ ...held, employeeNumber }))}
+              onChangeText={(employeeNumber) =>
+                change({ kind: 'edit', draft: { ...draft, employeeNumber } })
+              }
               autoCapitalize="characters"
             />
             <RowField
@@ -86,7 +85,7 @@ export function DriverPerson({
               value={draft.trackingSince}
               placeholder="YYYY-MM-DD"
               onChangeText={(trackingSince) => {
-                setDraft((held) => ({ ...held, trackingSince }));
+                change({ kind: 'edit', draft: { ...draft, trackingSince } });
               }}
             />
           </>

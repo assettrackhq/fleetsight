@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
-import type { DriverAssignment, DriverDetail, DriverIdent, DriverRow } from '@/api/schema';
+import type { Driver, DriverAssignment, DriverDetail, DriverIdent, DriverRow } from '@/api/schema';
 import { ThemeProvider } from '@/theme';
 import Drivers from '../../app/(app)/(fleet)/drivers';
 import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
@@ -426,6 +427,34 @@ describe('driver detail reads and writes', () => {
       params: { id: 'd1' },
       body: { status: 'left' },
     });
+  });
+
+  it('executes repeated poll effects without resetting or looping a clean driver form', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let widget: ReactTestRenderer;
+    const render = (next: Driver) => <DriverPerson driver={next} canWrite onChanged={vi.fn()} />;
+    const name = () => probe.fields.findLast((field) => field.label === 'Name');
+    await act(async () => {
+      widget = create(render(driver));
+    });
+    await act(async () => {
+      widget.update(render(driver));
+      widget.update(render({ ...driver }));
+      widget.update(render({ ...driver }));
+    });
+    expect(name()?.value).toBe('Ada Driver');
+    await act(async () => {
+      name()?.onChangeText('Unsaved person');
+    });
+    expect(name()?.value).toBe('Unsaved person');
+    expect(probe.preventRemove).toBe(true);
+    await act(async () => {
+      widget.update(render({ ...driver, status: 'left' }));
+    });
+    expect(name()?.value).toBe('Unsaved person');
+    expect(probe.preventRemove).toBe(true);
+    await act(async () => widget.unmount());
+    vi.unstubAllGlobals();
   });
 
   it('shows a 400 refusal beside the still-present driver fields', () => {

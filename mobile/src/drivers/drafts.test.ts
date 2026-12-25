@@ -4,10 +4,11 @@ import {
   assignmentBody,
   assignmentPatch,
   driverBody,
+  driverDraft,
   driverError,
   driverPatch,
+  driverPersonReducer,
   identBody,
-  refreshedDriver,
 } from './drafts';
 import { driverListQuery, SOURCE_LABELS, STATUS_FILTERS } from './labels';
 
@@ -55,15 +56,41 @@ describe('driver form drafts', () => {
 
   it('keeps a dirty draft through a changed poll and adopts a clean server answer', () => {
     const edited = { name: 'Unsaved person', employeeNumber: 'E-9', trackingSince: '2026-01-01' };
-    expect(refreshedDriver(driver, edited, { ...driver, name: 'Server person' })).toEqual({
+    const held = { base: driver, draft: edited };
+    expect(
+      driverPersonReducer(held, { kind: 'refresh', driver: { ...driver, name: 'Server person' } }),
+    ).toBe(held);
+    const clean = {
       base: driver,
-      draft: edited,
-    });
-    const clean = { name: 'Ada Driver', employeeNumber: 'E-7', trackingSince: '2025-01-02' };
-    expect(refreshedDriver(driver, clean, { ...driver, status: 'left' })).toEqual({
+      draft: { name: 'Ada Driver', employeeNumber: 'E-7', trackingSince: '2025-01-02' },
+    };
+    expect(
+      driverPersonReducer(clean, { kind: 'refresh', driver: { ...driver, status: 'left' } }),
+    ).toEqual({
       base: { ...driver, status: 'left' },
-      draft: clean,
+      draft: clean.draft,
     });
+  });
+
+  it('preserves an edited draft through equal and changed answers', () => {
+    const initial = { base: driver, draft: { ...driverDraft(driver) } };
+    const edited = driverPersonReducer(initial, {
+      kind: 'edit',
+      draft: { ...initial.draft, name: 'Unsaved person' },
+    });
+    expect(driverPersonReducer(edited, { kind: 'refresh', driver: driver })).toBe(edited);
+    expect(
+      driverPersonReducer(edited, { kind: 'refresh', driver: { ...driver, status: 'left' } }),
+    ).toBe(edited);
+  });
+
+  it('keeps one clean form state through repeated identical poll responses', () => {
+    const initial = { base: driver, draft: driverDraft(driver) };
+    expect(driverPersonReducer(initial, { kind: 'refresh', driver })).toBe(initial);
+    const changed = { ...initial, draft: { ...initial.draft, name: 'Unsaved person' } };
+    expect(
+      driverPersonReducer(changed, { kind: 'refresh', driver: { ...driver, status: 'left' } }),
+    ).toBe(changed);
   });
 
   it('requires a name and trims the create body without inventing optional fields', () => {
