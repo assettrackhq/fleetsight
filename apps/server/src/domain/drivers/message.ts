@@ -17,7 +17,14 @@ const noTarget = (
   driverId: string,
   outcome: DriverMessageResult['outcome'],
   person: Person | null = null,
-): DriverMessageResult => ({ driverId, driver: person, current: null, outcome, error: null });
+): DriverMessageResult => ({
+  driverId,
+  driver: person,
+  current: null,
+  outcome,
+  error: null,
+  delivery: null,
+});
 
 async function deliver(
   person: Person,
@@ -25,23 +32,31 @@ async function deliver(
   text: string,
 ): Promise<DriverMessageResult> {
   const base = { driverId: person.id, driver: person, current };
-  if (!current) return { ...base, outcome: 'no_assignment', error: null };
-  if (current.protocol !== 'jt808') return { ...base, outcome: 'unsupported', error: null };
+  if (!current) return { ...base, outcome: 'no_assignment', error: null, delivery: null };
+  if (current.protocol !== 'jt808')
+    return { ...base, outcome: 'unsupported', error: null, delivery: null };
   // Driver helpers are also dashboard dependencies: only a real JT808 dispatch may pull in the
   // media/share dashboard graph, or its dashboard imports see a partly initialized report engine.
-  const { askCamera, isRefusal } = await import('../media/index.js');
-  try {
-    const answer = await askCamera(current.ident, '/message', {
-      text,
-      urgent: true,
-      display: false,
-      speak: false,
-    });
-    if (isRefusal(answer)) return { ...base, outcome: 'send_failed', error: answer.error };
-    return { ...base, outcome: 'accepted', error: null };
-  } catch {
-    return { ...base, outcome: 'send_failed', error: 'the gateway stopped answering' };
-  }
+  const { enqueueCommand } = await import('../commands/index.js');
+  const command = await enqueueCommand(
+    current.vehicleId,
+    { name: 'device.message', properties: { text } },
+    null,
+  );
+  if (!command || command.state === 'cancelled')
+    return { ...base, outcome: 'send_failed', error: null, delivery: null };
+  return {
+    ...base,
+    outcome: command.state === 'failed' ? 'send_failed' : 'accepted',
+    // The registry's gateway refusal is verbatim; no transport boolean becomes a human receipt.
+    error: command.error,
+    delivery: {
+      commandId: command.id,
+      state: command.state,
+      evidence: command.state === 'answered' ? 'terminal_response' : 'command_registry',
+      driverAction: 'not_reported',
+    },
+  };
 }
 
 /** Direct and group selections are a current-membership union, deduplicated by driver id. */

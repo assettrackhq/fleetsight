@@ -11,7 +11,7 @@ import { CommandForm, type FormName } from './forms';
 import { COMMAND_LABEL, refusal } from './meta';
 import type { Commands } from './send';
 
-type Listed = Exclude<CommandName, 'output.set'>;
+type Listed = Exclude<CommandName, 'output.set' | 'device.message'>;
 
 const ROWS: { name: Listed; icon: Icon; text: () => string }[] = [
   { name: 'position.request', icon: MapPin, text: m.commands_text_position_request },

@@ -2,6 +2,7 @@
 // A driver is not a user: most never sign in. Everything here is personal data, so every route
 // names an action of its own and no API key holds one.
 import { z } from 'zod';
+import { unitCommand } from './commands.js';
 import { driverGroupMembership } from './driverGroups.js';
 import { answer, apiError, isoDate, isoDay, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
@@ -75,6 +76,18 @@ export const driverMessageAssignment = answer({
   protocol: z.string().nullable(),
 }).meta({ id: 'DriverMessageAssignment' });
 
+/// Evidence from a durable gateway command, never a claim of human delivery or reading.
+export const driverMessageDelivery = answer({
+  commandId: z.string(),
+  state: unitCommand.shape.state,
+  evidence: z
+    .enum(['terminal_response', 'command_registry'])
+    .describe('A terminal response means the device replied, not that the recipient read it.'),
+  /// JT/T 808 0x8300 defines no driver application acknowledgement.
+  driverAction: z.literal('not_reported'),
+}).meta({ id: 'DriverMessageDelivery' });
+export type DriverMessageDelivery = z.infer<typeof driverMessageDelivery>;
+
 export const driverMessageResult = answer({
   driverId: z.string(),
   driver: driverMessagePerson.nullable(),
@@ -84,8 +97,21 @@ export const driverMessageResult = answer({
     .string()
     .nullable()
     .describe('The gateway refusal when transport failed; never message text.'),
+  delivery: driverMessageDelivery.nullable(),
 }).meta({ id: 'DriverMessageResult' });
 export type DriverMessageResult = z.infer<typeof driverMessageResult>;
+
+/// The command-only projection stored in audit details; its lifecycle is resolved on HTTP reads.
+export const driverMessageHistory = z.object({
+  results: z.array(
+    driverMessageResult
+      .pick({ driverId: true, outcome: true, error: true, delivery: true })
+      .extend({
+        error: driverMessageResult.shape.error.default(null),
+        delivery: driverMessageResult.shape.delivery.default(null),
+      }),
+  ),
+});
 
 export const driverMessageResponse = answer({
   payloadBytes: z.number().int().nonnegative(),

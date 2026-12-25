@@ -19645,6 +19645,7 @@
             "type": "string",
             "enum": [
               "output.set",
+              "device.message",
               "config.get",
               "config.set",
               "reboot",
@@ -19917,6 +19918,38 @@
                 "properties": {
                   "text": {
                     "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              },
+              "command": {
+                "type": "string",
+                "const": "device.message"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "The unit's model field, compared case-insensitively at submission."
+              }
+            },
+            "required": ["properties", "command", "protocol", "profile"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
                     "minLength": 1,
                     "maxLength": 512
                   }
@@ -20002,6 +20035,7 @@
             "type": "string",
             "enum": [
               "output.set",
+              "device.message",
               "config.get",
               "config.set",
               "reboot",
@@ -21304,6 +21338,29 @@
         "required": ["text"],
         "additionalProperties": false
       },
+      "DriverMessageDelivery": {
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["queued", "sent", "answered", "failed", "expired", "cancelled"]
+          },
+          "evidence": {
+            "type": "string",
+            "enum": ["terminal_response", "command_registry"],
+            "description": "A terminal response means the device replied, not that the recipient read it."
+          },
+          "driverAction": {
+            "type": "string",
+            "const": "not_reported"
+          }
+        },
+        "required": ["commandId", "state", "evidence", "driverAction"],
+        "additionalProperties": false
+      },
       "DriverMessagePerson": {
         "type": "object",
         "properties": {
@@ -21379,9 +21436,19 @@
           "error": {
             "description": "The gateway refusal when transport failed; never message text.",
             "type": ["string", "null"]
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverMessageDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["driverId", "driver", "current", "outcome", "error"],
+        "required": ["driverId", "driver", "current", "outcome", "error", "delivery"],
         "additionalProperties": false
       },
       "DriverPatch": {
@@ -30193,6 +30260,7 @@
             "type": "string",
             "enum": [
               "output.set",
+              "device.message",
               "config.get",
               "config.set",
               "reboot",
@@ -30399,6 +30467,28 @@
               }
             },
             "required": ["name"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "device.message"
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["name", "properties"],
             "additionalProperties": false
           },
           {

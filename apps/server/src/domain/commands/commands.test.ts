@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from 'vitest';
 
 process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
+const { limits } = await import('../../config/limits.js');
 const { db } = await import('../../db/client.js');
 const { unitCommand, user, vehicle } = await import('../../db/schema.js');
 const { dispatchCommands, enqueueCommand, listCommands } = await import('./index.js');
@@ -175,6 +176,88 @@ it('keeps only one of two switches of one output asked at once', async () => {
   await Promise.all([set(true), set(false)]);
   const states = (await listCommands('veh3', all)).commands.map((one) => one.state).sort();
   expect(states).toEqual(['cancelled', 'queued']);
+});
+
+it('keeps terminal response evidence without inventing device reply text', async () => {
+  gateway = () =>
+    json({
+      rttMs: 12,
+      terminalResponse: 'answered',
+      driverAction: 'not_reported',
+    });
+  const made = await enqueueCommand(
+    'veh1',
+    { name: 'device.message', properties: { text: 'Exact display text' } },
+    null,
+  );
+  expect(made).toMatchObject({ state: 'answered', reply: null, rttMs: 12 });
+  expect(asked[0]?.url).toBe('http://gateway.test/v1/devices/cam-1/command');
+  expect(asked[0]?.body).toEqual({
+    name: 'device.message',
+    properties: { text: 'Exact display text' },
+  });
+});
+
+it('refuses a transport boolean as terminal evidence and never sends a settled failure again', async () => {
+  gateway = () => json({ state: 'sent' });
+  const made = await enqueueCommand(
+    'veh1',
+    { name: 'device.message', properties: { text: 'Uncorroborated' } },
+    null,
+  );
+  expect(made).toMatchObject({
+    state: 'failed',
+    error: 'gateway: missing terminal-response evidence',
+  });
+  const before = asked.length;
+  for (let sweep = 0; sweep < 2; sweep += 1) {
+    await expect(dispatchCommands()).resolves.toEqual({ sent: 0, expired: 0, failed: 0 });
+    expect(asked).toHaveLength(before);
+  }
+  expect(
+    made && (await listCommands('veh1', all)).commands.find((one) => one.id === made.id),
+  ).toMatchObject({
+    state: 'failed',
+    error: 'gateway: missing terminal-response evidence',
+  });
+});
+
+it('never recounts settled failures or crowds genuine stuck work out of a sweep', async () => {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + limits.commands.ttl);
+  const sentAt = new Date(now.getTime() - 2 * limits.commands.stuckAfter);
+  const attempts = new Array(limits.commands.perRun).fill(1).map((_, index) => ({
+    id: `settled-${index}`,
+    vehicleId: 'veh1',
+    name: 'position.request' as const,
+    properties: {},
+    state: 'failed' as const,
+    error: `gateway exact refusal ${index}`,
+    sentAt,
+    createdAt: now,
+    expiresAt,
+  }));
+  await db.insert(unitCommand).values(attempts);
+  const [stuck] = await db
+    .insert(unitCommand)
+    .values({
+      id: 'stuck-command',
+      vehicleId: 'veh1',
+      name: 'position.request',
+      properties: {},
+      state: 'sent',
+      sentAt,
+      createdAt: now,
+      expiresAt,
+    })
+    .returning({ id: unitCommand.id });
+  gateway = () => json({ error: 'device: exact stuck refusal', code: 'refused' }, 409);
+  await expect(dispatchCommands(now)).resolves.toEqual({ sent: 1, expired: 0, failed: 1 });
+  await expect(dispatchCommands(now)).resolves.toEqual({ sent: 0, expired: 0, failed: 0 });
+  expect(asked).toHaveLength(1);
+  expect(
+    await db.query.unitCommand.findFirst({ where: (row, { eq }) => eq(row.id, stuck!.id) }),
+  ).toMatchObject({ state: 'failed', error: 'device: exact stuck refusal' });
 });
 
 it('keeps a switch cancelled when a newer one overtakes it on its way', async () => {

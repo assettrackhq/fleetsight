@@ -253,6 +253,7 @@ func send(w http.ResponseWriter, o Options, r *http.Request, id jt808.MsgID, bod
 		return false
 	}
 	ident := r.PathValue("ident")
+	started := time.Now()
 	msg, err := askAgain(r.Context(), o, ident, id, body, want...)
 	if err != nil {
 		fail(w, ident, err)
@@ -285,6 +286,14 @@ func send(w http.ResponseWriter, o Options, r *http.Request, id jt808.MsgID, bod
 		var list jt808.ParameterList
 		if err := list.Decode(msg.Body); err == nil {
 			out["params"] = params(list)
+		}
+	}
+	// Evidence that the terminal answered this application message; neither is a human receipt.
+	if id == jt808.MsgTextMessage {
+		out["terminalResponse"] = "answered"
+		out["driverAction"] = "not_reported"
+		if r.Pattern == "POST /v1/devices/{ident}/command" {
+			out["rttMs"] = int(time.Since(started).Milliseconds())
 		}
 	}
 	write(w, http.StatusOK, out)

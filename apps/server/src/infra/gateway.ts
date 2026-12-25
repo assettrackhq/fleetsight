@@ -111,6 +111,22 @@ export type CommandOutcome =
   | { kind: 'refused'; error: string | null }
   | { kind: 'retry'; error: string | null };
 
+/// A display command needs named terminal evidence, never a successful transport boolean alone.
+export async function driverMessageOutcome(answer: Response | null): Promise<CommandOutcome> {
+  if (answer?.ok) {
+    const said = (await answer
+      .clone()
+      .json()
+      .catch(() => null)) as {
+      terminalResponse?: unknown;
+      driverAction?: unknown;
+    } | null;
+    if (said?.terminalResponse !== 'answered' || said.driverAction !== 'not_reported')
+      return { kind: 'refused', error: 'gateway: missing terminal-response evidence' };
+  }
+  return commandOutcome(answer);
+}
+
 /// `/command` answers the device's `{text, rttMs}` with 200; a refusal is read by its code.
 export async function commandOutcome(answer: Response | null): Promise<CommandOutcome> {
   if (answer === null) return { kind: 'offline' };

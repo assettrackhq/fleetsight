@@ -4,6 +4,7 @@
 import { AUDIT_ACTOR_KINDS, AUDIT_SORTS } from '@routly/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
+import { resolveDriverMessageHistory } from '../domain/drivers/index.js';
 import { listAudit } from '../domain/settings/index.js';
 import { may, pageOf, type Vars } from './kit.js';
 import { readerZone } from './readerZone.js';
@@ -27,8 +28,10 @@ auditLog.get('/', may('audit.read'), async (c) => {
   } as const;
   const { rows, total } = await listAudit(filter, await readerZone(c));
 
+  const resolved = await resolveDriverMessageHistory(rows);
+
   return c.json({
-    entries: rows.map((row) => {
+    entries: resolved.map((row) => {
       const detail = (row.detail ?? {}) as Record<string, unknown>;
       return {
         id: row.id,

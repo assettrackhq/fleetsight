@@ -15,7 +15,12 @@ export async function postDriverMessage(c: Context<Vars>, scope: DriverScope, ta
       selected: sent.results
         .filter((one) => one.current)
         .map((one) => ({ driverId: one.driverId, vehicleId: one.current?.vehicleId })),
-      results: sent.results.map((one) => ({ driverId: one.driverId, outcome: one.outcome })),
+      results: sent.results.map(({ driverId, outcome, error, delivery }) => ({
+        driverId,
+        outcome,
+        error,
+        delivery,
+      })),
       payloadBytes: sent.payloadBytes,
     },
   );
