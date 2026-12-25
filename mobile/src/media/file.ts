@@ -1,40 +1,89 @@
-// No path is built from untrusted metadata. The approved transport can keep only a volatile copy:
-// it has no persistent file destination or byte-share provider, so preparation is never called saved.
+// A complete body is checked before any system handoff. Share promise settlement does not prove
+// an external recipient finished reading, and a cancelled transfer must await every native append.
 import { ApiError } from '@/api/client';
-import { type Downloaded, download } from '@/api/download';
+import { download } from '@/api/download';
 import { readFailure } from '@/api/failure';
 import type { MediaRow } from '@/api/schema';
+import { createHandoffFile, HandoffError, handoffFile, removeHandoffFile } from './handoff';
+
+const incomplete = () => new Error('The whole file did not arrive. Nothing was saved or shared.');
+class LocalFileError extends Error {
+  name = 'LocalFileError';
+}
+
+async function local<T>(operation: () => T | Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (reason) {
+    throw new LocalFileError('The native file could not be prepared.', { cause: reason });
+  }
+}
 
 export async function prepareFile(
   base: string,
   file: MediaRow,
   signal?: AbortSignal,
   progress?: (received: number, total: number | null) => void,
-): Promise<Downloaded> {
-  const result = await download(base, '/v1/media/{id}/file', {
-    params: { id: file.id },
-    query: { download: '1' },
-    signal,
-    progress,
-    write: () => {},
-  });
-  if (result.received !== file.sizeBytes) {
-    throw new Error('The whole file did not arrive. Nothing was saved or shared.');
+  handoff?: () => void,
+): Promise<number> {
+  // A server-provided name can add a display extension, never a path or a whole name.
+  const extension = file.fileName?.match(/\.[a-z0-9]{1,10}$/i)?.[0] ?? '';
+  const destination = await local(() => createHandoffFile(extension));
+  let pendingWrites = Promise.resolve();
+  let handedOff = false;
+  let acceptingBody = true;
+  try {
+    const result = await download(base, '/v1/media/{id}/file', {
+      params: { id: file.id },
+      query: { download: '1' },
+      signal,
+      progress,
+      write: (bytes) => {
+        if (!acceptingBody) return;
+        // Abort can reject receive's read before its already-delivered chunk callback has settled.
+        const next = pendingWrites.then(() => {
+          if (!acceptingBody) return;
+          return local(() => destination.write(bytes, { append: true }));
+        });
+        pendingWrites = next.catch(() => {});
+        return next;
+      },
+    });
+    if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
+    if (
+      result.received !== file.sizeBytes ||
+      (await local(() => destination.size)) !== file.sizeBytes
+    )
+      throw incomplete();
+    if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
+    handoff?.();
+    await handoffFile(destination, file.contentType, file.fileName ?? undefined, signal);
+    handedOff = true;
+    return result.received;
+  } finally {
+    // Close synchronously before yielding: receive may leave a consumer alive whose later read
+    // otherwise enqueues after this cleanup and recreates the deleted file.
+    acceptingBody = false;
+    // An append may still be pending when receive rejects. It must finish before deletion so no
+    // late completion can recreate a cancelled or partial file. A granted URI instead retains
+    // its backing copy until the bounded retention expires.
+    await pendingWrites;
+    if (!handedOff) removeHandoffFile(destination);
   }
-  return result;
 }
 
 export const downloadFailure = (reason: unknown): string => {
+  if (reason instanceof HandoffError) return `${reason.message} Nothing was saved or shared.`;
   if (reason instanceof ApiError && reason.status === 410) {
     return 'The install no longer keeps this file. Nothing was saved or shared.';
   }
   if (reason instanceof ApiError && reason.cancelled) {
     return 'Download cancelled. Nothing was saved or shared.';
   }
-  if (
-    reason instanceof Error &&
-    reason.message === 'The whole file did not arrive. Nothing was saved or shared.'
-  ) {
+  if (reason instanceof LocalFileError) {
+    return 'The file could not be written on this phone. Nothing was saved or shared.';
+  }
+  if (reason instanceof Error && reason.message === incomplete().message) {
     return reason.message;
   }
   return `${readFailure(reason)} Nothing was saved or shared.`;
