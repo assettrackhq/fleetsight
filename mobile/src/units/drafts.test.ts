@@ -1,5 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { blankNewUnit, newUnitBody, newUnitDirty, newUnitError } from './drafts';
+import {
+  blankNewUnit,
+  newUnitBody,
+  newUnitDirty,
+  newUnitError,
+  PROTOCOL_NAMES,
+  UNIT_PROTOCOLS,
+} from './drafts';
 
 describe('new unit draft', () => {
   test('requires a name and device ID before anything is sent', () => {
@@ -73,5 +82,29 @@ describe('new unit draft', () => {
     expect(newUnitDirty({ ...blankNewUnit(), plate: 'P-1' })).toBe(true);
     expect(newUnitDirty({ ...blankNewUnit(), protocol: 'teltonika' })).toBe(true);
     expect(newUnitDirty({ ...blankNewUnit(), cameraChannels: null })).toBe(true);
+  });
+});
+
+describe('new unit protocol values', () => {
+  test('come from the contract add-unit enum and carry its installer labels', () => {
+    const contract = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../../../packages/contract/openapi.json'), 'utf8'),
+    ) as {
+      components: {
+        schemas: {
+          NewUnit: {
+            properties: {
+              protocol: {
+                enum: string[];
+                'x-routly-protocol-names': Record<string, string>;
+              };
+            };
+          };
+        };
+      };
+    };
+    const contractProtocol = contract.components.schemas.NewUnit.properties.protocol;
+    expect(UNIT_PROTOCOLS).toEqual(contractProtocol.enum);
+    expect(PROTOCOL_NAMES).toEqual(contractProtocol['x-routly-protocol-names']);
   });
 });

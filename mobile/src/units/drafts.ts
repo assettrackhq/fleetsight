@@ -1,6 +1,7 @@
 // Adding a unit keeps every typed field while the server refuses it and sends only filled fields.
-import type { NewUnit } from '@/api/schema';
+import { type NewUnit, PROTOCOL_NAMES, UNIT_PROTOCOLS } from '@/api/schema';
 
+export { PROTOCOL_NAMES, UNIT_PROTOCOLS };
 export type UnitProtocol = NonNullable<NewUnit['protocol']>;
 
 export type NewUnitDraft = {
@@ -10,14 +11,6 @@ export type NewUnitDraft = {
   model: string;
   protocol?: UnitProtocol;
   cameraChannels?: number | null;
-};
-
-export const UNIT_PROTOCOLS: readonly UnitProtocol[] = ['jt808', 'teltonika', 'n9m'];
-
-export const PROTOCOL_NAMES: Record<UnitProtocol, string> = {
-  jt808: 'JT/T 808',
-  teltonika: 'Teltonika',
-  n9m: 'Streamax N9M',
 };
 
 export const blankNewUnit = (): NewUnitDraft => ({
