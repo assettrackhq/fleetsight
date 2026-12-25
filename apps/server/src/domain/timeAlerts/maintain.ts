@@ -1,4 +1,4 @@
-import { wallAt } from '@routly/contract/plain';
+import { instantsOf, wallAt } from '@routly/contract/plain';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne } from 'drizzle-orm';
 import { notifyLimits as limits } from '../../config/notifyLimits.js';
 import { db } from '../../db/client.js';
@@ -39,9 +39,55 @@ async function recoverClaims(now: Date) {
     });
 }
 
+/**
+ * A pending boundary stored under the previous organisation zone moves to the current zone's instant
+ * for its saved wall. The ordinary overdue, gap and eligible passes then decide whether that instant
+ * is still sendable, missed, or future; in-flight rows and finished history stay untouched.
+ */
+async function reconcilePendingZones(now: Date, zone: string) {
+  const pending = await db
+    .select({ id: timeOccurrence.id, wall: timeOccurrence.wall })
+    .from(timeOccurrence)
+    .where(
+      and(
+        eq(timeOccurrence.status, 'pending'),
+        isNull(timeOccurrence.processingAt),
+        ne(timeOccurrence.zone, zone),
+      ),
+    );
+  for (const row of pending) {
+    const [instant] = instantsOf(Date.parse(`${row.wall}:00.000Z`), zone);
+    const [moved] = await db
+      .update(timeOccurrence)
+      .set({
+        zone,
+        scheduledAt: instant === undefined ? null : new Date(instant),
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(timeOccurrence.id, row.id),
+          eq(timeOccurrence.status, 'pending'),
+          ne(timeOccurrence.zone, zone),
+          isNull(timeOccurrence.processingAt),
+        ),
+      )
+      .returning();
+    if (!moved) continue;
+    await writeOccurrenceAudit(moved.alertId, moved.id, {
+      wall: moved.wall,
+      zone: moved.zone,
+      status: moved.status,
+      result: moved.result,
+      recipients: moved.recipients,
+    });
+  }
+}
+
 /** Reconstruction writes missed rows only, even on the first start after a long provider outage. */
 async function restoreMissedWalls(now: Date) {
   const zone = await installZone();
+  await reconcilePendingZones(now, zone);
   const alerts = await db.select().from(timeAlert).orderBy(asc(timeAlert.id));
   for (const alert of alerts) {
     // A pause prevents automatic delivery but does not make an elapsed unclaimed letter pending

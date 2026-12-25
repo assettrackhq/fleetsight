@@ -551,6 +551,43 @@ it('reschedules a pending boundary to the new organisation zone before it fires'
   });
 });
 
+it('retires a pending boundary whose new-zone wall already elapsed instead of firing at its old hour', async () => {
+  expect(await changeSettings({ timezone: 'America/New_York' })).not.toHaveProperty('error');
+  const made = await make(new Date('2026-01-03T00:00:00Z'));
+  const before = (await rows(made.id))[0]!;
+  expect(before).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'America/New_York',
+    scheduledAt: new Date('2026-01-03T14:00:00Z'),
+    status: 'pending',
+  });
+  expect(await changeSettings({ timezone: 'Europe/Paris' })).not.toHaveProperty('error');
+  await maintainTimeAlerts(new Date('2026-01-03T13:00:00Z'));
+  await maintainTimeAlerts(new Date('2026-01-03T14:00:00Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  const after = await rows(made.id);
+  expect(after.find((row) => row.id === before.id)).toMatchObject({
+    wall: '2026-01-03T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-03T08:00:00Z'),
+    status: 'missed',
+  });
+  const next = after.find((row) => row.status === 'pending');
+  expect(next).toMatchObject({
+    wall: '2026-01-04T09:00',
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-04T08:00:00Z'),
+  });
+  await maintainTimeAlerts(new Date('2026-01-04T08:00:00Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect((await rows(made.id)).find((row) => row.id === before.id)?.status).toBe('missed');
+  expect((await rows(made.id)).find((row) => row.id === next?.id)).toMatchObject({
+    zone: 'Europe/Paris',
+    scheduledAt: new Date('2026-01-04T08:00:00Z'),
+    status: 'sent',
+  });
+});
+
 it('refuses a stale pending claim after its parent schedule is paused', async () => {
   const made = await make(new Date('2026-01-02T08:00:00Z'));
   const pending = (await rows(made.id))[0]!;
