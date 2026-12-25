@@ -5,10 +5,11 @@ const { db } = await import('../../db/client.js');
 const { alert, alertFiring, telemetry, vehicle } = await import('../../db/schema.js');
 const { asc, eq } = await import('drizzle-orm');
 const { ingestBatch } = await import('../ingest/ingest.js');
-const { requestReplay } = await import('../../adapters/engine/index.js');
+const { pendingReplays, requestReplay, runReplays } = await import('../../adapters/engine/index.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
 const { sweep } = await import('../../jobs/retention.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
+const { createSensor } = await import('../sensors/index.js');
 const { saveAlert } = await import('./index.js');
 
 const START = Date.UTC(2026, 4, 4, 8);
@@ -95,6 +96,70 @@ it('tells the end of an outage that outlives several retention sweeps, then expi
     expect(await db.select({ at: telemetry.at }).from(telemetry)).toEqual([
       { at: at(4 * DAY + 30_000) },
     ]);
+  } finally {
+    await updateSettings({ retentionDays: kept });
+  }
+});
+
+it('expires the original start when a sensor replay shortened its later end duration', async () => {
+  const kept = (await readSettings()).retentionDays;
+  await updateSettings({ retentionDays: 1 });
+  try {
+    await db.insert(vehicle).values({ id: 'sensor', ident: 'sensor', name: 'Sensor' });
+    await createSensor('sensor', { name: 'Alarm', type: 'customDigital', formula: 'io.alarm' });
+    const saved = await saveAlert(
+      {
+        name: 'Sensor stayed on',
+        level: 'high',
+        units: { unitIds: ['sensor'], groupIds: [] },
+        trigger: { kind: 'sensor', sensor: 'Alarm', test: 'on' },
+        edges: ['start', 'end'],
+        actions: [{ kind: 'task', assignee: null, note: '' }],
+      },
+      { id: null, name: 'Tester' },
+    );
+    if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+    await db
+      .update(alert)
+      .set({ triggerEditedAt: new Date(0) })
+      .where(eq(alert.id, saved.id));
+    const report = (ms: number, alarm: 0 | 1, received = ms + 5_000): IngestPosition => ({
+      ...fix(ms),
+      ident: 'sensor',
+      receivedAt: at(received).toISOString(),
+      params: { 'position.valid': true, 'io.alarm': alarm },
+    });
+    await ingestBatch({
+      gateway: 'test',
+      sentAt: at(2 * DAY + 5_000).toISOString(),
+      positions: Array.from({ length: 289 }, (_, hour) =>
+        report(hour * 10 * 60_000, 1, 2 * DAY + 5_000),
+      ),
+    });
+    await sweep(at(2 * DAY));
+    await ingestBatch({
+      gateway: 'test',
+      sentAt: at(2 * DAY + 5_000).toISOString(),
+      positions: [report(2 * DAY - 30 * 60_000, 1)],
+    });
+    expect((await pendingReplays(['sensor'])).has('sensor')).toBe(true);
+    while ((await pendingReplays(['sensor'])).has('sensor')) await runReplays(at(3 * DAY));
+
+    await ingestBatch({
+      gateway: 'test',
+      sentAt: at(2 * DAY + 3_600_000).toISOString(),
+      positions: [report(2 * DAY + 3_600_000, 0)],
+    });
+    const before = await db
+      .select()
+      .from(alertFiring)
+      .where(eq(alertFiring.alertId, saved.id));
+    expect(before.some((f) => f.edge === 'start' && f.at.getTime() === START)).toBe(true);
+    expect(before.filter((f) => f.edge === 'end')).not.toEqual([]);
+    await sweep(at(40 * DAY));
+    expect(await db.select().from(alertFiring).where(eq(alertFiring.alertId, saved.id))).toEqual(
+      [],
+    );
   } finally {
     await updateSettings({ retentionDays: kept });
   }
