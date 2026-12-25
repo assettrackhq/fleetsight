@@ -8,13 +8,22 @@ import {
   isHeard,
   type Judged,
   judgedAt,
+  type Partitioned,
   placedFix,
+  STATES,
   stampedInTime,
   toRow,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { type AlertRow, alertFiring, interval, telemetry, vehicle } from '../../db/schema.js';
+import {
+  type AlertRow,
+  alertFiring,
+  calcState,
+  interval,
+  telemetry,
+  vehicle,
+} from '../../db/schema.js';
 import { beganAt, type Firing } from './fire.js';
 
 /**
@@ -28,7 +37,8 @@ import { beganAt, type Firing } from './fire.js';
  *   message the alert hears) arrived after this start's own message did; rows without receipt times
  *   stay unknown, and a heard span past `judgedSpanMessages` stays unknown. One whose episode the
  *   recompute did not keep, a trip too short or an alert not held long enough, has no interval and
- *   is over once every message between the two arrived by this start's own.
+ *   is over once every message between the two arrived by this start's own. One inside this start's
+ *   own episode is that episode told already: a late message moved its start.
  *
  * An end is passed over when:
  * - its start was late and pulled nothing;
@@ -91,6 +101,7 @@ export async function judgedLive(
         ),
       );
     for (const one of live) {
+      if (await sameEpisode(row, f, one.at)) return true;
       const ended = await db
         .select({ end: interval.end })
         .from(interval)
@@ -128,6 +139,38 @@ export async function judgedLive(
     .where(and(mine(alertFiring), eq(alertFiring.edge, 'end'), gte(alertFiring.at, since)))
     .limit(1);
   return ended !== undefined;
+}
+
+/// Whether the episode `f` starts already held at `told`. The engine has written the chunk by now, so
+/// that episode is a stored interval or, when no message has ended it yet, the calculator's open state.
+async function sameEpisode(row: AlertRow, f: Firing, told: Date): Promise<boolean> {
+  const partition = f.place?.zoneId ?? '';
+  const [held] = await db
+    .select({ end: interval.end })
+    .from(interval)
+    .where(
+      and(
+        eq(interval.vehicleId, f.t.vehicleId),
+        eq(interval.type, alertSlug(row.id)),
+        eq(interval.partitionKey, partition),
+        lte(interval.begin, told),
+        gte(interval.end, f.t.timestamp),
+      ),
+    )
+    .limit(1);
+  if (held) return true;
+  const [kept] = await db
+    .select({ state: calcState.state })
+    .from(calcState)
+    .where(
+      and(
+        eq(calcState.deviceKey, f.t.vehicleId),
+        eq(calcState.name, `${STATES}${alertSlug(row.id)}`),
+      ),
+    )
+    .limit(1);
+  const openedAt = (kept?.state as Partitioned | undefined)?.[partition]?.openedAt;
+  return openedAt !== undefined && Date.parse(openedAt) <= told.getTime();
 }
 
 /// Whether every message the alert's thread reads between two moments arrived no later than

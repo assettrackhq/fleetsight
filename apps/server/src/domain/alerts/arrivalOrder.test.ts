@@ -215,6 +215,43 @@ it.each([{ later: false }, { later: true }])(
   },
 );
 
+/// The late slow fix at 15 moves the start of the episode from 20 s on from 30 s to 40 s. The fixes
+/// up to `last` are fast; `closed` says whether slow ones after them end the episode.
+it.each(
+  (['speed', 'sensor'] as const).flatMap((kind) => [
+    { kind, last: 60, closed: true },
+    { kind, last: 60, closed: false },
+    { kind, last: 40, closed: true },
+  ]),
+)(
+  'a $kind alert tells an episode once when a late message moves its start later, on to $last, closed: $closed',
+  async ({ kind, last, closed }) => {
+    const id = `arrival-moved-${kind}-${last}-${closed}`;
+    const ident = await unit(id, kind);
+    const alertId = await made(id, kind, ['start']);
+    await db
+      .update(alert)
+      .set({ timing: { forAtLeastS: 15, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null } })
+      .where(eq(alert.id, alertId));
+    await requestReplay(id, new Date(0));
+    await ingest([fix(ident, 0, false, 0), fix(ident, 10, true, 10)], 11);
+    await ingest([fix(ident, 20, true, 20), fix(ident, 30, true, 30)], 31);
+    await ingest(
+      [15, 40, 50, 60, ...(closed ? [70, 80] : [])].map((second) =>
+        fix(ident, second, second !== 15 && second <= last, 81),
+      ),
+      81,
+    );
+    await finish(id, 90);
+    const starts = await firings(alertId);
+    expect(starts.map((row) => [row.at, row.status])).toEqual([
+      [at(30), 'fired'],
+      [at(40), 'late'],
+    ]);
+    expect(await actionsOf(starts[1]?.id ?? '')).toHaveLength(0);
+  },
+);
+
 it('a trip start is told after a told trip that was dropped as too short', async () => {
   const id = 'arrival-dropped-trip';
   const ident = `ident-${id}`;
