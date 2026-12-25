@@ -455,7 +455,7 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) (*Recording,
 	}
 
 	footageAt := rec.arm.FootageAt
-	if rec.arm.continued && rec.first >= rec.arm.first {
+	if rec.arm.RequestID != "" && rec.arm.continued && rec.first >= rec.arm.first {
 		footageAt = footageAt.Add(time.Duration(rec.first-rec.arm.first) * time.Millisecond)
 	}
 	out := Recording{Ident: rec.ident, Channel: rec.channel, UTC: rec.utc, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),

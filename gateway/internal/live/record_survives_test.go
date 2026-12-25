@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -47,6 +48,14 @@ func TestRecordingContinuesAcrossALiveSegmenterExit(t *testing.T) {
 	// First-generation processing is owned by the failed writer and may finish after
 	// the next keyed frame starts its file. Drain it before stopping that successor.
 	b.handsOver(before, promptly)
+	// The continuation must stay an ordinary recording through the collector,
+	// rather than merely leaving a zero time in the raw hand-off.
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := make(pullSink, 1)
+	b.opts.Recorded = Collector{Files: media.Keeper{Store: store, Sink: stored}}.Keep
 	// A replacement stream carries a later camera clock; a repeated clock is ordered
 	// against the old stream by the recorder on purpose.
 	b.at += 2000
@@ -63,13 +72,16 @@ func TestRecordingContinuesAcrossALiveSegmenterExit(t *testing.T) {
 		t.Fatalf("the replacement recording did not stop normally: %v", err)
 	}
 	select {
-	case got := <-b.kept:
-		if got.Path != stopped.Path {
-			t.Fatalf("answered %q, delivered %q", stopped.Path, got.Path)
+	case got := <-stored:
+		if got.FileName != filepath.Base(stopped.Path) {
+			t.Fatalf("stored %q, wanted the continued recording %q", got.FileName, stopped.Path)
 		}
-		bytesEqual(t, got.Path, after)
+		bytesEqual(t, filepath.Join(store.Root, filepath.FromSlash(got.StorageKey)), after)
+		if got.RequestID != "" || got.FilmedAt != nil {
+			t.Fatalf("ordinary continuation gained a filming time: %+v", got)
+		}
 	case <-time.After(promptly):
-		t.Fatal("the replacement recording was not drained")
+		t.Fatal("the replacement recording was not collected")
 	}
 }
 
