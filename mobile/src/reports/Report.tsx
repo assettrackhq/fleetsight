@@ -205,7 +205,7 @@ export function ReportDetail({ id }: { id: string }) {
           ) : null}
           {exported ? (
             <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>
-              {`Shared ${exported}`}
+              {`Handed ${exported} to the system sheet`}
             </Txt>
           ) : null}
         </Inset>

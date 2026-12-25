@@ -5,54 +5,100 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { Measurement, ReportResult, ResultColumn, ViewKind } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
 import { EMPTY_PICK, runBody, toggleId } from './body';
 import { cellText } from './cells';
-import { exportFailure, exportFilename, exportReport, fetchExport, saveExportFile } from './export';
+import { exportFailure, exportFilename, exportReport, fetchExport } from './export';
 import { PERIOD_PRESETS, periodRange } from './period';
 import { ResultTable, ResultView, VIEW_RENDER } from './render';
 
 const fsProbe = vi.hoisted(() => ({
   failWrite: false,
-  files: [] as Array<{ uri: string; exists: boolean }>,
+  directories: new Set<string>(),
+  files: [] as Array<{ uri: string; name: string; exists: boolean; bytes?: Uint8Array }>,
+}));
+const sharing = vi.hoisted(() => ({
+  available: vi.fn<() => Promise<boolean>>(),
+  share: vi.fn<(uri: string, options: object) => Promise<void>>(),
 }));
 vi.mock('expo-file-system', () => {
   const path = (parent: string | { uri: string }, name?: string) => {
     const base = typeof parent === 'string' ? parent : parent.uri;
     return name ? `${base}/${name}` : base;
   };
+  class FakeFile {
+    uri: string;
+    name: string;
+    constructor(parent: string | { uri: string }, name?: string) {
+      this.uri = path(parent, name);
+      this.name = name ?? this.uri.split('/').at(-1) ?? '';
+    }
+    get exists() {
+      return Boolean(fsProbe.files.find((file) => file.uri === this.uri && file.exists));
+    }
+    create(options: { overwrite?: boolean } = {}) {
+      const parent = this.uri.split('/').slice(0, -1).join('/');
+      if (!fsProbe.directories.has(parent)) throw new Error('missing parent');
+      const entry = fsProbe.files.find((file) => file.uri === this.uri);
+      if (entry?.exists && !options.overwrite) throw new Error('already exists');
+      if (entry) entry.exists = true;
+      else fsProbe.files.push({ uri: this.uri, name: this.name, exists: true });
+    }
+    delete() {
+      for (const file of fsProbe.files) {
+        if (file.uri === this.uri) file.exists = false;
+      }
+    }
+    writeSync(content: string) {
+      let entry = fsProbe.files.find((file) => file.uri === this.uri);
+      if (!entry) {
+        entry = { uri: this.uri, name: this.name, exists: true };
+        fsProbe.files.push(entry);
+      }
+      entry.exists = true;
+      entry.bytes = new TextEncoder().encode(content);
+    }
+    textSync() {
+      const entry = fsProbe.files.find((file) => file.uri === this.uri && file.exists);
+      if (!entry?.bytes) throw new Error('missing file');
+      return new TextDecoder().decode(entry.bytes);
+    }
+    async write(bytes: Uint8Array) {
+      let entry = fsProbe.files.find((file) => file.uri === this.uri);
+      if (!entry) {
+        entry = { uri: this.uri, name: this.name, exists: false };
+        fsProbe.files.push(entry);
+      }
+      entry.exists = true;
+      entry.bytes = bytes;
+      if (fsProbe.failWrite) throw new Error('disk full');
+    }
+  }
   return {
     Directory: class {
       uri: string;
-      exists = false;
       constructor(parent: string | { uri: string }, name?: string) {
         this.uri = path(parent, name);
       }
-      create() {
-        this.exists = true;
+      get exists() {
+        return fsProbe.directories.has(this.uri);
+      }
+      create(options: { idempotent?: boolean } = {}) {
+        if (this.exists && !options.idempotent) throw new Error('already exists');
+        fsProbe.directories.add(this.uri);
+      }
+      list() {
+        return fsProbe.files
+          .filter((file) => file.exists && file.uri.startsWith(`${this.uri}/`))
+          .map((file) => new FakeFile(file.uri));
       }
     },
-    File: class {
-      uri: string;
-      exists = false;
-      constructor(parent: string | { uri: string }, name?: string) {
-        this.uri = path(parent, name);
-        fsProbe.files.push(this);
-      }
-      create() {
-        this.exists = true;
-      }
-      delete() {
-        this.exists = false;
-      }
-      async write() {
-        this.exists = true;
-        if (fsProbe.failWrite) throw new Error('disk full');
-      }
-    },
-    Paths: { cache: 'file:///cache' },
+    File: FakeFile,
+    Paths: { cache: { uri: 'file:///cache' } },
   };
 });
-vi.mock('react-native', () => ({ Share: { share: vi.fn() }, View: 'div', ScrollView: 'div' }));
+vi.mock('expo-sharing', () => ({ isAvailableAsync: sharing.available, shareAsync: sharing.share }));
+vi.mock('react-native', () => ({ View: 'div', ScrollView: 'div' }));
 vi.mock('@/theme', () => ({
   GUTTER: 16,
   SPACE: { xs: 2, sm: 4, md: 8, xl: 16 },
@@ -71,11 +117,19 @@ const METRIC: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', tempera
 const fetched = vi.fn<typeof fetch>();
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
-beforeEach(() => vi.stubGlobal('fetch', fetched));
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetched);
+  sharing.available.mockResolvedValue(true);
+  sharing.share.mockResolvedValue(undefined);
+});
 afterEach(() => {
+  vi.useRealTimers();
   fetched.mockReset();
   fsProbe.failWrite = false;
+  fsProbe.directories.clear();
   fsProbe.files.length = 0;
+  sharing.available.mockReset();
+  sharing.share.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -217,7 +271,112 @@ describe('one renderer covers every generated view kind', () => {
 describe('report native export', () => {
   const exact = new TextEncoder().encode('unit,km\nVan 1,4.3\n');
 
-  it('keeps exact bytes and filename, saving before sharing and cleaning up', async () => {
+  it('hands the saved CSV URI and real MIME to the native sheet and retains it', async () => {
+    vi.useFakeTimers();
+    fetched.mockResolvedValue(
+      new Response(exact, {
+        status: 200,
+        headers: {
+          'content-disposition': 'attachment; filename="report.csv"',
+          'content-length': String(exact.byteLength),
+          'content-type': 'text/csv; charset=utf-8',
+        },
+      }),
+    );
+    const file = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-12-19', '2026-12-25'),
+      'csv',
+    );
+    expect(file.bytes).toEqual(exact);
+    expect(file.filename).toBe('report.csv');
+    expect(fsProbe.directories.has('file:///cache/routly-shared')).toBe(true);
+    expect(sharing.available).toHaveBeenCalledOnce();
+    expect(sharing.share).toHaveBeenCalledOnce();
+    const [uri, options] = sharing.share.mock.calls[0] ?? [];
+    expect(uri).toMatch(/^file:\/\/\/cache\/routly-shared\/routly-\d+-\d+\.csv$/);
+    expect(options).toEqual({ mimeType: 'text/csv', dialogTitle: 'report.csv' });
+    const saved = fsProbe.files.find((one) => one.uri === uri);
+    expect(saved?.exists).toBe(true);
+    expect(saved?.bytes).toEqual(exact);
+    await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs - 1);
+    expect(saved?.exists).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(saved?.exists).toBe(false);
+  });
+
+  it('hands Markdown to the native sheet with text/markdown and retains the URI', async () => {
+    vi.useFakeTimers();
+    const md = '# Report\n\n| unit |\n| --- |\n';
+    fetched.mockResolvedValue(
+      new Response(md, {
+        status: 200,
+        headers: {
+          'content-disposition': 'attachment; filename="report.md"',
+          'content-type': 'text/markdown; charset=utf-8',
+        },
+      }),
+    );
+    const file = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-01-01', '2026-01-01'),
+      'md',
+    );
+    expect(file.filename).toBe('report.md');
+    expect(sharing.share).toHaveBeenCalledOnce();
+    const [uri, options] = sharing.share.mock.calls[0] ?? [];
+    expect(uri).toMatch(/^file:\/\/\/cache\/routly-shared\/routly-\d+-\d+\.md$/);
+    expect(options).toEqual({ mimeType: 'text/markdown', dialogTitle: 'report.md' });
+    const saved = fsProbe.files.find((one) => one.uri === uri);
+    expect(saved?.exists).toBe(true);
+    expect(new TextDecoder().decode(saved?.bytes)).toBe(md);
+  });
+
+  it('hands header-only and zero-byte CSV answers as real files with text/csv', async () => {
+    vi.useFakeTimers();
+    const cases = [
+      { body: 'Unit,Distance\r\n', length: '15' },
+      { body: null, length: '0' },
+    ] as const;
+    for (const one of cases) {
+      sharing.available.mockClear();
+      sharing.share.mockClear();
+      const expected = new TextEncoder().encode(one.body ?? '');
+      fetched.mockResolvedValueOnce(
+        new Response(one.body, {
+          status: 200,
+          headers: {
+            'content-disposition': 'attachment; filename="report.csv"',
+            'content-length': one.length,
+            'content-type': 'text/csv; charset=utf-8',
+          },
+        }),
+      );
+      const file = await exportReport(
+        'https://fleet.test',
+        runBody('r1', '2026-01-01', '2026-01-01'),
+        'csv',
+      );
+      expect(file.bytes).toEqual(expected);
+      expect(file.filename).toBe('report.csv');
+      expect(sharing.share).toHaveBeenCalledOnce();
+      const [uri, options] = sharing.share.mock.calls[0] ?? [];
+      expect(uri).toMatch(/^file:\/\/\/cache\/routly-shared\/routly-\d+-\d+\.csv$/);
+      expect(options).toEqual({ mimeType: 'text/csv', dialogTitle: 'report.csv' });
+      const saved = fsProbe.files.find((entry) => entry.uri === uri);
+      expect(saved?.exists).toBe(true);
+      expect(saved?.bytes).toEqual(expected);
+    }
+  });
+
+  it('uses neutral handoff wording instead of claiming a successful share', () => {
+    const screen = source('./Report.tsx');
+    expect(screen).toMatch(/Handed \$\{exported\} to the system sheet/);
+    expect(screen).not.toMatch(/Shared \$\{exported\}/);
+  });
+
+  it('keeps exact request bytes and body, writing the whole file before the sheet opens', async () => {
+    vi.useFakeTimers();
     fetched.mockResolvedValue(
       new Response(exact, {
         status: 200,
@@ -227,22 +386,19 @@ describe('report native export', () => {
         },
       }),
     );
-    const order: string[] = [];
-    const save = vi.fn(async (bytes: Uint8Array, filename: string) => {
-      order.push('save');
-      expect(bytes).toEqual(exact);
-      expect(filename).toBe('report.csv');
-      return { uri: 'file:///cache/report.csv', remove: () => order.push('remove') };
-    });
-    const share = vi.fn(async (uri: string) => {
-      order.push('share');
-      expect(uri).toBe('file:///cache/report.csv');
+    let writtenBeforeSheet = false;
+    sharing.share.mockImplementationOnce(async (uri: string) => {
+      const saved = fsProbe.files.find((one) => one.uri === uri);
+      writtenBeforeSheet = saved?.exists === true && saved.bytes !== undefined;
+      expect(saved?.bytes).toEqual(exact);
     });
     const body = runBody('r1', '2026-12-19', '2026-12-25');
-    const file = await exportReport('https://fleet.test', body, 'csv', { save, share });
+    const file = await exportReport('https://fleet.test', body, 'csv');
     expect(file.bytes).toEqual(exact);
     expect(file.filename).toBe('report.csv');
-    expect(order).toEqual(['save', 'share', 'remove']);
+    expect(writtenBeforeSheet).toBe(true);
+    const [uri] = sharing.share.mock.calls[0] ?? [];
+    expect(fsProbe.files.find((one) => one.uri === uri)?.exists).toBe(true);
     expect(fetched).toHaveBeenCalledOnce();
     const [url, init] = fetched.mock.calls[0] ?? [];
     expect(String(url)).toBe('https://fleet.test/v1/reports/run?format=csv');
@@ -254,6 +410,7 @@ describe('report native export', () => {
   });
 
   it('keeps markdown bytes and the server attachment name', async () => {
+    vi.useFakeTimers();
     const md = '# Report\n\n| unit |\n| --- |\n';
     fetched.mockResolvedValue(
       new Response(md, {
@@ -261,20 +418,15 @@ describe('report native export', () => {
         headers: { 'content-disposition': 'attachment; filename="report.md"' },
       }),
     );
-    const save = vi.fn(async (bytes: Uint8Array) => {
-      expect(new TextDecoder().decode(bytes)).toBe(md);
-      return { uri: 'file:///cache/report.md', remove: vi.fn() };
-    });
-    const share = vi.fn(async () => {});
     const file = await exportReport(
       'https://fleet.test',
       runBody('r1', '2026-01-01', '2026-01-01'),
       'md',
-      { save, share },
     );
     expect(file.filename).toBe('report.md');
-    expect(save).toHaveBeenCalledOnce();
-    expect(share).toHaveBeenCalledOnce();
+    const [uri] = sharing.share.mock.calls[0] ?? [];
+    const saved = fsProbe.files.find((one) => one.uri === uri);
+    expect(new TextDecoder().decode(saved?.bytes)).toBe(md);
   });
 
   it('parses only safe attachment names and falls back by format', () => {
@@ -284,18 +436,13 @@ describe('report native export', () => {
     expect(exportFilename(null, 'md')).toBe('report.md');
   });
 
-  it('leaves no file and never shares when the request fails or is cut short', async () => {
+  it('leaves no file and never opens the sheet when the request fails or is cut short', async () => {
     fetched.mockResolvedValue(Response.json({ error: 'bad day' }, { status: 400 }));
-    const save = vi.fn();
-    const share = vi.fn();
     await expect(
-      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv', {
-        save,
-        share,
-      }),
+      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv'),
     ).rejects.toMatchObject({ status: 400, message: 'Bad day' });
-    expect(save).not.toHaveBeenCalled();
-    expect(share).not.toHaveBeenCalled();
+    expect(sharing.share).not.toHaveBeenCalled();
+    expect(fsProbe.files).toEqual([]);
     const reason = new ApiError(400, 'Bad day');
     expect(exportFailure(reason)).toBe('Bad day');
 
@@ -305,39 +452,100 @@ describe('report native export', () => {
     await expect(
       fetchExport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv'),
     ).rejects.toThrow('The connection ended before the whole file arrived.');
-    expect(save).not.toHaveBeenCalled();
+    expect(sharing.share).not.toHaveBeenCalled();
+    expect(fsProbe.files).toEqual([]);
   });
 
-  it('removes a partial file when writing the export fails', async () => {
+  it('removes the created handoff file and never opens the sheet when writing fails', async () => {
+    vi.useFakeTimers();
+    fetched.mockResolvedValue(new Response(exact, { status: 200 }));
     fsProbe.failWrite = true;
-    await expect(saveExportFile(exact, 'report.csv')).rejects.toThrow('disk full');
-    const file = fsProbe.files.find((one) => one.uri.endsWith('/report.csv'));
-    expect(file).toBeDefined();
-    expect(file?.exists).toBe(false);
+    await expect(
+      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv'),
+    ).rejects.toThrow('disk full');
+    expect(sharing.share).not.toHaveBeenCalled();
+    expect(fsProbe.files.length).toBeGreaterThan(0);
+    expect(fsProbe.files.every((one) => !one.exists)).toBe(true);
   });
 
-  it('does not share when saving fails and removes the file when sharing fails', async () => {
+  it('removes the file when the sheet is unavailable or rejects opening', async () => {
+    vi.useFakeTimers();
     fetched.mockResolvedValue(new Response('a,b\n', { status: 200 }));
-    const share = vi.fn();
-    await expect(
-      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv', {
-        save: async () => {
-          throw new Error('disk full');
-        },
-        share,
-      }),
-    ).rejects.toThrow('disk full');
-    expect(share).not.toHaveBeenCalled();
+    sharing.available.mockResolvedValueOnce(false);
+    const unavailable = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-01-01', '2026-01-01'),
+      'csv',
+    ).catch((reason) => reason);
+    expect(unavailable).toMatchObject({
+      message: 'The system save or share sheet is unavailable.',
+    });
+    expect(exportFailure(unavailable)).toBe(
+      'The system save or share sheet is unavailable. Nothing was saved or shared.',
+    );
+    expect(sharing.share).not.toHaveBeenCalled();
+    expect(fsProbe.files.every((one) => !one.exists)).toBe(true);
 
-    const remove = vi.fn();
-    await expect(
-      exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv', {
-        save: async () => ({ uri: 'file:///cache/report.csv', remove }),
-        share: async () => {
-          throw new Error('sheet closed');
-        },
+    fetched.mockResolvedValue(new Response('a,b\n', { status: 200 }));
+    sharing.share.mockRejectedValueOnce(new Error('sheet closed'));
+    const closed = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-01-01', '2026-01-01'),
+      'csv',
+    ).catch((reason) => reason);
+    expect(closed).toMatchObject({ message: 'sheet closed' });
+    expect(exportFailure(closed)).toBe('sheet closed Nothing was saved or shared.');
+    expect(fsProbe.files.every((one) => !one.exists)).toBe(true);
+  });
+
+  it('cancels before the file is created when the download is aborted', async () => {
+    const controller = new AbortController();
+    fetched.mockResolvedValue(new Response(exact, { status: 200 }));
+    const failure = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-01-01', '2026-01-01'),
+      'csv',
+      { signal: controller.signal, progress: () => controller.abort() },
+    ).catch((reason) => reason);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).cancelled).toBe(true);
+    expect(exportFailure(failure)).toBe('Export cancelled. Nothing was saved or shared.');
+    expect(sharing.available).not.toHaveBeenCalled();
+    expect(sharing.share).not.toHaveBeenCalled();
+    expect(fsProbe.files).toEqual([]);
+  });
+
+  it('passes cancellation into the system handoff and removes the file before opening the sheet', async () => {
+    const controller = new AbortController();
+    fetched.mockResolvedValue(new Response('a,b\n', { status: 200 }));
+    sharing.available.mockImplementationOnce(async () => {
+      controller.abort();
+      return true;
+    });
+    const failure = await exportReport(
+      'https://fleet.test',
+      runBody('r1', '2026-01-01', '2026-01-01'),
+      'csv',
+      { signal: controller.signal },
+    ).catch((reason) => reason);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).cancelled).toBe(true);
+    expect(exportFailure(failure)).toBe('Export cancelled. Nothing was saved or shared.');
+    expect(sharing.share).not.toHaveBeenCalled();
+    expect(fsProbe.files.every((one) => !one.exists)).toBe(true);
+  });
+
+  it('falls back to the requested extension when the attachment name has another suffix', async () => {
+    vi.useFakeTimers();
+    fetched.mockResolvedValue(
+      new Response('a,b\n', {
+        status: 200,
+        headers: { 'content-disposition': 'attachment; filename="report.txt"' },
       }),
-    ).rejects.toThrow('sheet closed');
-    expect(remove).toHaveBeenCalledOnce();
+    );
+    await exportReport('https://fleet.test', runBody('r1', '2026-01-01', '2026-01-01'), 'csv');
+    const [uri, options] = sharing.share.mock.calls[0] ?? [];
+    expect(uri).toMatch(/\.csv$/);
+    expect(options).toEqual({ mimeType: 'text/csv', dialogTitle: 'report.txt' });
   });
 });

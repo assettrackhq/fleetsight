@@ -1,11 +1,10 @@
 // A report run as a file: the same route and body with format=csv or format=md. The server's bytes
-// and attachment name are kept exactly; the system share sheet is opened only after the whole
-// answer has arrived and been written.
-import { Directory, File, Paths } from 'expo-file-system';
-import { Share } from 'react-native';
+// and attachment name are kept exactly; the system sheet is opened only after the whole answer has
+// arrived and been written into the shared Routly handoff file.
 import { ApiError, receive, refusal } from '@/api/client';
 import { readFailure } from '@/api/failure';
 import type { Query, RunReportBody } from '@/api/schema';
+import { createHandoffFile, HandoffError, handoffFile, removeHandoffFile } from '@/media/handoff';
 
 export type ExportFormat = Exclude<NonNullable<Query<'/v1/reports/run', 'post'>['format']>, 'json'>;
 
@@ -19,9 +18,6 @@ export interface ReportFile {
 export interface ExportOptions {
   signal?: AbortSignal;
   progress?: (received: number, total: number | null) => void;
-  /** Injectable only so tests can prove nothing is written or shared after a failed download. */
-  save?: (bytes: Uint8Array, filename: string) => Promise<{ uri: string; remove: () => void }>;
-  share?: (uri: string, filename: string, mime: string) => Promise<void>;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -112,36 +108,13 @@ export async function fetchExport(
   );
 }
 
-const REPORT_DIR = 'routly-reports';
+const extensionFor = (filename: string, format: ExportFormat): string => {
+  const suffix = filename.match(/\.[a-z0-9]{1,10}$/i)?.[0];
+  return suffix?.toLowerCase() === `.${format}` ? suffix : `.${format}`;
+};
 
-export async function saveExportFile(
-  bytes: Uint8Array,
-  filename: string,
-): Promise<{ uri: string; remove: () => void }> {
-  const directory = new Directory(Paths.cache, REPORT_DIR);
-  if (!directory.exists) directory.create({ intermediates: true });
-  const file = new File(directory, filename);
-  if (file.exists) file.delete();
-  try {
-    await file.write(bytes);
-  } catch (reason) {
-    if (file.exists) file.delete();
-    throw reason;
-  }
-  return {
-    uri: file.uri,
-    remove: () => {
-      if (file.exists) file.delete();
-    },
-  };
-}
-
-export async function shareExportFile(uri: string, filename: string, mime: string): Promise<void> {
-  await Share.share({ url: uri, title: filename, message: filename });
-  void mime;
-}
-
-/** Fetch, then write, then hand to the system sheet; a failure before writing leaves no file. */
+/** Fetch, write into the Routly handoff file, then open the system sheet for its URI. A failed
+ * download or handoff leaves no file; a completed handoff keeps it for the bounded retention. */
 export async function exportReport(
   base: string,
   body: RunReportBody,
@@ -149,17 +122,24 @@ export async function exportReport(
   options: ExportOptions = {},
 ): Promise<ReportFile> {
   const file = await fetchExport(base, body, format, options);
-  const saved = await (options.save ?? saveExportFile)(file.bytes, file.filename);
+  if (options.signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
+  const destination = createHandoffFile(extensionFor(file.filename, format));
+  let handedOff = false;
   try {
-    await (options.share ?? shareExportFile)(saved.uri, file.filename, MIME[format]);
+    await destination.write(file.bytes);
+    await handoffFile(destination, MIME[format], file.filename, options.signal);
+    handedOff = true;
   } finally {
-    saved.remove();
+    if (!handedOff) removeHandoffFile(destination);
   }
   return file;
 }
 
 /** A failed export is worded for the screen; server refusals keep their own wording. */
 export const exportFailure = (reason: unknown): string => {
+  if (reason instanceof HandoffError) {
+    return `${reason.message} Nothing was saved or shared.`;
+  }
   if (reason instanceof ApiError) {
     if (reason.cancelled) return 'Export cancelled. Nothing was saved or shared.';
     if (reason.status === 401) return 'Your session has ended. Sign in again.';

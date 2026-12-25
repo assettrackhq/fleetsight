@@ -54,6 +54,7 @@ const ENTRIES: {
     title: 'Reports',
     subtitle: 'Saved reports, periods and exports',
     icon: 'doc.text',
+    href: to('reports'),
   },
   {
     name: 'account',

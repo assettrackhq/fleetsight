@@ -24,6 +24,9 @@ const probe = vi.hoisted(() => ({
   refusals: [] as ReactNode[],
   load: vi.fn(),
   lost: vi.fn(),
+  handoff: vi.fn(),
+  write: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock('expo-file-system', () => ({
@@ -31,9 +34,17 @@ vi.mock('expo-file-system', () => ({
   File: class {},
   Paths: { cache: 'file:///cache' },
 }));
+vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
+vi.mock('@/media/handoff', () => ({
+  createHandoffFile: () => ({
+    uri: 'file:///cache/routly-shared/routly-1-1.csv',
+    write: probe.write,
+  }),
+  handoffFile: probe.handoff,
+  removeHandoffFile: probe.remove,
+}));
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
-  Share: { share: vi.fn() },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   ScrollView: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -172,6 +183,8 @@ beforeEach(() => {
   probe.pushes.length = 0;
   probe.refusals.length = 0;
   vi.clearAllMocks();
+  probe.handoff.mockResolvedValue(undefined);
+  probe.write.mockResolvedValue(undefined);
   probe.load.mockImplementation((path: string) => {
     if (path === '/v1/reports/saved') return read({ reports: [REPORT, RAN_REPORT] });
     if (path === '/v1/vehicles') return read({ vehicles: [UNIT] });
@@ -215,6 +228,7 @@ describe('reports catalogue', () => {
     renderToStaticMarkup(<More />);
     const titles = probe.rows.map((row) => row.title);
     expect(titles).toEqual([
+      'Sensor templates',
       'Search records',
       'Drivers',
       'Tachograph',
@@ -325,6 +339,30 @@ describe('report detail controls and refusals', () => {
       ),
     ).toBe(true);
     expect(tree).toBeTruthy();
+  });
+
+  it('shows neutral handoff wording after the sheet resolves and never claims a share', async () => {
+    fetched.mockResolvedValueOnce(
+      new Response('unit,km\n', {
+        status: 200,
+        headers: {
+          'content-disposition': 'attachment; filename="report.csv"',
+          'content-length': '8',
+        },
+      }),
+    );
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(<ReportDetail id="r1" />);
+    });
+    await pressWhen('Export CSV');
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(probe.write).toHaveBeenCalledOnce();
+    expect(probe.handoff).toHaveBeenCalledOnce();
+    const markup = JSON.stringify(tree.toJSON());
+    expect(markup).toContain('Handed report.csv to the system sheet');
+    expect(markup).not.toContain('Shared report.csv');
+    expect(probe.remove).not.toHaveBeenCalled();
   });
 
   it('runs without an editor and never creates or changes a saved report', async () => {
