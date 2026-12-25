@@ -1534,6 +1534,12 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
     { id: id('late'), at: at(30) },
     { id: id('last'), at: at(50) },
   ]);
+  // Capture evidence at the direct cursor, before message replay filter checks.
+  expect(
+    (await capturedInputs([{ ident, before: at(50), captured: true }], 5))
+      .get(ident)
+      ?.map((row) => row.id),
+  ).toEqual([id('last'), id('late')]);
   const readEvents = (before: MomentBound | null = null) =>
     capturedInputs([
       {
@@ -1552,6 +1558,64 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
   if (!cursorRow) throw new Error('missing event page cursor');
   const cursor = momentCursor(cursorRow);
   expect((await readEvents(cursor)).get(ident)?.map((row) => row.id)).toEqual([id('last')]);
+  const backward = capturedInputs([
+    {
+      ident,
+      from: new Date(0),
+      to: at(80),
+      before: null,
+      forward: false,
+      receivedBefore: at(80),
+      limit: 2,
+    },
+  ]);
+  const latestBackward = await backward;
+  expect(
+    latestBackward.get(ident)?.map((row) => ({ id: row.id, at: row.at })),
+  ).toEqual([
+    { id: id('late'), at: at(30) },
+    { id: id('last'), at: at(50) },
+  ]);
+  const backwardCursor = momentCursor(latestBackward.get(ident)!.at(-1)!);
+  const older = await capturedInputs([
+    {
+      ident,
+      from: new Date(0),
+      to: at(80),
+      before: backwardCursor,
+      forward: false,
+      receivedBefore: at(80),
+      limit: 2,
+    },
+  ]);
+  expect(older.get(ident)?.map((row) => row.id)).toEqual([id('first')]);
+  expect(older.get(ident)?.every((row) => row.source === 'n9m/105')).toBe(true);
+  await Promise.all(
+    ['coincident-1', 'coincident-2'].map((key) =>
+      stored(key, 80, { 'alarm.type': '105', 'din.1': 1 }, 80),
+    ),
+  );
+  const coincident = [] as string[];
+  let tieCursor: MomentBound | null = null;
+  do {
+    const row = (
+      await capturedInputs([
+        {
+          ident,
+          from: at(80),
+          to: at(80),
+          before: tieCursor,
+          forward: true,
+          receivedBefore: at(80),
+          limit: 1,
+        },
+      ])
+    ).get(ident)?.[0];
+    if (!row) break;
+    coincident.push(row.source);
+    tieCursor = momentCursor(row);
+  } while (coincident.length < 3);
+  expect(coincident).toEqual(['n9m/105', 'n9m/105']);
   const snapshot = (await capturedWindow(ident, new Date(0), at(80), 20, at(60))).get(ident);
   expect(snapshot?.map((row) => row.id)).toEqual([id('first'), id('last')]);
   expect(await readingOf(ident, 'din1')).toMatchObject({ raw: 1, at: iso(50) });

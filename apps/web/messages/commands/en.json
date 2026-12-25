@@ -13,6 +13,7 @@
   "commands_text_config_set": "The device writes the values you give and answers what it kept.",
   "commands_text_custom": "Sent to the device as typed. Raw text can change anything the device holds.",
   "commands_badge_queued": "Queued",
+  "commands_badge_pending": "Outcome pending",
   "commands_badge_sent": "Sent",
   "commands_badge_answered": "Answered",
   "commands_badge_failed": "Failed",

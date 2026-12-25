@@ -3,6 +3,7 @@ import {
   ago,
   bucket,
   coords,
+  date,
   dist,
   hours,
   measureLabel,
@@ -34,6 +35,11 @@ it('follows the person’s distance and speed independently', () => {
   expect([dist(10), speed(100)]).toEqual(['10.0 km', '62 mph']);
   setMeasurement({ speed: 'kmh', distance: 'mi', volume: 'l', temperature: 'c' });
   expect([dist(10), speed(100)]).toEqual(['6.2 mi', '100 km/h']);
+});
+
+it('formats calendar days and complete API timestamps without throwing', () => {
+  expect(date('2026-12-25')).toBe('25 Dec 2026');
+  expect(date('2026-12-25T05:19:45.734Z')).toBe('25 Dec 2026');
 });
 
 describe('ago', () => {

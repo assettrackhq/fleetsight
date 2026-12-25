@@ -1,0 +1,1 @@
+CREATE INDEX "unit_command_template_target" ON "unit_command" USING btree ("template_target_id");

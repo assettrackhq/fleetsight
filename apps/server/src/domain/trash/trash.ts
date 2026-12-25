@@ -103,6 +103,7 @@ export async function putInTrash(
   kind: string,
   id: string,
   by: { id: string | null; name: string },
+  check?: (row: Record<string, unknown>) => void,
 ): Promise<TrashItem | null> {
   const spec = kinds.get(kind);
   if (!spec) throw new Error(`unknown trash kind ${kind}`);
@@ -114,6 +115,8 @@ export async function putInTrash(
         where t.id = ${id} and ${mine(org)} for update`,
     );
     if (!root) return null;
+    // Optimistic checks run against this locked row, never a caller's earlier unlocked read.
+    check?.(root.row);
     const rows: TrashRows = { [spec.table]: [root.row] };
     for (const child of spec.children ?? []) {
       const found = await rowsOf<{ row: Record<string, unknown> }>(

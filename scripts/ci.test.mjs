@@ -27,15 +27,16 @@ jq -r "$4" "$ANSWER"
 chmodSync(join(temp, 'gh'), 0o755);
 
 /** The part of the expression language these files use; an unknown name reads as null, as there. */
-const evaluate = (expression, context) => {
+const evaluate = (expression, context, hashes = {}) => {
   const source = expression
     .replace(/^\$\{\{|\}\}$/g, '')
     .replace(/\b(?:github|steps)(?:\.[\w-]+)+/g, (path) => `get(${JSON.stringify(path)})`);
   const get = (path) => path.split('.').reduce((at, key) => at?.[key] ?? null, context);
-  return new Function('get', 'always', 'failure', `return (${source});`)(
+  return new Function('get', 'always', 'failure', 'hashFiles', `return (${source});`)(
     get,
     () => true,
     () => false,
+    (glob) => hashes[`hashFiles('${glob}')`] ?? '',
   );
 };
 
@@ -99,13 +100,16 @@ const LANE = {
   'mobile-linux': 'mobile',
   'mobile-ios': 'mobile',
 };
-// What runs whatever the scope says, and the traces of a run that failed.
+// What runs whatever the scope says, the traces of a run that failed, and the evidence a finished
+// console run produced. The latter's hash is false without a console step, so GitHub skips it too.
 const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
+const isEvidence = (step) => step.with?.name === 'command-template-evidence';
 const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
   step.if === 'failure()' ||
   step.if === `failure() && steps.scope.outputs.${lane} == 'true'` ||
-  step.if === `always() && steps.scope.outputs.${lane} == 'true'`;
+  step.if === `always() && steps.scope.outputs.${lane} == 'true'` ||
+  isEvidence(step);
 
 const workspace = ['console', 'node', 'tests'];
 const every = ['console', 'gateway', 'mobile', 'node', 'tests'];
@@ -209,6 +213,35 @@ test('a scoped job skips step by step and never as a whole', () => {
       assert.equal(step.if, `steps.scope.outputs.${LANE[id]} == 'true'`, id);
     }
   }
+});
+
+/** Evidence is captured in Playwright's output directories. A broken condition must not silently
+ * turn this into an empty upload.
+ */
+test('a completed console run uploads the command-template screenshots', () => {
+  const step = jobs.e2e.steps.find((one) => one.with?.name === 'command-template-evidence');
+  assert.ok(step);
+  assert.equal(
+    step.if,
+    "steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/**/command-templates-*.png') != ''",
+  );
+  assert.equal(step.with.path, 'apps/web/test-results/**/command-templates-*.png');
+  assert.equal(step.with['if-no-files-found'], 'ignore');
+  assert.equal(
+    evaluate(
+      step.if,
+      { steps: { scope: { outputs: { console: 'true' } } } },
+      {
+        "hashFiles('apps/web/test-results/**/command-templates-*.png')": 'one.png',
+      },
+    ),
+    true,
+  );
+  assert.equal(evaluate(step.if, { steps: { scope: { outputs: { console: 'false' } } } }), false);
+  const traces = jobs.e2e.steps.find((one) => one.with?.name === 'e2e-traces');
+  assert.equal(traces.if, 'failure()');
+  assert.equal(traces.with.path, 'apps/web/test-results/');
+  assert.equal(step.uses, traces.uses);
 });
 
 test('a draft starts none of the scoped jobs, nor the mobile verdict', () => {
