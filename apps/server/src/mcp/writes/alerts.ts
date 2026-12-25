@@ -80,12 +80,19 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
           caller.key ? undefined : 'owner',
         );
         if (!saved) return noAlert(id);
-        if ('error' in saved)
+        if ('error' in saved) {
+          if (saved.forbidden)
+            return fail(
+              'not_allowed',
+              saved.error,
+              'API keys cannot read or replace driver selections. Ask a person who may read drivers to replace this alert.',
+            );
           return fail(
             'bad_request',
             saved.error,
             'An alert is a name, a level, one trigger, optional filters, timing and at least one action. Units and groups come from `list_units` and `list_unit_groups`, people from `list_people`, a sensor by its name in `list_sensor_config` or by a single type such as ignition. A speed or sensor filter goes with an event or camera trigger only, an event takes no end, and neither an event nor a camera takes forAtLeastS or ignoreUnderS. Zones come from `list_zones` and `list_zone_groups`; a zone filter goes with any trigger but a connection or a zone, and `{zone}` fills a template with the zone fired for. A schedule reads the install time zone, and outside a window goes with every day. A connection is lost after the install silence and takes no timing or filters. To replace an alert, send its `alertId` and the whole alert.',
           );
+        }
         await audited(caller, id ? 'alerts.replace' : 'alerts.create', saved.id, {
           name: saved.name,
           trigger: saved.trigger.kind,

@@ -114,6 +114,9 @@ export async function saveAlert(
   if (id && !before) return undefined;
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
+  // A key cannot strip a person's driver selection by replacing an alert it cannot read it from.
+  const storedPermission = before && requireDriverPermission(before, role);
+  if (storedPermission) return storedPermission;
   for (const one of draft.actions) if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
   if (id && before) {
     const now = new Date();

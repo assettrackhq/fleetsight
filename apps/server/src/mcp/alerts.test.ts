@@ -2,11 +2,12 @@
 // a retry under one key makes one alert, and every write is audited under the key's name.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { alert, audit, vehicle } = await import('../db/schema.js');
+const { alert, audit, driver, vehicle } = await import('../db/schema.js');
+const { getAlert, saveAlert } = await import('../domain/alerts/index.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
 const { createFleetMcpServer } = await import('./server.js');
@@ -90,6 +91,43 @@ it('makes an alert once under one key, lists, replaces and drops it', async () =
     { action: 'alerts.replace', actor: 'Planner' },
     { action: 'alerts.delete', actor: 'Planner' },
   ]);
+});
+
+it('refuses a replacement whose stored driver scope was hidden from the key', async () => {
+  await db.insert(driver).values({ id: 'driver-1', name: 'Driver One' });
+  // A person may select drivers; the replacement below comes from a key, which cannot read them.
+  const stored = await saveAlert(
+    {
+      ...fatigue,
+      trigger: { kind: 'speed', test: 'above', above: 1 },
+      units: { unitIds: [], groupIds: [], driverIds: ['driver-1'] },
+    },
+    { id: 'owner', name: 'Owner' },
+    undefined,
+    'owner',
+  );
+  if (!stored || 'error' in stored) throw new Error(stored?.error ?? 'the scoped alert is missing');
+  if (!stored) throw new Error('the scoped alert must be inserted');
+  onTestFinished(async () => {
+    await db.delete(alert).where(eq(alert.id, stored.id));
+    await db.delete(driver).where(eq(driver.id, 'driver-1'));
+  });
+
+  const replaced = await run('save_alert', {
+    ...fatigue,
+    alertId: stored.id,
+    level: 'low',
+    trigger: { kind: 'speed', test: 'above', above: 1 },
+  });
+  expect(replaced.err).toMatchObject({
+    code: 'not_allowed',
+    error: 'driver selection also needs drivers.read',
+  });
+  expect((await getAlert(stored.id))?.units).toEqual({
+    unitIds: [],
+    groupIds: [],
+    driverIds: ['driver-1'],
+  });
 });
 
 it("refuses save_alert to an operator's key, which may still read alerts", async () => {
