@@ -13,7 +13,7 @@ import { markerButton, memory, oncePerFrame } from './fleet-repaint';
 import { glide } from './glide';
 import { type Hotspots, useHotspotLayer } from './hotspot-layer';
 import { type Cursor, frame, LAYER_COLOR, useMap, useMapIdle } from './map';
-import { MapControls, MapLoading, SMALLEST } from './map-controls';
+import { MapControls, MapLoading } from './map-controls';
 import { useMapLook } from './map-views';
 import { groupNear } from './overlap';
 import { NO_TRACK, useTrackLine } from './track';
@@ -126,19 +126,6 @@ export function FleetMap({
   // Read when a track arrives, which must not refit just because a pane opened or closed.
   const cover = useRef(covered);
   cover.current = covered;
-  // The credits' button stands in the map left clear; a strip too narrow to open them in leaves it
-  // under the panes.
-  useEffect(() => {
-    if (!map) return;
-    const place = () => {
-      const el = map.getContainer();
-      const clear = el.clientWidth - covered >= SMALLEST ? covered : 0;
-      el.style.setProperty('--covered', `${clear}px`);
-    };
-    place();
-    map.on('resize', place);
-    return () => void map.off('resize', place);
-  }, [map, covered]);
 
   // Coming back to the map (Back from a unit page) finds it where it was left, not refitted.
   useEffect(() => {

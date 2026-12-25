@@ -11,7 +11,7 @@ import type { Hotspots } from './hotspot-layer';
 import { MapViewMenu } from './map-view-menu';
 
 /** Under this, a map is a thumbnail in a card and the buttons would cover what it shows. */
-export const SMALLEST = 220;
+const SMALLEST = 220;
 
 /** Under this much open map beside the panels, the buttons would sit on them instead. */
 const SMALLEST_FREE = 72;
@@ -99,7 +99,7 @@ export function MapControls({
   const room = useRoom(map, covered);
   if (!map || !room) return null;
   return (
-    <div className="pointer-events-none absolute right-2.5 bottom-9.5 flex flex-col items-end gap-1.5">
+    <div className="pointer-events-none absolute right-2.5 bottom-[calc(2.375rem+var(--map-foot,0px))] flex flex-col items-end gap-1.5">
       {bearing === 0 ? null : (
         <Ctrl label={m.parts_tip_face_north()} onClick={() => map.resetNorth({ duration: 300 })}>
           <Compass style={{ rotate: `${-bearing}deg` }} />

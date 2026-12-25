@@ -111,14 +111,13 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
       setFailed(true);
       return;
     }
-    // The credits take the corner the console's buttons leave free; the scale sits under those
-    // buttons, which MapControls lifts by the bar's height.
-    addCredits(gl);
+    // Under the console's buttons, which MapControls lifts by the bar's height.
     const scaleControl = new maplibregl.ScaleControl({
       unit: scaleUnitRef.current,
       maxWidth: 88,
     });
     gl.addControl(scaleControl, 'bottom-right');
+    addCredits(gl);
     scale.current = scaleControl;
     let styled = false;
     const onStyle = () => {

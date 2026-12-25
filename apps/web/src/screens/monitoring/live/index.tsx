@@ -16,6 +16,7 @@ import {
   type Zone,
 } from '@/api';
 import { limits } from '@/app/limits';
+import { FleetMap } from '@/components/domain/maps';
 import {
   addChannel,
   dropChannel,
@@ -31,7 +32,6 @@ import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
 import { LayoutBar } from './layout-bar';
-import { LiveMap } from './map';
 import { type Box, FIRST, fitBox, nextBox, SNAP } from './place';
 import { SaveLayoutDialog } from './save-layout-dialog';
 import { ASK_AFTER_MS, type Cam } from './wall';
@@ -250,7 +250,7 @@ export function LiveView({
 
   return (
     <>
-      <LiveMap row={row} units={live ?? []} onSelect={toggle} zones={zones} />
+      <FleetMap units={live ?? []} onSelect={toggle} zones={zones} className="absolute inset-0" />
       <div ref={row} className="pointer-events-none absolute inset-0 flex items-start gap-3 p-3">
         <DockPane dock={dock}>
           {(className) => (
@@ -266,7 +266,7 @@ export function LiveView({
             />
           )}
         </DockPane>
-        <div ref={wall} data-clear className="relative min-w-0 flex-1 self-stretch">
+        <div ref={wall} className="relative min-w-0 flex-1 self-stretch">
           {onWall.map((id) => {
             const unit = units?.find((u) => u.id === id);
             const box = boxes[id];

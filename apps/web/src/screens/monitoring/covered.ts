@@ -5,7 +5,6 @@ import { PANE_GAP } from '@/components/ui/full';
  * How far from the left edge the panes floating over the map reach, so the zoom buttons and a
  * framed track keep to the part that is left. Follows panes opening, folding and closing, and the
  * detail window moving: it counts while it sits against the docked pane, not once dragged off.
- * A child marked `data-clear` fills the row without covering the map, as the wall of Live does.
  */
 export function useCovered(row: RefObject<HTMLElement | null>): number {
   const [covered, setCovered] = useState(0);
@@ -20,7 +19,7 @@ export function useCovered(row: RefObject<HTMLElement | null>): number {
     }
     const read = () => {
       const origin = el.getBoundingClientRect().left;
-      const boxes = [...el.querySelectorAll(':scope > :not([data-clear])')]
+      const boxes = [...el.children]
         .map((child) => child.getBoundingClientRect())
         .filter((box) => box.width > 0)
         .sort((a, b) => a.left - b.left);

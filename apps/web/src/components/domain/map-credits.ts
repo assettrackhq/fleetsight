@@ -1,4 +1,4 @@
-// Who a map credits, behind the information button in its corner.
+// Who a map credits, behind the information button beside its scale.
 
 import { TOWNS_LICENCE_URL, TOWNS_URL } from '@routly/contract/plain';
 import type { Map as GlMap } from 'maplibre-gl';
@@ -37,11 +37,16 @@ function onePerLine(box: Element) {
   box.replaceChildren(...lines);
 }
 
-/** Puts the credits on a map, folded until a person opens them. */
+/** Lucide's Info, in the colour of its button. */
+const ICON =
+  '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>';
+
+/** Puts the credits on a map, folded until a person opens them. Added after the scale, they stand
+ *  before it: MapLibre puts the last control of a bottom corner first. */
 export function addCredits(map: GlMap) {
   map.addControl(
     new maplibregl.AttributionControl({ compact: true, customAttribution: credits() }),
-    'bottom-left',
+    'bottom-right',
   );
   const control = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
   const box = control?.querySelector('.maplibregl-ctrl-attrib-inner');
@@ -49,6 +54,7 @@ export function addCredits(map: GlMap) {
   // MapLibre opens them as it adds them, and only then: this comes before the first paint.
   control.classList.remove('maplibregl-compact-show');
   control.removeAttribute('open');
+  control.querySelector('summary')?.insertAdjacentHTML('beforeend', ICON);
   // It writes them anew whenever a source brings its own.
   const watch = new MutationObserver(() => {
     onePerLine(box);
