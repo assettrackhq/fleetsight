@@ -10,7 +10,11 @@ const canonicalDay = (day: string) => {
   );
 };
 
-export const dayParam = (value: string | string[] | undefined, _choices: string[], today: string) => {
+export const dayParam = (
+  value: string | string[] | undefined,
+  _choices: string[],
+  today: string,
+) => {
   const requested = one(value);
   // A linked event may predate the compact picker; the route remains the authority for that day.
   return requested && canonicalDay(requested) ? requested : today;

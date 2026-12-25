@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dayOf, dayLabel, dayWindow } from '@/lib/readerTime';
+import { dayLabel, dayOf, dayWindow } from '@/lib/readerTime';
 import Track from '../../app/(app)/(fleet)/unit/[id]/track';
 import { TRIP } from './fixtures';
 

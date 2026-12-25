@@ -8,7 +8,16 @@ import type { Measurement, Trip } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { placed } from '@/domain/meta';
-import { dayChoices, dayLabel, dayStamp, dayWindow, distance, duration, speed, time } from '@/lib/format';
+import {
+  dayChoices,
+  dayLabel,
+  dayStamp,
+  dayWindow,
+  distance,
+  duration,
+  speed,
+  time,
+} from '@/lib/format';
 import { TrackMap } from '@/map';
 import { dayParam } from '@/navigation/params';
 import { goTrip } from '@/navigation/routes';
@@ -63,7 +72,11 @@ export default function Track() {
   // Built from today, not from whenever the module loaded: a phone left open overnight would
   // otherwise go on offering yesterday as 'Today'.
   const recent = useMemo(() => dayChoices(LIMITS.historyDays, zone, today), [zone, today]);
-  const selected = dayParam(linkedDay, recent.map((choice) => choice.value), today);
+  const selected = dayParam(
+    linkedDay,
+    recent.map((choice) => choice.value),
+    today,
+  );
   // An event link can name an older day than the recent picker; make that exact selection visible.
   const choices =
     selected === today || recent.some((choice) => choice.value === selected)
