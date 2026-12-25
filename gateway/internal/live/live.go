@@ -402,7 +402,7 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 			// again. The playback feed keeps one camera clock across replacement writers.
 			// Only the first live failure establishes the camera-clock origin. Every
 			// later part counts from the same beginning of this request.
-			if !arm.continued {
+			if !arm.continued && w.rec.keyed.Load() {
 				arm.first = w.rec.first.Load()
 				arm.continued = true
 			}

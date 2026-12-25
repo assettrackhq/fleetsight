@@ -105,6 +105,59 @@ type pullSink chan contract.Media
 
 func (p pullSink) Media(m contract.Media) { p <- m }
 
+func waitForRecorderKey(t *testing.T, rec *recorder) {
+	t.Helper()
+	deadline := time.Now().Add(promptly)
+	for !rec.keyed.Load() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if !rec.keyed.Load() {
+		t.Fatal("the recorder did not consume its first key frame")
+	}
+}
+
+func TestAPullFailureBeforeTheRecorderStartsKeepsItsOrigin(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, keeps, keeps)
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := make(pullSink, 2)
+	b.opts.Recorded = Collector{Files: media.Keeper{Store: store, Sink: rows}}.Keep
+	filmed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	b.ArmPull("cam", 1, Arm{RequestID: "pull", FootageAt: filmed})
+
+	b.at = 50_000
+	b.feed(1, true)
+	first := b.writers[chanKey("cam", 1)]
+	first.mu.Lock()
+	rec, fps := first.rec, first.fps
+	first.mu.Unlock()
+	if rec == nil || fps != 0 || rec.keyed.Load() {
+		t.Fatalf("one frame unexpectedly published a recording origin: rec=%p fps=%d", rec, fps)
+	}
+	// With no sampled rate, neither sink goroutine has launched. The live failure
+	// therefore precedes the recorder's publication of this nonzero camera frame.
+	first.onError(errors.New("live failed before recorder start"))
+	go first.keep(rec, 15)
+	go first.segment(15, false) // Keep the old playlist away from the replacement's directory.
+
+	b.at += 2000
+	b.feed(30, true)
+	b.EndFeed("cam", 1)
+	for i := 0; i < 2; i++ {
+		select {
+		case recording := <-rows:
+			if !recording.StartedAt.Equal(filmed) {
+				t.Fatalf("part %d starts at %s after a pre-publication failure, want the inherited %s", i+1, recording.StartedAt, filmed)
+			}
+		case <-time.After(promptly):
+			t.Fatalf("part %d was not collected", i+1)
+		}
+	}
+}
+
 func TestASplitPullKeepsBothParts(t *testing.T) {
 	t.Parallel()
 	b := newOrderBench(t, keeps, keeps)
@@ -125,7 +178,9 @@ func TestASplitPullKeepsBothParts(t *testing.T) {
 	}
 
 	// Fail the live process between two keyed streams of the same armed pull,
-	// rather than ending the pull through its timer.
+	// rather than ending the pull through its timer. This case asserts a split
+	// offset, so the recorder must have consumed its origin first.
+	waitForRecorderKey(t, first.rec)
 	first.onError(errors.New("live segmenter exited"))
 	var firstPart contract.Media
 	select {
@@ -144,6 +199,7 @@ func TestASplitPullKeepsBothParts(t *testing.T) {
 
 	// A repeated live failure counts from the same origin, not from the part
 	// whose camera timestamp happened to precede it.
+	waitForRecorderKey(t, second.rec)
 	select {
 	case <-second.seg.launched:
 	case <-time.After(promptly):

@@ -268,8 +268,10 @@ type recorder struct {
 	// grey blocks in every player there is.
 	waiting bool
 	arm     Arm
-	// first is published to the live-failure path; the recorder owns last.
+	// first and its availability cross from the recorder to the live-failure path.
+	// The recorder owns last.
 	first atomic.Uint64
+	keyed atomic.Bool
 	last  uint64
 	fps   int
 	// result and err are what became of the recording, readable once finished is closed:
@@ -480,6 +482,7 @@ func (rec *recorder) write(in io.Writer, f heldFrame) error {
 		}
 		rec.waiting = false
 		rec.first.Store(f.at)
+		rec.keyed.Store(true)
 	}
 	if f.at > rec.last {
 		rec.last = f.at
