@@ -3,6 +3,7 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand } from '../../db/schema.js';
 import { askGateway, commandOutcome, driverMessageOutcome } from '../../infra/gateway.js';
+import { driverOwnsVehicle } from '../drivers/index.js';
 
 type Change = Partial<typeof unitCommand.$inferInsert>;
 
@@ -25,6 +26,24 @@ export async function deliver(
   ident: string,
   now = new Date(),
 ): Promise<UnitCommandRow> {
+  if (row.name === 'device.message') {
+    const target = row.properties.driverId;
+    const stillOwns =
+      typeof target === 'string' && target
+        ? await driverOwnsVehicle(target, row.vehicleId, now)
+        : false;
+    if (!stillOwns) {
+      const [cancelled] = await db
+        .update(unitCommand)
+        .set({ state: 'cancelled' })
+        .where(and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'queued')))
+        .returning();
+      if (cancelled) return cancelled;
+      const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
+      return current ?? row;
+    }
+  }
+
   const claimed = await db
     .update(unitCommand)
     .set({ state: 'sent', sentAt: now })
@@ -37,7 +56,7 @@ export async function deliver(
 
   const answer = await askGateway(ident, '/command', {
     name: row.name,
-    properties: row.properties,
+    properties: row.name === 'device.message' ? { text: row.properties.text } : row.properties,
   });
   const outcome =
     row.name === 'device.message'

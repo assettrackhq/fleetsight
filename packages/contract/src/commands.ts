@@ -68,7 +68,15 @@ export const unitCommandBody = z
     z.object({ name: z.literal('position.request') }),
     z.object({
       name: z.literal('device.message'),
-      properties: z.object({ text: z.string().min(1) }),
+      properties: z.object({
+        text: z.string().min(1),
+        driverId: z
+          .string()
+          .min(1)
+          .describe(
+            'The recipient driver; dispatch cancels the text if they no longer drive this unit.',
+          ),
+      }),
     }),
     z.object({
       name: z.literal('custom'),
