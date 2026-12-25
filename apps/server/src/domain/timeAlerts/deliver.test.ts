@@ -622,6 +622,35 @@ it('rebuilds a cancelled future wall for the healthy recipient after a deletion'
   });
 });
 
+it('keeps a near-due boundary retryable for the remaining recipient after a deletion', async () => {
+  const made = await make(new Date('2026-01-02T08:00:00Z'), {
+    recipientIds: ['deliver-a', 'deliver-b'],
+  });
+  const affected = (await rows(made.id))[0]!;
+  const { forgetTimeAlertPerson } = await import('./forget.js');
+  await db.transaction(async (tx) => {
+    await tx.delete(user).where(eq(user.id, 'deliver-b'));
+    await forgetTimeAlertPerson('deliver-b', tx, new Date('2026-01-03T07:59:57Z'));
+  });
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:01Z'));
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:06Z'));
+  expect(mail.send).not.toHaveBeenCalled();
+  expect((await rows(made.id)).find((row) => row.id === affected.id)).toMatchObject({
+    status: 'missed',
+    processingAt: null,
+    recipients: [{ userId: 'deliver-a', status: 'pending' }],
+  });
+  const retried = await attemptTimeOccurrence(affected.id, 'retry');
+  expect(retried).toMatchObject({
+    status: 'sent',
+    recipients: [{ userId: 'deliver-a', status: 'sent' }],
+  });
+  expect(mail.send).toHaveBeenCalledTimes(1);
+  expect(mail.send.mock.calls[0]?.[0]).toMatchObject({ to: 'deliver-a@example.com' });
+  await maintainTimeAlerts(new Date('2026-01-03T08:00:11Z'));
+  expect(mail.send).toHaveBeenCalledTimes(1);
+});
+
 it('rebuilds a future DST gap for a healthy recipient, then records a missed retryable wall', async () => {
   const made = await make(new Date('2026-03-28T02:00:00Z'), {
     wallTime: '02:30',
