@@ -1,7 +1,18 @@
 // One fetch for the whole app, against whichever install the phone is signed in to.
 import { LIMITS } from '@/config/limits';
+import { installFixtureTransport } from './fixtures';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
+
+// Only the explicitly named unsigned evidence mode overrides ordinary transport.
+if (
+  typeof __DEV__ !== 'undefined' &&
+  __DEV__ &&
+  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation'
+) {
+  // A static Metro dependency, evaluated only for the named development evidence lane.
+  installFixtureTransport(require('./navigation.fixture').createFixtureTransport);
+}
 
 /** The server's one error shape, carried as an exception a screen can print. */
 export class ApiError extends Error {

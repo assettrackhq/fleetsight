@@ -290,6 +290,10 @@ jobs:
       - if: steps.scope.outputs.mobile == 'true'
         run: npm run type-check
       - if: steps.scope.outputs.mobile == 'true'
+        run: pnpm --filter @routly/contract mobile-navigation
+      - if: steps.scope.outputs.mobile == 'true'
+        run: node --test ci/evidence.test.mjs
+      - if: steps.scope.outputs.mobile == 'true'
         run: npm run lint
       # Vitest fails when it finds no test file; the count also catches files whose tests all skip.
       - if: steps.scope.outputs.mobile == 'true'
@@ -314,12 +318,21 @@ jobs:
       MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
       # No remote tiles in the hosted evidence lane; the real GeoJSON and camera are still exercised.
       EXPO_PUBLIC_HOSTED_MAP_OFFLINE: "true"
+      # In-memory contract-checked JSON only; this development lane cannot start a demo server.
+      EXPO_PUBLIC_MOBILE_FIXTURE: navigation
+      # The full four-tab scope is explicit even when an unrelated change excludes this stand.
+      EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: scope
         uses: ./.github/actions/scope
+      - name: Record whether the iOS evidence stand ran
+        env:
+          SELECTED: ${{ steps.scope.outputs.mobile }}
+        run: |
+          echo "Mobile / iOS hosted navigation evidence ${SELECTED}: true means this host ran, false means outside mobile/contract scope" | tee -a "$GITHUB_STEP_SUMMARY"
       - if: steps.scope.outputs.mobile == 'true'
         run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
       - if: steps.scope.outputs.mobile == 'true'
@@ -342,8 +355,10 @@ jobs:
         run: npm ci
         working-directory: mobile
       - if: steps.scope.outputs.mobile == 'true'
+        run: node packages/contract/scripts/mobile-fixtures.mjs "$RUNNER_TEMP/navigation-expected.json"
+      - if: steps.scope.outputs.mobile == 'true'
         env:
-          EXPO_PUBLIC_ROUTLY_URL: http://localhost:5189
+          EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
         run: |
           set -euo pipefail
           cd mobile
@@ -391,20 +406,15 @@ jobs:
         timeout-minutes: 18
         env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
-          E2E_PORT: 5189
-          E2E_EMAIL: e2e@example.com
-          E2E_PASSWORD: e2e smoke password
+          IOS_EVIDENCE_DIR: ${{ runner.temp }}/ios-evidence
+          MOBILE_EVIDENCE_EXPECTED: ${{ runner.temp }}/navigation-expected.json
+          MOBILE_EVIDENCE_JOURNAL: ${{ runner.temp }}/ios-evidence/requests.ndjson
         run: |
           set -euo pipefail
-          trap 'kill ${stand:-} ${metro:-} 2>/dev/null || true' EXIT
-          sh apps/web/e2e/stand.sh > "$RUNNER_TEMP/ios-evidence/mobile-demo.log" 2>&1 &
-          stand=$!
-          for attempt in $(seq 1 120); do
-            if curl --fail --silent http://localhost:5189/health; then break; fi
-            kill -0 "$stand"
-            sleep 2
-          done
-          curl --fail --silent http://localhost:5189/health
+          trap 'kill ${evidence:-} ${metro:-} 2>/dev/null || true' EXIT
+          node mobile/ci/evidence-server.mjs > "$RUNNER_TEMP/ios-evidence/collector.log" 2>&1 &
+          evidence=$!
+          kill -0 "$evidence"
           (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/ios-evidence/metro.log" 2>&1) &
           metro=$!
           for attempt in $(seq 1 30); do
@@ -430,9 +440,13 @@ jobs:
             found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/navigation/takeScreenshot/$name.png" -type f -print -quit)
             test -s "$found"
           done
+          curl --fail --silent --show-error --request POST http://localhost:8090/finish
+          wait "$evidence"
+          node mobile/ci/assert-evidence.mjs
+          node mobile/ci/prove-evidence-failures.mjs
       - if: failure() && steps.scope.outputs.mobile == 'true'
         run: |
-          for log in prebuild build navigation mobile-demo metro; do
+          for log in prebuild build navigation collector metro; do
             file="$RUNNER_TEMP/ios-evidence/$log.log"
             if test -f "$file"; then tail -200 "$file"; fi
           done

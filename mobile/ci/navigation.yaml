@@ -1,5 +1,6 @@
 ---
-# Hosted navigation only. The Debug simulator app uses the loopback demo; no signing or device.
+# Hosted navigation with named in-memory fixtures. Debug simulator only, without signing, a
+# demo server or device. The saved request journal deliberately excludes all body/cookie values.
 appId: app.routly.mobile
 ---
 - launchApp:
@@ -20,14 +21,14 @@ appId: app.routly.mobile
     text: http://localhost:5189
 - tapOn:
     id: Email
-- inputText: e2e@example.com
+- inputText: evidence@fixture.invalid
 - pressKey: Enter
 - assertVisible:
     id: Email
-    text: e2e@example.com
+    text: evidence@fixture.invalid
 - tapOn:
     id: Password
-- inputText: e2e smoke password
+- inputText: fixture-password
 - assertVisible:
     id: Sign in
     enabled: true

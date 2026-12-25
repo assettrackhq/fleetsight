@@ -106,6 +106,7 @@ const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
 const isEvidence = (step) => step.with?.name === 'command-template-evidence';
 const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
+  step.name === 'Record whether the iOS evidence stand ran' ||
   step.if === 'failure()' ||
   step.if === `failure() && steps.scope.outputs.${lane} == 'true'` ||
   step.if === `always() && steps.scope.outputs.${lane} == 'true'` ||
