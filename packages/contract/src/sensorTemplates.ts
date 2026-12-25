@@ -164,7 +164,8 @@ export const SENSOR_TEMPLATE_ROUTES: Route[] = [
       'Put the unit on a template, or take it off with null. Leaving keeps every template sensor as ' +
       "the unit's own; applying first removes own sensors that clash with the template's by name " +
       "or by a type a unit holds one of. The Streamax N9M template leaves the unit's own Storage " +
-      'sensor in place of its Storage entry.',
+      'sensor in place of its Storage entry, unless that sensor has the name of another of its ' +
+      'entries: then it is removed like any other clash.',
     action: 'sensors.write',
     body: unitTemplateBody,
     answers: { 200: sensorDefs, ...refusals, 413: apiError },

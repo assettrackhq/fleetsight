@@ -201,6 +201,7 @@ Camera covered (`video.blind.alarm`), Low voltage (`low.voltage.alarm`) and Emer
 space of cards 1 and 2 (`storage.media.free.size.N / storage.media.total.size.N * 100`, %); its
 decoder sends no mileage, so its template has no Mileage entry. A unit put on it keeps a Storage
 sensor of its own, as if it had detached the template's: not every recorder sends the card fault.
+One that has the name of another entry of the template is replaced.
 
 ## What the server does with them
 
