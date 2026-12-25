@@ -79,6 +79,20 @@ func (b *orderBench) ends() {
 	}
 }
 
+// failsLive waits for the failed live writer to be removed. Recording stays true for its
+// inherited arm, unlike ends, whose recorders have actually stopped running.
+func (b *orderBench) failsLive() {
+	b.t.Helper()
+	for deadline := time.Now().Add(12 * time.Second); b.Streaming("cam", 1); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			b.t.Fatal("the live writer did not fail")
+		}
+	}
+	if !b.Recording("cam", 1) {
+		b.t.Fatal("the live failure did not leave a recording armed")
+	}
+}
+
 // answers holds a stop order to what became of the file, and to a limited time.
 func (b *orderBench) answers(want outcome) {
 	b.t.Helper()
@@ -146,7 +160,7 @@ func TestAStopOrderAnswersWhatBecameOfTheRecording(t *testing.T) {
 		{"no ffmpeg can be started", "", "", failed, func(b *orderBench) { b.feed(30, true) }},
 		{"the segmenter exits", keeps, exits, delivered, func(b *orderBench) { b.feed(60, true) }},
 		{"the segmenter stalls ahead of the order", keeps, stalls, delivered, func(b *orderBench) { b.feed(40, true) }},
-		{"the segmenter stalls and is given up on", keeps, stalls, delivered, func(b *orderBench) { b.feed(40, true) }},
+		{"the segmenter stalls and is given up on", keeps, stalls, delivered, func(b *orderBench) { b.feed(40, true); b.failsLive() }},
 		{"the stream ends", keeps, keeps, delivered, func(b *orderBench) { b.feed(30, true); b.EndFeed("cam", 1) }},
 		{"the stream ends and its file takes a while", keeps + "; sleep 1", keeps, delivered, func(b *orderBench) { b.feed(30, true); b.EndFeed("cam", 1) }},
 		{"the camera redials", keeps + "; sleep 1", keeps, delivered, func(b *orderBench) {
