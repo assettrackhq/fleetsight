@@ -146,11 +146,11 @@ const CAMERA_REASON: Record<string, string> = {
   lens_covered: 'lens covered',
 };
 
-const zoneCount = (zones: number, groups: number): string => {
+const zoneTargets = (zones: number, groups: number): string => {
   const parts: string[] = [];
   if (zones) parts.push(`${zones} zone${zones === 1 ? '' : 's'}`);
   if (groups) parts.push(`${groups} group${groups === 1 ? '' : 's'}`);
-  return parts.length ? parts.join(' or ') : 'a zone';
+  return parts.length ? parts.join(' and ') : 'the selected zones';
 };
 
 /** One alert trigger as a sentence, with speeds read in the reader's own units. */
@@ -168,10 +168,18 @@ export const conditionText = (
         condition.below,
         condition.by,
       )}`;
-    case 'zone':
-      return condition.inside
-        ? `Enters ${zoneCount(condition.zoneIds.length, condition.groupIds.length)}`
-        : `Leaves ${zoneCount(condition.zoneIds.length, condition.groupIds.length)}`;
+    case 'zone': {
+      const targets = zoneTargets(condition.zoneIds.length, condition.groupIds.length);
+      const several = condition.zoneIds.length + condition.groupIds.length > 1;
+      if (condition.inside)
+        return several
+          ? `Enters one of ${targets}; ends when leaving it`
+          : `Enters ${targets}; ends when leaving it`;
+      // Outside holds only when the unit is outside every target, and ends back inside one.
+      return several
+        ? `Outside all of ${targets}; ends when back inside one`
+        : `Outside ${targets}; ends when back inside it`;
+    }
     case 'event': {
       const kinds = condition.types.map(eventLabel).join(', ');
       const channel = condition.channel === undefined ? '' : ` on camera ${condition.channel}`;
@@ -202,13 +210,26 @@ export const unitsText = (units: AlertUnits): string => {
   return `Only ${parts.join(' and ')}`;
 };
 
+/** The rule's active window as instants in the reader's zone, or null when it is always active. */
+export const activeRangeText = (
+  activeFrom: string | null,
+  activeTo: string | null,
+  when: (iso: string) => string,
+): string | null => {
+  if (activeFrom && activeTo) return `From ${when(activeFrom)} to ${when(activeTo)}`;
+  if (activeFrom) return `From ${when(activeFrom)}`;
+  if (activeTo) return `Before ${when(activeTo)}`;
+  return null;
+};
+
 export const timingText = (timing: AlertTiming): string => {
   const parts: string[] = [];
   if (timing.forAtLeastS > 0) parts.push(`must hold for ${span(timing.forAtLeastS)}`);
   if (timing.ignoreUnderS > 0) parts.push(`ignores blips under ${span(timing.ignoreUnderS)}`);
   if (timing.cooldownMin > 0) parts.push(`waits ${timing.cooldownMin} min between firings`);
   if (timing.capPerDay !== null) parts.push(`fires at most ${timing.capPerDay} times a day`);
-  return parts.length ? parts.join('; ') : 'Fires as soon as it matches';
+  // Edge-neutral: an end-only rule fires when the condition stops holding, not when it matches.
+  return parts.length ? parts.join('; ') : 'Fires as soon as the condition starts or ends';
 };
 
 export const edgesText = (edges: readonly ('start' | 'end')[]): string => {
@@ -238,8 +259,10 @@ export const filterText = (filter: AlertFilter, speed: (kmh: number) => string):
         filter.by,
       )}`;
     case 'zone': {
-      const zones = zoneCount(filter.zoneIds.length, filter.groupIds.length);
-      return filter.inside ? `In ${zones}` : `Outside ${zones}`;
+      const targets = zoneTargets(filter.zoneIds.length, filter.groupIds.length);
+      const several = filter.zoneIds.length + filter.groupIds.length > 1;
+      if (filter.inside) return several ? `Inside any of ${targets}` : `In ${targets}`;
+      return several ? `Outside all of ${targets}` : `Outside ${targets}`;
     }
     case 'schedule':
       return `${filter.inside ? 'Within' : 'Outside'} ${daysText(filter.days)}, ${

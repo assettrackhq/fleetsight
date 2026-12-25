@@ -94,6 +94,7 @@ vi.mock('@/lib/format', () => ({
   convertReading: () => null,
   since: (iso: string | null) => (iso ? `since ${iso}` : 'never'),
   speed: (kmh: number) => `${Math.round(kmh)} km/h`,
+  dateTime: (iso: string, zone?: string) => `${iso} in ${zone ?? 'phone'}`,
 }));
 vi.mock('@/flows/go', () => ({
   go: (href: unknown) => () => {
@@ -224,8 +225,8 @@ const alertRule = (overrides: Partial<Alert> = {}): Alert => ({
     },
     { kind: 'webhook', url: 'https://hooks.example.test/secret-token' },
   ],
-  activeFrom: '06:00',
-  activeTo: '22:00',
+  activeFrom: '2026-12-01T06:00:00.000Z',
+  activeTo: '2026-12-31T22:00:00.000Z',
   lastFiredAt: '2026-12-25T05:00:00.000Z',
   createdBy: null,
   createdByName: 'Console',
@@ -324,7 +325,11 @@ describe('read-only alert rule detail', () => {
       'must hold for 10 s; waits 5 min between firings; fires at most 3 times a day',
     );
     expect(markup).toContain('Start and end');
-    expect(markup).toContain('From 06:00 to 22:00');
+    expect(markup).toContain('Active period');
+    expect(markup).toContain(
+      'From 2026-12-01T06:00:00.000Z in UTC to 2026-12-31T22:00:00.000Z in UTC',
+    );
+    expect(markup).not.toContain('Active hours');
     expect(markup).toContain('Creates a task');
     expect(markup).toContain('Sends an email');
     expect(markup).toContain('Calls a webhook');
@@ -365,6 +370,88 @@ describe('read-only alert rule detail', () => {
     expect(renderToStaticMarkup(<AlertRuleDetail id="rule-1" />)).toContain(
       'The install could not be reached. Try again.',
     );
+  });
+
+  it('describes a zero-timing end-only rule without saying it fires as soon as it matches', () => {
+    probe.responses['/v1/alerts/{id}'] = reading(
+      alertRule({
+        edges: ['end'],
+        timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null },
+        trigger: { kind: 'zone', zoneIds: ['z1', 'z2'], groupIds: ['g1'], inside: false },
+      }),
+    );
+    probe.responses['/v1/alerts/{id}/firings'] = reading(firings([]));
+    const markup = renderToStaticMarkup(<AlertRuleDetail id="rule-1" />);
+    expect(markup).toContain('Fires on');
+    expect(markup).toContain('End');
+    expect(markup).toContain('Fires as soon as the condition starts or ends');
+    expect(markup).toContain('Outside all of 2 zones and 1 group; ends when back inside one');
+    expect(markup).not.toContain('Fires as soon as it matches');
+  });
+});
+
+describe('alert rule identity transitions', () => {
+  it('hides the previous rule and its firings while a new id is pending', () => {
+    probe.responses['/v1/alerts/{id}'] = reading(alertRule(), { pending: true });
+    probe.responses['/v1/alerts/{id}/firings'] = reading(firings([firing()]), { pending: true });
+    const markup = renderToStaticMarkup(<AlertRuleDetail id="rule-2" />);
+    expect(markup).toContain('Finding the alert rule…');
+    expect(markup).not.toContain('Speeding');
+    expect(markup).not.toContain('Creates a task');
+    expect(markup).not.toContain('North van · Start');
+  });
+
+  it('shows the new 404 rather than retained rule data', () => {
+    probe.responses['/v1/alerts/{id}'] = reading(alertRule(), {
+      error: 'This record is no longer available.',
+      cause: new ApiError(404, 'Gone'),
+    });
+    probe.responses['/v1/alerts/{id}/firings'] = reading(firings([firing()]));
+    const markup = renderToStaticMarkup(<AlertRuleDetail id="rule-2" />);
+    expect(markup).toContain('This alert rule no longer exists.');
+    expect(markup).not.toContain('Speeding');
+    expect(markup).not.toContain('Creates a task');
+    expect(markup).not.toContain('North van · Start');
+  });
+
+  it('shows another valid rule without the previous firing history', () => {
+    const other = alertRule({
+      id: 'rule-2',
+      name: 'Harsh braking',
+      units: { unitIds: ['unit-2'], groupIds: [] },
+      trigger: { kind: 'speed', test: 'below', below: 40 },
+      actions: [{ kind: 'push', to: { userIds: [], roles: ['operator'], groupPeople: false } }],
+    });
+    probe.responses['/v1/alerts/{id}'] = reading(other);
+    probe.responses['/v1/alerts/{id}/firings'] = reading(firings([firing()]), { pending: true });
+    const pending = renderToStaticMarkup(<AlertRuleDetail id="rule-2" />);
+    expect(pending).toContain('Speed below 40 km/h');
+    expect(pending).toContain('Sends a push notification');
+    expect(pending).not.toContain('Speed above 90 km/h');
+    expect(pending).not.toContain('Creates a task');
+    expect(pending).toContain('Asking the install for this rule');
+    expect(pending).toContain('firings…');
+    expect(pending).not.toContain('North van · Start');
+
+    probe.responses['/v1/alerts/{id}/firings'] = reading(
+      firings([firing({ id: 'firing-2', alertId: 'rule-2', unitName: 'South van' })]),
+    );
+    const landed = renderToStaticMarkup(<AlertRuleDetail id="rule-2" />);
+    expect(landed).toContain('South van · Start');
+    expect(landed).not.toContain('North van · Start');
+  });
+
+  it('refuses firing history retained for another rule even when not marked pending', () => {
+    probe.responses['/v1/alerts/{id}'] = reading(
+      alertRule({ id: 'rule-2', name: 'Harsh braking' }),
+    );
+    probe.responses['/v1/alerts/{id}/firings'] = reading(firings([firing()]));
+    const markup = renderToStaticMarkup(<AlertRuleDetail id="rule-2" />);
+    expect(markup).toContain('Speed above 90 km/h');
+    expect(markup).not.toContain('North van · Start');
+    expect(markup).not.toContain('South van · Start');
+    expect(markup).toContain('Asking the install for this rule');
+    expect(markup).toContain('firings…');
   });
 });
 
@@ -476,6 +563,52 @@ describe('unit sensor sources', () => {
       parameters: [],
     });
     expect(renderToStaticMarkup(<UnitSensorSources unitId="unit-1" />)).toBe('');
+  });
+
+  it('surfaces a config failure instead of treating it as no sensors', () => {
+    probe.responses['/v1/vehicles/{id}/sensors/config'] = reading(null, {
+      error: 'Your role does not allow this record.',
+      cause: new ApiError(403, 'No'),
+    });
+    const markup = renderToStaticMarkup(<UnitSensorSources unitId="unit-1" />);
+    expect(markup).toContain('Sensor sources');
+    expect(markup).toContain('Your role does not allow this record.');
+  });
+
+  it('surfaces a template-list failure beside the sensor fallback names', () => {
+    probe.responses['/v1/vehicles/{id}/sensors/config'] = reading({
+      sensors: [
+        sensorDef({
+          id: 't.fuel',
+          name: 'Fuel from template',
+          template: { id: 'template-1', name: 'N9M' },
+        }),
+      ],
+      template: { id: 'template-1', name: 'N9M' },
+      parameters: [],
+    });
+    probe.responses['/v1/sensor-templates'] = reading(null, {
+      error: 'The install could not be reached. Try again.',
+    });
+    const markup = renderToStaticMarkup(<UnitSensorSources unitId="unit-1" />);
+    expect(markup).toContain('Sensor sources');
+    expect(markup).toContain('Template N9M');
+    expect(markup).toContain('The install could not be reached. Try again.');
+  });
+
+  it('hides a previous unit config while the new unit is pending', () => {
+    probe.responses['/v1/vehicles/{id}/sensors/config'] = reading(
+      {
+        sensors: [sensorDef({ id: 'old', name: 'Old unit tank', type: 'custom' })],
+        template: null,
+        parameters: [],
+      },
+      { pending: true },
+    );
+    const markup = renderToStaticMarkup(<UnitSensorSources unitId="unit-2" />);
+    expect(markup).toContain('Asking the install where this unit');
+    expect(markup).not.toContain('Old unit tank');
+    expect(markup).not.toContain("This unit's own sensor");
   });
 });
 

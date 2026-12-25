@@ -3,12 +3,13 @@ import { Stack } from 'expo-router';
 import { ApiError } from '@/api/client';
 import { readFailure } from '@/api/failure';
 import { useLoad, usePoll } from '@/api/hooks';
-import type { AlertFiring } from '@/api/schema';
+import type { AlertFiring, AlertFirings } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { FIRING_STATUS, LEVEL } from '@/domain/meta';
 import {
   actionText,
+  activeRangeText,
   alertState,
   conditionText,
   edgesText,
@@ -17,7 +18,7 @@ import {
   timingText,
   unitsText,
 } from '@/domain/provenance';
-import { since, speed } from '@/lib/format';
+import { dateTime, since, speed } from '@/lib/format';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
 import { Busy, Empty, Group, Inset, ListRow, Page, Pill, Refusal } from '@/ui';
@@ -38,34 +39,37 @@ function FiringRow({ firing }: { firing: AlertFiring }) {
 }
 
 export function AlertRuleDetail({ id }: { id: string }) {
-  const { measurement } = useSession();
+  const { measurement, readerTimezone } = useSession();
   const reading = useLoad('/v1/alerts/{id}', { params: { id } });
   const firings = usePoll('/v1/alerts/{id}/firings', {
     params: { id },
     query: { page: 1, pageSize: LIMITS.pageSize },
   });
-  if (reading.loading) return <Busy label="Finding the alert rule…" />;
-  if (!reading.data) {
+  // The hooks keep the previous answer across a parameter change and after a failed new read, so
+  // show only an answer for this rule: pending first, then the new read's error, then its data.
+  if (reading.loading || reading.pending) return <Busy label="Finding the alert rule…" />;
+  if (reading.error) {
     const gone = reading.cause instanceof ApiError && reading.cause.status === 404;
     return (
       <RecordMissing fallback={to('alertRules')}>
-        {gone
-          ? 'This alert rule no longer exists.'
-          : readFailure(reading.error ?? 'This alert rule is not on the install.', reading.cause)}
+        {gone ? 'This alert rule no longer exists.' : readFailure(reading.error, reading.cause)}
       </RecordMissing>
     );
+  }
+  if (!reading.data || reading.data.id !== id) {
+    return <Busy label="Finding the alert rule…" />;
   }
   const rule = reading.data;
   const level = LEVEL[rule.level];
   const state = alertState(rule.enabled);
-  const shown = firings.data?.firings ?? [];
-  const total = firings.data?.total ?? 0;
-  const activeHours =
-    rule.activeFrom || rule.activeTo
-      ? `From ${rule.activeFrom ?? 'the start of the day'} to ${
-          rule.activeTo ?? 'the end of the day'
-        }`
-      : null;
+  const forThisRule = (answer: AlertFirings | null): AlertFirings | null =>
+    answer?.firings.every((firing) => firing.alertId === id) ? answer : null;
+  const firingAnswer =
+    firings.loading || firings.pending || firings.error ? null : forThisRule(firings.data);
+  const shown = firingAnswer?.firings ?? [];
+  const total = firingAnswer?.total ?? 0;
+  const zone = readerTimezone ?? undefined;
+  const activeRange = activeRangeText(rule.activeFrom, rule.activeTo, (iso) => dateTime(iso, zone));
   const filterRows = rule.filters.map((filter, at) => ({
     key: `${filter.kind}-${at}`,
     text: filterText(filter, (kmh) => speed(kmh, measurement)),
@@ -109,7 +113,7 @@ export function AlertRuleDetail({ id }: { id: string }) {
         <Fact title="Applies to">{unitsText(rule.units)}</Fact>
         <Fact title="Timing">{timingText(rule.timing)}</Fact>
         <Fact title="Fires on">{edgesText(rule.edges)}</Fact>
-        {activeHours ? <Fact title="Active hours">{activeHours}</Fact> : null}
+        {activeRange ? <Fact title="Active period">{activeRange}</Fact> : null}
       </Group>
       <Group title="Actions" note={rule.actions.length ? undefined : 'This rule has no actions.'}>
         {actionRows.map((action) => (
@@ -122,18 +126,19 @@ export function AlertRuleDetail({ id }: { id: string }) {
           />
         ))}
       </Group>
-      {firings.error ? (
+      {firings.loading || firings.pending ? (
+        <Busy label="Asking the install for this rule's firings…" />
+      ) : firings.error ? (
         <Inset>
           <Refusal>{readFailure(firings.error, firings.cause)}</Refusal>
         </Inset>
-      ) : null}
-      {firings.loading ? (
+      ) : !firingAnswer ? (
         <Busy label="Asking the install for this rule's firings…" />
-      ) : shown.length === 0 && !firings.error ? (
+      ) : shown.length === 0 ? (
         <Inset>
           <Empty icon="bell">This rule has not fired yet.</Empty>
         </Inset>
-      ) : shown.length > 0 ? (
+      ) : (
         <Group
           title="Recent firings"
           note={
@@ -146,7 +151,7 @@ export function AlertRuleDetail({ id }: { id: string }) {
             <FiringRow key={firing.id} firing={firing} />
           ))}
         </Group>
-      ) : null}
+      )}
     </Page>
   );
 }

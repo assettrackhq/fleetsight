@@ -14,6 +14,7 @@ import type {
 import {
   actionKindText,
   actionText,
+  activeRangeText,
   alertState,
   conditionText,
   edgesText,
@@ -219,10 +220,25 @@ describe('alert rule wording', () => {
       ],
       [{ kind: 'sensor', sensor: 'fuel', test: 'changed' }, 'Sensor fuel changes'],
       [{ kind: 'sensor', sensor: 'fuel', test: 'changed', by: 5 }, 'Sensor fuel changes by 5'],
-      [{ kind: 'zone', zoneIds: ['z1'], groupIds: [], inside: true }, 'Enters 1 zone'],
+      [
+        { kind: 'zone', zoneIds: ['z1'], groupIds: [], inside: true },
+        'Enters 1 zone; ends when leaving it',
+      ],
+      [
+        { kind: 'zone', zoneIds: ['z1', 'z2'], groupIds: [], inside: true },
+        'Enters one of 2 zones; ends when leaving it',
+      ],
+      [
+        { kind: 'zone', zoneIds: ['z1'], groupIds: [], inside: false },
+        'Outside 1 zone; ends when back inside it',
+      ],
+      [
+        { kind: 'zone', zoneIds: ['z1'], groupIds: ['g1'], inside: false },
+        'Outside all of 1 zone and 1 group; ends when back inside one',
+      ],
       [
         { kind: 'zone', zoneIds: ['z1', 'z2'], groupIds: ['g1'], inside: false },
-        'Leaves 2 zones or 1 group',
+        'Outside all of 2 zones and 1 group; ends when back inside one',
       ],
       [{ kind: 'event', types: ['speeding'] }, 'Event Speeding'],
       [{ kind: 'event', types: ['panic_button'], channel: 2 }, 'Event Panic button on camera 2'],
@@ -249,7 +265,18 @@ describe('alert rule wording', () => {
         'Sensor ignition changes by 2',
       ],
       [{ kind: 'zone', zoneIds: ['z1'], groupIds: [], inside: true }, 'In 1 zone'],
-      [{ kind: 'zone', zoneIds: [], groupIds: ['g1', 'g2'], inside: false }, 'Outside 2 groups'],
+      [
+        { kind: 'zone', zoneIds: ['z1', 'z2'], groupIds: ['g1'], inside: true },
+        'Inside any of 2 zones and 1 group',
+      ],
+      [
+        { kind: 'zone', zoneIds: [], groupIds: ['g1', 'g2'], inside: false },
+        'Outside all of 2 groups',
+      ],
+      [
+        { kind: 'zone', zoneIds: ['z1', 'z2'], groupIds: ['g1'], inside: false },
+        'Outside all of 2 zones and 1 group',
+      ],
       [
         { kind: 'schedule', days: [1, 2, 3, 4, 5], from: '08:00', to: '18:00', inside: true },
         'Within Mon, Tue, Wed, Thu, Fri, 08:00 to 18:00',
@@ -278,7 +305,7 @@ describe('alert rule wording', () => {
     expect(unitsText(units({ unitIds: ['u1'], groupIds: ['g1', 'g2'] }))).toBe(
       'Only 1 unit and 2 groups',
     );
-    expect(timingText(timing())).toBe('Fires as soon as it matches');
+    expect(timingText(timing())).toBe('Fires as soon as the condition starts or ends');
     expect(
       timingText(
         timing({
@@ -300,6 +327,26 @@ describe('alert rule wording', () => {
     expect(edgesText(['end'])).toBe('End');
     expect(alertState(true)).toEqual({ label: 'Enabled', tone: 'success' });
     expect(alertState(false)).toEqual({ label: 'Disabled', tone: 'quiet' });
+  });
+
+  test('an end-only rule with zero timing stays edge-neutral', () => {
+    expect(edgesText(['end'])).toBe('End');
+    expect(timingText(timing())).toBe('Fires as soon as the condition starts or ends');
+    expect(timingText(timing())).not.toBe('Fires as soon as it matches');
+  });
+
+  test('reads the active window as formatted instants, not daily hours', () => {
+    const when = (iso: string) => `at ${iso}`;
+    expect(activeRangeText(null, null, when)).toBeNull();
+    expect(activeRangeText('2026-12-01T06:00:00.000Z', null, when)).toBe(
+      'From at 2026-12-01T06:00:00.000Z',
+    );
+    expect(activeRangeText(null, '2026-12-31T22:00:00.000Z', when)).toBe(
+      'Before at 2026-12-31T22:00:00.000Z',
+    );
+    expect(activeRangeText('2026-12-01T06:00:00.000Z', '2026-12-31T22:00:00.000Z', when)).toBe(
+      'From at 2026-12-01T06:00:00.000Z to at 2026-12-31T22:00:00.000Z',
+    );
   });
 
   test('actions show only their kind and never a webhook address or email recipient', () => {
