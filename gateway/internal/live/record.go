@@ -62,6 +62,9 @@ func (s *Server) ArmRecord(ident string, channel int) {
 type Arm struct {
 	RequestID string
 	FootageAt time.Time
+	// first is the failed recording's first camera timestamp. It belongs only to a continuation.
+	first     uint64
+	continued bool
 }
 
 // ArmPull arms a recording that answers a card pull played back over the media server.
@@ -451,8 +454,12 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) (*Recording,
 		return nil, errors.New("the recording failed: ffmpeg wrote no file")
 	}
 
+	footageAt := rec.arm.FootageAt
+	if rec.arm.continued && rec.first >= rec.arm.first {
+		footageAt = footageAt.Add(time.Duration(rec.first-rec.arm.first) * time.Millisecond)
+	}
 	out := Recording{Ident: rec.ident, Channel: rec.channel, UTC: rec.utc, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),
-		SizeBytes: info.Size(), RequestID: rec.arm.RequestID, FootageAt: rec.arm.FootageAt}
+		SizeBytes: info.Size(), RequestID: rec.arm.RequestID, FootageAt: footageAt}
 	if rec.fps > 0 && rec.last >= rec.first {
 		// The last frame lasts one frame's time, as the file plays it.
 		out.FilmedMs = int64(rec.last-rec.first) + msPerSecond/int64(rec.fps)

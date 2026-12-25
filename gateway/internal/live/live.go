@@ -397,7 +397,11 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 		w.mu.Lock()
 		w.liveFailed = true
 		if w.rec != nil {
-			s.pending[key], s.pendingFrom[key] = w.rec.arm, w
+			arm := w.rec.arm
+			// The next stream is later footage of the same pull, not its first part
+			// again. The playback feed keeps one camera clock across replacement writers.
+			arm.first, arm.continued = w.rec.first, true
+			s.pending[key], s.pendingFrom[key] = arm, w
 		}
 		w.endRecording()
 		w.mu.Unlock()

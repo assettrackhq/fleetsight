@@ -51,7 +51,9 @@ func (c Collector) Keep(r Recording) {
 	if r.RequestID != "" {
 		// A card pull: the clip is filed at the time it was filmed, not when it was played back.
 		// Its start is resolved through its request, so it never carries the UTC mark.
-		m.Key = "pull:" + r.RequestID + ":" + strconv.Itoa(channel)
+		// One request keeps its ID across parts. Each recording's own high-resolution
+		// start distinguishes the parts; redelivering one part repeats its key.
+		m.Key = "pull:" + r.RequestID + ":" + strconv.Itoa(channel) + ":" + r.StartedAt.UTC().Format(time.RFC3339Nano)
 		m.Kind = "clip"
 		m.StartedAt = r.FootageAt.UTC()
 		m.FilmedAt = nil

@@ -7,6 +7,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 // A dead preview does not end the recording the camera is still feeding.
@@ -83,6 +86,73 @@ func TestARecorderFailureLeavesTheLiveStreamOpen(t *testing.T) {
 	}
 	if _, err := b.Record("cam", 1, true); err != nil {
 		t.Fatalf("the surviving live stream refused a new recording: %v", err)
+	}
+}
+
+type pullSink chan contract.Media
+
+func (p pullSink) Media(m contract.Media) { p <- m }
+
+func TestASplitPullKeepsBothParts(t *testing.T) {
+	t.Parallel()
+	b := newOrderBench(t, keeps, keeps)
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := make(pullSink, 2)
+	b.opts.Recorded = Collector{Files: media.Keeper{Store: store, Sink: rows}}.Keep
+	filmed := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	b.ArmPull("cam", 1, Arm{RequestID: "pull", FootageAt: filmed})
+	b.feed(30, true)
+	first := b.writers[chanKey("cam", 1)]
+	select {
+	case <-first.seg.launched:
+	case <-time.After(promptly):
+		t.Fatal("the live segmenter never started")
+	}
+
+	// Fail the live process between two keyed streams of the same armed pull,
+	// rather than ending the pull through its timer.
+	first.onError(errors.New("live segmenter exited"))
+	var firstPart contract.Media
+	select {
+	case firstPart = <-rows:
+	case <-time.After(promptly):
+		t.Fatal("the first pull part was not stored")
+	}
+
+	b.at += 2000
+	secondAt := b.at
+	b.feed(30, true)
+	second := b.writers[chanKey("cam", 1)]
+	if second == nil || second == first {
+		t.Fatal("the next key frame did not start a new stream")
+	}
+	b.EndFeed("cam", 1)
+	var secondPart contract.Media
+	select {
+	case secondPart = <-rows:
+	case <-time.After(promptly):
+		t.Fatal("the second pull part was not stored")
+	}
+
+	if firstPart.RequestID != "pull" || secondPart.RequestID != "pull" {
+		t.Fatalf("the parts lost their pull: %q and %q", firstPart.RequestID, secondPart.RequestID)
+	}
+	if !firstPart.StartedAt.Equal(filmed) {
+		t.Fatalf("the first part starts at %s, want %s", firstPart.StartedAt, filmed)
+	}
+	if firstPart.SizeBytes == 0 || secondPart.SizeBytes == 0 {
+		t.Fatalf("the store published an empty part: %+v and %+v", firstPart, secondPart)
+	}
+	wantSecondStart := filmed.Add(time.Duration(secondAt) * time.Millisecond)
+	if !secondPart.StartedAt.Equal(wantSecondStart) {
+		t.Fatalf("the second part starts at %s, want its camera-clock position %s", secondPart.StartedAt, wantSecondStart)
+	}
+	if firstPart.Key == secondPart.Key || !secondPart.StartedAt.After(firstPart.StartedAt) {
+		t.Fatalf("split parts share an identity or start: first key %q at %s, second key %q at %s",
+			firstPart.Key, firstPart.StartedAt, secondPart.Key, secondPart.StartedAt)
 	}
 }
 
