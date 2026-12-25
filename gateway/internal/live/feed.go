@@ -29,7 +29,6 @@ func (s *Server) EndFeed(ident string, channel int) {
 	}
 	delete(s.writers, key)
 	delete(s.refused, key)
-	s.kept.Add(1)
 	s.mu.Unlock()
 	w.stop()
 	s.kept.Done()

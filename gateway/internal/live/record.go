@@ -5,6 +5,7 @@ package live
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -111,22 +112,10 @@ func (s *Server) EndPull(ident string, channel int, requestID string) {
 		delete(s.pending, key)
 	}
 	w := s.latest[key]
-	defer s.keepOrder(key)()
 	s.mu.Unlock()
 	if w != nil {
 		_, _ = w.stopRecordingOf(requestID)
 	}
-}
-
-// keepOrder makes Close wait for a stop order on a running writer, until the returned func is
-// called. A writer already taken off the server is counted by whoever took it, and nothing may
-// be added once Close waits. Called with s.mu held.
-func (s *Server) keepOrder(key string) (done func()) {
-	if s.writers[key] == nil {
-		return func() {}
-	}
-	s.kept.Add(1)
-	return s.kept.Done
 }
 
 // Record starts or stops keeping this channel. It is a button rather than a setting on
@@ -155,9 +144,6 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 		if !on {
 			w = s.latest[key]
 		}
-	}
-	if !on {
-		defer s.keepOrder(key)()
 	}
 	s.mu.Unlock()
 	if w == nil {
@@ -206,8 +192,7 @@ func (s *Server) recorded(r Recording) {
 
 // recorder is the second ffmpeg: the same frames, one file, no segments.
 type recorder struct {
-	cmd      *exec.Cmd
-	in       pipe
+	*sink
 	path     string
 	channel  int
 	ident    string
@@ -232,40 +217,61 @@ type recorder struct {
 	answered atomic.Bool
 }
 
+// startRecording keeps the frames that arrive from here on. Once the frame rate is known it
+// answers whether ffmpeg started; before that the recording waits with the stream.
 func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
-	// Ordered on the pump behind every frame already accepted, so a frame sent before the
-	// button was pressed never lands in the recording and one sent after it always does.
-	var err error
-	w.control(
-		func() { err = w.beginRecording(dir, ident, channel, arm) },
-		func() { err = fmt.Errorf("%w: the stream has ended", ErrNothingToRecord) },
-	)
-	return err
+	rec, err := w.beginRecording(dir, ident, channel, arm)
+	if err != nil || rec == nil {
+		return err
+	}
+	<-rec.launched
+	if rec.launchErr != nil {
+		// The person is told here, so the next stop order has nothing to be told.
+		rec.answered.Store(true)
+	}
+	return rec.launchErr
 }
 
-func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) error {
+// beginRecording puts a recording on the stream, and returns it when its ffmpeg is starting now.
+func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) (*recorder, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.done {
-		return fmt.Errorf("%w: the stream has ended", ErrNothingToRecord)
+		return nil, fmt.Errorf("%w: the stream has ended", ErrNothingToRecord)
 	}
 	if w.rec != nil {
-		return nil // Pressing record twice is one recording, not two.
+		return nil, nil // Pressing record twice is one recording, not two.
+	}
+	// One stopped recording at a time may still hold a queue: that bounds the channel's memory.
+	if w.ended != nil && !w.ended.drained() {
+		return nil, errors.New("the recording before this one is still being written")
 	}
 	started := time.Now().UTC()
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
-	rec := &recorder{path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm, finished: make(chan struct{})}
-	// Before the frame rate is known the recording waits with the stream, and starts with it.
-	if w.fps > 0 {
-		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps, &w.taken); err != nil {
-			return err
-		}
-		w.recFile.Store(rec.in.f)
-	}
-	w.rec, w.recFrom = rec, len(w.held)
+	log := w.log.With(slog.String("camera", ident), slog.Int("channel", channel), slog.String("sink", "recording"))
+	rec := &recorder{sink: newSink(log), path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm, finished: make(chan struct{})}
+	w.rec = rec
 	w.latest.Store(rec)
 	w.log.Info("recording a live session", slog.String("camera", ident), slog.Int("channel", channel), slog.String("file", path))
-	return nil
+	if w.fps == 0 {
+		return nil, nil
+	}
+	go w.keep(rec, w.fps)
+	return rec, nil
+}
+
+// keep runs the recording's sink, and ends a recording whose ffmpeg does not start or take it.
+func (w *writer) keep(rec *recorder, fps int) {
+	err := rec.run(func() (*exec.Cmd, pipe, error) { return rec.launch(w.ffmpeg, w.demuxer, fps) }, rec.write)
+	if err == nil {
+		return
+	}
+	w.log.Warn("recording stopped writing", slog.String("file", rec.path), slog.Any("err", err))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.rec == rec {
+		w.endRecording()
+	}
 }
 
 func (w *writer) stopRecording() (*Recording, error) {
@@ -278,90 +284,28 @@ func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
 }
 
 // finishRecording answers a stop order with what became of the recording it is about, whether
-// the order ended it or it ended on its own. Only one order can claim that outcome; it claims
+// the order ends it or it ended on its own. Only one order can claim that outcome; it claims
 // it before waiting, so a simultaneous order says there is nothing to record instead of waiting
-// for and returning the same recording. The wait is bounded: the recording is no longer fed or
-// its writer is stopping, and finish gives ffmpeg recorderWait.
+// for and returning the same recording. The wait is for the recording's own ffmpeg alone: to take
+// the frames accepted before the order, for as long as it takes any, and then recorderWait.
 func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
-	// The frames accepted before the stop request can be given to the recording here without
-	// waiting for the segmenter to take them, so a slow or stalled segmenter does not hold up
-	// the order. When the order has to keep its turn on the pump, it is ordered there so every
-	// frame accepted before it has reached the recording before it is detached and its pipe
-	// closed. A writer that stops first ends the recording itself. The recording is picked
-	// inside the control: a start order queued behind this one makes another, which is not
-	// this order's to wait for.
-	rec := w.recordAhead(match)
-	if rec == nil {
-		w.control(
-			func() { rec = w.detachRecording(match) },
-			func() { rec = w.latest.Load() },
-		)
-	}
-	if rec == nil || (match != nil && !match(rec)) {
-		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
-	}
-	// Claim the outcome before waiting so a simultaneous stop order cannot also wait for and
-	// return the same recording.
-	if !rec.answered.CompareAndSwap(false, true) {
-		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
-	}
-	<-rec.finished
-	return rec.result, rec.err
-}
-
-// recordAhead ends the running recording without waiting for the segmenter: every accepted
-// frame the pump has yet to deliver goes to the recording here and is marked recorded, leaving
-// those frames for the segmenter alone. It returns nil when the order has to take its turn on
-// the pump instead: the recording's ffmpeg is not running yet, or a control accepted before the
-// order is still queued.
-func (w *writer) recordAhead(match func(*recorder) bool) *recorder {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	rec := w.rec
-	if rec == nil || rec.cmd == nil || (match != nil && !match(rec)) {
-		return nil
-	}
-	w.qmu.Lock()
-	ahead := make([]*pendingFrame, 0, len(w.queue)+1)
-	if w.inHand != nil {
-		ahead = append(ahead, w.inHand)
-	}
-	for _, item := range w.queue {
-		if item.ctl != nil {
-			w.qmu.Unlock()
-			return nil
-		}
-		ahead = append(ahead, item.frame)
-	}
-	w.qmu.Unlock()
-	for _, f := range ahead {
-		if f.recorded {
-			continue
-		}
-		f.recorded = true
-		w.record(f.heldFrame)
-		// The pump may be waiting for mu meanwhile; that is not a stalled sink.
-		w.noteProgress()
-	}
-	w.endRecording()
-	return rec
-}
-
-// detachRecording ends the running recording if match takes it, and returns the latest one.
-func (w *writer) detachRecording(match func(*recorder) bool) *recorder {
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	if w.rec != nil && (match == nil || match(w.rec)) {
 		// Stopped inside the stream's first second: what was recorded is written out now, at the
 		// best rate the frames so far give.
 		if w.fps == 0 {
-			if err := w.launch(rateOf(w.held)); err != nil {
-				w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
-			}
+			fps, _ := w.seg.rate()
+			w.launch(fps)
 		}
 		w.endRecording()
 	}
-	return w.latest.Load()
+	rec := w.latest.Load()
+	w.mu.Unlock()
+	if rec == nil || (match != nil && !match(rec)) || !rec.answered.CompareAndSwap(false, true) {
+		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
+	}
+	<-rec.finished
+	return rec.result, rec.err
 }
 
 // endRecording takes the running recording off the stream and finishes it off the caller's
@@ -371,20 +315,22 @@ func (w *writer) endRecording() {
 	if rec == nil {
 		return
 	}
-	w.rec = nil
+	w.rec, w.ended = nil, rec
+	rec.close()
 	w.kept.Add(1)
 	go func() {
 		defer w.kept.Done()
 		defer close(rec.finished)
+		rec.drain()
 		rec.result, rec.err = rec.finish(w.log, w.onRecorded)
 	}()
 }
 
 // launch starts the recording's ffmpeg at the camera's frame rate.
-func (rec *recorder) launch(ffmpeg, demuxer string, fps int, taken *atomic.Uint64) error {
+func (rec *recorder) launch(ffmpeg, demuxer string, fps int) (*exec.Cmd, pipe, error) {
 	rec.fps = fps
 	if err := os.MkdirAll(filepath.Dir(rec.path), 0o755); err != nil {
-		return err
+		return nil, pipe{}, err
 	}
 	cmd := exec.Command(ffmpeg, append(inputArgs(demuxer, fps),
 		// Fragmented: the file is playable as it is written and survives a process that
@@ -392,22 +338,17 @@ func (rec *recorder) launch(ffmpeg, demuxer string, fps int, taken *atomic.Uint6
 		"-movflags", "+frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4", rec.path,
 	)...)
-	in, err := startFed(cmd, rec.problems, taken)
-	if err != nil {
-		return err
-	}
-	rec.cmd, rec.in = cmd, in
-	return nil
+	in, err := startFed(cmd, rec.problems, &rec.taken)
+	return cmd, in, err
 }
 
-// finish closes the pipe and waits for ffmpeg to write the last fragment. It is worth
+// finish waits for ffmpeg, whose pipe is closed, to write the last fragment. It is worth
 // waiting for: the alternative is handing a collector a file still being written. Only a file
 // with something in it is handed over; a recording that left none answers why.
 func (rec *recorder) finish(log *slog.Logger, done func(Recording)) (*Recording, error) {
 	if rec.cmd == nil {
 		return nil, errors.New("the recording failed: ffmpeg did not start")
 	}
-	_ = rec.in.Close()
 	if err := reap(rec.cmd, recorderWait); err != nil {
 		log.Warn("ffmpeg", slog.String("file", rec.path), slog.Any("err", err), slog.String("said", rec.problems.String()))
 	}
@@ -435,18 +376,18 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) (*Recording,
 }
 
 // write feeds the recorder, once a key frame has come past.
-func (rec *recorder) write(frame []byte, key bool, at uint64) error {
+func (rec *recorder) write(in io.Writer, f heldFrame) error {
 	if rec.waiting {
-		if !key {
+		if !f.key {
 			return nil
 		}
 		rec.waiting = false
-		rec.first = at
+		rec.first = f.at
 	}
-	if at > rec.last {
-		rec.last = at
+	if f.at > rec.last {
+		rec.last = f.at
 	}
-	return writeAnnexB(rec.in, frame)
+	return writeAnnexB(in, f.data)
 }
 
 // Streaming says whether this channel's camera has dialled the media server.
