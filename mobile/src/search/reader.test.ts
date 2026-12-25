@@ -191,8 +191,12 @@ describe('grouped search reader', () => {
     reader.cancel();
   });
 
-  it('refuses overlapping pages without losing the previous result', async () => {
-    const fixture = unitFetch([batch(['one'], true), batch(['one'])]);
+  it('deduplicates overlapping pages and continues to unseen rows and the end', async () => {
+    const fixture = unitFetch([
+      batch(['old', 'one'], true),
+      batch(['one', 'two'], true),
+      batch(['two', 'three']),
+    ]);
     let state = searchIdle();
     const reader = searchReader(
       fixture.fetch,
@@ -206,9 +210,15 @@ describe('grouped search reader', () => {
     await settle();
     reader.more('units');
     await settle();
-    expect(state.units.rows).toEqual([unit('one')]);
-    expect(state.units.error).toBe('Try again');
-    expect(state.units.busy).toBe(false);
+    expect(state.units.rows).toEqual([unit('old'), unit('one'), unit('two')]);
+    expect(state.units).toMatchObject({ more: true, busy: false, error: null });
+    reader.more('units');
+    await settle();
+    expect(fixture.calls.map(({ page }) => page)).toEqual([1, 2, 3]);
+    expect(state.units.rows).toEqual([unit('old'), unit('one'), unit('two'), unit('three')]);
+    expect(state.units).toMatchObject({ more: false, busy: false, error: null });
+    reader.more('units');
+    expect(fixture.calls).toHaveLength(3);
     reader.cancel();
   });
 
