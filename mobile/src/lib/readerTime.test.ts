@@ -85,6 +85,19 @@ describe('reader-zone calendar helpers', () => {
     });
   });
 
+  it('uses the first representable instant after a skipped midnight', () => {
+    expect(dayWindow('2025-04-24', 'Africa/Cairo')).toEqual({
+      from: '2025-04-23T22:00:00.000Z',
+      to: '2025-04-24T21:59:59.999Z',
+    });
+    expect(dayWindow('2025-04-25', 'Africa/Cairo').from).toBe('2025-04-24T22:00:00.000Z');
+    expect(dayWindow('2025-03-29', 'Asia/Beirut')).toEqual({
+      from: '2025-03-28T22:00:00.000Z',
+      to: '2025-03-29T21:59:59.999Z',
+    });
+    expect(dayWindow('2025-03-30', 'Asia/Beirut').from).toBe('2025-03-29T22:00:00.000Z');
+  });
+
   it('retains explicit organization and UTC day behaviour', () => {
     const organization = 'Europe/London';
     const zone = organization;

@@ -63,7 +63,7 @@ export const cancelRequests = (): void => {
 const phoneZone = (): string | null => {
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (typeof zone !== 'string' || zone.length === 0) return null;
+    if (typeof zone !== 'string' || !/^[a-z]/i.test(zone)) return null;
     // A runtime's successful construction and reporting can still include an unsupported zone.
     // Keep that malformed value out of headers rather than making an anonymous viewer writable.
     new Intl.DateTimeFormat(undefined, { timeZone: zone });

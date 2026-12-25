@@ -149,17 +149,10 @@ const wallTime = (wall: number, zone: string): number => {
     .sort((a, b) => a - b);
   if (candidates[0] !== undefined) return candidates[0];
 
-  // A skipped local hour has no valid answer. Keep the old bounded march, rather than Date's
-  // host-zone normalization, so a gap remains valid and independent of the phone's reader zone.
-  let instant = wall;
-  for (let turn = 0; turn < 3; turn += 1) {
-    const shown = wallAt(instant, zone);
-    if (shown === null) return wall;
-    const correction = wall - shown;
-    instant += correction;
-    if (correction === 0) break;
-  }
-  return instant;
+  // The prior day's offset puts a wholly skipped wall time after the gap, never at an invalid
+  // prior-day wall. With no formatter parts at all, the nominal UTC candidate keeps the view alive.
+  const [offset] = offsets;
+  return offset === undefined ? wall : wall - offset;
 };
 
 /** The epoch millisecond of a day and hour (`00` through `23`) on the reader's calendar. */
