@@ -15,6 +15,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { lockLiveOrganization } from '../settings/index.js';
 import { regroupZones } from '../zones/index.js';
 import { CHANNELS_MAX } from './channels.js';
 import { knockingIdents } from './unclaimed.js';
@@ -178,6 +179,8 @@ async function write({ plans, groups, newGroups }: Planned): Promise<Written> {
   const writes: ImportWrite[] = [];
   const moved = new Map<string, string[]>();
   await db.transaction(async (tx) => {
+    // A group has no unit claim to hold the organisation for it; keep deletion out until commit.
+    if (!(await lockLiveOrganization(tx, 'key share'))) return;
     const groupIds = new Map(groups);
     /// In one order whatever the list's: two imports making the same groups would each wait for a
     /// name the other has inserted.
