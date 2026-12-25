@@ -42,7 +42,7 @@ const PERSON: Me = {
 };
 const EVENTS = { events: [], total: 0, page: 1, pageSize: LIMITS.pageSize };
 
-function fixtureUnit(index: number): Units['vehicles'][number] {
+export function fixtureUnit(index: number): Units['vehicles'][number] {
   const when = new Date(NOW).toISOString();
   return {
     id: `fixture-${index}`,
