@@ -22,6 +22,30 @@
           "shape": "text"
         },
         {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
           "key": "day",
           "label": "Day",
           "kind": "dimension",
@@ -119,6 +143,30 @@
         {
           "key": "unitGroup",
           "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
           "kind": "dimension",
           "shape": "text"
         },
@@ -227,6 +275,30 @@
           "shape": "text"
         },
         {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
           "key": "day",
           "label": "Day",
           "kind": "dimension",
@@ -297,6 +369,30 @@
         {
           "key": "unitGroup",
           "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
           "kind": "dimension",
           "shape": "text"
         },
@@ -386,6 +482,30 @@
         {
           "key": "unitGroup",
           "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
           "kind": "dimension",
           "shape": "text"
         },
@@ -485,6 +605,30 @@
           "shape": "text"
         },
         {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
           "key": "day",
           "label": "Day",
           "kind": "dimension",
@@ -542,6 +686,30 @@
         {
           "key": "unitGroup",
           "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverId",
+          "label": "Driver id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverName",
+          "label": "Driver name",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroupId",
+          "label": "Driver group id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "driverGroup",
+          "label": "Driver group",
           "kind": "dimension",
           "shape": "text"
         },
@@ -661,6 +829,26 @@
         "label": "Unit group",
         "shape": "text"
       },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
+        "shape": "text"
+      },
       "day": {
         "key": "day",
         "label": "Day",
@@ -759,6 +947,26 @@
       "unitGroup": {
         "key": "unitGroup",
         "label": "Unit group",
+        "shape": "text"
+      },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
         "shape": "text"
       },
       "day": {
@@ -861,6 +1069,26 @@
         "label": "Unit group",
         "shape": "text"
       },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
+        "shape": "text"
+      },
       "day": {
         "key": "day",
         "label": "Day",
@@ -937,6 +1165,26 @@
       "unitGroup": {
         "key": "unitGroup",
         "label": "Unit group",
+        "shape": "text"
+      },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
         "shape": "text"
       },
       "plate": {
@@ -1026,6 +1274,26 @@
       "unitGroup": {
         "key": "unitGroup",
         "label": "Unit group",
+        "shape": "text"
+      },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
         "shape": "text"
       },
       "day": {
@@ -1124,6 +1392,26 @@
         "label": "Unit group",
         "shape": "text"
       },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
+        "shape": "text"
+      },
       "day": {
         "key": "day",
         "label": "Day",
@@ -1189,6 +1477,26 @@
       "unitGroup": {
         "key": "unitGroup",
         "label": "Unit group",
+        "shape": "text"
+      },
+      "driverId": {
+        "key": "driverId",
+        "label": "Driver id",
+        "shape": "text"
+      },
+      "driverName": {
+        "key": "driverName",
+        "label": "Driver name",
+        "shape": "text"
+      },
+      "driverGroupId": {
+        "key": "driverGroupId",
+        "label": "Driver group id",
+        "shape": "text"
+      },
+      "driverGroup": {
+        "key": "driverGroup",
+        "label": "Driver group",
         "shape": "text"
       },
       "day": {

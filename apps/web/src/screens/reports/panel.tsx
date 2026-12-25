@@ -2,6 +2,7 @@
 // table reads (source, columns, filter) and how its rows fall (grouping, order, totals, length).
 
 import type { FieldCatalog, ReportTemplate } from '@/api';
+import { DriverScopeRows } from '@/components/domain/DriverScopeRows';
 import {
   ArrowDownUp,
   Columns3,
@@ -34,6 +35,7 @@ import {
 } from './spec';
 
 const LIMITS = [10, 25, 50, 100, 500];
+const fieldIsDriver = (field: { key: string }) => ['driverId', 'driverGroup'].includes(field.key);
 
 /** The two ways a sort runs, named for what the column holds. */
 const DIRECTIONS = {
@@ -57,6 +59,7 @@ export function ReportPanel({
   onSpec,
   catalog,
   labels,
+  mayScope,
   onDuplicate,
   onDelete,
 }: {
@@ -67,6 +70,7 @@ export function ReportPanel({
   catalog: FieldCatalog;
   /** The last run's column labels, for columns the catalogue does not name. */
   labels: Record<string, string>;
+  mayScope: boolean;
   /** Absent for a report not kept yet. */
   onDuplicate?: () => void;
   onDelete?: () => void;
@@ -166,6 +170,9 @@ export function ReportPanel({
           )}
         </MenuRow>
       </RowGroup>
+      {mayScope && fields.some(fieldIsDriver) ? (
+        <DriverScopeRows scope={spec} onScope={set} />
+      ) : null}
       <RowGroup title={m.reports_panel_group_rows()}>
         <PickRow
           icon={Split}

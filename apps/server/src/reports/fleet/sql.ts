@@ -234,6 +234,8 @@ async function health(query: Query, { units, ids, start, end, zone }: Scope): Pr
       rows.push({
         unitId: unit.id,
         day,
+        begin: span.start,
+        end: span.end,
         onlineHours: hours.get(key)?.size ?? 0,
         windowHours: (span.end - span.start) / HOUR_MS,
         clips: clipCount.get(key) ?? 0,

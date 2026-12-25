@@ -38,6 +38,7 @@ import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { event, vehicle } from '../../db/schema.js';
 import { installZone, readSettings } from '../settings/index.js';
+import { hasAlertDriverScope } from './drivers.js';
 import { beganAt, type Firing, triggerOf } from './fire.js';
 import { type Candidate, judge } from './judge.js';
 import { type Moment, momentFirings } from './moments.js';
@@ -86,7 +87,7 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
     const made = await feedHeard(
       entry,
       messages,
-      [{ id: TEST_ALERT, trigger: draft.trigger, timing: draft.timing }],
+      [{ id: TEST_ALERT, trigger: draft.trigger, timing: draft.timing, units: draft.units }],
       settings,
       () => feeder,
     );
@@ -105,7 +106,8 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
 /// The starts and ends the draft's calculator makes over the unit's stored fixes from `from` to
 /// `to`, fed a chunk at a time through an engine that keeps everything in memory.
 async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
-  if (isHeard(draft)) return fromHeard(unit, draft, from, to);
+  if (isHeard(draft) || (draft.trigger.kind === 'speed' && hasAlertDriverScope(draft.units)))
+    return fromHeard(unit, draft, from, to);
   const schedules = draft.filters.some((one) => one.kind === 'schedule');
   const ctx = hasPlace(draft) ? await placeContext() : undefined;
   const zone = schedules ? await installZone() : 'UTC';

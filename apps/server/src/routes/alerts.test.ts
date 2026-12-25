@@ -6,9 +6,18 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { alert, alertAction, alertFiring, audit, sensor, unitGroup, user, vehicle } = await import(
-  '../db/schema.js'
-);
+const {
+  alert,
+  alertAction,
+  alertFiring,
+  audit,
+  driver,
+  driverGroup,
+  sensor,
+  unitGroup,
+  user,
+  vehicle,
+} = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -51,6 +60,8 @@ await db.insert(sensor).values({
   formula: 'in1',
   icon: 'power',
 });
+await db.insert(driver).values({ id: 'driver-1', name: 'Driver One' });
+await db.insert(driverGroup).values({ id: 'night-drivers', name: 'Night drivers' });
 
 const app = buildApp(deps());
 async function signIn(id: string) {
@@ -83,6 +94,32 @@ const speeding = {
     { kind: 'popup', to: { userIds: [], roles: ['operator'], groupPeople: false } },
   ],
 };
+
+it('accepts only supported driver-scoped triggers and requires drivers.read', async () => {
+  const units = { unitIds: ['van'], groupIds: [], driverGroupIds: ['night-drivers'] };
+  const made = await call('POST', '/v1/alerts', asOwner, { ...speeding, units });
+  expect(made.status).toBe(201);
+  expect(((await made.json()) as { units: object }).units).toEqual(units);
+  const sensor = await call('POST', '/v1/alerts', asOwner, {
+    ...speeding,
+    units: { unitIds: ['bus'], groupIds: [], driverGroupIds: ['night-drivers'] },
+    trigger: { kind: 'sensor', sensor: 'Door', test: 'on' },
+  });
+  expect(sensor.status, JSON.stringify(await sensor.clone().json())).toBe(201);
+  const viewer = await call('POST', '/v1/alerts', asViewer, { ...speeding, units });
+  expect(viewer.status).toBe(403);
+  expect(await errorOf(viewer)).toBe('not allowed: alerts.write');
+  const unsupported = await call('POST', '/v1/alerts', asOwner, {
+    ...speeding,
+    units,
+    trigger: { kind: 'idle' },
+  });
+  expect(unsupported.status).toBe(400);
+  const all = (await (await call('GET', '/v1/alerts', asOwner)).json()) as {
+    alerts: { id: string }[];
+  };
+  for (const one of all.alerts) await call('DELETE', `/v1/alerts/${one.id}`, asOwner);
+});
 
 it('makes, reads, replaces and drops an alert, auditing each write', async () => {
   const made = await call('POST', '/v1/alerts', asOwner, speeding);

@@ -412,6 +412,7 @@
   "settings_text_target": "{kind} {id}",
   "settings_text_target_short": "{kind} {id}…",
   "settings_text_you": "(you)",
+  "settings_tip_driver_alert_supported": "Only speed and sensor alerts, including ignition sensors, can can be scoped by driver.",
   "settings_tip_audit_actor": "Only {name}",
   "settings_tip_commissioning": "A row is ready when its camera is on air with a satellite fix, a working SD card, a clear lens and a first clip.",
   "settings_tip_series": "Series {n}",

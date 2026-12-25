@@ -3,6 +3,7 @@ import { bad, type Path, type SpecBad } from '../refusal.js';
 import {
   AGGS,
   aliasOf,
+  DRIVER_SELECTION,
   type Filter,
   GRANULARITIES,
   type Grouping,
@@ -54,6 +55,12 @@ export function specFrom(shapes: Shapes): {
   }
 
   function branchesIn(one: Record<string, unknown>, source: Source, base: Path): (Filter | Bad)[] {
+    if (one.field !== undefined)
+      return [
+        bad('a condition cannot also hold a filter branch', base, 'a condition or one branch kind'),
+      ];
+    if (one.all !== undefined && one.any !== undefined)
+      return [bad('a filter node takes either all or any, not both', base, 'one branch kind')];
     const nodes: (Filter | Bad)[] = [];
     for (const branch of ['all', 'any'] as const) {
       if (one[branch] === undefined) continue;
@@ -320,7 +327,20 @@ export function specFrom(shapes: Shapes): {
         ...(sort.length > 0 ? { sort } : {}),
         ...(limit !== undefined ? { limit: Math.floor(limit as number) } : {}),
         ...(body.dense === true ? { dense: true } : {}),
+        ...(strings(body.driverIds).length > 0 ? { driverIds: strings(body.driverIds) } : {}),
+        ...(strings(body.driverGroupIds).length > 0
+          ? { driverGroupIds: strings(body.driverGroupIds) }
+          : {}),
         ...(line.totals ? { totals: line.totals } : {}),
+        ...((value as { [DRIVER_SELECTION]?: ReportSpec[typeof DRIVER_SELECTION] })[
+          DRIVER_SELECTION
+        ]
+          ? {
+              [DRIVER_SELECTION]: (
+                value as { [DRIVER_SELECTION]?: ReportSpec[typeof DRIVER_SELECTION] }
+              )[DRIVER_SELECTION],
+            }
+          : {}),
       },
     };
   }

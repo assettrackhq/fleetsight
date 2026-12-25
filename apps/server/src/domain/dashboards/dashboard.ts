@@ -1,6 +1,6 @@
 // A dashboard as this install keeps it: the saved screens in the database, who made them and who sees
 // them. What a definition is and how one is answered lives in reports/dashboard.ts.
-import { dayIn } from '@routly/contract';
+import { dayIn, type ReportTemplate, type Role } from '@routly/contract';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -16,10 +16,12 @@ import {
   readDefinition,
 } from '../../reports/dashboard.js';
 import type { Refusal } from '../../reports/refusal.js';
+import { DRIVER_SELECTION, type DriverSelection } from '../../reports/spec.js';
 import type { Actor } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
 import { putInTrash } from '../trash/index.js';
+import { expandStoredDriverSpec } from './driverScopes.js';
 import { reports, templateById } from './report.js';
 import './trash.js';
 
@@ -37,6 +39,16 @@ export const { parseDefinition, runDefinition } = createDashboards(reports, {
   unitsOf: scopeIds,
   templateOf: templateById,
   onError: (error, card) => failed('a dashboard card could not be answered', error, { card }),
+  driverScopes: async (template: ReportTemplate, role?: Role) => {
+    const expanded = await expandStoredDriverSpec(template, role);
+    return 'error' in expanded
+      ? { error: expanded.error }
+      : {
+          selection: (
+            expanded.template as ReportTemplate & { [DRIVER_SELECTION]?: DriverSelection }
+          )[DRIVER_SELECTION],
+        };
+  },
 });
 
 type Row = TableRow<typeof dashboard>;
@@ -206,9 +218,10 @@ export async function runDashboard(
   zone: string,
   over: Parameters = {},
   widgetId?: string,
+  role?: Role,
 ): Promise<{ name: string; widgets: RanWidget[] } | { error: string }> {
   const found = await readableDashboard(id, viewer);
-  return found ? runFound(found, zone, over, widgetId) : { error: 'no such dashboard' };
+  return found ? runFound(found, zone, over, widgetId, role) : { error: 'no such dashboard' };
 }
 
 /// A public link's own run: the link is the authorisation, so no viewer is asked. The screen the
@@ -222,7 +235,13 @@ export async function runLinkedDashboard(
   return found ? runFound(found, await installZone(), over) : { error: 'no such dashboard' };
 }
 
-async function runFound(found: Dashboard, zone: string, over: Parameters, widgetId?: string) {
-  const ran = await runDefinition(found.definition, zone, over, widgetId);
+async function runFound(
+  found: Dashboard,
+  zone: string,
+  over: Parameters,
+  widgetId?: string,
+  role?: Role,
+) {
+  const ran = await runDefinition(found.definition, zone, over, widgetId, undefined, role);
   return 'error' in ran ? ran : { name: found.name, widgets: ran.widgets };
 }

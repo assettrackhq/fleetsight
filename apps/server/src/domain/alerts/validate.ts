@@ -18,12 +18,22 @@ import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
-import { type AlertRow, unitGroup, user, vehicle, zone, zoneGroup } from '../../db/schema.js';
+import {
+  type AlertRow,
+  driver,
+  driverGroup,
+  unitGroup,
+  user,
+  vehicle,
+  zone,
+  zoneGroup,
+} from '../../db/schema.js';
 import { refusedHost } from '../../infra/outbound.js';
 import { CHANNELS_MAX, isChannelNumber, scopeIds } from '../fleet/index.js';
 import { sensorsOf } from '../sensors/index.js';
+import { hasAlertDriverScope } from './drivers.js';
 
-export type Refusal = { error: string };
+export type Refusal = { error: string; forbidden?: boolean };
 
 export type Draft = Omit<
   AlertRow,
@@ -228,15 +238,37 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
   if (name.length === 0 || name.length > limits.text.longestName)
     return { error: `an alert's name is 1 to ${limits.text.longestName} characters` };
 
+  const drivers = data.units?.driverIds ?? [];
+  const groups = data.units?.driverGroupIds ?? [];
   const units = {
     unitIds: [...new Set(data.units?.unitIds ?? [])],
     groupIds: [...new Set(data.units?.groupIds ?? [])],
+    ...(drivers.length ? { driverIds: [...new Set(drivers)] } : {}),
+    ...(groups.length ? { driverGroupIds: [...new Set(groups)] } : {}),
   };
   const most = limits.alertParts;
   if (units.unitIds.length > most.units || units.groupIds.length > most.units)
     return { error: `units: at most ${most.units} unit ids and ${most.units} group ids` };
   const filters = (data.filters ?? []).map(uniqueZone);
   const trigger = uniqueZone(data.trigger);
+  if (hasAlertDriverScope(units)) {
+    const supported = trigger.kind === 'speed' || trigger.kind === 'sensor';
+    if (!supported)
+      return { error: 'units: a driver scope needs a supported speed or sensor alert' };
+    if (drivers.length > most.units || groups.length > most.units)
+      return {
+        error: `units: at most ${most.units} driver ids and ${most.units} driver group ids`,
+      };
+    const [liveDrivers, namedGroups] = await Promise.all([
+      db.select({ id: driver.id }).from(driver).where(inArray(driver.id, drivers)),
+      db.select({ id: driverGroup.id }).from(driverGroup).where(inArray(driverGroup.id, groups)),
+    ]);
+    const missingDriver = drivers.find((id) => !liveDrivers.some((row) => row.id === id));
+    if (missingDriver) return { error: `units.driverIds: no driver with id ${missingDriver}` };
+    const missingGroup = groups.find((id) => !namedGroups.some((row) => row.id === id));
+    if (missingGroup)
+      return { error: `units.driverGroupIds: no driver group with id ${missingGroup}` };
+  }
   if (filters.length > most.filters) return { error: `filters: at most ${most.filters}` };
   if (data.actions.length > most.actions) return { error: `actions: at most ${most.actions}` };
   const noUnit = await missingOf(vehicle, units.unitIds, IS_UNIT);

@@ -18628,11 +18628,25 @@
               "type": "string"
             },
             "description": "Unit groups, read as their members at the time."
+          },
+          "driverIds": {
+            "description": "Drivers assigned at a record timestamp; absent or empty never means every driver.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "driverGroupIds": {
+            "description": "Groups resolved to current live members at create, live firing or recompute; their temporal drivers match.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": ["unitIds", "groupIds"],
         "additionalProperties": false,
-        "description": "Both empty is every unit."
+        "description": "Both unit lists empty is every unit; an absent or empty driver pair means no driver scope."
       },
       "Alerts": {
         "type": "object",
@@ -24562,6 +24576,20 @@
           "source": {
             "type": "string"
           },
+          "driverIds": {
+            "description": "Temporal drivers at each record timestamp.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "driverGroupIds": {
+            "description": "Current live group members, resolved on every run; combined drivers and groups are a union.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "filter": {
             "description": "Conditions joined with `and`; each may be a condition or an `all`/`any` branch.",
             "type": "array",
@@ -24617,6 +24645,20 @@
         "properties": {
           "source": {
             "type": "string"
+          },
+          "driverIds": {
+            "description": "Temporal drivers at each record timestamp.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "driverGroupIds": {
+            "description": "Current live group members, resolved on every run; combined drivers and groups are a union.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "filter": {
             "description": "Conditions joined with `and`; each may be a condition or an `all`/`any` branch.",

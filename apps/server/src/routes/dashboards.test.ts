@@ -174,6 +174,122 @@ it('answers a screen that has not been saved yet', async () => {
   expect(bad.status).toBe(400);
 });
 
+it('checks drivers.read on an inline card before running it', async () => {
+  const definition = {
+    ...screen,
+    widgets: [
+      {
+        ...screen.widgets[0],
+        query: { ...screen.widgets[0]?.query, driverIds: ['dashboard-driver'] },
+      },
+    ],
+  };
+  const ran = await send(asViewer, 'POST', '/dashboards/run', { definition });
+  expect(ran.status).toBe(200);
+  expect(await ran.json()).toMatchObject({
+    widgets: [{ error: 'Driver selection needs drivers.read.' }],
+  });
+  expect((await send(asOwner, 'POST', '/dashboards/run', { definition })).status).toBe(200);
+});
+
+it('refuses a driver-grouped card even without an explicit selector', async () => {
+  const definition = {
+    widgets: [
+      {
+        ...screen.widgets[0],
+        query: { ...screen.widgets[0]?.query, groupBy: [{ field: 'driverId' }] },
+      },
+    ],
+  };
+  const ran = await send(asViewer, 'POST', '/dashboards/run', { definition });
+  expect(ran.status).toBe(200);
+  expect(await ran.json()).toMatchObject({
+    widgets: [{ error: 'Driver selection needs drivers.read.' }],
+  });
+  expect((await send(asOwner, 'POST', '/dashboards/run', { definition })).status).toBe(200);
+});
+
+it('keeps legacy widget shapes behind the personal-driver gate', async () => {
+  const widget = screen.widgets[0]!;
+  const mixed = {
+    all: [{ field: 'unitId', op: '!=', value: '__none__' }],
+    any: [{ field: 'driverName', op: '!=', value: '__none__' }],
+  };
+  for (const actor of [asViewer, asOwner]) {
+    const ran = await send(actor, 'POST', '/dashboards/run', {
+      definition: { widgets: [{ ...widget, query: { ...widget.query, filter: [mixed] } }] },
+    });
+    expect(ran.status).toBe(400);
+    expect(await ran.json()).toEqual({
+      error: 'widgets[0].query.filter[0]: expected one branch kind',
+    });
+  }
+
+  const groupedByAlias = {
+    widgets: [{ ...widget, query: { ...widget.query, groupBy: ['unit'] } }],
+  };
+  const owner = await send(asOwner, 'POST', '/dashboards/run', { definition: groupedByAlias });
+  expect(owner.status).toBe(200);
+  const answer = (await owner.json()) as { widgets: unknown[] };
+  expect(answer.widgets[0]).not.toHaveProperty('error');
+  const viewer = await send(asViewer, 'POST', '/dashboards/run', { definition: groupedByAlias });
+  expect(viewer.status).toBe(200);
+  await expect(viewer.json()).resolves.not.toEqual({
+    error: 'Driver selection needs drivers.read.',
+  });
+  for (const alias of ['driver', 'driverGroup']) {
+    const definition = {
+      widgets: [{ ...widget, query: { ...widget.query, groupBy: [alias] } }],
+    };
+    const ran = await send(asViewer, 'POST', '/dashboards/run', { definition });
+    expect(ran.status).toBe(200);
+    expect(await ran.json()).toMatchObject({
+      widgets: [{ error: 'Driver selection needs drivers.read.' }],
+    });
+    expect((await send(asOwner, 'POST', '/dashboards/run', { definition })).status).toBe(200);
+  }
+});
+
+it('rejects leaf-and-branch widgets, including filtered measures', async () => {
+  const widget = screen.widgets[0]!;
+  const leaf = { field: 'unitId', op: '=', value: '__none__' };
+  const all = [{ field: 'driverId', op: '=', value: 'd1' }];
+  const any = [{ field: 'driverName', op: '=', value: 'A driver' }];
+  for (const filter of ['filter', 'metrics[0].where'] as const) {
+    const metrics = [{ field: 'events', agg: 'sum', as: 'events', where: [{ ...leaf, any }] }];
+    const definition = {
+      widgets: [
+        {
+          ...widget,
+          query: {
+            ...widget.query,
+            ...(filter === 'filter' ? { filter: [{ ...leaf, all }] } : { metrics }),
+          },
+        },
+      ],
+    };
+    for (const actor of [asViewer, asOwner]) {
+      const ran = await send(actor, 'POST', '/dashboards/run', { definition });
+      expect(ran.status).toBe(400);
+      const body = await ran.json();
+      expect(body).toMatchObject({ error: expect.stringContaining(filter) });
+      expect(body).toMatchObject({
+        error: expect.stringContaining('expected a condition or one branch kind'),
+      });
+    }
+  }
+  const valid = {
+    widgets: [
+      { ...widget, query: { ...widget.query, filter: [leaf, { any: [{ all: [leaf] }] }] } },
+    ],
+  };
+  for (const actor of [asViewer, asOwner]) {
+    const ran = await send(actor, 'POST', '/dashboards/run', { definition: valid });
+    expect(ran.status).toBe(200);
+    expect(((await ran.json()) as { widgets: unknown[] }).widgets[0]).not.toHaveProperty('error');
+  }
+});
+
 it('refuses a widget the compiler cannot answer, and a viewer who tries to save', async () => {
   const bad = await send(asOwner, 'POST', '/dashboards', {
     name: 'Bad',

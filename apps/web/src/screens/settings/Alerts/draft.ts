@@ -180,7 +180,9 @@ export function bodyFrom(d: Draft, places: Places = new Map()): AlertBody {
     name,
     enabled: d.enabled,
     level: d.level,
-    units: d.units,
+    units: ['speed', 'sensor'].includes(d.trigger.kind)
+      ? d.units
+      : { unitIds: d.units.unitIds, groupIds: d.units.groupIds },
     trigger: clean(d.trigger),
     filters: filters.map(clean),
     timing: holds(d.trigger.kind) ? d.timing : { ...d.timing, forAtLeastS: 0, ignoreUnderS: 0 },

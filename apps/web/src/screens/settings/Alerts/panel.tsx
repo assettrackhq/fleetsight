@@ -1,13 +1,6 @@
-// One alert beside the list, in When / If / For / Then: the units it covers, what it waits for and
-// the states beside it, how long and how often, then its level and what it does in order. An action
-// or a filter opens one step down with the alert's name as the way back, and so does Test, which runs
-// the alert as it stands over one unit's history. Nothing is kept until Save, which sends the whole
-// alert.
-
-import type { AlertAction, Level } from '@routly/contract';
-import { LEVELS } from '@routly/contract/plain';
 import { useState } from 'react';
 import type { People } from '@/api';
+import { DriverScopeRows } from '@/components/domain/DriverScopeRows';
 import type { PickGroup } from '@/components/domain/unitPick';
 import {
   CalendarDays,
@@ -15,7 +8,6 @@ import {
   Hourglass,
   ListChecks,
   RotateCcwClock,
-  Shield,
   Split,
   Tag,
   Timer,
@@ -24,34 +16,20 @@ import { Button } from '@/components/ui/button';
 import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, PaneSection } from '@/components/ui/panel';
-import { ActionRow, FieldRow, PickRow, SectionRows } from '@/components/ui/setting-rows';
-import { LEVEL_META } from '@/domain/meta';
+import { ActionRow, FieldRow, SectionRows } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
+import { AlertActions } from './actions';
 import { AddMenu } from './add-menu';
 import { TriggerRows } from './condition';
 import { conditionName, missingOf } from './draft';
 import { MissingLine } from './missing';
-import {
-  ACTION_NAME,
-  actionOf,
-  type Draft,
-  filterKindsOf,
-  filterOf,
-  filterText,
-  holds,
-} from './model';
-import {
-  ACTION_ICON,
-  actionValue,
-  type CameraUnit,
-  FILTER_ICON,
-  FILTER_NAME,
-  type Open,
-  PartPanel,
-} from './parts';
+import { type Draft, filterKindsOf, filterOf, filterText, holds } from './model';
+import { type CameraUnit, FILTER_ICON, FILTER_NAME, type Open, PartPanel } from './parts';
 import { DayRow, NumberRow, UnitsRow } from './rows';
 import { TestPanel } from './test';
 import { usePlaces } from './zone';
+
+export type AlertPanelProps = Parameters<typeof AlertPanel>[0];
 
 export function AlertPanel({
   edit,
@@ -205,6 +183,12 @@ export function AlertPanel({
             onChange={(next) => onChange({ units: next })}
             disabled={off}
           />
+          {mayWrite && ['speed', 'sensor'].includes(trigger.kind) ? (
+            <DriverScopeRows
+              scope={edit.units}
+              onScope={(units) => onChange({ units: { ...edit.units, ...units } })}
+            />
+          ) : null}
         </SectionRows>
       </PaneSection>
       <PaneSection title={m.settings_panel_alert_if()}>
@@ -213,7 +197,14 @@ export function AlertPanel({
             trigger={trigger}
             edges={edit.edges}
             eventTypes={eventTypes}
-            onTrigger={(next) => onChange({ trigger: next })}
+            onTrigger={(next) =>
+              onChange({
+                trigger: next,
+                units: ['speed', 'sensor'].includes(next.kind)
+                  ? edit.units
+                  : { unitIds: edit.units.unitIds, groupIds: edit.units.groupIds },
+              })
+            }
             onEdges={(edges) => onChange({ edges })}
             disabled={off}
           />
@@ -297,41 +288,15 @@ export function AlertPanel({
           />
         </SectionRows>
       </PaneSection>
-      <PaneSection title={m.settings_panel_alert_then()}>
-        <SectionRows>
-          <PickRow
-            icon={Shield}
-            label={m.settings_field_level()}
-            value={edit.level}
-            onChange={(level) => onChange({ level: level as Level })}
-            options={LEVELS.map((l) => ({ value: l, label: LEVEL_META[l].label }))}
-            disabled={off}
-          />
-          {edit.actions.map((a, index) => (
-            <ActionRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: actions have no id; the order is the identity.
-              key={index}
-              icon={ACTION_ICON[a.kind]}
-              label={ACTION_NAME[a.kind]()}
-              value={actionValue(a, people)}
-              onClick={() => setOpen({ list: 'actions', index })}
-            />
-          ))}
-        </SectionRows>
-        {mayWrite ? (
-          <AddMenu
-            label={m.settings_button_add_action()}
-            items={(Object.keys(ACTION_ICON) as AlertAction['kind'][]).map((k) => {
-              const I = ACTION_ICON[k];
-              return {
-                label: ACTION_NAME[k](),
-                icon: <I />,
-                onSelect: () => add('actions', actionOf(k)),
-              };
-            })}
-          />
-        ) : null}
-      </PaneSection>
+      <AlertActions
+        edit={edit}
+        people={people}
+        off={off}
+        mayWrite={mayWrite}
+        onChange={onChange}
+        onOpen={(index: number) => setOpen({ list: 'actions', index })}
+        onAdd={(action) => add('actions', action)}
+      />
       {need}
       <Confirm
         open={dropping}

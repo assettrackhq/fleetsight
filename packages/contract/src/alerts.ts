@@ -4,12 +4,15 @@
 // which records the actions it will run; each keeps its own result. Firings outlive their alert and
 // go by the install's retention.
 import { z } from 'zod';
-import { ROLES } from './plain/access.js';
+import { alertAction } from './alertActions.js';
+
+export * from './alertLimits.js';
+
+import { refineDriverScope } from './alertDriverScope.js';
 import { LEVELS } from './plain/alerting.js';
 import { CAMERA_REASONS } from './plain/camera.js';
 import { answer, apiError, isoDate, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
-import { PULL_MODES, QUALITIES } from './sd.js';
 
 export const ALERT_EDGES = ['start', 'end'] as const;
 export type AlertEdge = (typeof ALERT_EDGES)[number];
@@ -33,9 +36,6 @@ export const ALERT_ACTION_KINDS = [
 
 /// Text a person types into an alert: a sensor's name, a letter's subject, a body or a note.
 export const ALERT_SENSOR_MAX = 80;
-export const ALERT_SUBJECT_MAX = 200;
-export const ALERT_TEMPLATE_MAX = 2000;
-export const ALERT_URL_MAX = 2000;
 
 /// How far either side of its moment an alert's clip may reach; stored alerts with more stay readable.
 export const ALERT_CLIP_SIDE_MAX_S = 30;
@@ -127,8 +127,20 @@ export type AlertFilter = z.infer<typeof alertFilter>;
 export const alertUnits = answer({
   unitIds: z.array(z.string()),
   groupIds: z.array(z.string()).describe('Unit groups, read as their members at the time.'),
+  driverIds: z
+    .array(z.string())
+    .optional()
+    .describe('Drivers assigned at a record timestamp; absent or empty never means every driver.'),
+  driverGroupIds: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Groups resolved to current live members at create, live firing or recompute; their temporal drivers match.',
+    ),
 })
-  .describe('Both empty is every unit.')
+  .describe(
+    'Both unit lists empty is every unit; an absent or empty driver pair means no driver scope.',
+  )
   .meta({ id: 'AlertUnits' });
 export type AlertUnits = z.infer<typeof alertUnits>;
 
@@ -162,57 +174,7 @@ export const alertTiming = answer({
 }).meta({ id: 'AlertTiming' });
 export type AlertTiming = z.infer<typeof alertTiming>;
 
-/// Who hears a pop-up, a push or a letter: people by id, everyone holding a role, and the people
-/// who look after a unit group the unit is in.
-const recipients = answer({
-  userIds: z.array(z.string()),
-  roles: z.array(z.enum(ROLES)),
-  groupPeople: z.boolean(),
-});
-
-/// Templates fill `{unit} {plate} {time} {address} {speed} {value} {duration} {event} {zone} {link}`; a
-/// field the firing lacks is left empty.
-export const alertAction = z
-  .discriminatedUnion('kind', [
-    answer({
-      kind: z.literal('task'),
-      assignee: z.string().nullable().describe('A user id; nobody when null.'),
-      note: z.string().max(ALERT_TEMPLATE_MAX),
-    }),
-    answer({
-      kind: z.literal('email'),
-      to: recipients,
-      addresses: z
-        .array(z.email())
-        .optional()
-        .describe(
-          'Outside addresses; none when absent, and left out for whoever may not change alerts.',
-        ),
-      subject: z.string().min(1).max(ALERT_SUBJECT_MAX),
-      body: z.string().max(ALERT_TEMPLATE_MAX),
-    }),
-    answer({ kind: z.literal('push'), to: recipients }),
-    answer({ kind: z.literal('popup'), to: recipients }),
-    answer({
-      kind: z.literal('video'),
-      channels: z.array(z.number().int().min(1)).min(1),
-      beforeS: z.number().int().min(0),
-      afterS: z.number().int().min(0),
-      quality: z.enum(QUALITIES),
-      mode: z.enum(PULL_MODES),
-    }),
-    answer({ kind: z.literal('image'), channels: z.array(z.number().int().min(1)).min(1) }),
-    answer({
-      kind: z.literal('webhook'),
-      url: z
-        .string()
-        .max(ALERT_URL_MAX)
-        .optional()
-        .describe('An https address; left out for whoever may not change alerts.'),
-    }),
-  ])
-  .meta({ id: 'AlertAction' });
-export type AlertAction = z.infer<typeof alertAction>;
+export * from './alertActions.js';
 
 const alertFields = {
   name: z.string(),
@@ -258,6 +220,7 @@ export const alertBody = z
     activeFrom: isoDate.nullable().optional(),
     activeTo: isoDate.nullable().optional(),
   })
+  .superRefine(refineDriverScope)
   .meta({ id: 'AlertBody' });
 export type AlertBody = z.infer<typeof alertBody>;
 

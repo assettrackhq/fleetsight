@@ -4,7 +4,7 @@ import { rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
-import { alertSlug } from './alerts.js';
+import { alertSlug, scopedAlert } from './alerts.js';
 import { madeFrom, writingFrom } from './cuts.js';
 import { type Feeder, feederIn, feedVehicle, lastFixBefore, type Pending } from './feed.js';
 import { fixOf } from './fixJumps.js';
@@ -95,7 +95,12 @@ export async function feedPlaced(
     : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
   const slugs = slugsOf(turn);
-  const thread = threadFeeder(dry ?? feederIn(run), (_id, slug) => !slugs.has(slug));
+  let thread = threadFeeder(dry ?? feederIn(run), (_id, slug) => !slugs.has(slug));
+  if (!dry && [...covering.values()].some((rows) => rows.some(scopedAlert))) {
+    const { driverFeeder } = await import('./driverEvidence.js');
+    const scoped = await driverFeeder(feederIn(run), covering);
+    thread = threadFeeder(scoped, (_id, slug) => !slugs.has(slug));
+  }
   const row: Pending = {
     ...pending,
     next: cursor,

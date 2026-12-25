@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
+import type { StoredDashboard } from '../db/schema.js';
 
 /// The link a tool answers is built from this and never from a request: an MCP call has no origin.
 process.env.FS_PUBLIC_HOST = 'https://fleet.example.com';
@@ -42,10 +44,10 @@ const CALLER = {
 
 const NOW = Date.UTC(2026, 2, 2, 12, 0, 0);
 
-const run = async (tool: string, input: Record<string, unknown>) => {
+const run = async (tool: string, input: Record<string, unknown>, caller = CALLER) => {
   const shape = WRITES[tool] ?? READS[tool];
   if (!shape) throw new Error(`no tool ${tool}`);
-  const answer = await shape.run(input, CALLER);
+  const answer = await shape.run(input, caller);
   return {
     answer,
     data: (answer.structuredContent ?? {}) as Record<string, unknown>,
@@ -276,6 +278,33 @@ it('runs a saved report or a spec, and says why one will not run', async () => {
   expect(WRITES.run_report?.annotations.idempotentHint).toBe(false);
 });
 
+it('refuses a driver-grouped report to an API key directly, in storage and in listings', async () => {
+  const question = {
+    source: 'events',
+    groupBy: [{ field: 'driverId' }],
+    metrics: [{ field: 'events', agg: 'sum' }],
+  };
+  const window = { from: '2026-03-02', to: '2026-03-02' };
+  const direct = await run('run_report', { spec: question, ...window });
+  expect(direct.answer.isError).toBe(true);
+  expect(direct.err).toMatchObject({
+    code: 'bad_request',
+    error: 'Driver selection needs drivers.read.',
+  });
+
+  const made = await run('save_report', { name: 'Driver activity', spec: question }, { key: null });
+  expect(made.answer.isError).toBeUndefined();
+  const listed = await run('list_saved_reports', {});
+  expect(listed.data.rows as { id?: unknown }[]).not.toContainEqual(
+    expect.objectContaining({ id: made.data.id }),
+  );
+  const stored = await run('run_report', { reportId: made.data.id, ...window });
+  expect(stored.answer.isError).toBe(true);
+  expect(stored.err.error).toBe('Driver selection needs drivers.read.');
+  const owner = await run('run_report', { reportId: made.data.id, ...window }, { key: null });
+  expect(owner.answer.isError).toBeUndefined();
+});
+
 it('renames a saved report or replaces its spec, and refuses an id it does not have', async () => {
   const made = await run('save_report', { name: 'Before', spec: { source: 'units' } });
   const id = String(made.data.id);
@@ -407,6 +436,132 @@ it('saves a dashboard, lists it and answers every widget on it', async () => {
     'bad_request',
   );
   expect((await run('run_dashboard', { dashboardId: 'nope' })).err.code).toBe('not_found');
+});
+
+it('refuses a personal card to an API key, including one whose role is owner', async () => {
+  const made = await run('save_dashboard', {
+    name: 'Personal',
+    definition: {
+      ...SCREEN,
+      widgets: [
+        { ...SCREEN.widgets[0], query: { ...SCREEN.widgets[0]?.query, driverIds: ['d1'] } },
+      ],
+    },
+  });
+  const ran = await run('run_dashboard', { dashboardId: made.data.id });
+  expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+});
+
+it('refuses a driver-grouped saved dashboard without an explicit selector', async () => {
+  const made = await run(
+    'save_dashboard',
+    {
+      name: 'Grouped by driver',
+      definition: {
+        ...SCREEN,
+        widgets: [
+          {
+            ...SCREEN.widgets[0],
+            query: { ...SCREEN.widgets[0]?.query, groupBy: [{ field: 'driverName' }] },
+          },
+        ],
+      },
+    },
+    { key: null },
+  );
+  expect(made.answer.isError).toBeUndefined();
+  const ran = await run('run_dashboard', { dashboardId: made.data.id });
+  expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+});
+
+it('refuses a mixed legacy filter before an API key can save or run the screen', async () => {
+  const mixed = {
+    all: [{ field: 'unitId', op: '!=', value: '__none__' }],
+    any: [{ field: 'driverId', op: '!=', value: '__none__' }],
+  };
+  const made = await run('save_dashboard', {
+    name: 'Legacy personal field',
+    definition: {
+      ...SCREEN,
+      widgets: [{ ...SCREEN.widgets[0], query: { ...SCREEN.widgets[0]?.query, filter: [mixed] } }],
+    },
+  });
+  expect(made.answer.isError).toBe(true);
+  expect(made.err.code).toBe('invalid');
+  expect(made.err.error).toContain('one branch kind');
+});
+
+it('refuses legacy driver-group aliases on a saved dashboard to an API key', async () => {
+  for (const alias of ['driver', 'driverGroup']) {
+    const made = await run(
+      'save_dashboard',
+      {
+        name: 'Legacy personal grouping',
+        definition: {
+          ...SCREEN,
+          widgets: [
+            { ...SCREEN.widgets[0], query: { ...SCREEN.widgets[0]?.query, groupBy: [alias] } },
+          ],
+        },
+      },
+      { key: null },
+    );
+    expect(made.answer.isError).toBeUndefined();
+    const ran = await run('run_dashboard', { dashboardId: made.data.id });
+    expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+  }
+});
+
+it('refuses historical raw leaf-branch widgets on every API-key dashboard run', async () => {
+  const leaf = { field: 'unitId', op: '=', value: '__none__' };
+  const made = await run('save_dashboard', { name: 'Legacy raw conditions', definition: SCREEN });
+  const widget = SCREEN.widgets[0]!;
+  const dashboardId = String(made.data.id);
+  // This stored JSON predates the strict contract, which now excludes leaf-and-branch nodes.
+  await db
+    .update(dashboard)
+    .set({
+      definition: {
+        ...SCREEN,
+        widgets: [
+          {
+            ...widget,
+            query: {
+              source: 'events',
+              window: SCREEN.parameters,
+              filter: [{ ...leaf, all: [{ field: 'driverId', op: '=', value: 'd1' }] }],
+            },
+          },
+          {
+            ...widget,
+            id: 'personal-filtered-measure',
+            query: {
+              source: 'events',
+              window: SCREEN.parameters,
+              metrics: [
+                {
+                  field: 'events',
+                  agg: 'sum',
+                  as: 'events',
+                  where: [{ ...leaf, any: [{ field: 'driverName', op: '=', value: 'A driver' }] }],
+                },
+              ],
+            },
+          },
+        ],
+      } as StoredDashboard,
+    })
+    .where(eq(dashboard.id, dashboardId));
+  const ran = await run('run_dashboard', { dashboardId });
+  expect(ran.answer.isError).toBeUndefined();
+  expect(ran.data.widgets).toMatchObject([
+    { error: 'a condition cannot also hold a filter branch' },
+    { error: 'a condition cannot also hold a filter branch' },
+  ]);
+  expect(ran.data.widgets).not.toEqual([
+    expect.objectContaining({ answer: expect.anything() }),
+    expect.objectContaining({ answer: expect.anything() }),
+  ]);
 });
 
 it('round-trips a screen definition straight into update_dashboard', async () => {

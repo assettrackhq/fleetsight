@@ -32,3 +32,8 @@ A client that keeps its own credential passes `headers`, a function read before 
 
 `GET /v1/openapi.json` on any install serves the same description, for a client that would rather
 generate its own types.
+
+Driver-scoped report templates and supported alert bodies are exported as typed examples from
+`groupTripReport` and `ignitionAlertForGroup`. Their fields come from `@routly/contract`; the SDK
+does not re-declare those reports or alerts. These examples document body construction only: they
+are not new SDK HTTP methods.

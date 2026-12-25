@@ -111,7 +111,8 @@ export const turnedAt = () => sql`clock_timestamp()`;
 export const throughEngine = async (
   batch: VehicleMessages[],
   feeder = DB_FEEDER,
-): Promise<Transition[]> => (await new IntervalEngine(feeder.context).process(batch)).transitions;
+): Promise<Transition[]> =>
+  (await new IntervalEngine(feeder.context).process(feeder.annotate?.(batch) ?? batch)).transitions;
 
 /// The unit's engine states, minus the monitor's.
 export function statesOf(vehicleId: string) {
@@ -132,6 +133,7 @@ export type Partitioned = Record<
 export type Feeder = {
   context: JobContext;
   dropPending(vehicleId: string, names?: ReadonlySet<string>): Promise<void>;
+  annotate?(entries: VehicleMessages[]): VehicleMessages[];
 };
 
 /// The feeder for one batch or sweep, with the zone it already read for its calculators' profiles.

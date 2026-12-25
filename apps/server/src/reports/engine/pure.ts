@@ -10,6 +10,7 @@ import {
   type ReportSpec,
   type Row,
 } from '../spec.js';
+import { driverMatches } from './drivers.js';
 import type { Level, Raw } from './types.js';
 
 export type Sort = NonNullable<ReportSpec['sort']>[number];
@@ -43,15 +44,23 @@ function test(left: unknown, op: Op, right: unknown): boolean {
 }
 
 /// One node of the tree. A plain condition is a leaf; `all` wants every branch and `any` wants one.
-function passes(row: Raw, node: Filter): boolean {
-  if ('all' in node) return node.all.every((one) => passes(row, one));
-  if ('any' in node) return node.any.some((one) => passes(row, one));
+function passes(
+  row: Raw,
+  node: Filter,
+  personal: (row: Raw, field: string, op: Op, value: unknown) => boolean,
+): boolean {
+  if ('all' in node) return node.all.every((one) => passes(row, one, personal));
+  if ('any' in node) return node.any.some((one) => passes(row, one, personal));
+  if (node.field.startsWith('driver')) return personal(row, node.field, node.op, node.value);
   return test(row[node.field], node.op, node.value);
 }
 
 /// The top of a filter is a list, and a list is `and`.
-export const matches = (row: Raw, filter: Filter[] | undefined) =>
-  (filter ?? []).every((one) => passes(row, one));
+export const matches = (
+  row: Raw,
+  filter: Filter[] | undefined,
+  personal: (row: Raw, field: string, op: Op, value: unknown) => boolean = driverMatches,
+) => (filter ?? []).every((one) => passes(row, one, personal));
 
 export const leavesIn = (node: Filter): Condition[] =>
   'all' in node ? node.all.flatMap(leavesIn) : 'any' in node ? node.any.flatMap(leavesIn) : [node];
@@ -60,8 +69,8 @@ export const sum = (values: number[]) => values.reduce((total, one) => total + o
 
 /// One measure over one slice of the group. An empty slice counts as nothing, which is a 0 for the
 /// counting kinds and no answer at all for the rest: a unit that never moved has no first move.
-export function aggregate(rows: Raw[], metric: Metric): unknown {
-  const picked = metric.where ? rows.filter((row) => matches(row, metric.where)) : rows;
+export function aggregate(rows: Raw[], metric: Metric, personal = driverMatches): unknown {
+  const picked = metric.where ? rows.filter((row) => matches(row, metric.where, personal)) : rows;
   const present = picked
     .map((row) => row[metric.field])
     .filter((value) => value !== undefined && value !== null);

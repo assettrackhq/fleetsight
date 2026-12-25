@@ -1,10 +1,18 @@
 import { type AlertAction, alertBody } from '@routly/contract';
 import { z } from 'zod';
 import { keyMay } from '../../access/apikey.js';
-import { deleteAlert, getAlert, pullsFootage, saveAlert } from '../../domain/alerts/index.js';
+import {
+  deleteAlert,
+  driverScopeError,
+  getAlert,
+  pullsFootage,
+  requireDriverPermission,
+  saveAlert,
+} from '../../domain/alerts/index.js';
 import { actorOf, audited, type Caller } from '../caller.js';
 import { noAlert } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
+import { privateDrivers } from '../tools/alertScopes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
 
@@ -46,6 +54,12 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
       once('save_alert', caller, input, async () => {
         const id = typeof input.alertId === 'string' ? input.alertId : '';
         const { alertId: _, idempotencyKey: __, ...body } = input;
+        if (requireDriverPermission(body, caller.key ? undefined : 'owner'))
+          return fail(
+            'not_allowed',
+            driverScopeError,
+            'Driver selection needs drivers.read; API keys cannot hold it.',
+          );
         if (pullsFootage(body.actions) && caller.key && !keyMay(caller.key, 'sd.request'))
           return fail(
             'not_allowed',
@@ -59,7 +73,12 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
             `a key may not send to ${unheld.join(', ')}`,
             'Outside addresses and webhook URLs are set by a person in the console. Leave `addresses` empty and reach people of the fleet through `to`, or send only addresses and URLs the alert already holds.',
           );
-        const saved = await saveAlert(body, actorOf(caller), id || undefined);
+        const saved = await saveAlert(
+          body,
+          actorOf(caller),
+          id || undefined,
+          caller.key ? undefined : 'owner',
+        );
         if (!saved) return noAlert(id);
         if ('error' in saved)
           return fail(
@@ -71,7 +90,10 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
           name: saved.name,
           trigger: saved.trigger.kind,
         });
-        return ok(`${saved.name} is saved; it acts on what arrives from now on.`, saved);
+        return ok(
+          `${saved.name} is saved; it acts on what arrives from now on.`,
+          privateDrivers(saved),
+        );
       }),
   },
 

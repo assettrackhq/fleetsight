@@ -2,7 +2,7 @@
 // every unit the alert covers. Kept per organisation until one of its alerts changes, as zones are;
 // who is in which group is read on every call.
 
-import type { AlertCondition, AlertFilter, AlertZone } from '@routly/contract';
+import type { AlertCondition, AlertFilter, AlertUnits, AlertZone } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -14,9 +14,27 @@ import { groupIdsOf } from './zones.js';
 
 export const alertSlug = (id: string) => `alert-${id}`;
 
-/// A sensor alert without a zone filter: it needs no place, so every message is fed to it.
-export const isHeard = (row: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>): boolean =>
-  row.enabled && row.trigger.kind === 'sensor' && !row.filters.some((one) => one.kind === 'zone');
+export const driverEvidenceKey = (id: string) => `driverScope_${id}`;
+export const hasAlertDriverScope = (
+  scope: Partial<Pick<AlertUnits, 'driverIds' | 'driverGroupIds'>>,
+): boolean => (scope.driverIds?.length ?? 0) + (scope.driverGroupIds?.length ?? 0) > 0;
+
+export function scopedAlert(row: AlertRow): boolean {
+  return (
+    hasAlertDriverScope(row.units) &&
+    (row.trigger.kind === 'speed' || row.trigger.kind === 'sensor')
+  );
+}
+
+/// A place-independent sensor alert, or a driver-scoped speed rule, hears every retained message.
+/// The latter leaves the placed thread so its temporal evidence precedes threshold evaluation.
+export const isHeard = (
+  row: Pick<AlertRow, 'enabled' | 'trigger' | 'filters' | 'units'>,
+): boolean =>
+  row.enabled &&
+  (row.trigger.kind === 'sensor' ||
+    (row.trigger.kind === 'speed' && hasAlertDriverScope(row.units ?? {}))) &&
+  !row.filters.some((one) => one.kind === 'zone');
 
 /// The alert and the edge a transition of an alert's calculator names.
 const TRANSITION = /^alert-([a-z0-9]+):(start|end)$/;
@@ -140,7 +158,8 @@ const longerThan = (s: number) => (s > 0 ? s + 1 : 0);
  * zones, its groups read through `members`. None for a moment trigger.
  */
 export function alertCalculator(
-  row: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'>,
+  row: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'> &
+    Partial<Pick<AlertRow, 'id' | 'units'>>,
   slug: string,
   base: Record<string, CalculatorDocument | undefined>,
   zone: string,
@@ -211,9 +230,18 @@ export function alertCalculator(
   }
   const expr = alertExpression(row.trigger);
   if (!expr) return undefined;
+  const scopeId = typeof row.id === 'string' ? row.id : undefined;
+  const scoped = hasAlertDriverScope(row.units ?? {}) && scopeId !== undefined;
   return {
     ...common,
-    selectors: [{ type: 'expression', expr }, ...schedules, ...places],
+    selectors: scoped
+      ? [
+          { type: 'expression' as const, expr: `$${driverEvidenceKey(scopeId)} > 0` },
+          { type: 'expression' as const, expr },
+          ...schedules,
+          ...places,
+        ]
+      : [{ type: 'expression' as const, expr }, ...schedules, ...places],
     behavior,
   };
 }

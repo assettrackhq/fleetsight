@@ -39,8 +39,8 @@ reports.post('/run', may('report.run'), async (c) => {
   if (!format) return c.json({ error: `format: ${FORMATS.join(', ')}` }, 400);
 
   const zone = await readerZone(c);
-  const result = await runReport(body, zone);
-  if ('error' in result) return c.json({ error: result.error }, 400);
+  const result = await runReport(body, zone, c.get('user')?.role ?? 'viewer');
+  if ('error' in result) return c.json({ error: result.error }, 'forbidden' in result ? 403 : 400);
   /// The console reads the rows and lays them out itself; the other two are files, handed over
   /// as an attachment, which is what makes a browser save them.
   if (format === 'json') return c.json(result);
@@ -54,8 +54,13 @@ reports.post('/run', may('report.run'), async (c) => {
 reports.post('/saved', may('report.save'), async (c) => {
   const body = await bodyOf<{ name?: unknown; spec?: unknown }>(c);
   const me = c.get('user');
-  const row = await saveReport(body.name, body.spec, { id: me?.id ?? null, name: me?.name ?? '' });
-  if ('error' in row) return c.json({ error: row.error }, 400);
+  const row = await saveReport(
+    body.name,
+    body.spec,
+    { id: me?.id ?? null, name: me?.name ?? '' },
+    me?.role ?? 'viewer',
+  );
+  if ('error' in row) return c.json({ error: row.error }, 'forbidden' in row ? 403 : 400);
   await audited(c, 'report.save', row.id, { name: row.name });
   return c.json(saved(row), 201);
 });
@@ -63,9 +68,10 @@ reports.post('/saved', may('report.save'), async (c) => {
 reports.patch('/saved/:id', may('report.save'), async (c) => {
   const id = c.req.param('id');
   const body = await bodyOf<{ name?: unknown; spec?: unknown }>(c);
-  const row = await updateReport(id, body);
+  const me = c.get('user');
+  const row = await updateReport(id, body, me?.role ?? 'viewer');
   if ('missing' in row) return c.json({ error: row.error }, 404);
-  if ('error' in row) return c.json({ error: row.error }, 400);
+  if ('error' in row) return c.json({ error: row.error }, 'forbidden' in row ? 403 : 400);
   await audited(c, 'report.save', id, {
     name: row.name,
     ...(body.spec ? { spec: 'replaced' } : {}),

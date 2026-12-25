@@ -91,7 +91,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
           'Only the members of these unit groups, from `list_unit_groups`, joined with `unitIds`.',
         ),
     },
-    run: async (input) => {
+    run: async (input, caller) => {
       const id = String(input.dashboardId ?? '');
       const over: Parameters = {
         ...(typeof input.from === 'string' ? { from: input.from } : {}),
@@ -106,6 +106,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         await installZone(),
         over,
         input.widgetId as string | undefined,
+        caller.key ? undefined : 'owner',
       );
       if ('error' in ran) {
         if (ran.error === 'no such dashboard') return noSuchDashboard(id);

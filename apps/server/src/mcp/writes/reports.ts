@@ -1,3 +1,4 @@
+import type { Role } from '@routly/contract';
 import { z } from 'zod';
 import {
   deleteSavedReport,
@@ -6,13 +7,16 @@ import {
   updateReport,
 } from '../../domain/dashboards/index.js';
 import { installZone } from '../../domain/settings/index.js';
-import { actorOf, audited } from '../caller.js';
+import { actorOf, audited, type Caller } from '../caller.js';
 import { over, template } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
 
 const NO_SUCH = 'List them first: ids come from `list_saved_reports`.';
+const roleOf = (caller: Caller): Role | undefined => (caller.key ? undefined : 'owner');
+const DRIVER_ACCESS =
+  'Driver-scoped questions need drivers.read and are not available to API keys.';
 
 export const REPORT_WRITES: Record<string, ToolShape> = {
   run_report: {
@@ -24,12 +28,14 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
       ...over,
     },
     run: async (input, caller) => {
-      const result = await runReportCounted(input, await installZone());
+      const result = await runReportCounted(input, await installZone(), roleOf(caller));
       if ('error' in result) {
         return fail(
           'bad_request',
           result.error,
-          'Send a `reportId` from `list_saved_reports`, or a `spec`, with `from` and `to`. `describe_schema` lists every source and field.',
+          result.forbidden
+            ? DRIVER_ACCESS
+            : 'Send a `reportId` from `list_saved_reports`, or a `spec`, with `from` and `to`. `describe_schema` lists every source and field.',
         );
       }
       const id = typeof input.reportId === 'string' ? input.reportId : '';
@@ -52,12 +58,14 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
     },
     run: (input, caller) =>
       once('save_report', caller, input, async () => {
-        const row = await saveReport(input.name, input.spec, actorOf(caller));
+        const row = await saveReport(input.name, input.spec, actorOf(caller), roleOf(caller));
         if ('error' in row) {
           return fail(
             'bad_request',
             row.error,
-            'A saved report wants a name and a `spec` that runs. `describe_schema` lists every source and field.',
+            row.forbidden
+              ? DRIVER_ACCESS
+              : 'A saved report wants a name and a `spec` that runs. `describe_schema` lists every source and field.',
           );
         }
         await audited(caller, 'report.save', row.id, { name: row.name });
@@ -78,13 +86,15 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
       if (input.name === undefined && input.spec === undefined) {
         return fail('bad_request', 'nothing to change', 'Send a `name`, a `spec`, or both.');
       }
-      const row = await updateReport(id, { name: input.name, spec: input.spec });
+      const row = await updateReport(id, { name: input.name, spec: input.spec }, roleOf(caller));
       if ('missing' in row) return fail('not_found', `no saved report with id ${id}`, NO_SUCH);
       if ('error' in row) {
         return fail(
           'bad_request',
           row.error,
-          'Send a `name`, a `spec` that runs, or both. `describe_schema` lists every source and field.',
+          row.forbidden
+            ? DRIVER_ACCESS
+            : 'Send a `name`, a `spec` that runs, or both. `describe_schema` lists every source and field.',
         );
       }
       await audited(caller, 'report.save', id, {

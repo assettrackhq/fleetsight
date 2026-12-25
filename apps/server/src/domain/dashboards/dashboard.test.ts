@@ -3,7 +3,8 @@ import { expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
 const { deps } = await import('../../ports/index.js');
-const { dashboard, vehicle } = await import('../../db/schema.js');
+const { dashboard, driver, driverAssignment, driverGroup, driverGroupMember, event, vehicle } =
+  await import('../../db/schema.js');
 const { deleteSavedReport, saveReport, updateReport } = await import('./report.js');
 const { eq } = await import('drizzle-orm');
 const {
@@ -146,6 +147,96 @@ it('refuses a save over a newer version and takes the one it read', async () => 
   if ('error' in retried) throw new Error(retried.error);
   expect(retried.name).toBe('Retried');
   expect(retried.version).toBe(3);
+});
+
+it('resolves a stored driver scope only for a dashboard caller', async () => {
+  await db.insert(vehicle).values({ id: 'du', ident: 'cam-du', name: 'Driver unit' });
+  await db.insert(driver).values([
+    { id: 'direct', name: 'Direct', status: 'active' },
+    { id: 'grouped', name: 'Grouped', status: 'active' },
+    { id: 'excluded', name: 'Excluded', status: 'active' },
+  ]);
+  await db.insert(driverGroup).values({ id: 'dg', name: 'Reporting group' });
+  await db.insert(driverGroupMember).values({ groupId: 'dg', driverId: 'grouped' });
+  await db.insert(driverAssignment).values(
+    (
+      [
+        ['grouped', '2026-03-02T09:00:00Z'],
+        ['direct', '2026-03-02T10:00:00Z'],
+        ['excluded', '2026-03-02T11:00:00Z'],
+      ] as const
+    ).map(([driverId, at]) => ({
+      id: `${driverId}-assignment`,
+      vehicleId: 'du',
+      driverId,
+      source: 'app' as const,
+      beganAt: new Date(at),
+      endedAt: new Date(new Date(at).getTime() + 30 * 60_000),
+    })),
+  );
+  await db.insert(event).values(
+    (
+      [
+        ['direct', '2026-03-02T10:00:00Z'],
+        ['grouped', '2026-03-02T09:00:00Z'],
+        ['excluded', '2026-03-02T12:00:00Z'],
+      ] as const
+    ).map(([driverId, at]) => ({
+      id: `${driverId}-event`,
+      key: `${driverId}-event`,
+      ident: 'cam-du',
+      vehicleId: 'du',
+      type: 'harsh_brake',
+      severity: 1,
+      occurredAt: new Date(at),
+      receivedAt: new Date(at),
+    })),
+  );
+  const query = {
+    source: 'events',
+    groupBy: ['driverId'],
+    metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+    driverIds: ['direct'],
+    driverGroupIds: ['dg'],
+    sort: [{ by: 'driverId' }],
+  };
+  const kept = await saveReport('Personal', query, ME, 'owner');
+  if ('error' in kept) throw new Error(kept.error);
+  const saved = await saveDashboard(
+    'Personal',
+    {
+      ...screen([tile({ ...COUNT, driverIds: ['direct'] })]),
+      cards: [
+        {
+          key: 'personal-template',
+          w: 6,
+          h: 4,
+          x: 6,
+          y: 0,
+          config: { data: 'report', show: 'table', fields: [], only: {}, reportId: kept.id },
+        },
+      ],
+    },
+    ME,
+  );
+  if ('error' in saved) throw new Error(saved.error);
+  for (const role of [undefined, 'viewer'] as const) {
+    const denied = await runDashboard(saved.id, null, 'UTC', {}, undefined, role);
+    if ('error' in denied) throw new Error(denied.error);
+    expect(denied.widgets).toHaveLength(2);
+    expect(
+      denied.widgets.every((one) => one.error === 'Driver selection needs drivers.read.'),
+    ).toBe(true);
+  }
+  const ran = await runDashboard(saved.id, null, 'UTC', {}, undefined, 'owner');
+  if ('error' in ran) throw new Error(ran.error);
+  expect(ran.widgets.find((one) => one.id !== 'personal-template')?.answer?.rows).toEqual([
+    { at: '2026-03-02', events: 1 },
+  ]);
+  expect(ran.widgets.find((one) => one.id === 'personal-template')?.answer?.rows).toEqual([
+    { driverId: 'direct', events: 1 },
+    { driverId: 'grouped', events: 1 },
+  ]);
 });
 
 it('runs a card showing a template over the screen’s units and period, as the template now is', async () => {

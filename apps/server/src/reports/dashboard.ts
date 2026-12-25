@@ -7,6 +7,7 @@ import {
   type CardConfig,
   GRID_COLUMNS,
   type ReportTemplate,
+  type Role,
   SCREEN_RANGES,
   type ScreenRange,
   shiftDay,
@@ -21,7 +22,7 @@ import { z } from 'zod';
 import { listAt, readDefinition, sourceAt } from './definition.js';
 import type { Memo, Reports } from './engine/index.js';
 import { issueRefusal, type Refusal, refusalAt, specRefusal } from './refusal.js';
-import type { Answer } from './spec.js';
+import { type Answer, DRIVER_SELECTION, type DriverSelection } from './spec.js';
 import { typedOf } from './typed.js';
 
 export { readDefinition };
@@ -82,7 +83,11 @@ export type DashboardsOptions = {
   unitsOf: (unitIds: string[], groupIds: string[]) => Promise<string[] | undefined>;
   /// A kept report template by id, which a card holding `reportId` shows; undefined once it is gone.
   templateOf: (id: string) => Promise<ReportTemplate | undefined>;
-  /// Told why a card could not be answered, with the card's id; the card itself says only that it failed.
+  /// Resolve the install's personal selector before compiling a card.
+  driverScopes?: (
+    query: ReportTemplate,
+    role?: Role,
+  ) => Promise<{ error?: string; selection?: DriverSelection }>;
   onError?: (error: unknown, card: string) => void;
 };
 
@@ -295,6 +300,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
     over: Parameters = {},
     widgetId?: string,
     ctx?: C,
+    role?: Role,
   ): Promise<{ widgets: RanWidget[] } | { error: string }> {
     const wanted: { card: UnitCard; asked: Widget }[] = [];
     for (const one of screenDefinition.cards) {
@@ -323,6 +329,9 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
         const query = card.config.reportId ? asked.query : drawnOf(card.config, asked.query, time);
         const parsed = reports.parseSpec(askedOf(query, screen, {}, units));
         if ('error' in parsed) return { ...head, error: parsed.error };
+        const scoped = await options.driverScopes?.(query as ReportTemplate, role);
+        if (scoped?.error) return { ...head, error: scoped.error };
+        if (scoped?.selection !== undefined) parsed.spec[DRIVER_SELECTION] = scoped.selection;
         try {
           const answer = await reports.runSpec(parsed.spec, zone, memo, ctx);
           const rows = answer.rows.slice(0, options.widgetRows);

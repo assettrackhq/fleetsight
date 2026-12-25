@@ -464,8 +464,14 @@ it('holds a column to what the answer carries, not to what the catalog knows', a
 it('refuses a spec whose parts do not fit each other', async () => {
   const refusals: [unknown, string][] = [
     /// `trips` has a kind, not a type, so grouping by type put every row in one blank group.
-    [{ source: 'trips', window: DAY, groupBy: ['type'] }, 'groupBy: trips groups by unit, day'],
-    [{ source: 'units', window: DAY, groupBy: ['day'] }, 'groupBy: units groups by unit, type'],
+    [
+      { source: 'trips', window: DAY, groupBy: ['type'] },
+      'groupBy: trips groups by unit, day, driver, driverGroup',
+    ],
+    [
+      { source: 'units', window: DAY, groupBy: ['day'] },
+      'groupBy: units groups by unit, type, driver, driverGroup',
+    ],
     /// A value of the wrong shape matched nothing, and the report came back as an idle fleet.
     [
       { source: 'trips', window: DAY, filter: [{ field: 'kind', op: 'in', value: 'trip' }] },

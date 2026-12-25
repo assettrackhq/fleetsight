@@ -11,6 +11,15 @@ const UNIT = {
   unitGroup: { label: 'Unit group', kind: 'dimension', shape: 'text' },
 } as const satisfies Record<string, FieldDef>;
 
+const DRIVER_FIELDS = {
+  driverId: { label: 'Driver id', kind: 'dimension', shape: 'text' },
+  driverName: { label: 'Driver name', kind: 'dimension', shape: 'text' },
+  driverGroupId: { label: 'Driver group id', kind: 'dimension', shape: 'text' },
+  driverGroup: { label: 'Driver group', kind: 'dimension', shape: 'text' },
+} as const satisfies Record<string, FieldDef>;
+
+const _DRIVER = { ...UNIT, ...DRIVER_FIELDS };
+
 const SPEED = {
   label: 'Speed',
   kind: 'measure',
@@ -48,6 +57,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         day: DAY,
         kind: { label: 'Kind', kind: 'dimension', shape: 'text' },
         severity: { label: 'Severity', kind: 'dimension', shape: 'text' },
@@ -82,6 +92,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         day: DAY,
         type: { label: 'Type', kind: 'dimension', shape: 'text' },
         status: { label: 'Review', kind: 'dimension', shape: 'text' },
@@ -127,6 +138,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         day: DAY,
         type: { label: 'Kind', kind: 'dimension', shape: 'text' },
         source: { label: 'Source', kind: 'dimension', shape: 'text' },
@@ -149,6 +161,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         plate: { label: 'Plate', kind: 'dimension', shape: 'text' },
         type: { label: 'Model', kind: 'dimension', shape: 'text' },
         sd: CAMERA.sd,
@@ -174,6 +187,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         day: DAY,
         onlineHours: {
           label: 'Online hours',
@@ -206,6 +220,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         day: DAY,
         zone: { label: 'Zone', kind: 'dimension', shape: 'text' },
         entered: { label: 'Entered', kind: 'measure', shape: 'stamp' },
@@ -221,6 +236,7 @@ export const FLEET_CATALOG = defineCatalog({
         unit: UNIT.unit,
         unitId: UNIT.unitId,
         unitGroup: UNIT.unitGroup,
+        ...DRIVER_FIELDS,
         day: DAY,
         kind: { label: 'Kind', kind: 'dimension', shape: 'text' },
         began: { label: 'Began', kind: 'measure', shape: 'stamp' },
@@ -262,7 +278,13 @@ export const FLEET_CATALOG = defineCatalog({
 
   /// The three short names the console's templates have always grouped by, kept so a saved report
   /// that says `'unit'` still means `{ field: 'unitId' }`.
-  dimensions: { unit: 'unitId', day: 'day', type: 'type' },
+  dimensions: {
+    unit: 'unitId',
+    day: 'day',
+    type: 'type',
+    driver: 'driverId',
+    driverGroup: 'driverGroupId',
+  },
 });
 
 export type FleetSource = keyof typeof FLEET_CATALOG.sources;

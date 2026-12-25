@@ -2975,7 +2975,7 @@
       "error": "window.tz: no such time zone: Mars/Base"
     },
     {
-      "error": "groupBy: trips groups by unit, day"
+      "error": "groupBy: trips groups by unit, day, driver, driverGroup"
     },
     {
       "error": "groupBy: at most 2 levels"

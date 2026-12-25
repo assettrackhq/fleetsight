@@ -1,21 +1,22 @@
 // The alert reads: what the fleet asked to hear about, and what each alert fired.
-import { keyMay } from '../../access/apikey.js';
+
 import {
+  driverScopeError,
   firingsOf,
   firingWithoutAddresses,
   getAlert,
+  hasAlertDriverScope,
   listAlerts,
+  requireDriverPermission,
   testAlert,
   withoutAddresses,
 } from '../../domain/alerts/index.js';
-import type { Caller } from '../caller.js';
 import { noAlert } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
-import { schemas } from './schemas.js';
 
-/// Outside addresses are read only by a key that may change alerts.
-const addressed = (caller: Caller) => !!caller.key && keyMay(caller.key, 'alerts.write');
+import { addressed, privateDrivers } from './alertScopes.js';
+import { schemas } from './schemas.js';
 
 export const ALERT_READS: Record<string, ToolShape> = {
   list_alerts: {
@@ -25,11 +26,13 @@ export const ALERT_READS: Record<string, ToolShape> = {
     run: async (input, caller) => {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const all = await listAlerts();
-      const rows = all
-        .slice(offset, offset + limit)
-        .map((one) =>
-          pick(addressed(caller) ? one : withoutAddresses(one), input.fields as string[]),
+      const rows = all.slice(offset, offset + limit).map((one) => {
+        const privateOne = caller.key ? privateDrivers(one) : one;
+        return pick(
+          addressed(caller) ? privateOne : withoutAddresses(privateOne),
+          input.fields as string[],
         );
+      });
       return ok(
         `Alerts kept: ${all.length}. One with no units and no groups covers every unit.`,
         page(rows, all.length, offset),
@@ -66,7 +69,7 @@ export const ALERT_READS: Record<string, ToolShape> = {
     title: 'Test an alert over a unit',
     input: schemas.test_alert,
     annotations: READ,
-    run: async (input) => {
+    run: async (input, caller) => {
       const id = typeof input.alertId === 'string' ? input.alertId : '';
       if (!id === !input.alert)
         return fail(
@@ -74,6 +77,22 @@ export const ALERT_READS: Record<string, ToolShape> = {
           'give alertId or alert, not both or neither',
           'Send alertId for a saved alert, from `list_alerts`, or alert for one not saved.',
         );
+      if (caller.key) {
+        if (requireDriverPermission(input.alert))
+          return fail(
+            'not_allowed',
+            driverScopeError,
+            'Driver selection needs drivers.read; API keys cannot hold it.',
+          );
+        const held = id ? await getAlert(id) : undefined;
+        if (held && hasAlertDriverScope(held.units))
+          return fail(
+            'not_allowed',
+            driverScopeError,
+            'Driver selection needs drivers.read; API keys cannot hold it.',
+          );
+        if (id && !held) return noAlert(id);
+      }
       const days = input.days as number;
       const found = await testAlert(id || input.alert, String(input.unitId), days);
       if (!found) {

@@ -169,7 +169,14 @@ dashboards.post('/run', may('report.run'), async (c) => {
   >(c);
   const parsed = await parseDefinition(body.definition);
   if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-  const ran = await runDefinition(parsed, await readerZone(c), body, body.widgetId);
+  const ran = await runDefinition(
+    parsed,
+    await readerZone(c),
+    body,
+    body.widgetId,
+    undefined,
+    c.get('user')?.role,
+  );
   if ('error' in ran) return c.json({ error: ran.error }, 400);
   return c.json(ran);
 });
@@ -184,6 +191,7 @@ dashboards.post('/:id/run', may('report.run'), async (c) => {
     await readerZone(c),
     body,
     body.widgetId,
+    c.get('user')?.role,
   );
   if ('error' in ran)
     return c.json({ error: ran.error }, ran.error === 'no such dashboard' ? 404 : 400);
