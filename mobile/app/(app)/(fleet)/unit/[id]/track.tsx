@@ -1,7 +1,7 @@
 // A day of one unit, and the trips it is made of. Picking a trip narrows the line to it; the
 // line is asked for by window, so the whole day is the window with no trip picked.
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLoad } from '@/api/hooks';
 import type { Measurement, Trip } from '@/api/schema';
@@ -10,6 +10,7 @@ import { LIMITS } from '@/config/limits';
 import { placed } from '@/domain/meta';
 import { dayChoices, dayStamp, distance, duration, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
+import { dayParam } from '@/navigation/params';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
 
@@ -63,14 +64,25 @@ const TripRow = memo(function TripRow({
 });
 
 export default function Track() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, day: linkedDay } = useLocalSearchParams<{ id: string; day?: string | string[] }>();
   const { measurement: units } = useSession();
   const today = dayStamp(0);
-  const [day, setDay] = useState(today);
-  const [tripId, setTripId] = useState<string | null>(null);
   // Built from today, not from whenever the module loaded: a phone left open overnight would
   // otherwise go on offering yesterday as 'Today'.
   const choices = useMemo(() => dayChoices(LIMITS.historyDays, today), [today]);
+  const selected = dayParam(
+    linkedDay,
+    choices.map((choice) => choice.value),
+    today,
+  );
+  const [day, setDay] = useState(selected);
+  const [tripId, setTripId] = useState<string | null>(null);
+  // A cold link restores its local-day window; an omitted or unknown day keeps today's default.
+  useEffect(() => {
+    setDay(selected);
+    if (linkedDay !== selected) router.setParams({ day: selected });
+    setTripId(null);
+  }, [selected, linkedDay]);
   const toggle = useCallback(
     (picked: string) => setTripId((held) => (held === picked ? null : picked)),
     [],
@@ -104,7 +116,9 @@ export default function Track() {
           chosen={day}
           label="Day"
           onChoose={(picked) => {
-            setDay(picked ?? today);
+            const next = picked ?? today;
+            setDay(next);
+            router.setParams({ day: next });
             setTripId(null);
           }}
         />

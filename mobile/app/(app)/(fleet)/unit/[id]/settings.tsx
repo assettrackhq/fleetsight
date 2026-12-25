@@ -1,12 +1,13 @@
 // What a unit is called and which of its camera channels are watched: the fields an admin changes
 // from a phone. Everything else about a unit is set up from the console.
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Switch } from 'react-native';
 import { useLoad, useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
 import { RequireAction } from '@/flows/access';
 import { feel } from '@/lib/feel';
+import { useBack } from '@/navigation/back';
 import { useTheme } from '@/theme';
 import { Busy, Button, Group, Missing, Page, Refusal, RowField } from '@/ui';
 
@@ -17,6 +18,7 @@ function Form({ unit }: { unit: Unit }) {
   const [plate, setPlate] = useState(unit.plate ?? '');
   const [vin, setVin] = useState(unit.vin ?? '');
   const [channels, setChannels] = useState<Channel[]>(unit.channels);
+  const back = useBack('/');
 
   const change = (at: number, next: Partial<Channel>) =>
     setChannels((held) => held.map((channel, i) => (i === at ? { ...channel, ...next } : channel)));
@@ -28,7 +30,7 @@ function Form({ unit }: { unit: Unit }) {
     });
     if (went === null) return feel.refused();
     feel.done();
-    router.back();
+    back();
   };
 
   return (

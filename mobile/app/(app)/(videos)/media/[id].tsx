@@ -1,5 +1,5 @@
 // One item from the library: watch it, name the story it tells, share it, or delete it.
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useAccess } from '@/api/access';
 import { useLoad, useSend } from '@/api/hooks';
@@ -9,6 +9,7 @@ import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { Clip, useShareLink } from '@/media';
+import { useBack } from '@/navigation/back';
 import { SPACE } from '@/theme';
 import {
   ask,
@@ -47,6 +48,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
   const link = useShareLink();
   const access = useAccess();
   const title = mediaTitle(item);
+  const back = useBack('/videos');
 
   const save = async () => {
     const went = await rename.send({ params: { id }, body: { title: name.trim() || null } });
@@ -63,7 +65,7 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
         if (pick !== 0) return;
         if ((await drop.send({ params: { id } })) === null) return feel.refused();
         feel.done();
-        router.back();
+        back();
       },
       'It is gone for everyone on the install, and links to it stop working.',
     );

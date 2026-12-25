@@ -11,9 +11,10 @@ import { usableChannels } from '@/domain/channels';
 import { SD_STATUS, UNIT_STATUS } from '@/domain/meta';
 import { SENSOR_SYMBOL, SENSOR_TONE, sensorText } from '@/domain/sensors';
 import { go } from '@/flows/go';
-import { bytes, distance, duration, since, speed } from '@/lib/format';
+import { bytes, dayStamp, distance, duration, since, speed } from '@/lib/format';
 import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
+import { goLive, goTrack } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
 import {
@@ -65,13 +66,13 @@ export default function UnitScreen() {
     {
       label: 'Live',
       icon: 'video.fill',
-      href: { pathname: '/unit/[id]/live', params: { id } },
+      href: goLive(id, first?.n),
       off: !live,
     },
     {
       label: 'Trips',
       icon: 'point.topleft.down.to.point.bottomright.curvepath',
-      href: { pathname: '/unit/[id]/track', params: { id } },
+      href: goTrack(id, dayStamp(0)),
     },
     { label: 'Find', icon: 'scope', href: { pathname: '/find', params: { unit: id } } },
   ];
