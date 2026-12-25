@@ -25,6 +25,8 @@ const ACTIONS: Record<string, string> = {
   'drivers.erase': m.settings_text_audit_drivers_erase(),
   'drivers.ident.add': m.settings_text_audit_drivers_ident_add(),
   'drivers.ident.end': m.settings_text_audit_drivers_ident_end(),
+  'driver-groups.message': m.settings_text_audit_driver_groups_message(),
+  'drivers.message': m.settings_text_audit_drivers_message(),
   'drivers.open': m.settings_text_audit_drivers_open(),
   'drivers.update': m.settings_text_audit_drivers_update(),
   'keys.approve': m.settings_text_audit_keys_approve(),

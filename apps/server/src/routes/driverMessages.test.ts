@@ -237,6 +237,9 @@ it('expands current groups, skips dormant people and deduplicates a direct union
     'results' in union && union.results.filter((one) => one.driverId === 'driver-ok'),
   ).toHaveLength(1);
   expect(calls.length - before).toBe(2);
+  const logged = (await db.select().from(audit)).findLast((row) => row.target === 'message-group');
+  expect(logged?.action).toBe('driver-groups.message');
+  expect(logged?.detail).toMatchObject({ payloadBytes: Buffer.byteLength('Group text') });
   expect((await send('/v1/driver-groups/missing/message', 'Missing group', asOwner)).status).toBe(
     404,
   );

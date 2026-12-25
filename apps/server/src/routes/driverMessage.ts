@@ -7,12 +7,17 @@ export async function postDriverMessage(c: Context<Vars>, scope: DriverScope, ta
   const body = await bodyOf<{ text?: unknown }>(c);
   const sent = await messageDrivers(scope, body.text);
   if ('error' in sent) return c.json({ error: sent.error }, 400);
-  await audited(c, 'drivers.message', target, {
-    selected: sent.results
-      .filter((one) => one.current)
-      .map((one) => ({ driverId: one.driverId, vehicleId: one.current?.vehicleId })),
-    results: sent.results.map((one) => ({ driverId: one.driverId, outcome: one.outcome })),
-    payloadBytes: sent.payloadBytes,
-  });
+  await audited(
+    c,
+    scope.driverGroupIds?.length ? 'driver-groups.message' : 'drivers.message',
+    target,
+    {
+      selected: sent.results
+        .filter((one) => one.current)
+        .map((one) => ({ driverId: one.driverId, vehicleId: one.current?.vehicleId })),
+      results: sent.results.map((one) => ({ driverId: one.driverId, outcome: one.outcome })),
+      payloadBytes: sent.payloadBytes,
+    },
+  );
   return c.json(sent);
 }

@@ -308,6 +308,8 @@
   "settings_text_audit_drivers_erase": "Driver erased",
   "settings_text_audit_drivers_ident_add": "Driver identifier added",
   "settings_text_audit_drivers_ident_end": "Driver identifier ended",
+  "settings_text_audit_drivers_message": "Driver display text requested",
+  "settings_text_audit_driver_groups_message": "Driver group display text requested",
   "settings_text_audit_drivers_open": "Driver opened",
   "settings_text_audit_drivers_update": "Driver changed",
   "settings_text_audit_tacho_assign": "Tachograph file assigned",
