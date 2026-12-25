@@ -25,7 +25,9 @@ case "$*" in
 *pg_restore*) echo older > dbs/routly_rollback ;;
 *RENAME*)
 	printf '%s\\n' "$*" | grep -o 'ALTER DATABASE [a-z_]* RENAME TO [a-z_]*' |
-		while read -r _ _ from _ _ to; do [ ! -e "dbs/$to" ] && mv "dbs/$from" "dbs/$to" || exit 1; done
+		while read -r _ _ from _ _ to; do
+			[ ! -e "dbs/$to" ] && mv "dbs/$from" "dbs/$to" && echo 'ALTER DATABASE' || exit 1
+		done
 	;;
 'compose up -d') echo "$TAG on $(cat dbs/routly)" > started ;;
 esac
@@ -48,6 +50,7 @@ function install() {
     calls: () => readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n'),
     started: () => readFileSync(join(dir, 'started'), 'utf8').trim(),
     has: (name: string) => existsSync(join(dir, 'dbs', name)),
+    upgradeAgain: () => writeFileSync(join(dir, 'dbs/routly'), 'written since\n'),
     swapped: () => run(list, 'older').stdout.split('\n').includes('routly_before_rollback'),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -135,6 +138,28 @@ it.each(AFTER_SWAP)('goes either way after a failed %s', (step) => {
     }
   }
 });
+
+/// What the guide tells a swap by: psql prints the line once for each rename.
+const renames = (out: string) => out.split('\n').filter((line) => line === 'ALTER DATABASE').length;
+
+it.each(['--wait postgres', 'count(*)', 'no such command'])(
+  'returns to the newer version beside the copy of an earlier rollback after a failed %s',
+  (step) => {
+    const box = install();
+    try {
+      expect(renames(box.run(block, 'older').stdout)).toBe(2);
+      box.upgradeAgain();
+      const again = box.run(block, 'older', step);
+      expect(again.status).not.toBe(0);
+      expect(renames(again.stdout)).toBe(0);
+      expect(box.run(restart, 'newer').status).toBe(0);
+      expect(box.started()).toBe('newer on written since');
+      expect(box.has('routly_before_rollback')).toBe(true);
+    } finally {
+      box.remove();
+    }
+  },
+);
 
 it('changes nothing while the copy of an earlier rollback is there', () => {
   const box = install();

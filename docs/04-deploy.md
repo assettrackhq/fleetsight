@@ -266,7 +266,11 @@ DUMP=routly-pre-upgrade-20261224T120000Z.dump
   docker compose up -d --wait postgres
   KEPT=$(docker compose exec -T postgres psql -U routly -d postgres -Atc \
     "SELECT count(*) FROM pg_database WHERE datname = 'routly_before_rollback'")
-  [ "$KEPT" = 0 ] || { echo 'routly_before_rollback exists, nothing was changed' >&2; exit 1; }
+  [ "$KEPT" = 0 ] || {
+    echo 'routly_before_rollback exists, this run changed nothing' >&2
+    echo 'Before removing it, read "When a step of the rollback fails"' >&2
+    exit 1
+  }
   docker compose pull server gateway
   docker compose stop caddy server gateway
   docker compose exec -T postgres dropdb -U routly --if-exists routly_rollback
@@ -291,7 +295,7 @@ docker compose exec -T postgres dropdb -U routly routly_before_rollback
 
 ### When a step of the rollback fails
 
-List the databases to see whether the swap has happened:
+List the databases. With what the block printed, the list tells whether the swap has happened:
 
 ```sh
 docker compose up -d --wait postgres
@@ -312,10 +316,17 @@ some space before that, because Postgres needs a little to drop a database.
 )
 ```
 
-**With `routly_before_rollback` in the list** the swap has happened and `routly` is the older database.
-Do not start the newer version on it: it would migrate the older data and look healthy without
-anything written since the upgrade. (If the block refused to start on its first run, the copy is from
-an earlier rollback: nothing was changed, so remove that copy as above and run the block again.)
+**With `routly_before_rollback` in the list, and no run of the block in this rollback printed
+`ALTER DATABASE` twice,** the copy is from an earlier rollback. The swap has not happened and `routly`
+is still the newer database. Do not swap the names back: that would put the old copy in its place and
+drop everything written since. To return to the newer version, set both tags back to it and run the
+commands above; the copy can stay. To roll back, remove the copy as above and run the block again.
+
+**With `routly_before_rollback` in the list, and a run of the block in this rollback printed
+`ALTER DATABASE` twice,** the swap has happened and `routly` is the older database, also when a later
+run refused to start. The copy is the only place with what was written since the upgrade, so do not
+remove it. Do not start the newer version on `routly`: it would migrate the older data and look
+healthy without anything written since the upgrade.
 
 To finish the rollback, leave the tags at the previous version and run the last two steps again:
 
