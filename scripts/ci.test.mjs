@@ -98,13 +98,18 @@ const LANE = {
   e2e: 'console',
   gateway: 'gateway',
   'mobile-linux': 'mobile',
+  'mobile-ios': 'mobile',
 };
 // What runs whatever the scope says, the traces of a run that failed, and the evidence a finished
 // console run produced. The latter's hash is false without a console step, so GitHub skips it too.
 const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
 const isEvidence = (step) => step.with?.name === 'command-template-evidence';
-const isUngated = (step) =>
-  UNGATED.includes(step.run) || step.if === 'failure()' || isEvidence(step);
+const isUngated = (step, lane) =>
+  UNGATED.includes(step.run) ||
+  step.if === 'failure()' ||
+  step.if === `failure() && steps.scope.outputs.${lane} == 'true'` ||
+  step.if === `always() && steps.scope.outputs.${lane} == 'true'` ||
+  isEvidence(step);
 
 const workspace = ['console', 'node', 'tests'];
 const every = ['console', 'gateway', 'mobile', 'node', 'tests'];
@@ -150,7 +155,7 @@ for (const [name, github] of Object.entries(EVENTS)) {
       const context = { github, steps: { scope: { outputs } } };
       for (const [id, lane] of Object.entries(LANE)) {
         assert.equal(evaluate(jobs[id].if, context), true, `${id} runs for ${change}`);
-        const gated = jobs[id].steps.filter((step) => step.if && !isUngated(step));
+        const gated = jobs[id].steps.filter((step) => step.if && !isUngated(step, lane));
         const working = gated.filter((step) => evaluate(step.if, context));
         const wanted = expected.includes(lane) ? gated.length : 0;
         assert.equal(working.length, wanted, `${change}: ${id}`);
@@ -184,7 +189,7 @@ test('the names the ruleset requires, and the mobile ones, are reported', () => 
   });
   const servers = [1, 2, 3, 4].map((shard) => `server (${shard})`);
   const required = ['check', 'web', ...servers, 'commits', 'gateway', 'e2e'];
-  for (const name of [...required, 'Mobile / Linux', 'Mobile']) {
+  for (const name of [...required, 'Mobile / Linux', 'Mobile / iOS', 'Mobile']) {
     assert.equal(names.filter((one) => one === name).length, 1, name);
   }
   assert.equal(jobs.server.name, undefined);
@@ -204,7 +209,7 @@ test('a scoped job skips step by step and never as a whole', () => {
     assert.deepEqual(scope, { id: 'scope', uses: './.github/actions/scope' }, id);
     for (const step of rest) {
       assert.equal(step['continue-on-error'], undefined, id);
-      if (isUngated(step)) continue;
+      if (isUngated(step, LANE[id])) continue;
       assert.equal(step.if, `steps.scope.outputs.${LANE[id]} == 'true'`, id);
     }
   }
@@ -261,6 +266,10 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.match(job.env.NODE_VERSION, /^\d+\.\d+\.\d+$/);
   assert.match(job.env.NPM_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(job.defaults.run['working-directory'], 'mobile');
+});
+
+test('hosted navigation cannot fetch a basemap', () => {
+  assert.equal(jobs['mobile-ios'].env.EXPO_PUBLIC_HOSTED_MAP_OFFLINE, 'true');
 });
 
 test('the mobile verdict passes only when every job it needs succeeded', () => {
