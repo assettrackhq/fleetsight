@@ -256,34 +256,99 @@ back.
 From `/opt/routly`, set `FS_TAG` and `FS_GATEWAY_TAG` in `.env` to the previous version, set `DUMP`
 to the pre-upgrade dump's actual name, then run the block as a whole. It restores the dump into a
 database of its own and swaps the two names only once that has succeeded, so the disk needs room for
-both. The parentheses and `set -e` stop it at the first command that fails:
+both. The parentheses and `set -e` stop it at the first command that fails. It refuses to start while
+the copy an earlier rollback kept is still there:
 
 ```sh
 DUMP=routly-pre-upgrade-20261224T120000Z.dump
 (
   set -e
+  docker compose up -d --wait postgres
+  KEPT=$(docker compose exec -T postgres psql -U routly -d postgres -Atc \
+    "SELECT count(*) FROM pg_database WHERE datname = 'routly_before_rollback'")
+  [ "$KEPT" = 0 ] || {
+    echo 'routly_before_rollback exists, this run changed nothing' >&2
+    echo 'Before removing it, read "When a step of the rollback fails"' >&2
+    exit 1
+  }
   docker compose pull server gateway
   docker compose stop caddy server gateway
-  docker compose up -d --wait postgres
   docker compose exec -T postgres dropdb -U routly --if-exists routly_rollback
   docker compose exec -T postgres createdb -U routly -T template0 -O routly_app routly_rollback
   docker compose exec -T postgres pg_restore -U routly -d routly_rollback \
     --exit-on-error < "$DUMP"
   docker compose exec -T postgres psql -U routly -d postgres -v ON_ERROR_STOP=1 --single-transaction \
     -c 'ALTER DATABASE routly RENAME TO routly_before_rollback' \
-    -c 'ALTER DATABASE routly_rollback RENAME TO routly'
+    -c 'ALTER DATABASE routly_rollback RENAME TO routly' \
+    -c "COMMENT ON DATABASE routly_before_rollback IS 'swapped $(date -u +%Y-%m-%dT%H:%M:%SZ)'"
   docker compose exec -T postgres sh /usr/local/bin/routly-app-role
   docker compose up -d
 )
 ```
 
-If it stops before the swap, the database is as it was: set both tags back to the newer version and
-run `docker compose up -d` to return to it. After the swap the newer database is kept as
-`routly_before_rollback`, for anything written since the upgrade that has to be recovered by hand.
-Remove it when it is no longer needed; a later rollback refuses to swap while it exists:
+After the swap the newer database is kept as `routly_before_rollback`, for anything written since the
+upgrade that has to be recovered by hand. Remove it when it is no longer needed, and before another
+rollback:
 
 ```sh
 docker compose exec -T postgres dropdb -U routly routly_before_rollback
+```
+
+### When a step of the rollback fails
+
+List the databases to see whether the swap has happened. The copy it keeps is listed with the time of
+its swap, in UTC; `date -u` shows the time now:
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -U routly -d postgres -Atc \
+  "SELECT datname, shobj_description(oid, 'pg_database') FROM pg_database"
+```
+
+**Without `routly_before_rollback` in the list** the swap has not happened and `routly` is still the
+newer database. Fix the cause and run the block again, or return to the newer version: set both tags
+back to it and run the commands below. They drop the unfinished copy first. If the disk is full, free
+some space before that, because Postgres needs a little to drop a database.
+
+```sh
+(
+  set -e
+  docker compose up -d --wait postgres
+  docker compose exec -T postgres dropdb -U routly --if-exists routly_rollback
+  docker compose up -d
+)
+```
+
+**With `routly_before_rollback` in the list, and no time beside it or one before you first ran the
+block in this rollback,** the copy is from an earlier rollback. The swap has not happened and `routly`
+is still the newer database. Do not swap the names back: that would put the old copy in its place and
+drop everything written since. To return to the newer version, set both tags back to it and run the
+commands above; the copy can stay. To roll back, remove the copy as above and run the block again.
+
+**With `routly_before_rollback` in the list, and a time after you first ran the block in this
+rollback,** the swap has happened and `routly` is the older database, also when a later
+run refused to start. The copy is the only place with what was written since the upgrade, so do not
+remove it. Do not start the newer version on `routly`: it would migrate the older data and look
+healthy without anything written since the upgrade.
+
+To finish the rollback, leave the tags at the previous version and run the last two steps again:
+
+```sh
+docker compose exec -T postgres sh /usr/local/bin/routly-app-role &&
+  docker compose up -d
+```
+
+To return to the newer version instead, swap the names back, then set both tags back to it and run the
+commands that drop the unfinished copy, above. Anything written on the older version is dropped with it:
+
+```sh
+(
+  set -e
+  docker compose stop caddy server gateway
+  docker compose exec -T postgres psql -U routly -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+    -c 'ALTER DATABASE routly RENAME TO routly_rollback' \
+    -c 'ALTER DATABASE routly_before_rollback RENAME TO routly'
+)
 ```
 
 ## Uninstall
