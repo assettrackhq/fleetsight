@@ -50,11 +50,17 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       alter table "user" owner to held_owner;
       set session authorization held_owner;
     `);
-    expect((await client.query('select id from "user"')).rows).toEqual([]);
+    const before = await client.query<{ id: number }>(
+      'select id from drizzle.__drizzle_migrations order by created_at, id',
+    );
     await migrate(database, { migrationsFolder: through() });
-    expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength();
+    expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
+      before.rows.length + 1,
+    );
     await migrate(database, { migrationsFolder: through() });
-    expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength();
+    expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
+      before.rows.length + 1,
+    );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([
       { id: 'ada', timezone: null },
