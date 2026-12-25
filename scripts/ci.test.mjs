@@ -236,6 +236,7 @@ test('a completed console run uploads the command-template screenshots', () => {
   const traces = jobs.e2e.steps.find((one) => one.with?.name === 'e2e-traces');
   assert.equal(traces.if, 'failure()');
   assert.equal(traces.with.path, 'apps/web/test-results/');
+  assert.equal(step.uses, traces.uses);
 });
 
 test('a draft starts none of the scoped jobs, nor the mobile verdict', () => {
