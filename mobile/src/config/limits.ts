@@ -20,9 +20,23 @@ export const LIMITS = {
   /** A call that has not answered by now has failed as far as a person walking is concerned. */
   timeoutMs: num(process.env.EXPO_PUBLIC_FS_TIMEOUT_MS, 20_000),
 
+  /** Total attempts for an idempotent JSON read. Writes are never repeated by the transport. */
+  readAttempts: num(process.env.EXPO_PUBLIC_FS_READ_ATTEMPTS, 3),
+
+  /** The pause before a read is tried again when the install gave no Retry-After. */
+  retryPauseMs: num(process.env.EXPO_PUBLIC_FS_RETRY_PAUSE_MS, 250),
+
   /** A search waits for a pause in typing before it asks the install, so a name is one request
    *  and not one per letter. */
   searchPauseMs: num(process.env.EXPO_PUBLIC_FS_SEARCH_PAUSE_MS, 300),
+
+  /** Search asks for its own smaller page so five independently loading groups do not turn one
+   *  keystroke into five full boards. It is a product threshold, not a silent truncation. */
+  searchPageSize: num(process.env.EXPO_PUBLIC_FS_SEARCH_PAGE_SIZE, 10),
+
+  /** Vehicles and Saved Reports have no contract search query: they are fully read then filtered
+   *  on the phone. The screen names this explicit cap, so no unseen match is claimed absent. */
+  localSearchMatches: num(process.env.EXPO_PUBLIC_FS_LOCAL_SEARCH_MATCHES, 50),
 
   /** Cards and clips per page. One screenful and a little, so the first page draws fast. */
   pageSize: num(process.env.EXPO_PUBLIC_FS_PAGE_SIZE, 25),

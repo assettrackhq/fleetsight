@@ -11,11 +11,13 @@ import { ListRow } from './rows';
 
 export const EventRow = memo(function EventRow({
   card,
+  zone,
   // A list filtered to one state says it once above the rows; a pill repeating it is noise.
   told = false,
   onPress,
 }: {
   card: EventCard;
+  zone?: string;
   told?: boolean;
   onPress?: () => void;
 }) {
@@ -26,7 +28,7 @@ export const EventRow = memo(function EventRow({
       title={eventLabel(event.type)}
       subtitle={[
         card.vehicleName ?? 'Unclaimed camera',
-        time(event.occurredAt),
+        time(event.occurredAt, zone),
         card.clipId ? 'clip' : 'clip on its way',
       ]
         .filter(Boolean)
@@ -41,6 +43,7 @@ export const EventRow = memo(function EventRow({
 
 /** What people have said on a card, oldest first, and the field to add to it. */
 export function Thread({
+  zone,
   entries,
   draft,
   onDraft,
@@ -48,6 +51,7 @@ export function Thread({
   busy,
   error,
 }: {
+  zone?: string;
   entries: Comment[];
   draft: string;
   onDraft: (text: string) => void;
@@ -72,7 +76,7 @@ export function Thread({
                 {entry.authorName}
               </Txt>
               <Txt face="footnote" tone="muted" tabular>
-                {time(entry.at)}
+                {time(entry.at, zone)}
               </Txt>
             </Row>
             <Txt face="subhead">{entry.body}</Txt>

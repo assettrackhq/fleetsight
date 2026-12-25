@@ -103,6 +103,24 @@ describe('setting-row menu', () => {
     expect(html).not.toContain('m-0 min-w-0 cursor-pointer');
   });
 
+  it('allows a section qualifier to wrap instead of truncating it', () => {
+    const html = renderToStaticMarkup(
+      <FlatHost.Provider value>
+        <RowSection
+          title="Named people with valid mail"
+          titleClassName="whitespace-normal break-words"
+        >
+          {pick()}
+        </RowSection>
+      </FlatHost.Provider>,
+    );
+    const heading = html.match(/<h3[^>]*>/)?.[0] ?? '';
+    expect(heading).toContain('min-w-0');
+    expect(heading).toContain('whitespace-normal');
+    expect(heading).toContain('break-words');
+    expect(heading).not.toContain('truncate');
+  });
+
   it('keeps the right chevron and row trigger for an editor menu', () => {
     const html = renderToStaticMarkup(
       <MenuRow icon={Palette} label="Name" value="Van 12" look="editor">

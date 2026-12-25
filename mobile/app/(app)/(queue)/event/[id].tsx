@@ -3,6 +3,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
 import type { EventDetails, MediaRow } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -15,6 +16,8 @@ import { feel } from '@/lib/feel';
 import { dateTime, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
+import { RecordMissing } from '@/navigation/RecordMissing';
+import { to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import {
   Bars,
@@ -26,7 +29,6 @@ import {
   Group,
   Inset,
   ListRow,
-  Missing,
   Page,
   Refusal,
   Segments,
@@ -58,6 +60,8 @@ function Footage({ clips }: { clips: MediaRow[] }) {
 
 function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
   const { values, mark, error } = useSpeedAround(vehicleId, at);
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   if (!vehicleId || (values.length === 0 && !error)) return null;
   const span = around(at, LIMITS.chartPadS);
   return (
@@ -72,8 +76,8 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
           <Bars
             values={values}
             mark={mark}
-            label={`Speed from ${time(span.from)} to ${time(span.to)}`}
-            ends={[time(span.from), time(span.to)]}
+            label={`Speed from ${time(span.from, zone)} to ${time(span.to, zone)}`}
+            ends={[time(span.from, zone), time(span.to, zone)]}
           />
         )}
       </Card>
@@ -82,7 +86,8 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
 }
 
 function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: () => void }) {
-  const { measurement: units } = useSession();
+  const { measurement: units, readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const { event } = card;
   const clips = card.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
   const seat =
@@ -139,7 +144,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
         <ListRow
           title={card.vehicleName ?? 'Unclaimed camera'}
           subtitle={card.vehiclePlate ?? undefined}
-          value={dateTime(event.occurredAt)}
+          value={dateTime(event.occurredAt, zone)}
           chevron={false}
         />
         {event.position.speed === null ? null : (
@@ -180,6 +185,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
       </Group>
       <Refusal inset>{moved.error ?? link.error ?? pull.error}</Refusal>
       <Thread
+        zone={zone}
         entries={card.thread}
         draft={draft}
         onDraft={setDraft}
@@ -196,6 +202,11 @@ export default function EventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const card = useLoad('/v1/events/{id}', { params: { id } });
   if (card.loading) return <Busy label="Asking the install for the card…" />;
-  if (!card.data) return <Missing>{card.error ?? 'This card is not on the install.'}</Missing>;
+  if (!card.data)
+    return (
+      <RecordMissing fallback={to('events')}>
+        {readFailure(card.error ?? 'This card is not on the install.', card.cause)}
+      </RecordMissing>
+    );
   return <Opened id={id} card={card.data} reload={card.reload} />;
 }

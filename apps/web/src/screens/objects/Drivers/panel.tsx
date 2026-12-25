@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { api, type Driver, type DriverDetail, type DriverPatch, useLoad, useSend } from '@/api';
 import { useLooks, WhoLooked } from '@/components/domain/WhoLooked';
-import { CalendarDays, CircleDot, Hash, UserRound, VehicleFront } from '@/components/icons';
+import { CalendarDays, CircleDot, Hash, UserRound, Users, VehicleFront } from '@/components/icons';
 import { FailedState, Skeletons } from '@/components/ui/feedback';
 import { DateField } from '@/components/ui/field/date';
 import { MoreMenu } from '@/components/ui/menu';
@@ -142,6 +142,19 @@ export function DriverPanel({
                 onChange={(e) => void patch({ trackingSince: e.currentTarget.value || null })}
               />
             </div>
+            <ValueRow
+              icon={Users}
+              label={m.driverGroups_tab_groups()}
+              value={
+                data.groups
+                  .map((one) =>
+                    one.deletedAt
+                      ? m.driverGroups_text_deleted_membership({ name: one.name })
+                      : one.name,
+                  )
+                  .join(', ') || m.common_badge_none()
+              }
+            />
             <ValueRow
               icon={VehicleFront}
               label={m.objects_table_current_unit()}
