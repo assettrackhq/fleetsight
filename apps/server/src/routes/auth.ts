@@ -1,6 +1,6 @@
 // Sign in, sign out, who am I, change my password, a forgotten one, and the second step at the door.
 
-import { PASSWORD_MIN, profileBody } from '@routly/contract';
+import { PASSWORD_MIN, personalTimezone, profileBody } from '@routly/contract';
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie } from 'hono/cookie';
 import { useReset } from '../access/reset.js';
@@ -27,6 +27,7 @@ import {
   setNotifying,
   setPasswordHash,
   setProfile,
+  setTimezone,
   whileUnchanged,
 } from '../domain/people/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
@@ -171,6 +172,16 @@ auth.put('/measurement', signedIn, async (c) => {
   const saved = await setMeasurement(me.id, await bodyOf<Record<string, unknown>>(c));
   if ('refused' in saved) return c.json({ error: 'not a set of units this install knows' }, 400);
   await audited(c, 'users.measurement', me.id);
+  return c.json({ ok: true });
+});
+
+/// A valid personal zone overrides only this person's reads. Unlike a running job or MCP, it is
+/// not a security or organization-wide act, so it leaves no audit row.
+auth.put('/timezone', signedIn, async (c) => {
+  const me = c.get('user')!;
+  const body = personalTimezone.safeParse(await bodyOf(c));
+  if (!body.success) return c.json({ error: 'a valid IANA time zone, or null' }, 400);
+  if (!(await setTimezone(me.id, body.data))) return c.json({ error: CHANGED }, 401);
   return c.json({ ok: true });
 });
 

@@ -31,7 +31,6 @@ async function strangers(caller: Caller, id: string, actions: unknown): Promise<
 export const ALERT_WRITES: Record<string, ToolShape> = {
   save_alert: {
     title: 'Make or replace an alert',
-    processLane: true,
     /// A new alert under a name already used is a second alert, so the key is what keeps a retry
     /// from making two. Replacing one sets it whole, which is idempotent on its own.
     annotations: { ...WRITE, destructiveHint: false, idempotentHint: false },

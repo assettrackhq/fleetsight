@@ -1,11 +1,12 @@
 // The addresses of the alert and sensor-template editors inside Settings: the list, a new item
 // and one item, each with its own segment so a reload or the browser's Back lands where it was.
 
-export type TemplateKind = 'alerts' | 'sensors';
+export type TemplateKind = 'alerts' | 'sensors' | 'timeAlerts';
 
 export const TEMPLATE_PATH: Record<TemplateKind, string> = {
   alerts: '/settings/templates/alerts',
   sensors: '/settings/templates/sensors',
+  timeAlerts: '/settings/time-alerts',
 };
 
 /** The item's path, `new` included: one segment after the list, encoded. */

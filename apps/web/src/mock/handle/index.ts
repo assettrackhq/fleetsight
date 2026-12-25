@@ -5,6 +5,7 @@
 import { handleAlerts } from './alerts.js';
 import { handleAuth } from './auth.js';
 import { handleBoards } from './boards.js';
+import { handleDriverGroups } from './driverGroups.js';
 import { handleDrivers } from './drivers.js';
 import { handleEvents } from './events.js';
 import { handleFleet } from './fleet.js';
@@ -13,6 +14,7 @@ import { handleMedia } from './media.js';
 import { handlePeople } from './people.js';
 import { handleSettings } from './settings.js';
 import { handleTacho } from './tacho.js';
+import { handleTimeAlerts } from './timeAlerts.js';
 import { handleZones } from './zones.js';
 
 export type Body = Record<string, unknown>;
@@ -25,12 +27,14 @@ const PARTS = [
   handleFleet,
   handleZones,
   handleDrivers,
+  handleDriverGroups,
   handleTacho,
   handleAlerts,
   handleEvents,
   handleMedia,
   handleBoards,
   handlePeople,
+  handleTimeAlerts,
   handleMcp,
 ];
 

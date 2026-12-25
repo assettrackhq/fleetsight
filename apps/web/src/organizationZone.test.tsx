@@ -1,8 +1,9 @@
 // What runs or is counted for the whole organization keeps its zone, and says so, whoever reads it.
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TachoCompliance } from '@/api';
+import { api, type Me, type TachoCompliance } from '@/api';
 
 const seen = vi.hoisted(() => ({
   days: [] as string[],
@@ -49,6 +50,35 @@ vi.mock('@/components/ui/field/calendar-lazy', async (load) => ({
 }));
 vi.mock('@/components/ui/setting-rows', async (load) => ({
   ...(await load<object>()),
+  PickRow: ({
+    label,
+    options,
+    value,
+    disabled,
+    onChange,
+  }: {
+    label: string;
+    options: { value: string; label: string }[];
+    value: string;
+    disabled?: boolean;
+    onChange: (value: string) => void;
+  }) => (
+    <label>
+      {label}
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  ),
   MenuRow: ({
     value,
     children,
@@ -65,13 +95,89 @@ vi.mock('@/components/ui/setting-rows', async (load) => ({
 
 import { CalendarDays } from '@/components/icons';
 import { DayCalendar } from '@/components/ui/field/calendar';
-import { adoptZones, forgetZones } from './readerZone';
+import { adoptZones, BROWSER_ZONE, forgetZones } from './readerZone';
 import { ComplianceDialog } from './screens/objects/Tacho/compliance';
 import { ExportDialog } from './screens/objects/Tacho/export';
 import { TrackDialog } from './screens/objects/Tacho/track';
 import { ScheduleRows } from './screens/settings/Alerts/condition';
 import { DayRow } from './screens/settings/Alerts/rows';
 import { nightHours, QuietRow } from './screens/settings/notifying/quiet';
+
+const personalMe = (timezone: string | null = null, organizationTimezone: string | null = null) =>
+  ({ timezone, readerTimezone: 'Europe/London', organizationTimezone }) as Me;
+const put = vi.spyOn(api, 'put');
+afterEach(() => put.mockReset());
+const { TimeZoneRows } = await import('./screens/settings/TimeZone');
+
+function mount(me: Me, refresh: () => void) {
+  let view!: ReturnType<typeof create>;
+  act(() => {
+    view = create(<TimeZoneRows me={me} refresh={refresh} />);
+  });
+  return view;
+}
+
+it('names the inherited browser zone and refreshes after saving a personal choice', async () => {
+  put.mockResolvedValue({ ok: true });
+  const refresh = vi.fn();
+  const view = mount(personalMe(), refresh);
+  const select = view.root.findByType('select');
+  const options = select.findAllByType('option');
+  expect(select.props.value).toBe('');
+  expect(options[0]?.props.children).toBe(`Default (${BROWSER_ZONE})`);
+  expect(options.some((one) => one.props.value === 'America/New_York')).toBe(true);
+  expect(options.find((one) => one.props.value === 'Europe/London')?.props.children).toContain(
+    'London',
+  );
+  await act(async () => {
+    select.props.onChange({ target: { value: 'America/New_York' } });
+  });
+  expect(put).toHaveBeenCalledWith('/auth/timezone', { timezone: 'America/New_York' });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it('clears an override and labels the explicit organization UTC default', async () => {
+  put.mockResolvedValue({ ok: true });
+  const refresh = vi.fn();
+  const view = mount({ ...personalMe('Asia/Tokyo', 'UTC'), readerTimezone: 'Asia/Tokyo' }, refresh);
+  const select = view.root.findByType('select');
+  expect(select.props.value).toBe('Asia/Tokyo');
+  expect(select.findAllByType('option')[0]?.props.children).toBe('Default (UTC)');
+  await act(async () => {
+    select.props.onChange({ target: { value: '' } });
+  });
+  expect(put).toHaveBeenCalledWith('/auth/timezone', { timezone: null });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it('retains a failed choice and disables the request path while pending', async () => {
+  put.mockRejectedValue(new Error('offline'));
+  const refresh = vi.fn();
+  const view = mount(personalMe(), refresh);
+  await act(async () => {
+    view.root.findByType('select').props.onChange({ target: { value: 'Asia/Tokyo' } });
+  });
+  expect(refresh).not.toHaveBeenCalled();
+  expect(view.root.findByType('select').props.value).toBe('');
+  expect(JSON.stringify(view.toJSON())).toContain('Could not save your time zone. Try again.');
+  let release: () => void = () => {};
+  put.mockReturnValue(new Promise((resolve) => (release = () => resolve({ ok: true }))));
+  act(() => {
+    view.root.findByType('select').props.onChange({ target: { value: 'Asia/Tokyo' } });
+  });
+  expect(view.root.findByType('select').props.disabled).toBe(true);
+  await act(async () => release());
+  expect(view.root.findByType('select').props.disabled).toBe(false);
+});
+
+it('names the inherited browser, not the selected personal zone, on default', () => {
+  const me = personalMe('Asia/Tokyo');
+  me.readerTimezone = 'Asia/Tokyo';
+  const view = mount(me, vi.fn());
+  expect(view.root.findByType('select').findAllByType('option')[0]?.props.children).toBe(
+    `Default (${BROWSER_ZONE})`,
+  );
+});
 
 // 10 December in Tokyo and still the 9th in Warsaw and in UTC.
 const NOW = '2026-12-09T20:30:00.000Z';
