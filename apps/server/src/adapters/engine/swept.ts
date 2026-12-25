@@ -39,8 +39,8 @@ export async function sweepRunStart(fallback: Date): Promise<Date> {
 /// Each unit's newest closed alert interval ends, for the units of a batch whose first input
 /// message is before the last sweep: a later message cannot have been closed by it. One query
 /// for the whole batch, reading only each unit's alert types and ends within the longest
-/// threshold before its first input message, and none for a live batch whose messages are all
-/// after the sweep. `gapBehind` selects the placed alerts' sweep clock, one unit gap earlier.
+/// threshold before its first input message. Heard alerts skip a batch whose messages all start
+/// after the sweep; placed alerts still match through their gap-behind sweep clock.
 export async function sweptAlertEnds(
   vehicleIds: string[],
   heardById: Map<string, VehicleMessages>,
@@ -54,8 +54,8 @@ export async function sweptAlertEnds(
     const first = heardById.get(vehicleId)?.messages[0]?.timestamp;
     const rows = heardRowsById.get(vehicleId) ?? [];
     const gap = gapMs(trips.get(vehicleId) ?? TRIP_DEFAULTS);
-    const sweptAt = lastSweep.getTime() - (gapBehind ? gap : 0);
-    if (!first || rows.length === 0 || first.getTime() >= sweptAt) return [];
+    if (!first || rows.length === 0 || (!gapBehind && first.getTime() >= lastSweep.getTime()))
+      return [];
     return [
       {
         vehicleId,
@@ -64,7 +64,7 @@ export async function sweptAlertEnds(
       },
     ];
   });
-  return scopes.length > 0 ? closedAlertEnds(scopes) : undefined;
+  return scopes.length > 0 ? await closedAlertEnds(scopes) : undefined;
 }
 
 /// An alert's episode a sweep closed that the batch may continue, and until when that alert's
@@ -110,4 +110,33 @@ export function sweptAsk(
   return earliest
     ? { from: earliest, ...(Object.keys(heldUntil).length > 0 ? { heldUntil } : {}) }
     : undefined;
+}
+
+/// Which of the held placed or heard alerts hear this batch and still must wait. Each caller has
+/// its own set of rows, so the same alert never moves both replay threads.
+export function heldFrom(
+  heldUntil: Record<string, string> | undefined,
+  rows: HeardRow[],
+  messages: NormalizedMessage[],
+  gap: number,
+  nextHeld: Record<string, string> | undefined,
+): Date | undefined {
+  if (!heldUntil) return undefined;
+  let from: Date | undefined;
+  for (const [slug, until] of Object.entries(heldUntil)) {
+    const row = rows.find((one) => alertSlug(one.id) === slug);
+    if (!row) continue;
+    const limit = Date.parse(until);
+    let latest: Date | undefined;
+    for (const message of messages) {
+      const at = message.timestamp;
+      if (at.getTime() > limit || !alertHears(row, message)) continue;
+      if (!latest || at.getTime() > latest.getTime()) latest = at;
+      if (!from || at.getTime() < from.getTime()) from = at;
+    }
+    if (!latest) continue;
+    const extended = new Date(latest.getTime() + silenceOf(row, gap)).toISOString();
+    if ((!nextHeld?.[slug] || extended > nextHeld[slug]) && nextHeld) nextHeld[slug] = extended;
+  }
+  return from;
 }
