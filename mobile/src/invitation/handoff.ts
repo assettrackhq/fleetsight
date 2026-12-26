@@ -1,5 +1,5 @@
-import type { Href } from 'expo-router';
 import { addressOf } from '@/api/install';
+import { type RouteHref, to } from '@/navigation/routes';
 
 /** Only an install that can safely receive a password is shown or carried between screens. */
 export function installOrigin(value: unknown): string | null {
@@ -12,8 +12,8 @@ export function installOrigin(value: unknown): string | null {
 }
 
 /** Joining creates credentials, never a session; the existing sign-in must still succeed. */
-export function signInAfterJoin(base: string): Href {
+export function signInAfterJoin(base: string): RouteHref<'signIn'> {
   const origin = installOrigin(base);
   if (!origin) throw new Error('A validated install is required before sign-in.');
-  return { pathname: '/sign-in', params: { base: origin } };
+  return to('signIn', { base: origin });
 }

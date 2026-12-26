@@ -163,9 +163,27 @@ describe('invitation join', () => {
     probe.hasHistory = false;
     await joinScreen();
     await press('Cancel');
-    expect(probe.replace).toHaveBeenCalledWith('/');
+    expect(probe.replace).toHaveBeenCalledWith({ pathname: '/' });
     expect(probe.back).not.toHaveBeenCalled();
     expect(probe.join).not.toHaveBeenCalled();
+  });
+
+  it('lets a fresh signed-out device choose an install or leave without sending a join', async () => {
+    probe.base = '';
+    const view = await joinScreen();
+    expect(JSON.stringify(view.toJSON())).toContain('No validated install address is available.');
+    expect(button('Join')?.disabled).toBe(true);
+    await press('Choose install');
+    expect(probe.replace).toHaveBeenCalledWith({ pathname: '/sign-in' });
+    await press('Cancel');
+    expect(probe.back).toHaveBeenCalledOnce();
+    probe.hasHistory = false;
+    await act(async () => view.unmount());
+    await joinScreen();
+    await press('Cancel');
+    expect(probe.replace).toHaveBeenLastCalledWith({ pathname: '/' });
+    expect(probe.join).not.toHaveBeenCalled();
+    expect(probe.writes).not.toHaveBeenCalled();
   });
 
   it('validates the form, sends one anonymous join and routes without signing in', async () => {

@@ -2,7 +2,8 @@
 // A future screen becomes visible only by adding its real route file and its row here together.
 import { EVENT_FILTER_NAMES, type EventFilterName } from '@/events/query';
 export const ROUTES = {
-  signIn: { pathname: '/sign-in', file: 'sign-in.tsx', parameters: [] },
+  signIn: { pathname: '/sign-in', file: 'sign-in.tsx', parameters: ['base'] },
+  join: { pathname: '/join/[token]', file: 'join/[token].tsx', parameters: ['token'] },
   fleet: { pathname: '/', file: '(app)/(fleet)/index.tsx', parameters: [] },
   events: {
     pathname: '/events',
@@ -145,7 +146,8 @@ export const goLive = (id: string, channel?: number) =>
 
 type None = Record<never, never>;
 export interface RouteParams {
-  signIn: None;
+  signIn: { base?: string };
+  join: { token: string };
   fleet: None;
   events: Partial<Record<EventFilterName, string>>;
   find: { unit?: string };

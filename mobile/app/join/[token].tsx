@@ -8,15 +8,16 @@ import { installOrigin, signInAfterJoin } from '@/invitation/handoff';
 import { joinFailure, joinInstall, PASSWORD_MINIMUM } from '@/invitation/join';
 import { feel } from '@/lib/feel';
 import { useBack } from '@/navigation/back';
+import { type RouteParams, to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import { Busy, Button, Empty, Field, Icon, Refusal, Txt } from '@/ui';
 
 const INSTALL_REFUSAL = 'No validated install address is available. Choose an install first.';
 
 export default function JoinInvitation() {
-  const { token } = useLocalSearchParams<{ token: string }>();
+  const { token } = useLocalSearchParams<RouteParams['join']>();
   const { phase, base, me, trouble, retry, signOut } = useSession();
-  const goBack = useBack('/');
+  const goBack = useBack(to('fleet'));
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -131,7 +132,9 @@ export default function JoinInvitation() {
           <Txt face="subhead" tone="muted">
             {origin ?? 'No validated install address is available.'}
           </Txt>
-          <Txt tone="muted">Choose your display name and a password of at least 12 characters.</Txt>
+          <Txt tone="muted">
+            Choose your display name and a password of at least {PASSWORD_MINIMUM} characters.
+          </Txt>
         </View>
         <Field
           label="Name"
@@ -152,6 +155,14 @@ export default function JoinInvitation() {
         />
         <Refusal>{origin ? refusal : INSTALL_REFUSAL}</Refusal>
         <Button label="Join" onPress={() => void submit()} busy={busy} disabled={!ready} />
+        {origin ? null : (
+          <Button
+            label="Choose install"
+            kind="tinted"
+            onPress={() => router.replace(to('signIn', {}))}
+          />
+        )}
+        <Button label="Cancel" kind="tinted" onPress={goBack} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

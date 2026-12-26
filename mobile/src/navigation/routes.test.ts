@@ -1,9 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
-import { backChoice, ROUTES, to } from './routes';
+import { describe, expect, test, vi } from 'vitest';
+import { signInAfterJoin } from '@/invitation/handoff';
+import { backChoice, ROUTES, type RouteHref, to } from './routes';
 
 const app = fileURLToPath(new URL('../../app/', import.meta.url));
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: true }));
+vi.mock('expo-secure-store', () => ({}));
 const source = (file: string) => readFileSync(`${app}${file}`, 'utf8');
 
 describe('destination registry', () => {
@@ -13,7 +16,9 @@ describe('destination registry', () => {
       const code = source(route.file);
       for (const parameter of route.parameters) {
         expect(code).toContain('useLocalSearchParams');
-        expect(code).toMatch(new RegExp(`\\b${parameter}\\??:\\s*string`));
+        expect(code).toMatch(
+          new RegExp(`\\b${parameter}\\??:\\s*string|RouteParams\\[['"]${name}['"]\\]`),
+        );
       }
       const native = route.file
         .split('/')
@@ -24,6 +29,17 @@ describe('destination registry', () => {
       expect(native || '/').toBe(route.pathname.slice(1) || '/');
     });
   }
+
+  test('typed invitation handoff carries its token and a validated install origin', () => {
+    const link: RouteHref<'join'> = to('join', { token: 'synthetic-link-token' });
+    const signIn: RouteHref<'signIn'> = signInAfterJoin('https://fleet.example.com/');
+    expect(link).toEqual({
+      pathname: '/join/[token]',
+      params: { token: 'synthetic-link-token' },
+    });
+    expect(signIn).toEqual(to('signIn', { base: 'https://fleet.example.com' }));
+    expect(() => signInAfterJoin('not-an-install')).toThrow();
+  });
 
   test('typed links carry unit, local day and camera channel inputs', () => {
     expect(to('unit', { id: 'unit-7' })).toEqual({

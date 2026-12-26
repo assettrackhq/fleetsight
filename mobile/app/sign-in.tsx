@@ -7,12 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { lastInstall, useSession } from '@/api/session';
 import { installOrigin } from '@/invitation/handoff';
 import { feel } from '@/lib/feel';
+import { type RouteParams, to } from '@/navigation/routes';
 import { GUTTER, SPACE } from '@/theme';
 import { Button, Field, Icon, Refusal, Txt } from '@/ui';
 
 export default function SignIn() {
   const { phase, signIn } = useSession();
-  const { base: handedOff } = useLocalSearchParams<{ base?: string }>();
+  const { base: handedOff } = useLocalSearchParams<RouteParams['signIn']>();
   const linked = installOrigin(handedOff);
   const [base, setBase] = useState(linked ?? '');
   const [email, setEmail] = useState('');
@@ -35,7 +36,7 @@ export default function SignIn() {
     });
   }, [linked]);
 
-  if (phase === 'in') return <Redirect href="/" />;
+  if (phase === 'in') return <Redirect href={to('fleet')} />;
 
   const ready = base.trim().length > 0 && email.trim().length > 0 && password.length > 0;
 

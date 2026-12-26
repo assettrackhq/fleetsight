@@ -1,4 +1,5 @@
 /** Exact typed reads. An unlisted screen fails until it has an explicit fixture answer. */
+import { PASSWORD_MINIMUM } from '@/invitation/join';
 import { LIMITS } from '../config/limits';
 import { accessFixture } from './access.fixtures';
 import {
@@ -243,7 +244,7 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
           value.name.trim() &&
           'password' in value &&
           typeof value.password === 'string' &&
-          value.password.length >= 12
+          value.password.length >= PASSWORD_MINIMUM
         ) {
           return { status: 201, answer: { ok: true } };
         }
