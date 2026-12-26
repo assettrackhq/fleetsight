@@ -39,7 +39,7 @@ import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { event, vehicle } from '../../db/schema.js';
 import { installZone, readSettings } from '../settings/index.js';
-import { hasAlertDriverScope } from './drivers.js';
+import { alertDriverMatches, hasAlertDriverScope } from './drivers.js';
 import { beganAt, type Firing, triggerOf } from './fire.js';
 import { type Candidate, judge } from './judge.js';
 import { type Moment, momentFirings } from './moments.js';
@@ -114,15 +114,16 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
 /// The starts and ends the draft's calculator makes over the unit's stored fixes from `from` to
 /// `to`, fed a chunk at a time through an engine that keeps everything in memory.
 async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
-  if (isHeard(draft) || (draft.trigger.kind === 'speed' && hasAlertDriverScope(draft.units)))
-    return fromHeard(unit, draft, from, to);
+  if (isHeard(draft)) return fromHeard(unit, draft, from, to);
   const schedules = draft.filters.some((one) => one.kind === 'schedule');
   const ctx = hasPlace(draft) ? await placeContext() : undefined;
   const zone = schedules ? await installZone() : 'UTC';
-  const scopedSensor = draft.trigger.kind === 'sensor' && hasAlertDriverScope(draft.units);
+  const scoped =
+    hasAlertDriverScope(draft.units) &&
+    (draft.trigger.kind === 'speed' || draft.trigger.kind === 'sensor');
   const profile = await draftProfile(
     unit.id,
-    scopedSensor ? { ...draft, id: TEST_ALERT } : draft,
+    scoped ? { ...draft, id: TEST_ALERT } : draft,
     zone,
     ctx?.members,
   );
@@ -134,8 +135,8 @@ async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promis
         return row ? [geofenceOf(row)] : [];
       })
     : [];
-  // Keep place filtering on the placed/fix feed; scoped sensors need the same evidence as placed live.
-  const feeder = scopedSensor
+  // Keep place filtering on the placed/fix feed; scoped alerts need the same evidence as placed live.
+  const feeder = scoped
     ? await driverFeeder(
         memoryFeeder(profile, extra),
         new Map([[unit.id, [{ id: TEST_ALERT, trigger: draft.trigger, units: draft.units }]]]),
@@ -290,7 +291,12 @@ export async function testAlert(
         ? await fromSilences(unit, from, to)
         : await fromFixes(unit, draft, from, to);
   const zone = draft.timing.capPerDay === null ? 'UTC' : await installZone();
-  const judged = judge(found, draft, zone);
+  const matching: Candidate[] = [];
+  // Place-scoped rules also gate transitions by their driver, just as the live write path does.
+  for (const one of found)
+    if (!hasPlace(draft) || (await alertDriverMatches(draft.units, unit.id, one.at)))
+      matching.push(one);
+  const judged = judge(matching, draft, zone);
   return {
     from: from.toISOString(),
     to: to.toISOString(),

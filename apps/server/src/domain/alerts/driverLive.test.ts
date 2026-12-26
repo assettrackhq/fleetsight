@@ -119,6 +119,72 @@ async function storedFirings(alertId: string) {
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
+it('history applies a zone filter and the driver at its records together', async () => {
+  const id = 'driver-place-history-speed';
+  const { template } = await setup(id, 'sensor', true);
+  const depot = randomUUID();
+  await db.insert(zone).values({
+    id: depot,
+    name: 'History depot',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+  const inside = {
+    kind: 'zone' as const,
+    zoneIds: [depot],
+    groupIds: [],
+    inside: true,
+  };
+  const draft = (kind: Kind): AlertBody => ({
+    ...template,
+    trigger:
+      kind === 'speed'
+        ? { kind: 'speed', test: 'above', above: 80 }
+        : { kind: 'sensor', sensor: 'Temperature', test: 'above', above: 8 },
+    filters: [inside],
+  });
+  vi.setSystemTime(at(265));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(265).toISOString(),
+    positions: positions(id, 'sensor').map((position, index) => ({
+      ...position,
+      'position.latitude': 59.327 + index * 0.0014,
+    })),
+  });
+  const right = await testAlert(
+    {
+      ...draft('speed'),
+      units: { unitIds: [id], groupIds: [], driverIds: [`${id}-driver`] },
+    },
+    id,
+    1,
+    at(300),
+  );
+  if (!right || 'error' in right) throw new Error(JSON.stringify(right));
+  expect(right.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+    EXPECTED,
+  );
+
+  const other = `${id}-other`;
+  await db.insert(driver).values({ id: other, name: other, status: 'active' });
+  await db
+    .update(driverAssignment)
+    .set({ driverId: other })
+    .where(eq(driverAssignment.vehicleId, id));
+  const wrong = await testAlert(
+    { ...draft('sensor'), units: { unitIds: [id], groupIds: [], driverIds: [`${id}-driver`] } },
+    id,
+    1,
+    at(300),
+  );
+  if (!wrong || 'error' in wrong) throw new Error(JSON.stringify(wrong));
+  expect(wrong.firings).toEqual([]);
+});
+
 const EXPECTED = [
   ['start', 70],
   ['end', 140],
