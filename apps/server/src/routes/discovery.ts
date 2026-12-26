@@ -4,6 +4,7 @@
 
 import { Hono } from 'hono';
 import { KEY_ACTIONS } from '../access/apikey.js';
+import { publicOrigin } from '../infra/publicOrigin.js';
 import type { Vars } from './kit.js';
 
 export const discovery = new Hono<Vars>();
@@ -21,6 +22,12 @@ const document = (origin: string) => ({
 
 /// Both spellings RFC 9728 allows for a resource that has a path: the bare well-known name, and the
 /// name with the resource's path appended. A client may ask for either.
+const NO_ORIGIN = 'this install cannot name its public address: set FS_PUBLIC_URL';
+
 for (const path of ['/', '/v1/mcp']) {
-  discovery.get(path, (c) => c.json(document(new URL(c.req.url).origin)));
+  discovery.get(path, (c) => {
+    const origin = publicOrigin(c.req.raw.headers, c.req.url);
+    if (!origin) return c.json({ error: NO_ORIGIN }, 400);
+    return c.json(document(origin));
+  });
 }

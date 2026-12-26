@@ -428,6 +428,12 @@ Caddy request-body ceiling is `FS_MOST_BODY_MB` (64 by default), which compose p
 `FS_HTTP_REQUEST_TIMEOUT_SECONDS` (300 seconds) for the whole request to arrive, and
 `FS_HTTP_KEEP_ALIVE_TIMEOUT_SECONDS` (75 seconds) before an idle kept-alive connection closes.
 
+The documents a client reads before it has a key name this install's public address. Behind Caddy
+the request already carries the public Host and `X-Forwarded-Proto: https`, so the address comes
+out as the `https://` one the browser uses; a direct install can also name it once with
+`FS_PUBLIC_URL` (an origin only), which every request header then cannot change. Without either, a
+Host that is not a host a client could dial is refused instead of being echoed back.
+
 ## The country database
 
 Log → API requests names the country of each address. The server reads it from the `.mmdb` file

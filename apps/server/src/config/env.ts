@@ -96,8 +96,31 @@ function parseConsoleUrl(raw: string): string {
   return value;
 }
 
+/// The install's own public origin, as a client outside reaches it: `https://fleet.example.com`.
+/// Only an origin, because a path, query, fragment or userinfo would make the address something
+/// other than this install. Empty leaves the request's Host as the address, which the proxy's
+/// forwarded scheme can dress as https.
+function parsePublicOrigin(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('FS_PUBLIC_URL must be an http:// or https:// origin');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new Error('FS_PUBLIC_URL must be an http:// or https:// origin');
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash)
+    throw new Error('FS_PUBLIC_URL must be an http:// or https:// origin, with no path or query');
+  return url.origin;
+}
+
 export const env = {
   port: num('FS_PORT', 5181),
+  /// The address a client outside reaches this install at. Empty falls back to the Host header,
+  /// with the scheme X-Forwarded-Proto names when a proxy sets one.
+  publicOrigin: parsePublicOrigin(process.env.FS_PUBLIC_URL ?? ''),
   /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
   /// below, which suits a laptop or a small fleet; a test run keeps it in memory.
   databaseUrl: databaseUrl(process.env.FS_DATABASE_URL ?? '', process.env.FS_DB_APP_PASSWORD ?? ''),

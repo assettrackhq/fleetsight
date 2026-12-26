@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 afterEach(() => {
   delete process.env.FS_CONSOLE_URL;
+  delete process.env.FS_PUBLIC_URL;
   delete process.env.FS_SECRET_KEY;
   vi.resetModules();
 });
@@ -18,6 +19,33 @@ it.each(['fleet.example.com', '/fleet', 'javascript:alert(1)', 'ftp://fleet.exam
     );
   },
 );
+
+it.each([
+  'fleet.example.com',
+  '/fleet',
+  'javascript:alert(1)',
+  'ftp://fleet.example.com',
+  'https://fleet.example.com/fleet',
+  'https://fleet.example.com/?x=1',
+  'https://fleet.example.com/#x',
+  'https://user@fleet.example.com',
+])('refuses %j as FS_PUBLIC_URL', async (value) => {
+  process.env.FS_PUBLIC_URL = value;
+  vi.resetModules();
+  await expect(import('./env.js')).rejects.toThrow(
+    'FS_PUBLIC_URL must be an http:// or https:// origin',
+  );
+});
+
+it('accepts an unset FS_PUBLIC_URL and keeps a set one as its origin', async () => {
+  delete process.env.FS_PUBLIC_URL;
+  vi.resetModules();
+  expect((await import('./env.js')).env.publicOrigin).toBe('');
+
+  process.env.FS_PUBLIC_URL = ' https://fleet.example.com/ ';
+  vi.resetModules();
+  expect((await import('./env.js')).env.publicOrigin).toBe('https://fleet.example.com');
+});
 
 it('refuses a set FS_SECRET_KEY shorter than sealed.ts needs', async () => {
   process.env.FS_SECRET_KEY = 'x'.repeat(31);
