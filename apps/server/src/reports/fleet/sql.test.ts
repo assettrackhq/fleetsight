@@ -48,6 +48,11 @@ describe('interval loaders', () => {
     expect(rows.map((one) => one.distanceKm)).toEqual([20, 20, 5]);
     expect(rows.map((one) => one.durationMin)).toEqual([2 * HOUR, HOUR, HOUR]);
     expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02', '2026-03-02']);
+    expect(rows.map((one) => [one.begin, one.end])).toEqual([
+      [start, start + 2 * HOUR],
+      [end - HOUR, end],
+      [start + HOUR, start + 2 * HOUR],
+    ]);
   });
 
   it('keeps event instants for temporal driver attribution', async () => {
@@ -168,6 +173,10 @@ describe('interval loaders', () => {
     ).stops!({ units: [], ids: ['a'], start, end, zone }, undefined);
     expect(rows.map((one) => one.durationMin)).toEqual([HOUR, HOUR]);
     expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02']);
+    expect(rows.map((one) => [one.begin, one.end])).toEqual([
+      [start, start + HOUR],
+      [end - HOUR, end],
+    ]);
   });
   it('dwells a zone visit that sticks out of the window for its time inside', async () => {
     const visits: Raw[] = [
@@ -184,6 +193,10 @@ describe('interval loaders', () => {
       9,
     ).zoneVisits!({ units: [], ids: ['a'], start, end, zone }, undefined);
     expect(rows.map((one) => one.dwellMin)).toEqual([HOUR, HOUR]);
+    expect(rows.map((one) => [one.begin, one.end])).toEqual([
+      [start, start + HOUR],
+      [end - HOUR, end],
+    ]);
     /// A visit that left the zone at the window's first instant belongs to the window before.
     expect(asked[0]).toMatch(/"end" > to_timestamp/);
   });

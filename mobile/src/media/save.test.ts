@@ -4,7 +4,8 @@ import { download } from '@/api/download';
 import { LIMITS } from '@/config/limits';
 import { downloadFailure, prepareFile } from './file';
 import { HandoffError } from './handoff';
-import { MEDIA_FILE } from './media.fixtures';
+import { LINKED_FILE, MEDIA_FILE } from './media.fixtures';
+import { packageFailure, preparePackage } from './package';
 
 const BASE = 'https://fleet.example.com';
 const fetched = vi.fn<typeof fetch>();
@@ -404,5 +405,120 @@ describe('media download preparation', () => {
     const retained = native.share.mock.calls[0]?.[0] ?? '';
     expect(retained).not.toBe(expired);
     expect(native.files.get(retained)).toHaveLength(MEDIA_FILE.sizeBytes);
+  });
+});
+
+describe('evidence package download preparation', () => {
+  it('gets the selected story with the session and hands its whole ZIP URI to the system', async () => {
+    vi.useFakeTimers();
+    const archive = 'PK\u0003\u0004Routly evidence package';
+    const bytes = new TextEncoder().encode(archive);
+    fetched.mockResolvedValue(
+      new Response(archive, {
+        status: 200,
+        headers: { 'Content-Length': String(bytes.byteLength), 'Content-Type': 'application/zip' },
+      }),
+    );
+    const progress = vi.fn();
+    const handoff = vi.fn();
+    await expect(
+      preparePackage(BASE, 'media / camera:2', undefined, progress, handoff),
+    ).resolves.toBe(bytes.byteLength);
+    expect(String(fetched.mock.calls[0]?.[0])).toBe(
+      `${BASE}/v1/media/${encodeURIComponent('media / camera:2')}/package`,
+    );
+    expect(fetched.mock.calls[0]?.[1]).toMatchObject({
+      method: 'GET',
+      credentials: 'omit',
+      headers: { Cookie: 'fs_session=not-for-a-file' },
+    });
+    const uri = native.share.mock.calls[0]?.[0] ?? '';
+    expect(uri.endsWith('.zip')).toBe(true);
+    expect(native.share).toHaveBeenCalledWith(uri, {
+      mimeType: 'application/zip',
+      dialogTitle: 'Evidence package.zip',
+    });
+    expect(new TextDecoder().decode(native.files.get(uri))).toBe(archive);
+    expect(native.delete).not.toHaveBeenCalled();
+    expect(
+      (native.share.mock.invocationCallOrder[0] ?? 0) > (handoff.mock.invocationCallOrder[0] ?? 0),
+    ).toBe(true);
+    expect(progress).toHaveBeenLastCalledWith(bytes.byteLength, bytes.byteLength);
+  });
+
+  it.each([401, 403, 404, 500])('removes the destination on a real %i refusal', async (status) => {
+    fetched.mockResolvedValue(Response.json({ error: 'package refused' }, { status }));
+    const reason = await preparePackage(BASE, LINKED_FILE.id).catch((error: unknown) => error);
+    expect(reason).toMatchObject({ status });
+    expect(packageFailure(reason)).toContain('Nothing was saved or shared.');
+    expect(native.write).not.toHaveBeenCalled();
+    expect(native.share).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
+  });
+
+  it('never hands an empty 200 response to the system as an archive', async () => {
+    fetched.mockResolvedValue(new Response('', { status: 200 }));
+    const reason = await preparePackage(BASE, LINKED_FILE.id).catch((error: unknown) => error);
+    expect(packageFailure(reason)).toBe(
+      'The evidence package was empty. Nothing was saved or shared.',
+    );
+    expect(native.share).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
+  });
+
+  it('removes a truncated archive and skips the system handoff', async () => {
+    fetched.mockResolvedValue(
+      new Response('PK\u0003\u0004short', {
+        status: 200,
+        headers: { 'Content-Length': '100' },
+      }),
+    );
+    await expect(preparePackage(BASE, LINKED_FILE.id)).rejects.toThrow(
+      'The connection ended before the whole file arrived.',
+    );
+    expect(native.share).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
+  });
+
+  it('reports a rejected native sheet without retaining or claiming an external save', async () => {
+    native.share.mockRejectedValue(new Error('The system sheet could not open.'));
+    fetched.mockResolvedValue(new Response('PK\u0003\u0004complete'));
+    const reason = await preparePackage(BASE, LINKED_FILE.id).catch((error: unknown) => error);
+    expect(packageFailure(reason)).toBe(
+      'The system sheet could not open. Nothing was saved or shared.',
+    );
+    expect(native.share).toHaveBeenCalledOnce();
+    expect(native.files.size).toBe(0);
+  });
+
+  it('deletes a partial archive after the owner cancels and never opens the sheet', async () => {
+    const owner = new AbortController();
+    fetched.mockImplementation((_url, init) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('PK\u0003\u0004partial'));
+          init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+        },
+      });
+      return Promise.resolve(new Response(body));
+    });
+    const pending = preparePackage(BASE, LINKED_FILE.id, owner.signal, () => owner.abort());
+    await expect(pending).rejects.toMatchObject({ cancelled: true });
+    expect(native.share).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
+    expect(packageFailure(new ApiError(0, '', true))).toBe(
+      'Download cancelled. Nothing was saved or shared.',
+    );
+  });
+
+  it('removes an archive whose native append fails', async () => {
+    native.write.mockRejectedValueOnce(new Error('disk full'));
+    fetched.mockResolvedValue(new Response('PK\u0003\u0004complete'));
+    const reason = await preparePackage(BASE, LINKED_FILE.id).catch((error: unknown) => error);
+    expect(packageFailure(reason)).toBe(
+      'The archive could not be written on this phone. Nothing was saved or shared.',
+    );
+    expect(native.share).not.toHaveBeenCalled();
+    expect(native.files.size).toBe(0);
   });
 });

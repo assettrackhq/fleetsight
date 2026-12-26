@@ -84,14 +84,17 @@ describe('media retention results', () => {
 
   it('does not turn a zero or partial release into an all-clear', () => {
     const files = [file('one', { heldUntil: future }), file('two', { heldUntil: future })];
-    expect(releaseMessage(files, { released: 0 }, Date.parse('2099-01-01T00:00:00Z'))).toContain(
-      '2 were not confirmed',
-    );
-    expect(releaseMessage(files, { released: 1 }, Date.parse('2099-01-01T00:00:00Z'))).toContain(
-      '1 were not confirmed',
-    );
-    expect(releaseMessage(files, { released: 2 }, Date.parse('2099-01-01T00:00:00Z'))).toBe(
-      'Released 2 of 2 holds.',
-    );
+    expect(releaseMessage(files, { released: 0 })).toContain('2 were not confirmed');
+    expect(releaseMessage(files, { released: 1 })).toContain('1 was not confirmed');
+    expect(releaseMessage(files, { released: 2 })).toBe('Released 2 of 2 holds.');
+  });
+
+  it('includes an expired recorded hold until the server clears it', () => {
+    const active = file('active', { heldUntil: future });
+    const expired = file('expired', { heldUntil: '2020-01-01T00:00:00Z' });
+    const files = [active, expired];
+    expect(heldNow(expired)).toBe(false);
+    expect(releaseMessage(files, { released: 2 })).toBe('Released 2 of 2 holds.');
+    expect(releaseMessage(files, { released: 1 })).toContain('1 was not confirmed');
   });
 });

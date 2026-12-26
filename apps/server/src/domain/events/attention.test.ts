@@ -26,6 +26,7 @@ it('lists the units whose camera status wants looking at, however long one has b
     unit('fine', {}),
     unit('never', { connected: false, lastActiveAt: null, lastSeenAt: null }),
     unit('covered', { cameraObstructed: true }),
+    unit('tracker', { connected: false, cameraSd: 'failing', cameraChannels: null }),
     unit('gone', { connected: false, lastActiveAt: new Date(now - 30 * HOUR) }),
   ];
   expect(needsAttention(fleet).map((one) => [one.id, one.cameraHealth.status])).toEqual([

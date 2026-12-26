@@ -6,6 +6,7 @@ import type {
   CardStatus,
   Event,
   MediaItem,
+  MediaRow,
   Role,
   SdRequest,
   TachoDue,
@@ -63,6 +64,12 @@ export const PULL_STATUS: Record<SdRequest['status'], Meta> = {
   running: { label: 'Pulling', tone: 'info', icon: 'arrow.down.circle' },
   done: { label: 'Pulled', tone: 'success', icon: 'checkmark.circle.fill' },
   failed: { label: 'Failed', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+};
+
+export const MEDIA_FILE_STATUS: Record<MediaRow['status'], Meta> = {
+  pending: { label: 'Arriving', tone: 'quiet', icon: 'hourglass' },
+  ready: { label: 'Ready', tone: 'success', icon: 'checkmark.circle.fill' },
+  gone: { label: 'No longer kept', tone: 'quiet', icon: 'trash' },
 };
 
 export const MEDIA_SOURCE: Record<MediaItem['source'], Meta> = {

@@ -7,6 +7,7 @@ const { db } = await import('../db/client.js');
 const { calcState, dataUsage, event, interval, telemetry, vehicle } = await import(
   '../db/schema.js'
 );
+const { searchEvents } = await import('../domain/events/index.js');
 const { listUnits } = await import('../domain/fleet/units.js');
 const { vehicles } = await import('./vehicles.js');
 const { Hono } = await import('hono');
@@ -92,6 +93,7 @@ async function addEvent(
   id: string,
   vehicleId: string,
   reviewStatus: 'new' | 'in_review' | 'action_needed' | 'done',
+  onBoard = true,
 ) {
   await db.insert(event).values({
     id,
@@ -102,6 +104,7 @@ async function addEvent(
     occurredAt: new Date(),
     receivedAt: new Date(),
     reviewStatus,
+    onBoard,
   });
 }
 
@@ -216,13 +219,27 @@ it('counts the trip still open in the distance today and in the engine hours', a
   expect(unit.engineHours).toBe(0.5);
 });
 
-it("counts only events still marked 'new'", async () => {
+it('counts the tasks that are not done, and no event that is not a task', async () => {
   await addVehicle('watched');
   await addEvent('event-new', 'watched', 'new');
   await addEvent('event-working', 'watched', 'in_review');
+  await addEvent('event-acting', 'watched', 'action_needed');
   await addEvent('event-done', 'watched', 'done');
+  await addEvent('event-record', 'watched', 'new', false);
+  await addVehicle('recorded');
+  await addEvent('event-only-record', 'recorded', 'new', false);
 
-  expect(find(await units(), 'watched').openEvents).toBe(1);
+  const list = await units();
+  expect(find(list, 'watched').openEvents).toBe(3);
+  expect(find(list, 'recorded').openEvents).toBe(0);
+
+  /// The Tasks page's own totals for the unit, over the three states that are not done.
+  const shown = await Promise.all(
+    ['new', 'in_review', 'action_needed'].map((review) =>
+      searchEvents({ unit: 'watched', review }, 'UTC'),
+    ),
+  );
+  expect(find(list, 'watched').openEvents).toBe(shown.reduce((sum, page) => sum + page.total, 0));
 });
 
 it('answers for a unit with no telemetry, intervals, events or usage', async () => {

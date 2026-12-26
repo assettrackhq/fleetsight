@@ -1,7 +1,11 @@
 // The demo's import: the same outcomes the server gives, matched by ident, without its transaction.
 // A unit it adds has not dialled in yet, so the commissioning table starts with everything waiting.
+
 import type { UnitImported, UnitImportLine, UnitImportRow } from '@routly/contract';
+import { DEVICE_KINDS, isDeviceProtocol } from '@routly/contract';
 import { back, unit, unitGroups, units } from '../fixtures';
+
+const tracker = (protocol: unknown) => isDeviceProtocol(protocol) && !DEVICE_KINDS[protocol].camera;
 
 export function importAnswer(body: Record<string, unknown>): UnitImported {
   const rows = (Array.isArray(body.rows) ? body.rows : []) as UnitImportRow[];
@@ -24,8 +28,8 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
     if (first) return { ...line, error: `the same ident as row ${first}`, unitId: null };
     seen.set(ident, i + 1);
     const ch = row.cameraChannels;
-    if (ch !== undefined && (!Number.isInteger(ch) || ch < 1 || ch > 16))
-      return { ...line, error: 'channels must be a whole number from 1 to 16', unitId: null };
+    if (ch !== undefined && (!Number.isInteger(ch) || ch < 0 || ch > 16))
+      return { ...line, error: 'channels must be a whole number from 0 to 16', unitId: null };
     const group = row.group?.trim();
     const g = !group
       ? undefined
@@ -36,8 +40,8 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
       const made = unheard(row.name || row.plate || ident, row.plate ?? '', {
         ident,
         model: row.model ?? '',
-        cameraChannels: ch ?? 2,
-        expectedProtocol: null,
+        cameraChannels: tracker(row.protocol) ? null : (ch ?? 2) || null,
+        expectedProtocol: row.protocol ?? null,
       });
       units.push(made);
       return { ...line, outcome: 'add', unitId: made.id };
@@ -45,8 +49,14 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
     const changes = (['name', 'plate', 'model'] as const).filter(
       (f) => row[f] && row[f] !== known[f],
     ) as string[];
-    if (ch !== undefined && ch !== known.cameraChannels) changes.push('cameraChannels');
+    const count = tracker(known.expectedProtocol ?? known.protocol) ? null : ch || null;
+    if (ch !== undefined && count !== known.cameraChannels) changes.push('cameraChannels');
     if (group && !g?.unitIds.includes(known.id)) changes.push('group');
+    if (!dryRun) {
+      for (const f of ['name', 'plate', 'model'] as const) if (row[f]) known[f] = row[f];
+      if (ch !== undefined) known.cameraChannels = count;
+      if (g && !g.unitIds.includes(known.id)) g.unitIds.push(known.id);
+    }
     return { ...line, outcome: changes.length ? 'update' : 'same', changes };
   });
   return { lines, newGroups: [...newGroups], applied: !dryRun };

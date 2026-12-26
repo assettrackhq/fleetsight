@@ -34,6 +34,7 @@ const { connectionJob } = await import('../../jobs/connection.js');
 const { sweep } = await import('../../jobs/retention.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
 const { saveAlert } = await import('./index.js');
+const { changeUnit } = await import('../fleet/index.js');
 const sensors = await import('../sensors/index.js');
 const { asc, eq, sql } = await import('drizzle-orm');
 
@@ -295,6 +296,41 @@ it('fires offline once when the sweep closes a quiet connection, and its end whe
     ['start', 0, 'fired'],
     ['end', quiet + 120, 'fired'],
   ]);
+});
+
+it('ends an open offline alert once when the unit is set to no camera, or already was at upgrade', async () => {
+  await unit('taken');
+  await unit('tracker');
+  await db.update(vehicle).set({ lastActiveAt: at(0) });
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['offline'] },
+    units: { unitIds: ['taken', 'tracker'], groupIds: [] },
+    edges: ['start', 'end'],
+  });
+  const quiet = (limits.connection.sessionIdle + limits.connection.reportGrace) / S;
+  const run = async (second: number) => {
+    vi.setSystemTime(at(second));
+    await connectionJob.run(new AbortController().signal);
+  };
+  const of = async (one: string) =>
+    (await firings(id))
+      .filter((f) => f.vehicleId === one)
+      .map((f) => [f.edge, (f.at.getTime() - START) / S, f.status, f.trigger.duration]);
+  await run(quiet + 60);
+  expect(await of('taken')).toEqual([['start', 0, 'fired', undefined]]);
+
+  await changeUnit('taken', { cameraChannels: null });
+  /// What an install holds after the upgrade: a tracker with the start its last version wrote.
+  await db.update(vehicle).set({ cameraChannels: null }).where(eq(vehicle.id, 'tracker'));
+  await run(quiet + 120);
+  await run(quiet + 180);
+  await send({ positions: [fix('taken', quiet + 240)] }, quiet + 240);
+  await run(3 * quiet);
+  for (const one of ['taken', 'tracker'])
+    expect(await of(one)).toEqual([
+      ['start', 0, 'fired', undefined],
+      ['end', quiet + 120, 'fired', quiet + 120],
+    ]);
 });
 
 it('keeps an offline start past retention until its end is told', async () => {

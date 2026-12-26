@@ -945,3 +945,19 @@ it('tells a caller that retries a removal that the thing may already be gone', a
     expect(err.hint, tool).toMatch(/already/);
   }
 });
+
+it('takes 0 cameras as none, and gives a tracker none', async () => {
+  const none = await run('add_unit', { name: 'No camera', ident: 'cam-zero', cameraChannels: 0 });
+  expect(none.data.cameraChannels).toBeNull();
+  const ident = '356789012345111';
+  const tracker = await run('add_unit', { name: 'Tracker', ident, protocol: 'teltonika' });
+  expect(tracker.data.cameraChannels).toBeNull();
+  const rows = [
+    { ident: 'cam-zero-2', cameraChannels: 0 },
+    { ident: '356789012345112', protocol: 'teltonika' },
+  ];
+  await run('import_units', { rows });
+  const stored = await db.select().from(vehicle);
+  for (const row of rows)
+    expect(stored.find((unit) => unit.ident === row.ident)?.cameraChannels, row.ident).toBeNull();
+});

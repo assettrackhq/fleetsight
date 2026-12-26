@@ -6,7 +6,18 @@ import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { downloadFailure, prepareFile } from './file';
 
-export function useFileDownload() {
+type PrepareDownload = (
+  base: string,
+  file: MediaRow,
+  signal?: AbortSignal,
+  progress?: (received: number, total: number | null) => void,
+  handoff?: () => void,
+) => Promise<number>;
+
+export function useDownload(
+  prepare: PrepareDownload,
+  failure: (reason: unknown) => string = downloadFailure,
+) {
   const { base, lost } = useSession();
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +45,7 @@ export function useFileDownload() {
     setError(null);
     setDone(null);
     try {
-      const result = await prepareFile(
+      const result = await prepare(
         base,
         file,
         mine.signal,
@@ -51,7 +62,7 @@ export function useFileDownload() {
       setDone(result);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) lost();
-      if (!mine.signal.aborted) setError(downloadFailure(reason));
+      if (!mine.signal.aborted) setError(failure(reason));
       feel.refused();
     } finally {
       if (active.current === mine) {
@@ -63,8 +74,12 @@ export function useFileDownload() {
   };
 
   const cancel = () => {
-    setError(downloadFailure(new ApiError(0, '', true)));
+    setError(failure(new ApiError(0, '', true)));
     active.current?.abort();
   };
   return { start, cancel, busy, sheetOpen, received, total, error, done };
+}
+
+export function useFileDownload() {
+  return useDownload(prepareFile);
 }

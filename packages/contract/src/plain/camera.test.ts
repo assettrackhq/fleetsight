@@ -81,6 +81,12 @@ describe('cameraHealthOf', () => {
     expect(health.reasons.map((r) => r.code)).toEqual(['offline', 'lens_covered']);
   });
 
+  it('says nothing of a unit without a camera', () => {
+    const faults = { connected: false, cameraSd: 'failing', cameraLostChannels: [1] };
+    expect(of({ ...faults, cameraChannels: null })).toEqual({ status: 'no_data', reasons: [] });
+    expect(of({ ...faults, cameraChannels: 2 }).status).toBe('attention');
+  });
+
   it('needs looking at only when attention', () => {
     expect(needsLooking(of({}))).toBe(false);
     expect(needsLooking(of({ cameraObstructed: true }))).toBe(true);

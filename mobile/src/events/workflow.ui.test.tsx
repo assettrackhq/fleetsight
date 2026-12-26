@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
 import type { LoadOptions } from '@/api/hooks';
 import type {
   Comment,
@@ -21,8 +22,10 @@ vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRO
 
 const probe = vi.hoisted(() => ({
   canWrite: true,
+  canDownload: true,
   read: vi.fn(),
   fetch: vi.fn(),
+  prepareFile: vi.fn(),
   lost: vi.fn(),
   realCardRead: false,
   zone: 'UTC',
@@ -31,7 +34,20 @@ const probe = vi.hoisted(() => ({
   push: vi.fn(),
   ask: vi.fn(),
   buttons: [] as { label?: string; onPress?: () => void }[],
-  rows: [] as { title?: string; value?: string; onPress?: () => void }[],
+  rows: [] as {
+    title?: string;
+    subtitle?: string;
+    value?: string;
+    progress?: number;
+    selected?: boolean;
+    onPress?: () => void;
+  }[],
+  clips: [] as {
+    mediaId?: string;
+    kind?: MediaRow['kind'];
+    contentType?: string;
+    status?: MediaRow['status'];
+  }[],
   fields: [] as { label?: string; value?: string; onChangeText?: (value: string) => void }[],
   options: [] as { headerRight?: () => ReactNode }[],
   thread: [] as {
@@ -78,8 +94,18 @@ vi.mock('@/api/client', async () => ({
   ...(await vi.importActual<typeof import('@/api/client')>('@/api/client')),
   call: (...args: unknown[]) => probe.fetch(...args),
 }));
+vi.mock('@/media/file', async () => {
+  const { readFailure } = await vi.importActual<typeof import('@/api/failure')>('@/api/failure');
+  return {
+    prepareFile: (...args: unknown[]) => probe.prepareFile(...args),
+    downloadFailure: (reason: unknown) => `${readFailure(reason)} Nothing was saved or shared.`,
+  };
+});
 vi.mock('@/api/access', () => ({
-  useAccess: () => ({ can: (action: string) => action === 'card.write' && probe.canWrite }),
+  useAccess: () => ({
+    can: (action: string) =>
+      action === 'card.write' ? probe.canWrite : action === 'media.download' && probe.canDownload,
+  }),
 }));
 vi.mock('@/api/session', () => ({
   useSession: () => ({
@@ -103,11 +129,20 @@ vi.mock('expo-glass-effect', () => ({
   isLiquidGlassAvailable: () => false,
 }));
 vi.mock('@/media', () => ({
-  Clip: ({ mediaId, label }: { mediaId: string; label: string }) => (
-    <span>
-      <Text>{`${label}:${mediaId}`}</Text>
-    </span>
-  ),
+  Clip: (props: {
+    mediaId: string;
+    label?: string;
+    kind?: MediaRow['kind'];
+    contentType?: string;
+    status?: MediaRow['status'];
+  }) => {
+    probe.clips.push(props);
+    return (
+      <span>
+        <Text>{`${props.label}:${props.mediaId}`}</Text>
+      </span>
+    );
+  },
   PULL_LANDS: 'later',
   usePullClip: () => ({ pull: vi.fn(), asked: false, error: null }),
   useShareLink: () => ({ share: vi.fn(), error: null }),
@@ -148,7 +183,14 @@ vi.mock('@/ui', async () => {
       probe.buttons.push(props);
       return <button type="button">{props.label}</button>;
     },
-    ListRow: (props: { title?: string; value?: string; onPress?: () => void }) => {
+    ListRow: (props: {
+      title?: string;
+      subtitle?: string;
+      value?: string;
+      progress?: number;
+      selected?: boolean;
+      onPress?: () => void;
+    }) => {
       probe.rows.push(props);
       return (
         <span>
@@ -281,6 +323,10 @@ function openState() {
   chooseState();
   probe.buttons.at(-1)?.onPress?.();
 }
+function rendered() {
+  return JSON.stringify(renderer?.toJSON());
+}
+
 const sent = () => {
   const call = probe.send.mock.calls.at(-1);
   if (!call) throw new Error('Review write missing');
@@ -288,15 +334,33 @@ const sent = () => {
 };
 
 beforeEach(() => {
-  for (const list of [probe.buttons, probe.rows, probe.fields, probe.options, probe.thread])
+  for (const list of [
+    probe.buttons,
+    probe.rows,
+    probe.fields,
+    probe.options,
+    probe.thread,
+    probe.clips,
+  ])
     list.length = 0;
   probe.canWrite = true;
+  probe.canDownload = true;
   current = card();
   probe.realCardRead = false;
   probe.zone = 'UTC';
   probe.refresh = undefined;
   reload.mockReset();
-  for (const mock of [probe.read, probe.fetch, probe.send, probe.push, probe.ask]) mock.mockReset();
+  for (const mock of [
+    probe.read,
+    probe.fetch,
+    probe.prepareFile,
+    probe.send,
+    probe.push,
+    probe.ask,
+    probe.lost,
+  ])
+    mock.mockReset();
+  probe.prepareFile.mockResolvedValue(media.sizeBytes);
   probe.read.mockImplementation((path: string) =>
     path === '/v1/users' ? { ...read(), data: { users: [user] } } : read(),
   );
@@ -529,6 +593,126 @@ describe('event workflow', () => {
     expect(probe.rows.filter((row) => row.title === 'Outcome').at(-1)?.value).toBe(
       'Accepted outcome',
     );
+  });
+
+  it('lists every attached file and opens its real pending, photo and ready states', async () => {
+    const pending = {
+      ...media,
+      id: 'arriving',
+      fileName: 'arriving.mp4',
+      status: 'pending',
+    } as const;
+    const photo = {
+      ...media,
+      id: 'photo-1',
+      fileName: 'plate.jpg',
+      kind: 'photo',
+      contentType: 'image/jpeg',
+      durationMs: 0,
+    } as const;
+    current.media = [media, pending, photo];
+    await show();
+    expect(
+      ['one.mp4', 'arriving.mp4', 'plate.jpg'].map((name) =>
+        probe.rows.some((row) => row.title === name),
+      ),
+    ).toEqual([true, true, true]);
+    expect(rendered()).toContain('Attached media');
+    expect(probe.clips.at(-1)).toMatchObject({
+      mediaId: 'clip-1',
+      kind: 'clip',
+      status: 'ready',
+      contentType: 'video/mp4',
+    });
+    const openPending = probe.rows.find((row) => row.title === 'arriving.mp4')?.onPress;
+    const openPhoto = probe.rows.find((row) => row.title === 'plate.jpg')?.onPress;
+    probe.rows.length = 0;
+    await act(async () => {
+      openPending?.();
+    });
+    expect(probe.clips.at(-1)).toMatchObject({ mediaId: 'arriving', status: 'pending' });
+    expect(probe.rows.some((row) => row.title === 'Save or share file')).toBe(false);
+    probe.rows.length = 0;
+    await act(async () => {
+      openPhoto?.();
+    });
+    expect(probe.clips.at(-1)).toMatchObject({
+      mediaId: 'photo-1',
+      kind: 'photo',
+      status: 'ready',
+      contentType: 'image/jpeg',
+    });
+    expect(probe.rows.some((row) => row.title === 'Save or share file')).toBe(true);
+  });
+
+  it('prepares one attached file with byte progress and only claims a system sheet handoff', async () => {
+    let progress!: (received: number, total: number | null) => void;
+    let handoff!: () => void;
+    let finish!: (received: number) => void;
+    probe.prepareFile.mockImplementation(
+      (_base, _file, _signal, onProgress, onHandoff) =>
+        new Promise<number>((resolve) => {
+          progress = onProgress;
+          handoff = onHandoff;
+          finish = resolve;
+        }),
+    );
+    await show();
+    await act(async () => {
+      probe.rows.find((row) => row.title === 'Save or share file')?.onPress?.();
+      await Promise.resolve();
+    });
+    expect(probe.prepareFile).toHaveBeenCalledWith(
+      'https://example.invalid',
+      media,
+      expect.any(AbortSignal),
+      expect.any(Function),
+      expect.any(Function),
+    );
+    expect(probe.prepareFile).toHaveBeenCalledOnce();
+    act(() => progress(7, media.sizeBytes));
+    expect(probe.rows.filter((row) => row.title === 'Cancel download').at(-1)).toMatchObject({
+      value: '7 B',
+      progress: 0.25,
+    });
+    act(() => handoff());
+    expect(
+      probe.rows.filter((row) => row.title === 'Save or share in the system sheet').at(-1)?.onPress,
+    ).toBeUndefined();
+    await act(async () => {
+      finish(media.sizeBytes);
+      await Promise.resolve();
+    });
+    expect(rendered()).toContain(
+      'The whole 28 B file reached the system save/share sheet. The sheet does not tell Routly whether a copy was saved or shared.',
+    );
+  });
+
+  it('shows a direct download 403 without losing the session or claiming a handoff', async () => {
+    probe.prepareFile.mockRejectedValue(new ApiError(403, 'forbidden'));
+    await show();
+    await act(async () => {
+      probe.rows.find((row) => row.title === 'Save or share file')?.onPress?.();
+      await Promise.resolve();
+    });
+    expect(rendered()).toContain(
+      'Your role does not allow this record. Nothing was saved or shared.',
+    );
+    expect(rendered()).not.toContain('reached the system save/share sheet');
+    expect(probe.lost).not.toHaveBeenCalled();
+  });
+
+  it('keeps attachments readable without card or download writes but offers no write control', async () => {
+    probe.canWrite = false;
+    probe.canDownload = false;
+    await show();
+    expect(probe.rows.some((row) => row.title === 'one.mp4')).toBe(true);
+    expect(probe.clips.at(-1)).toMatchObject({ mediaId: 'clip-1', status: 'ready' });
+    expect(probe.rows.some((row) => row.title === 'Save or share file')).toBe(false);
+    expect(rendered()).toContain('Downloading requires media.download.');
+    expect(chooseState()).toBe('');
+    expect(probe.thread.at(-1)?.canWrite).toBe(false);
+    expect(probe.prepareFile).not.toHaveBeenCalled();
   });
 
   it('links unit, related event and ready clip using the local trip day', async () => {

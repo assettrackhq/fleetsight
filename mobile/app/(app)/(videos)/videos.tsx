@@ -3,6 +3,7 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
+import { useAccess } from '@/api/access';
 import { usePoll, useSend } from '@/api/hooks';
 import type { SdRequest, ShareLink } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -222,8 +223,9 @@ function Pulled() {
   );
 }
 
-function Shared() {
+export function Shared() {
   const { readerTimezone } = useSession();
+  const { can } = useAccess();
   const zone = readerTimezone ?? undefined;
   const paging = usePaging('shared');
   const load = usePoll('/v1/media/shares', {
@@ -239,7 +241,7 @@ function Shared() {
   const choose = (link: ShareLink) =>
     ask(
       link.mediaName,
-      [{ label: 'Close the link', destructive: true }],
+      [{ label: 'Revoke the link', destructive: true }],
       async (at) => {
         if (at !== 0) return;
         if ((await revoke.send({ params: { id: link.id } })) === null) return feel.refused();
@@ -250,23 +252,39 @@ function Shared() {
     );
 
   if (load.loading) return <Busy />;
-  const now = Date.now();
-  const links = rows.filter((link) => !link.revokedAt && new Date(link.expiresAt).getTime() > now);
   const refusal = load.error ?? revoke.error;
+  const now = Date.now();
   return (
-    <Group note="Links that were closed or ran out are left off.">
+    <Group note="A link's password is shown once when it is made. If it is lost, it cannot be recovered. Revoked and expired links stay in this history.">
       <Refusal>{refusal}</Refusal>
-      {refusal || links.length > 0 ? null : <Empty icon="link">Nothing is shared right now.</Empty>}
-      {links.map((link) => (
+      {load.data ? (
         <ListRow
-          key={link.id}
-          title={link.mediaName}
-          subtitle={`Open until ${dateTime(link.expiresAt, zone)} · opened ${link.opens}×`}
-          icon="link"
-          iconTone="info"
-          onPress={() => choose(link)}
+          title={`${load.data.active} active of ${load.data.total} ${load.data.total === 1 ? 'link' : 'links'} ever made`}
+          subtitle="Both counts cover every link the install keeps, not just this page."
+          chevron={false}
         />
-      ))}
+      ) : null}
+      {refusal || rows.length > 0 ? null : <Empty icon="link">No links have ever been made.</Empty>}
+      {rows.map((link) => {
+        // Revocation remains visible even when the original expiry is later than the revocation.
+        const state = link.revokedAt
+          ? { label: `Revoked ${dateTime(link.revokedAt, zone)}`, active: false }
+          : new Date(link.expiresAt).getTime() <= now
+            ? { label: `Expired ${dateTime(link.expiresAt, zone)}`, active: false }
+            : { label: `Open until ${dateTime(link.expiresAt, zone)}`, active: true };
+        const canRevoke = state.active && can('media.share');
+        return (
+          <ListRow
+            key={link.id}
+            title={link.mediaName}
+            subtitle={`${state.label} · opened ${link.opens}×`}
+            icon="link"
+            iconTone={state.active ? 'info' : 'neutral'}
+            chevron={canRevoke}
+            onPress={canRevoke ? () => choose(link) : undefined}
+          />
+        );
+      })}
       {more ? <Button label="Load more" kind="plain" onPress={next} /> : null}
     </Group>
   );

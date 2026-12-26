@@ -7,10 +7,12 @@ import { Row } from '@/components/ui/field';
 import { deleteItem, duplicateItem, MoreMenu } from '@/components/ui/menu';
 import { Panel, TitleInput } from '@/components/ui/panel';
 import { m } from '@/paraglide/messages.js';
+import type { Scope } from './data/model';
 import { AddList } from './panel';
 import type { Card } from './views';
 
 export function ViewPanel({
+  scope,
   target,
   name,
   onName,
@@ -23,6 +25,7 @@ export function ViewPanel({
   onDuplicate,
   onDelete,
 }: {
+  scope: Scope;
   /** Chooses the units the view is for; absent for the standard one, which every unit has. */
   target?: ReactNode;
   name: string;
@@ -66,7 +69,7 @@ export function ViewPanel({
         {target}
         <Row label={m.common_field_add_widget()}>
           <div className="-mx-2.5">
-            <AddList cards={cards} onChange={onChange} onPick={onPick} />
+            <AddList scope={scope} cards={cards} onChange={onChange} onPick={onPick} />
           </div>
         </Row>
       </div>

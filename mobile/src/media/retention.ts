@@ -61,10 +61,12 @@ export function holdMessage(files: MediaRow[], answer: Held, zone?: string): str
 }
 
 /** A zero or partial release is never presented as if every displayed hold had been cleared. */
-export function releaseMessage(files: MediaRow[], answer: Released, now = Date.now()): string {
-  const before = files.filter((file) => heldNow(file, now)).length;
+export function releaseMessage(files: MediaRow[], answer: Released): string {
+  const before = files.filter((file) => file.heldUntil !== null).length;
   const remaining = Math.max(0, before - answer.released);
   return `Released ${answer.released} of ${before} holds.${
-    remaining > 0 ? ` ${remaining} were not confirmed; the install did not identify which.` : ''
+    remaining > 0
+      ? ` ${remaining} ${remaining === 1 ? 'was' : 'were'} not confirmed; the install did not identify which.`
+      : ''
   }`;
 }

@@ -12,6 +12,7 @@ import { lanesOf, usePicked } from '@/components/domain/timeline';
 import { EmptyState, FailedState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
+import { seriesOf } from '@/domain/camera';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
 
@@ -40,9 +41,14 @@ export function SensorPane({
   const hover = clock.hover ?? clock.now;
   const [picked] = usePicked();
   const span = { from: Date.parse(when.period.from), to: Date.parse(when.period.to) };
-  const { data, error, reload } = useLoad<SensorSeries>(
+  const {
+    data: read,
+    error,
+    reload,
+  } = useLoad<SensorSeries>(
     `/vehicles/${unit.id}/sensors/series?from=${when.period.from}&to=${when.period.to}`,
   );
+  const data = useMemo(() => seriesOf(unit, read), [unit, read]);
   const [zoom, setZoom] = useState<Span | null>(null);
   const view = zoom ?? span;
   // biome-ignore lint/correctness/useExhaustiveDependencies: another unit or day starts unzoomed

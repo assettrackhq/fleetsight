@@ -23899,7 +23899,7 @@
             "type": "string"
           },
           "cameraChannels": {
-            "description": "1 to 16; 2 by default; null for a unit with no camera.",
+            "description": "0 to 16; 2 by default. 0 or null for a unit with no camera, stored and answered as null.",
             "anyOf": [
               {
                 "type": "integer",
@@ -30681,7 +30681,7 @@
             "type": "string"
           },
           "cameraChannels": {
-            "description": "1 to 16; 2 for a new unit when absent.",
+            "description": "0 to 16; 0 for no camera; 2 for a new unit when absent.",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -30794,6 +30794,7 @@
             "type": "string"
           },
           "cameraChannels": {
+            "description": "0 to 16; 0 or null for no camera. Its recordings stay.",
             "anyOf": [
               {
                 "type": "integer",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hasFootage, originOf } from './view';
+import { hasFootage } from './sections';
+import { originOf } from './view';
 
 describe('hasFootage', () => {
   it('counts a ready clip or photo and a clip still arriving as footage', () => {

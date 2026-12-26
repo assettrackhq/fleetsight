@@ -1,9 +1,9 @@
 // Cameras whose gateway stopped reporting them are no longer connected, which an alert on a camera
-// going offline hears.
+// going offline hears; one open on a unit that has no camera any more ends here.
 import { ALL, serially } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
 import { db } from '../db/client.js';
-import { cameraMoments, fireMoments } from '../domain/alerts/index.js';
+import { cameraless, cameraMoments, fireMoments } from '../domain/alerts/index.js';
 import { closeQuietConnections } from '../domain/fleet/index.js';
 import { stateAtWith } from '../domain/ingest/index.js';
 import { sensorsOf } from '../domain/sensors/index.js';
@@ -21,19 +21,23 @@ export const connectionJob: Job = {
     /// firing takes the close back with it and the next sweep tries both.
     serially(ALL, () =>
       db.transaction(async () => {
+        const now = new Date();
         const closed = await closeQuietConnections();
-        if (closed.length === 0) return;
-        log.info({ closed: closed.length }, 'connection');
         /// Silence is known only once the idle timeout and its grace have passed since it began.
         const quiet = limits.connection.sessionIdle + limits.connection.reportGrace;
-        const moments = cameraMoments(
-          new Map(closed.map((row) => [row.id, { ...row, connected: true }])),
-          closed,
-          () => new Date(),
-          (_, at) => new Date(at.getTime() + quiet),
-        );
+        const moments = [
+          ...cameraMoments(
+            new Map(closed.map((row) => [row.id, { ...row, connected: true }])),
+            closed,
+            () => now,
+            (_, at) => new Date(at.getTime() + quiet),
+          ),
+          ...(await cameraless(now)),
+        ];
+        if (closed.length > 0) log.info({ closed: closed.length }, 'connection');
+        if (moments.length === 0) return;
         const run = await readRunSettings();
-        const sensors = await sensorsOf(closed.map((row) => row.id));
+        const sensors = await sensorsOf([...new Set(moments.map((one) => one.vehicleId))]);
         await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, undefined, run);
       }),
     ),

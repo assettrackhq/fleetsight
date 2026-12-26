@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import { GripVertical } from '@/components/icons';
 import { Check } from '@/components/ui/field';
+import { mergeShown } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import type { Field } from './data/model';
 
@@ -14,6 +15,17 @@ export function orderOf(all: Field[], picked: string[]): { field: Field; on: boo
     ...first.map((field) => ({ field, on: true })),
     ...all.filter((f) => !on.includes(f.key)).map((field) => ({ field, on: false })),
   ];
+}
+
+/** `next`, as picked here, with the fields this unit hides put back where the card had them: other
+ *  units read the same card. */
+export function keptFields(all: Field[], picked: string[], next: string[]): string[] {
+  if (!all.some((f) => f.hidden)) return next;
+  const row = (r: { field: Field; on: boolean }) => ({ key: r.field.key, on: r.on });
+  const visible = all.filter((f) => !f.hidden);
+  return mergeShown(orderOf(all, picked).map(row), orderOf(visible, next).map(row))
+    .filter((r) => r.on)
+    .map((r) => r.key);
 }
 
 /** Moves one key by a step; a step past either end leaves the list as it is. */

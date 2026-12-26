@@ -98,9 +98,7 @@ export function splitDriverIntervals(
   const evidenceFields = new Set(
     [...fields.values()].flatMap((field) => (field.instants ? [field.instants] : [])),
   );
-  const timeLevel = levels.find(
-    (level) => level.field === 'day' || fields.get(level.field)?.shape === 'stamp',
-  );
+  const stampLevels = levels.filter((level) => fields.get(level.field)?.shape === 'stamp');
   return rows.flatMap((row): Raw[] => {
     const spans = (Array.isArray(row.driverSpans) ? row.driverSpans : []) as DriverSpan[];
     const from = Number(row.begin);
@@ -174,13 +172,13 @@ export function splitDriverIntervals(
         out.driverGroupId = [];
         out.driverGroup = [];
       }
-      /// A loader-stamped day stays as the loader filed it; only stamp levels move to the split
-      /// boundary, so driver attribution cannot refile a row in another day (or zone).
-      if (timeLevel && fields.get(timeLevel.field)?.shape === 'stamp') {
-        const boundary = ['began', 'entered'].includes(timeLevel.field) ? start : end;
-        if (out[timeLevel.field] === from || out[timeLevel.field] === to) {
-          out[timeLevel.field] = boundary;
-        }
+      /// Group every requested stamp. Only an occurrence's own start/end is clipped: unrelated
+      /// public stamps and null/missing values stay untouched, including a health lastSeen point.
+      for (const level of stampLevels) {
+        if (out[level.field] === undefined || out[level.field] === null) continue;
+        const value = Number(out[level.field]);
+        if (['began', 'entered'].includes(level.field)) out[level.field] = Math.max(start, value);
+        else if (['ended', 'left'].includes(level.field)) out[level.field] = Math.min(end, value);
       }
       if (spec[DRIVER_SELECTION]) {
         // The symbol itself never serializes: this only narrows the interval allocation above.

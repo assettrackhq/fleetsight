@@ -1,6 +1,7 @@
 // Every kind of data a General card can read, and the cards the built-in view and the layouts from
 // before the model are made of: set pieces of the same model, not widgets of their own.
 
+import { hasCamera } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import { sumOf } from './custom';
 import { charted } from './custom-panel';
@@ -16,9 +17,13 @@ import { VIDEO } from './video';
 
 export const SOURCES: Source[] = [INFO, EVENTS, TASKS, SENSORS, VIDEO, REPORT, NOTE, LOG];
 
+/** Whether a card reading `data` has anything to show there: video has not on a unit without a camera. */
+export const shownOn = (data: string, { unit }: Scope): boolean =>
+  data !== VIDEO.key || !unit || hasCamera(unit);
+
 /** The sources a scope may pick: one that reads a single unit only is not offered across many. */
 export const sourcesIn = (scope?: Scope): Source[] =>
-  SOURCES.filter((s) => !scope || scope.unit || s.many.length > 0);
+  SOURCES.filter((s) => !scope || (scope.unit ? shownOn(s.key, scope) : s.many.length > 0));
 
 export const sourceOf = (key: string): Source => SOURCES.find((s) => s.key === key) ?? INFO;
 

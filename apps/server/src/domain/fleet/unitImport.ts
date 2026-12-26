@@ -17,7 +17,8 @@ import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/sche
 import { newId } from '../../infra/id.js';
 import { lockLiveOrganization } from '../settings/index.js';
 import { regroupZones } from '../zones/index.js';
-import { CHANNELS_MAX } from './channels.js';
+import { COUNT_REFUSED, cameraCount } from './channels.js';
+import { camerasAfter, camerasOfNew } from './rekey.js';
 import { knockingIdents } from './unclaimed.js';
 import { claimIdent, type NewUnit } from './vehicles.js';
 
@@ -90,18 +91,15 @@ async function planned(rows: UnitImportRow[]): Promise<Planned> {
     const first = seen.get(ident);
     if (first !== undefined) return refuse(`the same ident as row ${first}`);
     seen.set(ident, i + 1);
-    const channels = row.cameraChannels;
-    if (
-      channels !== undefined &&
-      (!Number.isInteger(channels) || channels < 1 || channels > CHANNELS_MAX)
-    )
-      return refuse(`channels must be a whole number from 1 to ${CHANNELS_MAX}`);
+    const count = row.cameraChannels === undefined ? undefined : cameraCount(row.cameraChannels);
+    if (count === undefined && row.cameraChannels !== undefined) return refuse(COUNT_REFUSED);
 
     const given: Partial<Fields> = {};
     if (cell(row.name)) given.name = cell(row.name);
     if (cell(row.plate)) given.plate = cell(row.plate);
     if (cell(row.model)) given.model = cell(row.model);
-    if (channels !== undefined) given.cameraChannels = channels;
+    if (count !== undefined)
+      given.cameraChannels = unit ? camerasAfter(unit, { cameraChannels: count }) : count;
 
     const groupName = cell(row.group);
     const known = groups.get(groupName.toLowerCase());
@@ -115,8 +113,7 @@ async function planned(rows: UnitImportRow[]): Promise<Planned> {
         name: given.name ?? given.plate ?? ident,
         plate: given.plate ?? '',
         model: given.model ?? '',
-        cameraChannels:
-          protocol && !DEVICE_KINDS[protocol].camera ? null : (given.cameraChannels ?? 2),
+        cameraChannels: camerasOfNew(protocol, count),
         expectedProtocol: protocol,
       };
       return { line: { ...line, outcome: 'add' }, fields, group };

@@ -181,7 +181,7 @@
   "unit_text_heading": "{compass} · {degrees}°",
   "unit_text_loading_track": "Loading the track…",
   "unit_text_loading_units": "Loading the units…",
-  "unit_text_log_by_device": "Camera hung up",
+  "unit_text_log_by_device": "Device hung up",
   "unit_text_log_command_answered": "Command answered",
   "unit_text_log_command_failed": "Command failed",
   "unit_text_log_command_sent": "Command sent",

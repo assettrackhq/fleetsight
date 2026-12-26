@@ -30,13 +30,17 @@ export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Sco
   return rows.map((row): Raw => {
     const entered = Number(row.entered);
     const left = Number(row.left);
+    const from = Math.max(entered, start);
+    const to = Math.min(left, end);
     return {
       unitId: String(row.unitId),
-      day: dayIn(Math.max(entered, start), zone),
+      day: dayIn(from, zone),
       zone: row.zone,
       entered,
       left,
-      dwellMin: Math.max(0, Math.min(left, end) - Math.max(entered, start)),
+      begin: from,
+      end: to,
+      dwellMin: Math.max(0, to - from),
       visits: 1,
     };
   });

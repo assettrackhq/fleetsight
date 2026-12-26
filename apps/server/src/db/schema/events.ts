@@ -74,8 +74,11 @@ export const event = pgTable(
     index('event_occurred').on(t.occurredAt),
     index('event_vehicle_occurred').on(t.vehicleId, t.occurredAt),
     index('event_review').on(t.reviewStatus, t.occurredAt),
-    /// Covers the unit list's open-event count, which then reads no event row.
-    index('event_review_vehicle').on(t.reviewStatus, t.vehicleId),
+    /// Covers the unit list's open-task count, which then reads no event row: the organisation is
+    /// in it for the row policy, and the many events that are no task are not.
+    index('event_open_vehicle')
+      .on(t.orgId, t.vehicleId)
+      .where(sql`${t.onBoard} and ${t.reviewStatus} <> 'done'`),
     index('event_alarm_no').on(t.alarmNo),
     index('event_ingested').on(t.ingestedAt),
     /// The distinct types the settings screen offers, read without touching an event row.

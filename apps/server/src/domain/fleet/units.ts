@@ -262,11 +262,13 @@ export async function listUnits(zone: string, ids?: string[], now = Date.now()):
   }
   for (const [id, ms] of engineHours) engineHours.set(id, Math.round((ms / HOUR_MS) * 10) / 10);
 
+  /// The unit's tasks still to do, as the Tasks page counts them. Spelled as `event_open_vehicle`
+  /// spells it, so the count is read off that partial index.
   const openEvents = mapBy(
     await db
       .select({ vehicleId: event.vehicleId, total: sql<number>`count(*)::int` })
       .from(event)
-      .where(and(eventScope, eq(event.reviewStatus, 'new')))
+      .where(and(eventScope, sql`${event.onBoard} and ${event.reviewStatus} <> 'done'`))
       .groupBy(event.vehicleId),
     (row) => row.vehicleId,
     (row) => row.total,
