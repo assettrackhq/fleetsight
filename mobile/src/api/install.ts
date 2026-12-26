@@ -1,6 +1,5 @@
 import * as Store from 'expo-secure-store';
 import { ApiError } from './client';
-import { FIXTURE_ORIGIN } from './fixture-origin';
 
 /**
  * The Keychain copy is the only one: the app's own requests and the video player, which opens its
@@ -40,12 +39,14 @@ export const addressOf = (typed: string): string => {
     process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'navigation'
   )
     return trimmed;
-  if (
-    process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation' &&
-    process.env.EXPO_PUBLIC_ROUTLY_URL === FIXTURE_ORIGIN &&
-    url.origin === FIXTURE_ORIGIN
-  )
-    return trimmed;
+  if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
+    // Keep this require inside the exact opt-in: ordinary production must not reference even the
+    // reserved origin, let alone the fixture payload or transport.
+    const { FIXTURE_ORIGIN } = require('./fixture-origin.ts');
+    if (process.env.EXPO_PUBLIC_ROUTLY_URL === FIXTURE_ORIGIN && url.origin === FIXTURE_ORIGIN) {
+      return trimmed;
+    }
+  }
   throw new ApiError(
     0,
     'An install address must start with https:// — a password sent over http is readable on the way.',

@@ -4,7 +4,7 @@ import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
 
 let fixtureEntry: (() => void) | undefined;
-if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE) {
+if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
   fixtureEntry = () => require('./fixture-entry').installFixtureClient();
 }
 fixtureEntry?.();

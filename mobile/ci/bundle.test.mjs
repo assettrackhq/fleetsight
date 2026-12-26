@@ -8,7 +8,13 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const mobile = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const bundlePaths = ['./fixture-entry', './fixtures', './navigation.fixture'];
+const bundlePaths = [
+  './fixture-entry',
+  './fixtures',
+  './fixture-origin',
+  './navigation.fixture',
+  'routly-fixture.invalid',
+];
 const fixturePayload = [
   'Fixture evidence accepts only',
   'Evidence Reader',
@@ -18,7 +24,11 @@ const fixturePayload = [
 ];
 
 test('only the named fixture production bundle carries its payload', { timeout: 240000 }, () => {
-  for (const named of [false, true]) {
+  for (const [label, fixture, named] of [
+    ['ordinary', '', false],
+    ['non-named', 'false', false],
+    ['named', 'navigation', true],
+  ]) {
     const output = mkdtempSync(join(tmpdir(), 'routly-export-evidence-'));
     try {
       execFileSync(
@@ -35,7 +45,7 @@ test('only the named fixture production bundle carries its payload', { timeout: 
           cwd: mobile,
           env: {
             ...process.env,
-            EXPO_PUBLIC_MOBILE_FIXTURE: named ? 'navigation' : '',
+            EXPO_PUBLIC_MOBILE_FIXTURE: fixture,
             EXPO_PUBLIC_ROUTLY_URL: named ? 'http://routly-fixture.invalid' : '',
           },
           stdio: 'pipe',
@@ -46,14 +56,10 @@ test('only the named fixture production bundle carries its payload', { timeout: 
       assert.equal(bundles.length, 1);
       const bundle = readFileSync(join(directory, bundles[0])).toString('utf8');
       for (const marker of bundlePaths) {
-        if (!named) assert.equal(bundle.includes(marker), false, `ordinary graph: ${marker}`);
+        if (!named) assert.equal(bundle.includes(marker), false, `${label} graph: ${marker}`);
       }
       for (const marker of fixturePayload) {
-        assert.equal(
-          bundle.includes(marker),
-          named,
-          `${named ? 'fixture' : 'ordinary'}: ${marker}`,
-        );
+        assert.equal(bundle.includes(marker), named, `${label}: ${marker}`);
       }
     } finally {
       rmSync(output, { force: true, recursive: true });
