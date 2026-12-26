@@ -58,6 +58,7 @@ it('links an invitation, in the answer and in the letter, to the configured cons
   const made = (await res.json()) as { id: string; link: string };
   expect(made.link).toMatch(/^https:\/\/fleet\.example\.com\/join\/[\w-]+$/);
   expect(mail.sent[0]?.text).toContain(made.link);
+  const [before] = await db.select().from(invitation).where(eq(invitation.id, made.id));
 
   mail.sent.length = 0;
   const again = await app.request(`http://evil.example.net/users/invites/${made.id}/link`, {
@@ -66,6 +67,10 @@ it('links an invitation, in the answer and in the letter, to the configured cons
   });
   const relinked = (await again.json()) as { link: string };
   expect(relinked.link).toMatch(/^https:\/\/fleet\.example\.com\/join\//);
+  expect(relinked.link).not.toBe(made.link);
+  const [after] = await db.select().from(invitation).where(eq(invitation.id, made.id));
+  expect(after?.tokenHash).not.toBe(before?.tokenHash);
+  expect(after && before && after.expiresAt > before.expiresAt).toBe(true);
   expect(mail.sent[0]?.text).toContain(relinked.link);
   expect(mail.sent[0]?.text).not.toContain('evil.example.net');
 });
@@ -118,5 +123,35 @@ it('makes no invitation for the address of a person whose organisation is delete
   expect(
     await db.select().from(invitation).where(eq(invitation.email, 'gone@example.com')),
   ).toEqual([]);
+  expect(mail.sent).toEqual([]);
+});
+
+it('relinks no invitation whose address has since joined, preserving its token and expiry', async () => {
+  const first = (await (await invite('relink-taken@example.com', 'fleet.example.com')).json()) as {
+    link: string;
+  };
+  const second = (await (await invite('relink-taken@example.com', 'fleet.example.com')).json()) as {
+    id: string;
+  };
+  const accepted = await app.request('/users/join', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      token: first.link.split('/join/')[1],
+      name: 'Nina',
+      password: 'a long enough password',
+    }),
+  });
+  expect(accepted.status).toBe(201);
+  const [before] = await db.select().from(invitation).where(eq(invitation.id, second.id));
+  mail.sent.length = 0;
+
+  const res = await app.request(`/users/invites/${second.id}/link`, { method: 'POST' });
+
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ error: 'somebody already signs in with that address' });
+  const [after] = await db.select().from(invitation).where(eq(invitation.id, second.id));
+  expect(after?.tokenHash).toBe(before?.tokenHash);
+  expect(after?.expiresAt).toEqual(before?.expiresAt);
   expect(mail.sent).toEqual([]);
 });

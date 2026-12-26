@@ -51,6 +51,16 @@ export async function makeInvite(fields: {
   return { row, token };
 }
 
+export async function invitedEmail(id: string): Promise<string | null> {
+  const row = (
+    await db
+      .select({ email: invite.email })
+      .from(invite)
+      .where(and(eq(invite.id, id), isNull(invite.acceptedAt)))
+  )[0];
+  return row?.email ?? null;
+}
+
 /**
  * A fresh token for an invitation already made. The old link stops working, which is the whole
  * point: we cannot show a link twice, because we never kept it, so this is how it is replaced.
