@@ -33,6 +33,7 @@ const read = async (key: string): Promise<Pending[]> => {
   if (!raw) return [];
   try {
     const records = [JSON.parse(raw) as Pending | Pending[]].flat();
+    if (key === PENDING && records.length === 0) throw new Error('Malformed sign-out record');
     if (
       key === PENDING &&
       !records.every((one) => {
@@ -183,7 +184,8 @@ const settle = async (record: Pending, revocation: Promise<boolean>): Promise<vo
     if (await revocation) await retire((one) => matches(one, record));
     else await commitStore(async () => publish((await readPending()).length > 0));
   } catch {
-    // The record outlives a store that refused, and the next start tries it again.
+    // An unresolved identity must not hide the explicit recovery action after a restart.
+    publish(true);
   }
 };
 
@@ -203,9 +205,11 @@ export const retryRevocations = async (): Promise<void> => {
 export const savedCookie = async (): Promise<string | null> => {
   const owed = await readPending();
   const cookie = await Store.getItemAsync(COOKIE);
-  if (!cookie) return null;
+  if (!cookie || owed.length === 0) {
+    return cookie;
+  }
   const base = await Store.getItemAsync(INSTALL);
-  if (owed.length > 0 && !base) {
+  if (!base) {
     publish(true);
     throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
   }
