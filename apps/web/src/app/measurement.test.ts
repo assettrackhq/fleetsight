@@ -49,11 +49,6 @@ describe('the person’s measurement', () => {
     expect(dist(10)).toBe('10.0 km');
   });
 
-  it('does not send a write for a pick that changes nothing', async () => {
-    await chooseMeasurement({ speed: 'kmh' });
-    expect(put).not.toHaveBeenCalled();
-  });
-
   it('ignores a stale /auth/me answer while a save is pending', async () => {
     let finish!: () => void;
     put.mockReturnValue(

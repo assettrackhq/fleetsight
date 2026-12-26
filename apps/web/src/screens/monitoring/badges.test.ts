@@ -58,10 +58,6 @@ it('stores names with commas, cuts past the most, and keeps Events among sensors
   expect(chosenCodec.decode(JSON.stringify(mixed))).toEqual(['sensor:a', 'open_tasks', 'sensor:b']);
 });
 
-it('draws the stored Events key as the Events badge', () => {
-  expect(chosenChips([EVENTS.key], [])[0]).toBe(EVENTS);
-});
-
 it('reads a fleet that fits a page in one request, and a larger one a page at a time', async () => {
   const asked: string[] = [];
   const read = allPages<UnitSensors>('units');

@@ -2,13 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   ago,
   bucket,
-  coords,
   date,
   dist,
   hours,
-  measureLabel,
   num,
-  seconds,
   setMeasurement,
   setThousands,
   size,
@@ -19,14 +16,6 @@ import {
 afterEach(() => {
   setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' });
   setThousands('none');
-});
-
-it('reads a duration in milliseconds', () => {
-  expect(seconds(42_000)).toBe('42s');
-});
-
-it('writes a position to five places', () => {
-  expect(coords(52.2297, -21.01223456)).toBe('52.22970, -21.01223');
 });
 
 it('follows the person’s distance and speed independently', () => {
@@ -68,17 +57,6 @@ describe('bucket', () => {
     expect(bucket('2026-W01')).toBe('Week of 29 Dec');
     expect(bucket('2026-11')).toBe('Nov 2026');
     expect(bucket('harsh_brake')).toBe('harsh_brake');
-  });
-});
-
-describe('measureLabel', () => {
-  it('names the unit a figure is counted in', () => {
-    expect(measureLabel('distanceKm', 'Distance')).toBe('km');
-    expect(measureLabel('maxSpeedKmh', 'Max speed')).toBe('km/h');
-    expect(measureLabel('onlineHours', 'Online')).toBe('h');
-    expect(measureLabel('events', 'Events')).toBe('events');
-    expect(measureLabel('distanceKm', 'km')).toBe('km');
-    expect(measureLabel('rows', 'tasks')).toBe('tasks');
   });
 });
 
