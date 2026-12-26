@@ -393,9 +393,11 @@ jobs:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
-          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
-          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
+          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
+          # A packaged Release omits development gestures and accepts the cold first launch without Metro.
+          test -s "$app/main.jsbundle"
           codesign --verify --strict --verbose=2 "$app" >> "$RUNNER_TEMP/ios-evidence/build.log" 2>&1
           otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.otool.txt"
           node mobile/ci/ios-entitlements.mjs "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
@@ -423,20 +425,10 @@ jobs:
           MOBILE_EVIDENCE_JOURNAL: ${{ runner.temp }}/ios-evidence/requests.ndjson
         run: |
           set -euo pipefail
-          trap 'kill ${evidence:-} ${metro:-} 2>/dev/null || true' EXIT
+          trap 'kill ${evidence:-} 2>/dev/null || true' EXIT
           node mobile/ci/evidence-server.mjs > "$RUNNER_TEMP/ios-evidence/collector.log" 2>&1 &
           evidence=$!
           kill -0 "$evidence"
-          (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/ios-evidence/metro.log" 2>&1) &
-          metro=$!
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://localhost:8081/status; then break; fi
-            kill -0 "$metro"
-            sleep 2
-          done
-          curl --fail --silent http://localhost:8081/status
-          # A cold package launch cannot display sign-in before Metro's first (minutes-long) bundle.
-          curl --fail --silent --show-error --max-time 600 'http://localhost:8081/node_modules/expo-router/entry.bundle?platform=ios&dev=true&minify=false' -o "$RUNNER_TEMP/entry.bundle"
           driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
           set +e
           "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"

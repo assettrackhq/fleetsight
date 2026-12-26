@@ -5,14 +5,6 @@ appId: app.routly.mobile
 ---
 - launchApp:
     clearState: true
-    # The fixture drives XCUITest directly, not developer gestures or the keyboard debugger.
-    # Expo reads these per-process defaults; no normal Debug/Release behavior is changed.
-    arguments:
-      EXDevMenuTouchGestureEnabled: false
-      EXDevMenuMotionGestureEnabled: false
-      EXDevMenuKeyCommandsEnabled: false
-      EXDevMenuShowsAtLaunch: false
-      EXDevMenuShowFloatingActionButton: false
 # Cold Expo routing can lag the completed bundle; the tagline is not reliably in the AX tree.
 - waitForAnimationToEnd:
     timeout: 30000
@@ -63,13 +55,6 @@ appId: app.routly.mobile
 - stopApp
 - launchApp:
     clearState: false
-    # Keep the same developer-gesture isolation when proving that the Keychain session survives.
-    arguments:
-      EXDevMenuTouchGestureEnabled: false
-      EXDevMenuMotionGestureEnabled: false
-      EXDevMenuKeyCommandsEnabled: false
-      EXDevMenuShowsAtLaunch: false
-      EXDevMenuShowFloatingActionButton: false
 - extendedWaitUntil:
     visible:
       id: Fleet

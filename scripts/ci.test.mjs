@@ -271,22 +271,28 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.equal(fixtures['working-directory'], '.');
 });
 
+test('the signed native fixture ships production JavaScript without development support', () => {
+  const build = jobs['mobile-ios'].steps.find((step) =>
+    step.run?.includes('xcodebuild -workspace'),
+  ).run;
+  assert.match(build, /-configuration Release/);
+  assert.match(build, /Release-iphonesimulator/);
+  assert.match(build, /test -s "\$app\/main.jsbundle"/);
+  assert.match(build, /codesign --verify --strict/);
+  assert.match(build, /node mobile\/ci\/ios-entitlements.mjs/);
+  const flow = jobs['mobile-ios'].steps.find((step) =>
+    step.run?.includes('node mobile/ci/assert-evidence.mjs'),
+  ).run;
+  assert.doesNotMatch(flow, /expo start|entry.bundle|dev=true/);
+});
+
 test('hosted navigation restores its persisted session before opening the tabs', () => {
   const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
-  const developmentMenuOff = {
-    EXDevMenuTouchGestureEnabled: false,
-    EXDevMenuMotionGestureEnabled: false,
-    EXDevMenuKeyCommandsEnabled: false,
-    EXDevMenuShowsAtLaunch: false,
-    EXDevMenuShowFloatingActionButton: false,
-  };
-  assert.deepEqual(flow[0], {
-    launchApp: { clearState: true, arguments: developmentMenuOff },
-  });
+  assert.deepEqual(flow[0], { launchApp: { clearState: true } });
   const fleet = flow.findIndex((step) => step.takeScreenshot === '02-fleet');
   assert.deepEqual(flow.slice(fleet + 1, fleet + 4), [
     'stopApp',
-    { launchApp: { clearState: false, arguments: developmentMenuOff } },
+    { launchApp: { clearState: false } },
     { extendedWaitUntil: { visible: { id: 'Fleet' }, timeout: 90000 } },
   ]);
   const events = flow.findIndex((step) => step.takeScreenshot === '03-events');
