@@ -12,6 +12,7 @@ import {
   type SensorDefs,
   sensorsOf,
 } from '../sensors/index.js';
+import { ALWAYS } from './along.js';
 import { usesCaptured } from './capturedInputs.js';
 import { inputsFor, needs as parametersOf, readRows, readsNoPrev } from './lookBack.js';
 import { readMoments } from './momentPages.js';
@@ -76,7 +77,11 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
           asked.flatMap(({ def }) =>
             inputKeys !== undefined &&
             inputKeys !== null &&
-            parametersOf(set, def).some((key) => !inputKeys.has(key))
+            parametersOf(set, def).some(
+              (key) =>
+                !inputKeys.has(key) ||
+                (ALWAYS.includes(key as (typeof ALWAYS)[number]) && inputs[0]?.params[key] == null),
+            )
               ? [`s:${def.id}`]
               : [],
           ),

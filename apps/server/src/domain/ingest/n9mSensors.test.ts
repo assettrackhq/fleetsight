@@ -21,9 +21,9 @@ const { pendingReplays, requestReplay, runReplays, spans, spanKey } = await impo
   '../../adapters/engine/index.js'
 );
 const { capturedWindow, capturedPage } = await import('./capturedPage.js');
-const { capturedInputs, lastCaptured } = await import('./capturedInputs.js');
+const { capturedInputs, lastCaptured, lastNamedCarried } = await import('./capturedInputs.js');
 const { forwardMoments, readMoments, momentReader } = await import('./momentPages.js');
-const { compareMoments, momentCursor } = await import('./along.js');
+const { compareMoments, inputsOf, momentCursor } = await import('./along.js');
 
 vi.mock('./keptReadings.js', async (original) => {
   const real = await original<typeof import('./keptReadings.js')>();
@@ -296,6 +296,14 @@ it.each([
           'position.speed': 60,
           'position.satellites': 9,
         },
+        ...(one.slug === 'and'
+          ? [
+              {
+                ...position(ident, 15, { 'din.1': true }, false),
+                'position.speed': 0,
+              },
+            ]
+          : []),
       ],
     },
     10,
@@ -317,6 +325,62 @@ it.each([
       one.other.sensor === 'Speed' ? 60 : one.other.sensor === 'Satellites' ? 9 : 1,
   });
   expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
+});
+
+it.each([
+  { slug: 'lower stored speed', validSpeed: 60, invalidSpeed: 0 },
+  { slug: 'higher stored speed', validSpeed: 0, invalidSpeed: 60 },
+])('captured and replay filters ignore an invalid fix with $slug', async (one) => {
+  const ident = `n9m-invalid-fix-${one.validSpeed}`;
+  await n9m(ident);
+  await made(
+    {
+      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+      filters: [
+        { kind: 'sensor', sensor: 'Ignition', test: 'on' },
+        { kind: 'sensor', sensor: 'Speed', test: 'above', above: 50 },
+      ],
+    },
+    ident,
+  );
+  await send(
+    {
+      positions: [
+        {
+          ...position(ident, 10, { 'engine.ignition.status': true }),
+          'position.speed': one.validSpeed,
+        },
+        {
+          ...position(ident, 15, {}, false),
+          'position.speed': one.invalidSpeed,
+        },
+      ],
+      events: [alarm(ident, 20, {})],
+    },
+    20,
+  );
+  const rows = [...((await readPage([{ ident, before: at(20) }], 10)).get(ident) ?? [])].reverse();
+  const replay = inputsOf(
+    rows,
+    rows.map(() => ({})),
+  );
+  const carried = (key: string) =>
+    [...replay].reverse().find((one) => one.keys?.has(key))?.params[key] ?? null;
+  expect(carried('position.speed')).toBe(one.validSpeed);
+  expect(Object.fromEntries(await lastNamedCarried(ident, ['position.speed'], at(20)))).toEqual({
+    'position.speed': carried('position.speed'),
+  });
+  expect(
+    await stateAt(
+      ident,
+      at(20),
+      [
+        { ref: 'Ignition', changed: false },
+        { ref: 'Speed', changed: false },
+      ],
+      false,
+    ),
+  ).toEqual({ 'sensor:Ignition': 1, 'sensor:Speed': one.validSpeed });
 });
 
 it('does not fire a composite filter never sent before a captured event', async () => {
