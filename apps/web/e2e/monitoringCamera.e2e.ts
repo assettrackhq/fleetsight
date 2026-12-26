@@ -68,32 +68,40 @@ test('a saved layout brings back its cameras without a unit that has none', asyn
   await expect(wall(page)).toHaveCSS('left', '0px');
 });
 
-test('a camera on the wall still counts when the status filter leaves its unit out', async ({
+test('a camera on the wall still counts when the group filter leaves its unit out', async ({
   page,
 }) => {
-  const { camera } = await fleet(page);
+  const { tracker, camera } = await fleet(page);
   const tiles = [{ vehicleId: camera.id, channel: 1, span: 1 }];
   await page.route('**/v1/live/layouts', (route) =>
     route.fulfill({ json: { layouts: [{ id: 'l1', name: 'Yard', tiles }] } }),
   );
   // Nothing is ordered from a camera or recorded on the shared stand.
   await page.route(/\/v1\/live\/(?!layouts)/, (route) => route.fulfill({ json: { id: 'r1' } }));
-  await page.goto('/?view=live');
-  await expect(line(page, camera.name)).toBeVisible();
-  const save = page.getByRole('button', { name: 'Save layout' });
-  await expect(save).toBeDisabled();
-  await page.getByRole('combobox', { name: 'Layout' }).click();
-  await page.getByRole('option', { name: 'Yard' }).click();
-  await expect(save).toBeEnabled();
+  const made = await page.request.post('/v1/unit-groups', {
+    data: { name: `Left out ${Date.now()}`, unitIds: [tracker.id] },
+  });
+  expect(made.ok()).toBe(true);
+  const group = (await made.json()) as { id: string; name: string };
+  try {
+    await page.goto('/?view=live');
+    await expect(line(page, camera.name)).toBeVisible();
+    const save = page.getByRole('button', { name: 'Save layout' });
+    await expect(save).toBeDisabled();
+    await page.getByRole('combobox', { name: 'Layout' }).click();
+    await page.getByRole('option', { name: 'Yard' }).click();
+    await expect(save).toBeEnabled();
 
-  const other = camera.status === 'moving' ? 'Parked' : 'Moving';
-  await page
-    .getByRole('region', { name: 'Units' })
-    .getByRole('button', { name: 'Settings' })
-    .click();
-  await page.getByRole('dialog').getByRole('button', { name: other }).click();
-  await expect(line(page, camera.name)).toHaveCount(0);
-  await expect(save).toBeEnabled();
+    await page
+      .getByRole('region', { name: 'Units' })
+      .getByRole('button', { name: 'Settings' })
+      .click();
+    await page.getByRole('dialog').getByRole('button', { name: group.name }).click();
+    await expect(line(page, camera.name)).toHaveCount(0);
+    await expect(save).toBeEnabled();
+  } finally {
+    await page.request.delete(`/v1/unit-groups/${group.id}`);
+  }
 });
 
 test('a video module in the address is the card for a unit without a camera', async ({ page }) => {

@@ -50,13 +50,22 @@ export const deleteItem = (onSelect: () => void, label = m.common_button_delete(
   danger: true,
 });
 
+export type MenuCheckRow = {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+};
+
 export function MoreMenu({
   items,
+  checks,
   label = m.kit_tip_more(),
   trigger,
   defaultOpen = false,
 }: {
   items: MenuItem[];
+  /** Rows that turn something on or off; they keep the menu open as they change. */
+  checks?: MenuCheckRow[];
   label?: string;
   /** A button of its own in place of the ⋯, such as "New dashboard". */
   trigger?: ReactNode;
@@ -65,7 +74,7 @@ export function MoreMenu({
 }) {
   const layer = useLayer();
   const [open, setOpen] = useState(defaultOpen);
-  if (items.length === 0) return null;
+  if (items.length === 0 && !checks?.length) return null;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
@@ -84,6 +93,18 @@ export function MoreMenu({
           className={cn(POPUP, POPUP_HEIGHT, 'w-48 overflow-y-auto p-1')}
         >
           <MenuRows items={items} onPicked={() => setOpen(false)} />
+          {checks?.length ? (
+            <div className={cn('mt-1 pt-1', items.length > 0 && 'border-t border-border')}>
+              {checks.map((one) => (
+                <MenuCheck
+                  key={one.label}
+                  checked={one.checked}
+                  onChange={one.onChange}
+                  label={one.label}
+                />
+              ))}
+            </div>
+          ) : null}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

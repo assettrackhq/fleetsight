@@ -1,4 +1,4 @@
-// What a watched camera costs does not depend on the list beside the wall: a unit the status filter
+// What a watched camera costs does not depend on the list beside the wall: a unit the group filter
 // leaves out still streams, so it still counts for the prompt, the limit and a saved layout.
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 it.each([
-  ['the status filter leaves its unit out', [camera, other]],
+  ['the group filter leaves its unit out', [camera, other]],
   ['the fleet is still loading', null],
   ['the fleet does not name its unit', [other]],
 ])('keeps counting a camera watched while %s', async (_, fleet) => {
