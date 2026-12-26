@@ -19,7 +19,7 @@ export async function forgetTimeAlertPerson(
       recipientIds: sql`${remaining}`,
       // Removing a person must not resume a deliberately paused schedule.
       enabled: sql`case when jsonb_array_length(${remaining}) = 0 then false else ${timeAlert.enabled} end`,
-      updatedAt: at,
+      updatedAt: new Date(),
     })
     .where(sql`${timeAlert.recipientIds} ? ${userId}`)
     .returning({ id: timeAlert.id });
@@ -29,7 +29,7 @@ export async function forgetTimeAlertPerson(
     .set({
       status: 'cancelled',
       result: RECIPIENTS_CHANGED_RESULT,
-      updatedAt: at,
+      updatedAt: new Date(),
     })
     .where(
       and(

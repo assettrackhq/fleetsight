@@ -9,6 +9,7 @@ import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
 import type { Refusal } from './bad.js';
 import { nextSlot, type Slot } from './calendar.js';
+import { RECIPIENTS_CHANGED_RESULT } from './forget.js';
 import { readTimeAlert as getTimeAlert } from './read.js';
 import { draftOf, recipientsForSnapshot } from './recipients.js';
 import { writeOccurrenceAudit } from './trace.js';
@@ -16,6 +17,9 @@ import { writeOccurrenceAudit } from './trace.js';
 type By = { id: string; name: string };
 export type SavedTimeAlert = { alert: TimeAlert; occurrenceId: string | null };
 export type SaveTimeAlertResult = SavedTimeAlert | Refusal;
+
+const CONFIGURATION_CHANGED_RESULT =
+  'The configuration changed before this boundary; no mail was sent.';
 
 /** Saving schedules only a future real boundary. It never evaluates telemetry or sends catch-up mail. */
 export async function saveTimeAlert(
@@ -66,7 +70,7 @@ export async function saveTimeAlert(
       .update(timeOccurrence)
       .set({
         status: 'cancelled',
-        result: 'The configuration changed before this boundary; no mail was sent.',
+        result: CONFIGURATION_CHANGED_RESULT,
         updatedAt: at,
       })
       .where(
@@ -76,6 +80,18 @@ export async function saveTimeAlert(
           gt(timeOccurrence.wall, localNow),
           // A save never changes the letter already being handed to the provider.
           isNull(timeOccurrence.processingAt),
+        ),
+      );
+    // A real save supersedes every outstanding recipient reconstruction without rewriting its
+    // saved letter, recipients, status or timestamp. This is provenance, not millisecond ordering.
+    await tx
+      .update(timeOccurrence)
+      .set({ result: CONFIGURATION_CHANGED_RESULT })
+      .where(
+        and(
+          eq(timeOccurrence.alertId, kept.id),
+          eq(timeOccurrence.status, 'cancelled'),
+          eq(timeOccurrence.result, RECIPIENTS_CHANGED_RESULT),
         ),
       );
     if (kept.enabled) {
