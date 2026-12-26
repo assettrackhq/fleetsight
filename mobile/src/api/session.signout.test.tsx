@@ -184,6 +184,44 @@ it('does not restore a cookie whose sign-out was recorded before the app stopped
   expect(pending()).toEqual(owed('old'));
 });
 
+it.each(['{', JSON.stringify({ base: BASE, cookie: 7 })])(
+  'fails closed when the pending sign-out record is unreadable: %s',
+  async (invalid) => {
+    disk.set('routly.signout', invalid);
+    revoke = async () => Response.json({ ok: true });
+    await start();
+    expect(held).toMatchObject({ phase: 'out', headers: {} });
+    expect(disk.get('routly.cookie')).toBe('old');
+    expect(disk.get('routly.signout')).toBe(invalid);
+    expect(revoked).toEqual([]);
+    expect(abandonButton()).toBeDefined();
+
+    await act(() =>
+      expect(held!.signIn(NEXT, 'person@example.com', 'fixture-password')).rejects.toThrow(),
+    );
+    expect(disk.get('routly.install')).toBe(BASE);
+    expect(disk.get('routly.cookie')).toBe('old');
+
+    await act(async () => abandonButton()?.props.onPress());
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(disk.has('routly.signout')).toBe(false);
+    expect(abandonButton()).toBeUndefined();
+  },
+);
+
+it('uses the install and cookie together when retiring a recorded sign-out', async () => {
+  const answered = Promise.withResolvers<Response>();
+  revoke = () => answered.promise;
+  await start();
+  await act(() => held!.signOut());
+  await signIn(NEXT);
+  // A later install may receive the same opaque value without owning the old pending session.
+  disk.set('routly.cookie', 'old');
+  answered.resolve(Response.json({ ok: true }));
+  await tick();
+  expect(pending()).toBeNull();
+  expect(disk.get('routly.cookie')).toBe('old');
+});
 it('starts and signs in while a recorded revocation is still unanswered', async () => {
   disk.delete('routly.cookie');
   disk.set('routly.signout', JSON.stringify(owed('old')));

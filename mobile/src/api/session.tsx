@@ -13,7 +13,7 @@ import {
 import { AppState } from 'react-native';
 import { createAccountDeletion } from './account-deletion';
 import { ApiError, call, cancelRequests, holdCookie, receive } from './client';
-import { addressOf, cookieOf, lastInstall } from './install';
+import { addressOf, cookieOf, INSTALL, lastInstall } from './install';
 import { same } from './same';
 import type { AccountDeletion, Me, Measurement } from './schema';
 import {
@@ -29,8 +29,6 @@ import {
 } from './sign-out';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
-
-const INSTALL = 'routly.install';
 
 export type Phase = 'starting' | 'out' | 'in';
 
@@ -194,6 +192,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       if (loginSequence !== sequence.current) return 'code' as const;
       try {
+        // An unreadable owed session needs explicit abandonment before a new credential is stored.
+        await commitStore(savedCookie);
         const { answer, read } = await receive(
           at,
           'post',

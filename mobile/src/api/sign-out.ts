@@ -3,6 +3,7 @@ import * as Store from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { clearHandoffFiles } from '../media/handoff';
 import { ApiError, call, cancelRequests } from './client';
+import { INSTALL } from './install';
 
 const PENDING = 'routly.signout';
 const DELETION = 'routly.deletion';
@@ -31,10 +32,20 @@ const read = async (key: string): Promise<Pending[]> => {
   const raw = await Store.getItemAsync(key);
   if (!raw) return [];
   try {
-    return [JSON.parse(raw) as Pending | Pending[]]
-      .flat()
-      .filter((one) => typeof one?.base === 'string' && typeof one.cookie === 'string');
+    const records = [JSON.parse(raw) as Pending | Pending[]].flat();
+    if (
+      key === PENDING &&
+      !records.every((one) => typeof one?.base === 'string' && typeof one.cookie === 'string')
+    ) {
+      throw new Error('Malformed sign-out record');
+    }
+    return records.filter((one) => typeof one?.base === 'string' && typeof one.cookie === 'string');
   } catch {
+    if (key === PENDING) {
+      throw new Error(
+        'The saved sign-out record is invalid. Abandon the pending sign-out to continue.',
+      );
+    }
     return [];
   }
 };
@@ -127,17 +138,28 @@ const revoke = async (at: string, cookie: string): Promise<boolean> => {
 
 // The stored cookie goes before the record that disowns it: a removal that fails keeps the record,
 // and with it savedCookie()'s refusal to restore that session.
-const retire = (retired: (one: Pending) => boolean): Promise<void> =>
+const retire = (retired: (one: Pending) => boolean, abandon = false): Promise<void> =>
   commitStore(async () => {
+    let owed: Pending[];
+    try {
+      owed = await readPending();
+    } catch (reason) {
+      if (!abandon) throw reason;
+      // Explicit discard is the reconciliation for a record that cannot identify a session.
+      await Promise.all([Store.deleteItemAsync(COOKIE), Store.deleteItemAsync(PENDING)]);
+      publish(false);
+      return;
+    }
+    const base = await Store.getItemAsync(INSTALL);
     const cookie = await Store.getItemAsync(COOKIE);
-    if (cookie && (await readPending()).some((one) => retired(one) && one.cookie === cookie)) {
+    if (base && cookie && owed.some((one) => retired(one) && matches(one, { base, cookie }))) {
       await Store.deleteItemAsync(COOKIE);
     }
     await dropPending(retired);
   });
 
 /** Gives up on every recorded revocation. The sessions stay signed out on this phone. */
-export const abandonSignOut = (): Promise<void> => retire(() => true);
+export const abandonSignOut = (): Promise<void> => retire(() => true, true);
 
 // Only the storage steps are queued: an install that never answers holds up no sign-in.
 const settle = async (record: Pending, revocation: Promise<boolean>): Promise<void> => {
@@ -150,14 +172,24 @@ const settle = async (record: Pending, revocation: Promise<boolean>): Promise<vo
 };
 
 export const retryRevocations = async (): Promise<void> => {
-  const owed = await commitStore(readPending).catch(() => []);
+  const owed = await commitStore(async () => {
+    try {
+      return await readPending();
+    } catch {
+      publish(true);
+      return [];
+    }
+  });
   await Promise.all(owed.map((one) => settle(one, revoke(one.base, one.cookie))));
 };
 
 /** The cookie to restore; one a sign-out has on record is removed instead. Run it in commitStore. */
 export const savedCookie = async (): Promise<string | null> => {
+  const owed = await readPending();
   const cookie = await Store.getItemAsync(COOKIE);
-  if (!cookie || !(await readPending()).some((one) => one.cookie === cookie)) return cookie;
+  if (!cookie) return null;
+  const base = await Store.getItemAsync(INSTALL);
+  if (!base || !owed.some((one) => matches(one, { base, cookie }))) return cookie;
   await Store.deleteItemAsync(COOKIE).catch(() => {});
   return null;
 };
