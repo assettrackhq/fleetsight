@@ -24,6 +24,7 @@ const {
   unitGroupMember,
   user,
   vehicle,
+  zone,
 } = await import('../db/schema.js');
 const { reports } = await import('./reports.js');
 const { parseSpec, runSpec } = await import('../domain/dashboards/index.js');
@@ -508,6 +509,205 @@ it('driver-scoped day reports keep the loader day, including interior health day
   ];
   expect((await run(healthBody(), kyiv)).rows).toEqual(days);
   expect((await run(healthBody(['driver-day-health']), kyiv)).rows).toEqual(days);
+});
+
+it('attributes only the clipped overnight interval to the driver inside the window', async () => {
+  await addVehicle('overnight-unit', 'Overnight unit');
+  await db.insert(driver).values([
+    { id: 'overnight-outgoing', name: 'Outgoing' },
+    { id: 'overnight-incoming', name: 'Incoming' },
+  ]);
+  await db.insert(driverAssignment).values([
+    {
+      id: 'overnight-outgoing-assignment',
+      vehicleId: 'overnight-unit',
+      driverId: 'overnight-outgoing',
+      source: 'app',
+      beganAt: new Date('2026-05-04T22:00:00Z'),
+      endedAt: new Date('2026-05-05T00:00:00Z'),
+    },
+    {
+      id: 'overnight-incoming-assignment',
+      vehicleId: 'overnight-unit',
+      driverId: 'overnight-incoming',
+      source: 'app',
+      beganAt: new Date('2026-05-05T00:00:00Z'),
+      endedAt: new Date('2026-05-05T02:00:00Z'),
+    },
+  ]);
+  await addInterval('overnight-unit', 'trip', '2026-05-04T23:00:00Z', '2026-05-05T01:00:00Z', 80);
+  await addInterval('overnight-unit', 'idle', '2026-05-04T23:30:00Z', '2026-05-05T00:30:00Z');
+  await db.insert(zone).values({
+    id: '00000000-0000-4000-8000-000000000780',
+    name: 'Overnight depot',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 300,
+    colour: '#336699',
+    createdAt: new Date('2026-05-01T00:00:00Z'),
+    updatedAt: new Date('2026-05-01T00:00:00Z'),
+  });
+  await db.insert(interval).values([
+    {
+      id: 'overnight-stop',
+      vehicleId: 'overnight-unit',
+      type: 'stop',
+      begin: new Date('2026-05-04T23:00:00Z'),
+      end: new Date('2026-05-05T01:00:00Z'),
+      metrics: {},
+    },
+    {
+      id: 'overnight-visit',
+      vehicleId: 'overnight-unit',
+      type: 'geofence-visit',
+      partitionKey: '00000000-0000-4000-8000-000000000780',
+      begin: new Date('2026-05-04T23:00:00Z'),
+      end: new Date('2026-05-05T01:00:00Z'),
+      metrics: {},
+    },
+  ]);
+
+  const report = async (
+    source: 'trips' | 'stops' | 'zoneVisits',
+    metrics: Record<string, unknown>[],
+    from: string,
+    driverIds?: string[],
+  ) =>
+    (
+      await run({
+        spec: {
+          source,
+          groupBy: ['driverId'],
+          metrics,
+          ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          ...(driverIds ? { driverIds } : {}),
+        },
+        from,
+        to: from,
+        unitIds: ['overnight-unit'],
+      })
+    ).rows;
+  const tripMetrics = [
+    { field: 'began', agg: 'count', as: 'trips' },
+    { field: 'distanceKm', agg: 'sum' },
+    { field: 'durationMin', agg: 'sum' },
+    { field: 'idleMin', agg: 'sum' },
+  ];
+  const previous = [
+    { driverId: 'overnight-outgoing', trips: 1, distanceKm: 40, durationMin: 60, idleMin: 30 },
+  ];
+  expect(await report('trips', tripMetrics, '2026-05-04')).toEqual(previous);
+  const current = [
+    { driverId: 'overnight-incoming', trips: 1, distanceKm: 40, durationMin: 60, idleMin: 30 },
+  ];
+  expect(await report('trips', tripMetrics, '2026-05-05')).toEqual(current);
+  expect(await report('trips', tripMetrics, '2026-05-05', ['overnight-outgoing'])).toEqual([]);
+  expect(await report('trips', tripMetrics, '2026-05-05', ['overnight-incoming'])).toEqual(current);
+
+  expect(
+    await report(
+      'stops',
+      [
+        { field: 'began', agg: 'count', as: 'stops' },
+        { field: 'durationMin', agg: 'sum' },
+      ],
+      '2026-05-05',
+    ),
+  ).toEqual([{ driverId: 'overnight-incoming', stops: 1, durationMin: 60 }]);
+  expect(
+    await report(
+      'zoneVisits',
+      [
+        { field: 'visits', agg: 'sum' },
+        { field: 'dwellMin', agg: 'sum' },
+      ],
+      '2026-05-05',
+    ),
+  ).toEqual([{ driverId: 'overnight-incoming', visits: 1, dwellMin: 60 }]);
+
+  const boundaries: readonly ['trips' | 'stops' | 'zoneVisits', string, string, string][] = [
+    ['trips', 'began', 'ended', 'durationMin'],
+    ['stops', 'began', 'ended', 'durationMin'],
+    ['zoneVisits', 'entered', 'left', 'dwellMin'],
+  ];
+  for (const [source, started, finished, duration] of boundaries) {
+    const grouped = async (field: string, from: string) =>
+      (
+        await run({
+          spec: {
+            source,
+            groupBy: [{ field, granularity: 'hour' }, 'driverId'],
+            metrics: [{ field: duration, agg: 'sum' }],
+            ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          },
+          from,
+          to: from,
+          unitIds: ['overnight-unit'],
+        })
+      ).rows;
+    await expect(grouped(started, '2026-05-05')).resolves.toEqual([
+      { [started]: '2026-05-05 00', driverId: 'overnight-incoming', [duration]: 60 },
+    ]);
+    await expect(grouped(started, '2026-05-04')).resolves.toEqual([
+      { [started]: '2026-05-04 23', driverId: 'overnight-outgoing', [duration]: 60 },
+    ]);
+    await expect(grouped(finished, '2026-05-04')).resolves.toEqual([
+      { [finished]: '2026-05-05 00', driverId: 'overnight-outgoing', [duration]: 60 },
+    ]);
+    expect(
+      (
+        await run({
+          spec: {
+            source,
+            groupBy: [
+              { field: started, granularity: 'hour' },
+              { field: finished, granularity: 'hour' },
+            ],
+            metrics: [{ field: duration, agg: 'sum' }],
+            driverIds: ['overnight-incoming'],
+            ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          },
+          from: '2026-05-05',
+          to: '2026-05-05',
+          unitIds: ['overnight-unit'],
+        })
+      ).rows,
+    ).toEqual([
+      {
+        [started]: '2026-05-05 00',
+        [finished]: '2026-05-05 01',
+        [duration]: 60,
+      },
+    ]);
+    /// Clipping is an internal grouping and attribution fact, never a rewrite of public stamps.
+    expect(
+      (
+        await run({
+          spec: {
+            source,
+            groupBy: ['driverId'],
+            metrics: [
+              { field: duration, agg: 'sum' },
+              { field: started, agg: 'min' },
+              { field: finished, agg: 'min' },
+            ],
+            ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          },
+          from: '2026-05-05',
+          to: '2026-05-05',
+          unitIds: ['overnight-unit'],
+        })
+      ).rows,
+    ).toEqual([
+      {
+        driverId: 'overnight-incoming',
+        [started]: '2026-05-04 23:00',
+        [finished]: '2026-05-05 01:00',
+        [duration]: 60,
+      },
+    ]);
+  }
 });
 
 it('reads rows kept before templates as the templates they ask, and leaves the rows as they were', async () => {

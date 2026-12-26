@@ -59,10 +59,8 @@ function grouped<T>(
   return by;
 }
 
-/// Both kinds of interval, never raw telemetry: one row per trip and one per idle, each trip
-/// carrying the idle and the events that fall inside it. An interval is read when it overlaps the
-/// window, and one that sticks out of it counts for the share of its time inside, as today's
-/// distance does on a unit. It stays one row, filed on the day its inside part begins.
+/// One row per trip and one per idle, never raw telemetry. An overlap counts its time, distance,
+/// idle and events inside the window. It stays one row, filed on its clipped start day.
 async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
   const spans = await query(
     `select vehicle_id as "unitId", type, severity, ${ms('"begin"')} as "begin", ${ms('"end"')} as "end",
@@ -120,6 +118,9 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
       severity: span.severity,
       began,
       ended,
+      /// Internal clipped bounds keep temporal attribution on the same interval as these measures.
+      begin: from,
+      end: to,
       distanceKm: counter(span.metrics, 'distance') * share,
       durationMin: inside,
       maxSpeedKmh: counter(span.metrics, 'maxSpeed'),
@@ -175,8 +176,8 @@ function cached<K, V>(make: (key: K) => V): (key: K) => V {
 }
 
 /**
- * One row per unit with a camera per day of the window, whether or not that day said anything: a camera's health
- * is read off the hours it was quiet, and a day with no telemetry is the day that matters most.
+ * One row per unit with a camera per day of the window, even a silent day: health is read off
+ * quiet hours, and an entirely quiet day is the one that matters most.
  */
 async function health(query: Query, { units, ids, start, end, zone }: Scope): Promise<Raw[]> {
   const [seen, clips, alarms] = await Promise.all([
