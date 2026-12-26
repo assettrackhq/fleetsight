@@ -95,7 +95,7 @@ export function Worklist({
         `${unit.name} ${unit.plate} ${unit.ident}`.toLowerCase().includes(needle),
       )
     : listed;
-  const sections = found?.length ? sectionsOf(found, groups, grouped, group) : null;
+  const sections = found ? sectionsOf(found, groups, grouped, group) : null;
   const render = (unit: Unit) => (
     <UnitLine
       key={unit.id}
@@ -165,11 +165,6 @@ export function Worklist({
             />
           ) : !units || !found ? (
             <Skeletons n={6} className={ROW_SKELETON} />
-          ) : found.length === 0 ? (
-            <EmptyState
-              icon={<VehicleFront />}
-              title={units.length === 0 ? empty : m.common_empty_nothing_matches()}
-            />
           ) : sections ? (
             sections.map((section) => (
               <GroupSection key={section.key} section={section}>
@@ -178,6 +173,11 @@ export function Worklist({
                 ))}
               </GroupSection>
             ))
+          ) : found.length === 0 ? (
+            <EmptyState
+              icon={<VehicleFront />}
+              title={units.length === 0 ? empty : m.common_empty_nothing_matches()}
+            />
           ) : (
             <ul>
               {found.map((unit) => (

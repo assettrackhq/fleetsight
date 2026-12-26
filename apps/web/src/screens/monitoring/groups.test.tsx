@@ -144,6 +144,37 @@ it('shows a grouped list with repeated units under each group, and a flat list w
   }
 });
 
+it('keeps a named 0-unit section for a selected empty group and for an empty fleet, but not for flat lists', () => {
+  const selected = renderList({ groups, grouped: true, group: 'g3' });
+  expect(selected).toContain('<details');
+  expect(selected).toContain('Empty');
+  expect(selected).toContain('0 units');
+  expect(selected).not.toContain('Ungrouped');
+  expect(selected).not.toContain('No units yet');
+  expect(selected).not.toContain('Nothing matches');
+  expect(selected).not.toContain('open task');
+  expect(selected).not.toContain('text-accent');
+
+  const noFleet = renderList({ units: [], groups, grouped: true });
+  expect(noFleet.match(/<details/g)).toHaveLength(3);
+  expect(noFleet.indexOf('Depot')).toBeLessThan(noFleet.indexOf('Vans'));
+  expect(noFleet.indexOf('Vans')).toBeLessThan(noFleet.indexOf('Empty'));
+  expect(noFleet.match(/0 units/g)).toHaveLength(3);
+  expect(noFleet).not.toContain('No units yet');
+  expect(noFleet).not.toContain('Nothing matches');
+  expect(noFleet).not.toContain('open task');
+
+  const flat = renderList({ groups, grouped: false, group: 'g3' });
+  expect(flat).not.toContain('<details');
+  expect(flat).toContain('Nothing matches');
+  const flatNoFleet = renderList({ units: [], groups, grouped: false });
+  expect(flatNoFleet).not.toContain('<details');
+  expect(flatNoFleet).toContain('No units yet');
+  const noGroups = renderList({ units: [], groups: [], grouped: true });
+  expect(noGroups).not.toContain('<details');
+  expect(noGroups).toContain('No units yet');
+});
+
 it('narrows a list to the chosen group, whether grouped or flat, and ignores a group that is gone', () => {
   for (const grouped of [true, false]) {
     const html = renderList({ groups, grouped, group: 'g1' });
