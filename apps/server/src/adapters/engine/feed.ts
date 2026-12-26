@@ -115,11 +115,13 @@ export const throughEngine = async (
   feeder = DB_FEEDER,
 ): Promise<Transition[]> => {
   const scopes = feeder.driverFeeds ?? [];
-  const scoped = new Map(
-    scopes.flatMap(({ slugs }) =>
-      [...slugs].map(([vehicleId, names]) => [vehicleId, names] as const),
-    ),
-  );
+  const names = new Map<string, string[]>();
+  for (const { slugs } of scopes) {
+    for (const [vehicleId, slugsOfUnit] of slugs) {
+      names.set(vehicleId, [...(names.get(vehicleId) ?? []), ...slugsOfUnit]);
+    }
+  }
+  const scoped = new Map([...names].map(([vehicleId, slugs]) => [vehicleId, new Set(slugs)]));
   /// Without this separation one false selector at a synthetic timestamp silently closes or splits
   /// an unrelated calculator. Each pass reads and commits its own states before the next begins.
   const passes = [

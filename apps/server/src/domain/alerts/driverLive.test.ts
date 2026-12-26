@@ -429,6 +429,56 @@ async function saveImmediate(body: AlertBody) {
   return saved.id;
 }
 
+// Both alerts share a driver membership, but not a calculator slug. Each needs its own input pass.
+it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind }))))(
+  '$mode $kind keeps every same-unit scoped alert out of the unannotated pass',
+  async ({ mode, kind }) => {
+    const id = `driver-pair-${mode}-${kind}`;
+    const { template } = await setup(id, kind, true);
+    const unit = { unitIds: [id], groupIds: [], driverIds: [`${id}-driver`] };
+    const bodies = [0, 1].map((n) => ({ ...template, name: `Driver pair ${n}`, units: unit }));
+    const ids: string[] = [];
+    for (const body of bodies) ids.push(await saveImmediate(body));
+    for (const second of [70, 72, 140, 200]) {
+      const position = positions(id, kind, [second])[0]!;
+      const above = second !== 200;
+      vi.setSystemTime(at(300));
+      await ingestBatch({
+        gateway: 't',
+        sentAt: at(300).toISOString(),
+        positions: [
+          {
+            ...position,
+            'position.speed': above ? 100 : 50,
+            params: {
+              ...position.params,
+              ...(kind === 'sensor' ? { 'io.temperature': above ? 9 : 5 } : {}),
+            },
+          },
+        ],
+      });
+    }
+    for (const alertId of ids) {
+      expect(await storedFirings(alertId)).toEqual(EXPECTED);
+      if (mode === 'recompute') {
+        await db.delete(alertFiring).where(eq(alertFiring.alertId, ids[0]!));
+        await recompute(id);
+        expect(await storedFirings(ids[0]!)).toEqual(EXPECTED);
+        expect(await storedFirings(ids[1]!)).toEqual(EXPECTED);
+      }
+    }
+    if (mode === 'test') {
+      for (const body of bodies) {
+        const tested = await testAlert(body, id, 1, at(300));
+        if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+        expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+          EXPECTED,
+        );
+      }
+    }
+  },
+);
+
 async function continuousScope(id: string, kind: Kind) {
   await setup(id, kind, true);
   await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
