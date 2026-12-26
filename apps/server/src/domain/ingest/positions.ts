@@ -2,7 +2,7 @@
 // carried, and where each unit now stands.
 
 import type { IngestPosition } from '@routly/contract';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { stampedInTime } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';
@@ -135,8 +135,7 @@ export async function writePositions(
     if (!seen || ms(seen.timestamp) < ms(p.timestamp)) latest.set(p.ident, p);
   }
 
-  await keepParams.flush();
-  await moveUnits(tx, heard, latest, prior);
+  await keepParams.flush((changes) => moveUnits(tx, heard, latest, prior, changes));
   const byTime = (a: IngestPosition, b: IngestPosition) =>
     ms(a.timestamp).getTime() - ms(b.timestamp).getTime();
   return {
@@ -206,6 +205,7 @@ async function moveUnits(
   heard: Map<string, Date>,
   latest: Map<string, IngestPosition>,
   prior: Map<string, Prior>,
+  changes?: SQL,
 ): Promise<void> {
   if (heard.size === 0) return;
   const rows = [...heard].map(([ident, seenAt]) => {
@@ -218,7 +218,7 @@ async function moveUnits(
       ${moves?.['position.speed'] ?? null}::double precision, ${moves?.['position.direction'] ?? null}::integer)`;
   });
   for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
-    await tx.execute(sql`
+    const update = sql`
       update ${vehicle} set
         camera_online = case
           when ${vehicle.lastSeenAt} is null or ${vehicle.lastSeenAt} <= u.seen_at then true
@@ -231,6 +231,7 @@ async function moveUnits(
         heading_deg = coalesce(u.heading_deg, ${vehicle.headingDeg})
       from (values ${sql.join(rows.slice(from, from + limits.ingest.rowsPerInsert), sql`, `)})
         as u(ident, seen_at, lat, lon, speed_kmh, heading_deg)
-      where ${vehicle.ident} = u.ident`);
+      where ${vehicle.ident} = u.ident`;
+    await tx.execute(changes ? sql`with changes as (${changes}) ${update}` : update);
   }
 }

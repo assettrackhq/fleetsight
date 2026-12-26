@@ -7762,12 +7762,6 @@
           "notNull": true,
           "default": true
         },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "value": {
           "name": "value",
           "type": "jsonb",

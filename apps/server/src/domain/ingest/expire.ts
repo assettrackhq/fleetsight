@@ -26,20 +26,20 @@ export async function dropPositionsBefore(cut: Date): Promise<number> {
         limit ${bite}
       ))`,
   );
-  // The last carried report before the cut stays, including when an unchanged report confirmed an
-  // earlier change after its original telemetry. Older confirmed changes expire when a real change
-  // supersedes them, so the stored report time does not extend retention indefinitely.
+  // Every genuine report is retained: a bounded historical read may need any of its timestamps.
+  // Unreported restorations expire behind the last change before the cut, which carries the value
+  // forward for ordinary replay but never proves that an omitted parameter was reported.
   await deleteInBites(
     (bite) => sql`
+      with old as (
+        select c.org_id, c.ident, c.key, c.at, c.reported,
+          row_number() over (partition by c.org_id, c.ident, c.key order by c.at desc) as boundary
+        from ${sensorChange} c where c.at < ${cut}
+      )
       delete from ${sensorChange}
-      where (${sensorChange.ident}, ${sensorChange.key}, ${sensorChange.at}) in (
-        select c.ident, c.key, c.at from ${sensorChange} c
-        where c.at < ${cut}
-          and greatest(c.at, c.confirmed_at) < (
-            select max(greatest(s.at, s.confirmed_at)) from ${sensorChange} s
-            where s.ident = c.ident and s.key = c.key and s.at < ${cut}
-          )
-        limit ${bite}
+      where (${sensorChange.orgId}, ${sensorChange.ident}, ${sensorChange.key}, ${sensorChange.at}) in (
+        select c.org_id, c.ident, c.key, c.at from old c
+        where c.boundary > 1 and not c.reported limit ${bite}
       )`,
   );
   return positions;

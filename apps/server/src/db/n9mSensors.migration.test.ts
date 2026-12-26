@@ -542,19 +542,19 @@ describe('sensor-change report provenance migration', () => {
         at: string;
         key: string;
         reported: boolean;
-        confirmed: string | null;
       }>(
-        `select org_id as org, to_char(at at time zone 'UTC', 'HH24:MI') as at, key, reported,
-           to_char(confirmed_at at time zone 'UTC', 'HH24:MI') as confirmed
+        `select org_id as org, to_char(at at time zone 'UTC', 'HH24:MI') as at, key, reported
          from sensor_change order by org_id, at, key`,
       );
       expect(rows.rows).toEqual([
-        { org: 'report-a', at: '08:00', key: 'din.1', reported: true, confirmed: null },
-        { org: 'report-a', at: '08:10', key: 'din.1', reported: false, confirmed: null },
-        { org: 'report-a', at: '08:20', key: 'din.1', reported: true, confirmed: '08:25' },
-        { org: 'report-a', at: '08:30', key: 'din.1', reported: true, confirmed: null },
-        { org: 'report-b', at: '08:00', key: 'din.1', reported: false, confirmed: null },
-        { org: 'report-b', at: '08:00', key: 'other.key', reported: true, confirmed: null },
+        { org: 'report-a', at: '08:00', key: 'din.1', reported: true },
+        { org: 'report-a', at: '08:10', key: 'din.1', reported: false },
+        { org: 'report-a', at: '08:15', key: 'din.1', reported: true },
+        { org: 'report-a', at: '08:20', key: 'din.1', reported: true },
+        { org: 'report-a', at: '08:25', key: 'din.1', reported: true },
+        { org: 'report-a', at: '08:30', key: 'din.1', reported: true },
+        { org: 'report-b', at: '08:00', key: 'din.1', reported: false },
+        { org: 'report-b', at: '08:00', key: 'other.key', reported: true },
       ]);
     } finally {
       await client.close();

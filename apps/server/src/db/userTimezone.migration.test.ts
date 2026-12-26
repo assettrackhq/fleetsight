@@ -54,8 +54,7 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       alter table organization owner to held_owner;
       -- 0067 replaces an index of event, which only the table's owner may.
       alter table event owner to held_owner;
-      -- 0068 adds reported to sensor_change, and 0069 adds its later-report confirmation,
-      -- also under the production owner's authority.
+      -- 0068 adds report provenance to sensor_change under the production owner's authority.
       alter table sensor_change owner to held_owner;
       set session authorization held_owner;
     `);

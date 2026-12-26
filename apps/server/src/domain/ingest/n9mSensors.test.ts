@@ -530,6 +530,20 @@ it.each([
     }).toMatchObject({ carried: { 'din.1': one.current } });
   }
   expect(await seen(alertId)).toEqual(one.firing);
+
+  await dropPositionsBefore(at(35));
+  expect({
+    stored: await db.select().from(sensorChange).where(eq(sensorChange.ident, ident)),
+    named: Object.fromEntries(await lastNamedCarried(ident, [one.parameter], at(20), true)),
+    captured: Object.fromEntries(await lastCaptured(ident, [one.parameter], at(20), true)),
+  }).toEqual({
+    stored: expect.any(Array),
+    named: { [one.parameter]: one.current },
+    captured: {},
+  });
+  expect(await stateAt(ident, at(20), [{ ref: one.sensor, changed: false }], false)).toEqual({
+    [`sensor:${one.sensor}`]: one.current ? 1 : 0,
+  });
 });
 
 it.each([
@@ -584,7 +598,7 @@ it.each([
       (await db.select().from(sensorChange).where(eq(sensorChange.ident, ident))).map((row) =>
         row.at.toISOString(),
       ),
-    ).toEqual([iso(10)]);
+    ).toEqual([iso(10), iso(15)]);
   await send({ events: [alarm(ident, 20, {}, 'omitted')] }, 20);
   expect(await stateAt(ident, at(20), [{ ref: 'Digital one', changed: false }], false)).toEqual({
     'sensor:Digital one': 1,
@@ -629,6 +643,136 @@ it.each([
   },
 );
 
+it.each([
+  { key: 'din.1', sensor: 'Digital one' },
+  { key: 'engine.ignition.status', sensor: 'Ignition' },
+])('keeps report evidence for intermediate bounds: $key', async (one) => {
+  const ident = `n9m-state-intermediate-${one.sensor}`;
+  await n9m(ident);
+  if (one.key === 'din.1')
+    await sensors.createSensor(ident, {
+      name: one.sensor,
+      type: 'customDigital',
+      formula: one.key,
+    });
+  const refs = [{ ref: one.sensor, changed: false }];
+  await send({ positions: [position(ident, 5, { [one.key]: true })] }, 5);
+  await send({ events: [alarm(ident, 8, { [one.key]: false }, 'first')] }, 8);
+  await send({ positions: [position(ident, 10, { [one.key]: true })] }, 10);
+  await send({ positions: [position(ident, 20, { [one.key]: true })] }, 20);
+  await send({ positions: [position(ident, 12)] }, 12);
+  await dropPositionsBefore(at(15));
+  expect(await stateAt(ident, at(12), refs, false)).toEqual({ [`sensor:${one.sensor}`]: 1 });
+  expect(Object.fromEntries(await lastCaptured(ident, [one.key], at(12)))).toEqual({});
+  const { lastCarried } = await import('./paramsRead.js');
+  expect(Object.fromEntries(await lastCarried(ident, [one.key], at(12), false))).toEqual({
+    [one.key]: true,
+  });
+  expect(await stateAt(ident, at(20), refs, false)).toEqual({ [`sensor:${one.sensor}`]: 1 });
+  expect(Object.fromEntries(await lastCaptured(ident, [one.key], at(20), true))).toEqual({});
+});
+
+it.each([
+  { key: 'din.1', sensor: 'Digital one' },
+  { key: 'engine.ignition.status', sensor: 'Ignition' },
+])('keeps a late unchanged report before a restoration after retention: $key', async (one) => {
+  const ident = `n9m-state-late-unchanged-${one.sensor}`;
+  await n9m(ident);
+  if (one.key === 'din.1')
+    await sensors.createSensor(ident, {
+      name: one.sensor,
+      type: 'customDigital',
+      formula: one.key,
+    });
+  await send({ positions: [position(ident, 0, { [one.key]: true })] }, 0);
+  await send({ positions: [position(ident, 30, { [one.key]: false })] }, 30);
+  await send({ positions: [position(ident, 20)] }, 20);
+  await send({ events: [alarm(ident, 5, { [one.key]: false }, 'capture')] }, 5);
+  await delayed(ident, 10, 40, { [one.key]: true });
+  await dropPositionsBefore(at(25));
+
+  const refs = [{ ref: one.sensor, changed: false }];
+  expect(await stateAt(ident, at(20), refs, false)).toEqual({ [`sensor:${one.sensor}`]: 1 });
+  expect(Object.fromEntries(await lastCaptured(ident, [one.key], at(20), true))).toEqual({});
+});
+
+it('keeps a genuine report behind the newest restoration at retention', async () => {
+  const ident = 'n9m-state-retained-report-before-restoration';
+  await n9m(ident);
+  await sensors.createSensor(ident, {
+    name: 'Digital one',
+    type: 'customDigital',
+    formula: 'din.1',
+  });
+  await send({ positions: [position(ident, 5, { 'din.1': false })] }, 5);
+  await send({ events: [alarm(ident, 15, { 'din.1': false }, 'capture')] }, 15);
+  await send({ positions: [position(ident, 30)] }, 30);
+  await delayed(ident, 20, 35, { 'din.1': true });
+  await send({ positions: [position(ident, 40)] }, 40);
+  const refs = [{ ref: 'Digital one', changed: false }];
+  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': 1 });
+
+  await dropPositionsBefore(at(35));
+  expect(
+    await db
+      .select({ at: sensorChange.at, value: sensorChange.value, reported: sensorChange.reported })
+      .from(sensorChange)
+      .where(eq(sensorChange.ident, ident))
+      .orderBy(asc(sensorChange.at)),
+  ).toEqual([
+    { at: at(5), value: false, reported: true },
+    { at: at(20), value: true, reported: true },
+    { at: at(30), value: false, reported: false },
+  ]);
+  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': 1 });
+});
+
+it('keeps a genuine report contradicted by a later-arriving change out of history', async () => {
+  const ident = 'n9m-state-same-batch-invalidation';
+  await n9m(ident);
+  await send(
+    {
+      positions: [
+        position(ident, 5, { 'din.1': true }),
+        position(ident, 10, { 'din.1': true }),
+        position(ident, 7, { 'din.1': false }),
+      ],
+    },
+    10,
+  );
+  const { lastCarried } = await import('./paramsRead.js');
+  expect(Object.fromEntries(await lastCarried(ident, ['din.1'], at(8), false))).toEqual({
+    'din.1': false,
+  });
+});
+
+it.each([
+  { key: 'din.1', sensor: 'Digital one' },
+  { key: 'engine.ignition.status', sensor: 'Ignition' },
+])(
+  'keeps a real report matching a restoration and the report before its boundary: $key',
+  async (one) => {
+    const ident = `n9m-state-boundary-restoration-${one.sensor}`;
+    await n9m(ident);
+    if (one.key === 'din.1')
+      await sensors.createSensor(ident, {
+        name: one.sensor,
+        type: 'customDigital',
+        formula: one.key,
+      });
+    const refs = [{ ref: one.sensor, changed: false }];
+    await send({ positions: [position(ident, 5, { [one.key]: true })] }, 5);
+    await send({ positions: [position(ident, 30)] }, 30);
+    await delayed(ident, 20, 35, { [one.key]: false });
+    await send({ events: [alarm(ident, 35, { [one.key]: false }, 'capture')] }, 35);
+    await send({ positions: [position(ident, 40, { [one.key]: true })] }, 40);
+    await send({ positions: [position(ident, 50)] }, 50);
+    expect(await stateAt(ident, at(50), refs, false)).toEqual({ [`sensor:${one.sensor}`]: 1 });
+    await dropPositionsBefore(at(60));
+    expect(await stateAt(ident, at(50), refs, false)).toEqual({ [`sensor:${one.sensor}`]: 1 });
+  },
+);
+
 it('keeps a change and its unchanged report made in one batch after retention', async () => {
   const ident = 'n9m-state-unchanged-in-first-batch';
   await n9m(ident);
@@ -638,13 +782,11 @@ it('keeps a change and its unchanged report made in one batch after retention', 
 
   expect(
     await db
-      .select({ key: sensorChange.key, at: sensorChange.at, confirmedAt: sensorChange.confirmedAt })
+      .select({ key: sensorChange.key, at: sensorChange.at, reported: sensorChange.reported })
       .from(sensorChange)
       .where(eq(sensorChange.ident, ident)),
   ).toEqual(
-    expect.arrayContaining(
-      Object.keys(params).map((key) => ({ key, at: at(5), confirmedAt: at(20) })),
-    ),
+    expect.arrayContaining(Object.keys(params).map((key) => ({ key, at: at(20), reported: true }))),
   );
   const { lastCarried } = await import('./paramsRead.js');
   expect(Object.fromEntries(await lastCarried(ident, Object.keys(params), at(40), false))).toEqual(
@@ -680,7 +822,7 @@ it('does not reactivate a captured value after its superseding report reaches re
       reported: row.reported,
     })),
   ).toEqual([{ at: iso(20), value: false, reported: true }]);
-  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': null });
+  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': 0 });
 });
 
 it('does not reactivate earlier din.1 or Ignition captures after unchanged reports expire', async () => {
@@ -705,10 +847,14 @@ it('does not reactivate earlier din.1 or Ignition captures after unchanged repor
     await send({ positions: [position(one.ident, 20, { [one.key]: true })] }, 20);
     expect(
       await db
-        .select({ value: sensorChange.value, confirmedAt: sensorChange.confirmedAt })
+        .select({ at: sensorChange.at, value: sensorChange.value, reported: sensorChange.reported })
         .from(sensorChange)
         .where(eq(sensorChange.ident, one.ident)),
-    ).toEqual([{ value: true, confirmedAt: at(20) }]);
+    ).toEqual([
+      { at: at(5), value: true, reported: true },
+      { at: at(10), value: true, reported: true },
+      { at: at(20), value: true, reported: true },
+    ]);
     await send({ positions: [position(one.ident, 30)] }, 30);
     await send({ events: [alarm(one.ident, 40, {}, 'omitted')] }, 40);
     const refs = [{ ref: one.sensor, changed: false }];
@@ -732,10 +878,14 @@ it('does not reactivate earlier din.1 or Ignition captures after unchanged repor
     ).toEqual([iso(30)]);
     expect(
       await db
-        .select({ value: sensorChange.value, confirmedAt: sensorChange.confirmedAt })
+        .select({ at: sensorChange.at, value: sensorChange.value, reported: sensorChange.reported })
         .from(sensorChange)
         .where(eq(sensorChange.ident, one.ident)),
-    ).toEqual([{ value: true, confirmedAt: at(20) }]);
+    ).toEqual([
+      { at: at(5), value: true, reported: true },
+      { at: at(10), value: true, reported: true },
+      { at: at(20), value: true, reported: true },
+    ]);
     const { lastCarried } = await import('./paramsRead.js');
     expect(Object.fromEntries(await lastCarried(one.ident, [one.key], at(21), true))).toEqual({
       [one.key]: undefined,

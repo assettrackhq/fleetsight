@@ -38,7 +38,7 @@ it('drops audit rows and receipts past their age and keeps the rest', async () =
   expect((await db.select().from(toolCall)).map((r) => r.id)).toEqual(['r-kept']);
 });
 
-it('drops old positions across bites, keeping the last position and sensor change before the cut', async () => {
+it('drops old positions and unreported restorations but retains each genuine report', async () => {
   const cut = new Date('2026-03-01T00:00:00Z');
   const t = (minutes: number) => new Date(cut.getTime() + minutes * 60_000);
   const count = limits.retention.batch * 2 + 7;
@@ -64,6 +64,8 @@ it('drops old positions across bites, keeping the last position and sensor chang
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])) || Number(a[1]) - Number(b[1]));
   expect(left).toEqual([
     ['door', true],
+    ['fuel', 1],
+    ['fuel', 2],
     ['fuel', 3],
     ['fuel', 4],
   ]);

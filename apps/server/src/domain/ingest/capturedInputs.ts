@@ -80,12 +80,8 @@ export async function lastCaptured(
         and not exists (
           select from sensor_change s
           where s.ident = e.ident and s.org_id = e.org_id and s.key = k.key
-            and (
-              s.reported and s.at > e.occurred_at
-                and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
-              or s.confirmed_at > e.occurred_at
-                and ${includeAt ? sql`s.confirmed_at <= ${before}` : sql`s.confirmed_at < ${before}`}
-            )
+            and s.reported and s.at > e.occurred_at
+              and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
         )
         and not exists (
           select from telemetry t
@@ -141,11 +137,11 @@ export async function lastNamedCarried(
           and (t.keys_id is null or k.key = any(p.keys)
             or k.key in (select jsonb_array_elements_text(${JSON.stringify(ALWAYS)}::jsonb)))
         union all
-        select s.confirmed_at, 0 as source, '' as id, to_jsonb(s.value) as value
+        select s.at, 0 as source, '' as id, to_jsonb(s.value) as value
         from sensor_change s
-        where s.ident = ${ident} and s.org_id = ${currentOrg()} and s.key = ${NAMED.ignition}
-          and k.key = s.key and s.confirmed_at is not null
-          and ${includeAt ? sql`s.confirmed_at <= ${before}` : sql`s.confirmed_at < ${before}`}
+        where s.ident = ${ident} and s.org_id = ${currentOrg()}
+          and k.key = s.key and s.reported
+          and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
         union all
         select e.occurred_at, 1, e.id, e.detail -> k.key
         from event e
@@ -157,10 +153,8 @@ export async function lastNamedCarried(
           and not exists (
             select from sensor_change s
             where s.ident = e.ident and s.org_id = e.org_id and s.key = k.key
-              and s.at > e.occurred_at and s.at < ${before}
-              and (
-                s.reported or s.confirmed_at > e.occurred_at and s.confirmed_at < ${before}
-              )
+              and s.reported and s.at > e.occurred_at
+                and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
           )
       ) c
       where c.value is not null

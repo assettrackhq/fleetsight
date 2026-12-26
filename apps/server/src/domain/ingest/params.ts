@@ -1,5 +1,5 @@
 // The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
-import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import type { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
@@ -88,80 +88,84 @@ export function paramWriter(tx: Tx) {
     visible.set(ident, times);
   }
 
-  /// Changes decided and not yet written. `latest` answers for them, and only a lookup of the
-  /// neighbours of a late message reads the table, so only that one flushes first.
-  let pending: (typeof sensorChange.$inferInsert)[] = [];
-  const pendingReports = new Map<string, typeof sensorChange.$inferInsert>();
-  const confirmed = new Map<string, { ident: string; key: string; at: Date; confirmedAt: Date }>();
-  const invalidated = new Map<string, { ident: string; key: string; at: Date }>();
-
-  async function flush(): Promise<void> {
-    const rows = pending;
-    pending = [];
-    pendingReports.clear();
-    const confirmations = [...confirmed.values()];
-    confirmed.clear();
-    const forgotten = [...invalidated.values()];
-    invalidated.clear();
-    const confirmAll = sql`
-      update ${sensorChange} set confirmed_at = greatest(c.confirmed_at, ${sensorChange.confirmedAt})
-      from jsonb_to_recordset(${JSON.stringify(
-        confirmations.map((row) => ({ ...row, confirmed_at: row.confirmedAt })),
-      )}::jsonb)
-        as c(ident text, key text, at timestamptz, confirmed_at timestamptz)
-      where ${sensorChange.ident} = c.ident and ${sensorChange.key} = c.key
-        and ${sensorChange.at} = c.at and ${sensorChange.reported}`;
-    const forgetAll = sql`
-      update ${sensorChange} set confirmed_at = null
-      from jsonb_to_recordset(${JSON.stringify(forgotten)}::jsonb)
-        as f(ident text, key text, at timestamptz)
-      where ${sensorChange.ident} = f.ident and ${sensorChange.key} = f.key
-        and ${sensorChange.at} < f.at and ${sensorChange.confirmedAt} >= f.at`;
+  /// Changes decided and not yet written. `latest` and `around` answer from pending history too,
+  /// so a late row needs no extra flush for restorations made earlier in the batch.
+  const pending = new Map<string, Map<string, Change[]>>();
+  const changesFor = (ident: string) => {
+    const found = pending.get(ident);
+    if (found) return found;
+    const made = new Map<string, Change[]>();
+    pending.set(ident, made);
+    return made;
+  };
+  function add(ident: string, key: string, change: Change): void {
+    const keys = changesFor(ident);
+    keys.set(
+      key,
+      [...(keys.get(key) ?? []), change].sort((a, b) => a.at - b.at),
+    );
+  }
+  async function flush(next?: (changes?: SQL) => Promise<void>): Promise<void> {
+    const rows = [...pending].flatMap(([ident, keys]) =>
+      [...keys].flatMap(([key, changes]) =>
+        changes.map((change) => ({ ...change, ident, key, at: new Date(change.at) })),
+      ),
+    );
+    pending.clear();
+    let spare = next;
     for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
-      const insert = tx
+      const changes = tx
         .insert(sensorChange)
         .values(rows.slice(from, from + limits.ingest.rowsPerInsert))
         .onConflictDoNothing()
         .getSQL();
-      // Evidence writes share an insert's statement, without scaling with the number of keys.
-      if (forgotten.length === 0 && confirmations.length === 0) await tx.execute(insert);
-      else
-        await tx.execute(sql`
-          with inserted as (${insert})
-            ${forgotten.length ? sql`, forgotten as (${forgetAll})` : sql``}
-            ${confirmations.length && from === 0 ? sql`, confirmed as (${confirmAll})` : sql``}
-          select 1`);
+      // The independent next write can carry this insert as a CTE, not another round trip.
+      if (spare) {
+        await spare(changes);
+        spare = undefined;
+      } else await tx.execute(changes);
     }
-    if (confirmations.length && rows.length === 0) await tx.execute(confirmAll);
+    await spare?.();
   }
 
   /// The stored changes either side of `at`, for each of `keys`: two queries however many keys.
   async function around(ident: string, keys: string[], at: number): Promise<Neighbours> {
-    const side = async (cmp: typeof lte, order: typeof asc) =>
-      tx
-        .selectDistinctOn([sensorChange.key], {
-          key: sensorChange.key,
-          at: sensorChange.at,
-          value: sensorChange.value,
-          reported: sensorChange.reported,
-        })
-        .from(sensorChange)
-        .where(
-          and(
-            eq(sensorChange.ident, ident),
-            inArray(sensorChange.key, keys),
-            cmp(sensorChange.at, new Date(at)),
-          ),
-        )
-        .orderBy(sensorChange.key, order(sensorChange.at));
+    const side = async (cmp: typeof lte, order: typeof asc, keys: string[]) =>
+      keys.length === 0
+        ? []
+        : tx
+            .selectDistinctOn([sensorChange.key], {
+              key: sensorChange.key,
+              at: sensorChange.at,
+              value: sensorChange.value,
+              reported: sensorChange.reported,
+            })
+            .from(sensorChange)
+            .where(
+              and(
+                eq(sensorChange.ident, ident),
+                inArray(sensorChange.key, keys),
+                cmp(sensorChange.at, new Date(at)),
+              ),
+            )
+            .orderBy(sensorChange.key, order(sensorChange.at));
     const out: Neighbours = new Map(keys.map((key) => [key, {}]));
-    for (const r of await side(lte, desc))
+    for (const key of keys) {
+      const near = out.get(key) as { before?: Change; after?: Change };
+      for (const change of changesFor(ident).get(key) ?? []) {
+        if (change.at <= at) near.before = change;
+        else if (change.at < (near.after?.at ?? Number.POSITIVE_INFINITY)) near.after = change;
+      }
+    }
+    const beforeKeys = keys.filter((key) => out.get(key)?.before === undefined);
+    const afterKeys = keys.filter((key) => out.get(key)?.after === undefined);
+    for (const r of await side(lte, desc, beforeKeys))
       (out.get(r.key) as { before?: Change }).before = {
         at: r.at.getTime(),
         value: r.value ?? null,
         reported: r.reported,
       };
-    for (const r of await side(gt, asc))
+    for (const r of await side(gt, asc, afterKeys))
       (out.get(r.key) as { after?: Change }).after = {
         at: r.at.getTime(),
         value: r.value ?? null,
@@ -219,54 +223,33 @@ export function paramWriter(tx: Tx) {
         return newest && newest.at >= at;
       })
       .map(([key]) => key);
-    if (late.length) await flush();
     const near = late.length ? await around(ident, late, at) : new Map();
     const nextAfter = new Map<number | undefined, Promise<number | undefined>>();
     for (const [key, value] of entries) {
       const newest = last.get(key);
       const { before, after } =
         !newest || newest.at < at ? { before: newest, after: undefined } : near.get(key);
-      if (before?.at === at || (before && before.value === value)) {
-        // Retain only the fact of an unchanged direct report on its existing reading. A late
-        // arrival and a restoration are not that report, even when their values coincide.
-        if (before?.reported && before.at === newest?.at && before.at < at) {
-          const id = `${ident}\u0000${key}\u0000${before.at}`;
-          const writing = pendingReports.get(id);
-          // One statement's UPDATE cannot see a change that its INSERT CTE has just written.
-          if (writing) {
-            if (!writing.confirmedAt || writing.confirmedAt < when) writing.confirmedAt = when;
-            continue;
-          }
-          const previous = confirmed.get(id);
-          if (!previous || previous.confirmedAt < when)
-            confirmed.set(id, {
-              ident,
-              key,
-              at: new Date(before.at),
-              confirmedAt: when,
-            });
-        }
+      if (before?.at === at && before.value === value) {
+        // The unique row may be an unmarked restoration. It stays so, but this actual report is
+        // what later same-batch messages follow; do not let the restoration spawn another change.
+        if (!newest || newest.at <= at) last.set(key, { at, value, reported: true });
         continue;
       }
-      const forgot = invalidated.get(`${ident}\u0000${key}`);
-      if (!forgot || forgot.at > when)
-        invalidated.set(`${ident}\u0000${key}`, { ident, key, at: when });
-      const writing = { ident, key, at: when, value, reported: true };
-      pending.push(writing);
-      pendingReports.set(`${ident}\u0000${key}\u0000${at}`, writing);
-      if (!newest || newest.at < at) last.set(key, { at, value, reported: true });
+      if (before && before.value === value) {
+        // Every genuine report is durable evidence at its own time, even when late or equal to a
+        // restoration. The restoration itself remains unreported.
+        add(ident, key, { at, value, reported: true });
+        if (!newest || newest.at < at) last.set(key, { at, value, reported: true });
+        continue;
+      }
+      add(ident, key, { at, value, reported: true });
+      if (!newest || newest.at <= at) last.set(key, { at, value, reported: true });
       const bound = after?.at;
       const found = nextAfter.get(bound) ?? messageAfter(ident, when, bound);
       nextAfter.set(bound, found);
       const next = await found;
       if (next !== undefined) {
-        pending.push({
-          ident,
-          key,
-          at: new Date(next),
-          value: before?.value ?? null,
-          reported: false,
-        });
+        add(ident, key, { at: next, value: before?.value ?? null, reported: false });
         const seen = last.get(key);
         if (!seen || seen.at < next)
           last.set(key, { at: next, value: before?.value ?? null, reported: false });

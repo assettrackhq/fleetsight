@@ -90,13 +90,10 @@ export async function paramsAlong(
 
 /**
  * What the unit's last message before `before` that carried each of `keys` said; a key none carried
- * is absent. A stored change is that message's value only if a message carried the key while it was
- * in force: one written to end a late message's value names a message that did not. The oldest such
- * message is asked for, which for an ordinary change is the first row looked at; behind a late one
- * the database looks through the messages since, and none of them is read here. An unchanged report
- * leaves a confirmation on the change, so its value stays readable after its telemetry expires. A
- * `bounded` read does not: it looks at one message a key, and a key that message did not carry is
- * undefined.
+ * is absent. A genuine report remains evidence after its telemetry expires; an unreported
+ * restoration does not, unless another message carried its value while it was in force. A `bounded`
+ * read looks at one message a key, so a key that message did not carry is undefined even when its
+ * report remains stored.
  */
 export async function lastCarried(
   ident: string,
@@ -107,14 +104,13 @@ export async function lastCarried(
 ): Promise<Map<string, Value | undefined>> {
   if (keys.length === 0) return new Map();
   const end = sql`${before.toISOString()}::timestamptz`;
-  const confirmed = includeAt ? sql`c."confirmedAt" <= ${end}` : sql`c."confirmedAt" < ${end}`;
   const rows = await rowsOf<{ key: string; value: Value; carried: boolean }>(sql`
     select k.key, l.value, l.carried
     from jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as k(key)
     cross join lateral (
-      select c.value, (m.carried is not null${bounded ? sql`` : sql` or ${confirmed}`}) as carried
+      select c.value, (m.carried is not null${bounded ? sql`` : sql` or c.reported`}) as carried
       from (
-        select s.at, s.value, s.confirmed_at as "confirmedAt",
+        select s.at, s.value, s.reported,
           lag(s.at) over (order by s.at desc) as until
         from ${sensorChange} s
         where s.ident = ${ident} and s.key = k.key
@@ -135,8 +131,8 @@ export async function lastCarried(
         order by t.at limit 1
       ) m on true
       where c.value is not null
-        ${bounded ? sql`` : sql`and (m.carried or ${confirmed})`}
-      order by ${bounded ? sql`c.at` : sql`greatest(c.at, c."confirmedAt")`} desc limit 1
+        ${bounded ? sql`` : sql`and (m.carried or c.reported)`}
+      order by c.at desc limit 1
     ) l`);
   return new Map(rows.map((r) => [r.key, r.carried ? r.value : undefined]));
 }
