@@ -207,6 +207,7 @@ describe('passage Find controls', () => {
       units: { ...reading(), data: { vehicles: [fixtureUnit(1)] } },
       read: reading(),
       selected: only ? [only] : [],
+      toggle: vi.fn(),
       question: null,
       current: null,
       onScroll: vi.fn(),
@@ -227,6 +228,18 @@ describe('passage Find controls', () => {
     );
     expect(JSON.stringify(tree.toJSON())).toContain('This route searches only this unit');
     expect(JSON.stringify(tree.toJSON())).not.toContain('If none are selected');
+    await act(async () => tree.unmount());
+  });
+
+  it('keeps unit selection available on an unrestricted Find', async () => {
+    const unit = fixtureUnit(1);
+    const tree = await renderFind(undefined);
+    const select = probe.buttons.find(({ label }) => label === `Select ${unit.name}`);
+    expect(select?.disabled).toBe(false);
+    expect(JSON.stringify(tree.toJSON())).toContain('If none are selected');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('This route searches only this unit');
+    select?.onPress?.();
+    expect(probe.find?.toggle).toHaveBeenCalledWith(unit.id);
     await act(async () => tree.unmount());
   });
 
