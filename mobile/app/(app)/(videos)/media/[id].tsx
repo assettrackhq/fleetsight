@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
-import type { MediaItem, MediaRow } from '@/api/schema';
+import type { MediaItem } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { mediaTitle } from '@/domain/meta';
@@ -13,6 +13,8 @@ import { dateTime } from '@/lib/format';
 import { Clip, useShareLink } from '@/media';
 import { MediaComments } from '@/media/comments';
 import { FileDetails, fileLabel } from '@/media/files';
+import { MediaHold } from '@/media/holdControl';
+import { mediaFiles } from '@/media/retention';
 import { ShareOptions } from '@/media/shareOptions';
 import { useBack } from '@/navigation/back';
 import { RecordMissing } from '@/navigation/RecordMissing';
@@ -32,12 +34,19 @@ import {
   Segments,
 } from '@/ui';
 
-const filesOf = (item: MediaItem): MediaRow[] => (item.parts?.length ? item.parts : [item]);
-const waiting = (item: MediaItem) => filesOf(item).some((file) => file.status === 'pending');
+const waiting = (item: MediaItem) => mediaFiles(item).some((file) => file.status === 'pending');
 
 /** The library item once it has loaded, so the name field starts from the title it holds. */
-function Item({ id, item }: { id: string; item: MediaItem }) {
-  const files = filesOf(item);
+function Item({
+  id,
+  item,
+  onItem,
+}: {
+  id: string;
+  item: MediaItem;
+  onItem: (item: MediaItem) => void;
+}) {
+  const files = mediaFiles(item);
   const shareable = files.filter((file) => file.status !== 'gone');
   const [name, setName] = useState(item.title ?? '');
   const [saved, setSaved] = useState(item.title ?? '');
@@ -145,6 +154,9 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
           />
         ) : null}
       </Group>
+      {access.can('media.hold') ? (
+        <MediaHold id={id} item={item} zone={zone} onItem={onItem} />
+      ) : null}
       <Refusal inset>{rename.error ?? drop.error ?? link.error ?? access.error}</Refusal>
       {files.map((file) => (
         <FileDetails
@@ -161,12 +173,25 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
 
 export default function MediaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [result, setResult] = useState<{ base: MediaItem; item: MediaItem } | null>(null);
   // A story still receiving a file is watched until it lands; a ready one is read once.
   const item = useLoad('/v1/media/{id}', {
     params: { id },
     every: (held) => (held && waiting(held) ? LIMITS.pollMs : undefined),
   });
-  if (item.data) return <Item id={id} item={item.data} />;
+  // A later ordinary read supersedes the post-write result. Until then that exact returned object
+  // stays on screen, including when a release leaves no held files behind.
+  if (item.data) {
+    const base = item.data;
+    return (
+      <Item
+        key={id}
+        id={id}
+        item={result?.base === base ? result.item : base}
+        onItem={(returned) => setResult({ base, item: returned })}
+      />
+    );
+  }
   if (!item.error) return <Busy label="Finding the video…" />;
   return (
     <RecordMissing fallback={to('videos')}>{readFailure(item.error, item.cause)}</RecordMissing>

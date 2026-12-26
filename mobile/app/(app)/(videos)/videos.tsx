@@ -13,6 +13,7 @@ import { useDebounced } from '@/lib/debounced';
 import { feel } from '@/lib/feel';
 import { bytes, dateTime, duration, time } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
+import { type MediaVisibility, storyHeld, visibleMedia } from '@/media/retention';
 import { to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
@@ -45,6 +46,8 @@ function Saved({ header }: { header: React.ReactElement }) {
   const [q, setQ] = useState('');
   const settled = useDebounced(q, LIMITS.searchPauseMs).trim();
   const paging = usePaging(settled);
+  const [visibility, setVisibility] = useState<MediaVisibility>('all');
+  const totals = usePoll('/v1/media/held');
   const load = usePoll('/v1/media', {
     query: {
       page: String(paging.page),
@@ -52,34 +55,64 @@ function Saved({ header }: { header: React.ReactElement }) {
       ...(settled ? { q: settled } : {}),
     },
   });
-  const { rows, pulling, pull, next } = usePaged(
+  const { rows, more, pulling, pull, next } = usePaged(
     paging,
     load,
     (answer) => answer.media,
     (item) => item.id,
   );
+  const visible = visibleMedia(rows, visibility);
   return (
     <FlatList
-      data={rows}
+      data={visible}
       keyExtractor={(item) => item.id}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} />}
       ListHeaderComponent={
         <View style={{ gap: SPACE.md }}>
           {header}
-          <View style={{ paddingHorizontal: GUTTER, paddingBottom: SPACE.sm }}>
+          <View style={{ paddingHorizontal: GUTTER, paddingBottom: SPACE.sm, gap: SPACE.md }}>
             <Search value={q} onChangeText={setQ} placeholder="Name of a story" />
+            <Segments
+              choices={[
+                { value: 'all', label: 'All' },
+                { value: 'held', label: 'Held' },
+              ]}
+              chosen={visibility}
+              onChoose={setVisibility}
+              label="Retention filter"
+            />
+            {totals.data ? (
+              <ListRow
+                title="Held files on this install"
+                value={`${totals.data.held} · ${bytes(totals.data.sizeBytes)}`}
+                chevron={false}
+              />
+            ) : null}
+            {visibility === 'held' ? (
+              <ListRow
+                title="Showing held stories on loaded pages"
+                subtitle="Load more to include earlier stories; the totals above cover the whole install."
+                chevron={false}
+              />
+            ) : null}
           </View>
           <Refusal>{load.error}</Refusal>
+          <Refusal>{totals.error}</Refusal>
         </View>
       }
       ItemSeparatorComponent={RowDivider}
       ListEmptyComponent={
         load.error ? undefined : load.loading ? (
           <Busy />
+        ) : visibility === 'held' ? (
+          <Empty icon="lock">No held stories on the loaded pages.</Empty>
         ) : (
           <Empty icon="film">Nothing saved yet. Record from Live or pull from an SD card.</Empty>
         )
+      }
+      ListFooterComponent={
+        more ? <Button label="Load more" kind="plain" onPress={next} /> : undefined
       }
       onEndReachedThreshold={0.5}
       onEndReached={next}
@@ -92,7 +125,12 @@ function Saved({ header }: { header: React.ReactElement }) {
               subtitle={`${dateTime(item.startedAt, zone)} · ${duration(item.durationMs)} · ${bytes(item.sizeBytes)}`}
               icon={source.icon}
               iconTone={source.tone}
-              trailing={item.shared ? <Pill label="Shared" tone="info" icon="link" /> : null}
+              trailing={
+                <View style={{ flexDirection: 'row', gap: SPACE.xs }}>
+                  {storyHeld(item) ? <Pill label="Held" tone="warning" icon="lock.fill" /> : null}
+                  {item.shared ? <Pill label="Shared" tone="info" icon="link" /> : null}
+                </View>
+              }
               onPress={go({ pathname: '/media/[id]', params: { id: item.id } })}
             />
           </View>
