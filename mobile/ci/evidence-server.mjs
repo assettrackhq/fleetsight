@@ -135,32 +135,36 @@ const finish = async (response) => {
   // Do not acknowledge the final request until all earlier responses have finished their writes.
   server.close();
   server.closeIdleConnections();
-  await Promise.all([...active]);
-  const missing = expected.filter(
-    (read) => !served.some((row) => matches(read, row) && row.status === read.status),
-  );
-  const extra = served.filter((row) => !allowed(row));
-  const manifest = {
-    evidenceKind: 'hosted-expo-development-navigation-fixture',
-    evidenceVersion: 1,
-    expectedSha256: createHash('sha256').update(readFileSync(EXPECTED)).digest('hex'),
-    requests: served,
-    missing,
-    failures: extra,
-  };
-  writeFileSync(resolve(dirname(OUTPUT), 'requests.json'), JSON.stringify(manifest, null, 2));
-  if (failed || missing.length || extra.length) {
-    throw new Error(
-      `Evidence is incomplete: ${missing.length} missing reads, ${extra.length} unexpected statuses, invalid journal: ${failed}.`,
+  try {
+    await Promise.all([...active]);
+    const missing = expected.filter(
+      (read) => !served.some((row) => matches(read, row) && row.status === read.status),
     );
+    const extra = served.filter((row) => !allowed(row));
+    const manifest = {
+      evidenceKind: 'hosted-expo-development-navigation-fixture',
+      evidenceVersion: 1,
+      expectedSha256: createHash('sha256').update(readFileSync(EXPECTED)).digest('hex'),
+      requests: served,
+      missing,
+      failures: extra,
+    };
+    writeFileSync(resolve(dirname(OUTPUT), 'requests.json'), JSON.stringify(manifest, null, 2));
+    if (failed || missing.length || extra.length) {
+      throw new Error(
+        `Evidence is incomplete: ${missing.length} missing reads, ${extra.length} unexpected statuses, invalid journal: ${failed}.`,
+      );
+    }
+    if (response) {
+      response.writeHead(204, { Connection: 'close' }).end();
+      await completedResponse;
+      if (failed) throw new Error('The final evidence response was interrupted.');
+    }
+  } finally {
+    // Drain can leave a formerly active connection idle. Every outcome closes it, including errors.
+    server.close();
+    server.closeIdleConnections();
   }
-  if (response) {
-    response.writeHead(204, { Connection: 'close' }).end();
-    await completedResponse;
-    if (failed) throw new Error('The final evidence response was interrupted.');
-  }
-  server.close();
-  server.closeIdleConnections();
 };
 for (const signal of ['SIGTERM', 'SIGINT'])
   process.on(signal, () => {

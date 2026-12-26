@@ -23,10 +23,10 @@ const expected = [
   { method: 'POST', path: '/v1/auth/sign-in', query: [], status: 200 },
   { method: 'GET', path: '/v1/events', query: [['page', '1']], status: 200 },
 ];
-async function collector(send, expectSuccess, observe) {
+async function collector(send, expectSuccess, observe, reads = expected) {
   const dir = mkdtempSync(join(tmpdir(), 'routly-evidence-test-'));
   const wanted = join(dir, 'expected.json');
-  writeFileSync(wanted, JSON.stringify(expected));
+  writeFileSync(wanted, JSON.stringify(reads));
   const child = spawn(process.execPath, [script], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
@@ -88,9 +88,13 @@ async function collector(send, expectSuccess, observe) {
     }
     if (observe) await observe({ port, post, receiving });
     else await post(port, '/finish');
-    const { status, output } = await new Promise((done) => {
+    const { status, output } = await new Promise((done, fail) => {
+      const timer = setTimeout(() => fail(new Error('Collector did not exit after finalization.')), 2000);
       const output = errors;
-      child.once('exit', (code, signal) => done({ status: code ?? (signal ? 1 : 0), output }));
+      child.once('exit', (code, signal) => {
+        clearTimeout(timer);
+        done({ status: code ?? (signal ? 1 : 0), output });
+      });
     });
     assert.equal(status, expectSuccess ? 0 : 1, JSON.stringify({ expectSuccess, status, output }));
     const journal = JSON.parse(readFileSync(join(dir, 'requests.json'), 'utf8'));
@@ -197,6 +201,39 @@ test('finalization drains response writes and idle connections without cancellin
     });
   });
   assert.equal(journal.requests.length, 22);
+});
+
+test('a failed finalization closes keep-alive connections that become idle during drain', async () => {
+  const journal = await collector(expected.slice(1), false, async ({ port, post, receiving }) => {
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const body = JSON.stringify(expected[0]);
+    const sent = httpRequest(`http://localhost:${port}/request`, {
+      agent,
+      method: 'POST',
+      headers: { 'Content-Length': Buffer.byteLength(body) },
+    });
+    const answered = Promise.race([
+      new Promise((done, fail) => {
+        sent.once('response', (response) => {
+          response.resume();
+          response.once('end', () => done(response.statusCode));
+        });
+        sent.once('error', fail);
+      }),
+      new Promise((_, fail) => {
+        setTimeout(() => fail(new Error('Keep-alive request did not complete.')), 2000);
+      }),
+    ]);
+    const started = receiving();
+    sent.write(body.slice(0, 20));
+    await started;
+    const finishing = post(port, '/finish');
+    sent.end(body.slice(20));
+    assert.equal(await answered, 204);
+    assert.equal((await finishing).status, 500);
+  }, [...expected, { ...expected[1], path: '/v1/hosts' }]);
+  assert.equal(journal.requests.length, 2);
+  assert.equal(journal.missing.length, 1);
 });
 
 const reset = async (port, path, body, signal) => {
