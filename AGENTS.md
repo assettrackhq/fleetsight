@@ -171,7 +171,8 @@ set `core.hooksPath`, and the `commits` job in CI runs it on every commit a push
 a merge group adds.
 
 - **Subject:** one sentence in the present tense saying what the change does, at most 72
-  characters, no trailing period, no prefix (`feat:`, `server:`), no ticket number (checked).
+  characters, no trailing period, no prefix (`feat:`, `server:`), no ticket number, `(#605)`
+  included, and no order in place of a statement (checked).
   "The gateway moves into this repository", not "Move gateway" or "feat(gateway): move".
 - **A blank line after the subject**, always (checked).
 - **Body:** prose in the present tense. Why the change is needed, what it does that the diff does
@@ -205,7 +206,10 @@ a merge group adds.
   local session. The branch rule asks for no approval: every agent
   shares one account, which cannot approve its own pull request. How agents take an issue to a merge is in `docs/agents/factory.md`.
 - **Size:** past 1500 changed lines, files marked `linguist-generated` in `.gitattributes` aside,
-  the `pull request` workflow warns. A change that splits into steps lands as steps.
+  the `size` check of the `pull request` workflow fails, and it is required (checked). A change
+  that splits into steps lands as steps; one that cannot (a move, a rename across the tree) says
+  why in a `Large: <reason>` line of its description, which lets it through and stays in the
+  squash commit.
 
 ## Text in the console
 

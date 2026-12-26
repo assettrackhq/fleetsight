@@ -1,11 +1,14 @@
 # What a pull request says about itself, read again whenever its title or description is edited:
 # ci runs on pushes only, so an edit made after the last push would otherwise go unread until the
-# merge queue refuses it. Neither job is a required check; the queue's run of ci is the gate.
+# merge queue refuses it. `size` is a required check and `title` a hint; the queue's run of ci
+# holds the title again. A required check has to answer in the merge queue too, and a skipped
+# job counts as passed there: the pull request was measured before it got in.
 name: pull request
 
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  merge_group:
 
 permissions:
   contents: read
@@ -16,6 +19,7 @@ permissions:
 jobs:
   # The commit the squash merge will write from the title and the description.
   title:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -35,10 +39,12 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: node scripts/commit-msg.mjs --squash "$BASE..$HEAD"
 
-  # A warning, never a failure: past this many changed lines a reviewer stops reading. Files
+  # Past this many changed lines a reviewer stops reading, so the pull request is refused. Files
   # .gitattributes marks linguist-generated are not counted, since nobody reads them line by line.
+  # A change that does not split (a move, a rename across the tree) says why in a `Large:` line
+  # of its description; it runs on `edited` so that adding the line clears the check.
   size:
-    if: github.event.action != 'edited'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -51,6 +57,7 @@ jobs:
       - env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BODY: ${{ github.event.pull_request.body }}
         run: |
           lines=$(git diff --numstat "$BASE...$HEAD" | while IFS="$(printf '\t')" read -r added removed file; do
             git check-attr linguist-generated -- "$file" | grep -q ': set$' && continue
@@ -58,6 +65,10 @@ jobs:
             echo $((added + removed))
           done | awk '{ n += $1 } END { print n + 0 }')
           echo "$lines changed lines, not counting generated files" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$lines" -gt "$LIMIT" ]; then
-            echo "::warning title=Large pull request::$lines changed lines (generated files aside), over $LIMIT. A reviewer reads a smaller one; split it if it splits."
+          [ "$lines" -le "$LIMIT" ] && exit 0
+          if printf '%s\n' "$BODY" | tr -d '\r' | grep -Eq '^Large:[[:space:]]*[^[:space:]]'; then
+            echo "::warning title=Large pull request::$lines changed lines (generated files aside), over $LIMIT; the description's Large: line says why."
+            exit 0
           fi
+          echo "::error title=Pull request too large::$lines changed lines (generated files aside), over $LIMIT. Split it into steps that land one after another, or say in a 'Large: <why it does not split>' line of the description why it cannot."
+          exit 1

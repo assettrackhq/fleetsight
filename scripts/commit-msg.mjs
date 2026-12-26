@@ -7,7 +7,14 @@ import { readFileSync } from 'node:fs';
 
 const SUBJECT_MAX = 72;
 const PREFIX = /^[\w-]+(\([^)]*\))?!?:\s/;
-const TICKET = /(^|\s)#\d+\b|\b[A-Z][A-Z0-9]+-\d+\b/;
+const TICKET = /(^|[\s([])#\d+\b|\b[A-Z][A-Z0-9]+-\d+\b/;
+// GitHub ends a squash commit's subject with ` (#N)`; that one is not the author's ticket number.
+const SQUASH_NUMBER = / \(#\d+\)$/;
+// An order instead of a statement ("Add zones", not "Zones gain …"). Only verbs this repository
+// never opens a statement with as a noun: Find, Track, Report and Search name screens, and
+// dependabot writes Bump.
+const IMPERATIVE =
+  /^(Add|Allow|Avoid|Create|Delete|Disable|Enable|Ensure|Fix|Handle|Implement|Improve|Introduce|Keep|Let|Make|Move|Prevent|Refactor|Remove|Rename|Replace|Show|Update)\s/;
 const DRAFT = /^(fixup!|squash!|amend!|WIP\b)/i;
 const CODE = /\.(ts|tsx|js|mjs|cjs|go|sql)$/;
 const TOOL_TRAILER =
@@ -59,8 +66,13 @@ function checkSubject(subject, { draftsAllowed }) {
   if (subject.endsWith('.')) problems.push('the subject ends without a period');
   if (PREFIX.test(subject))
     problems.push('the subject has no prefix: say what the change does in a sentence');
-  if (TICKET.test(subject))
+  const own = subject.replace(SQUASH_NUMBER, '');
+  if (TICKET.test(own))
     problems.push('the subject has no ticket number: a link goes in a `Link:` trailer');
+  if (IMPERATIVE.test(own))
+    problems.push(
+      'the subject states what the change does, in the present tense: "The gateway moves into this repository", not "Move gateway"',
+    );
   return problems;
 }
 
