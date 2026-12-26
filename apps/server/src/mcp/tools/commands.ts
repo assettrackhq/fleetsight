@@ -18,6 +18,7 @@ export const COMMAND_READS: Record<string, ToolShape> = {
         return noUnit(id);
       }
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
+      // API keys never hold drivers.read, so the shared projection hides note text for every key.
       const { commands, total } = await listCommands(id, { offset, limit });
       return ok(
         `${unit.name || id}: ${total} command${total === 1 ? '' : 's'}.`,

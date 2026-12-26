@@ -30,6 +30,7 @@ const {
   interval,
   timeAlert,
   timeOccurrence,
+  unitCommand,
   user,
   vehicle,
   zone,
@@ -319,6 +320,15 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     }
   }
   if (!begin) throw new Error('the demo drove no trip on the pinned day');
+  // The read sweep follows the unit with that day's first trip, which is not always the lowest id.
+  await db.insert(unitCommand).values({
+    id: 'command-note-golden',
+    vehicleId: ids.vehicles ?? goldenUnit.id,
+    name: 'device.message',
+    properties: { text: 'Morning dispatch note', driverId: 'driver-golden' },
+    createdAt: NOW,
+    expiresAt: new Date('2026-06-16T15:30:00.000Z'),
+  });
   const found: Record<string, string> = {
     '/v1/vehicles/{id}/trips/thread': `begin=${begin}`,
     '/v1/sensor-templates/{id}/apply': `groupId=${firstId(bodyOf(answers['/v1/unit-groups']))}`,

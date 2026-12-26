@@ -432,7 +432,7 @@ it('replays a queued message and resolves its old audit from durable command evi
   ).toMatchObject({ status: 403 });
 });
 
-it('hides only the recipient id from viewer command history and the direct audit', async () => {
+it('presents driver-message notes only to roles holding drivers.read', async () => {
   await db.insert(driver).values({ id: 'boundary-driver', name: 'Boundary Driver' });
   await db.insert(vehicle).values({
     id: 'vehicle-boundary',
@@ -477,24 +477,28 @@ it('hides only the recipient id from viewer command history and the direct audit
   expect(unrelated.status).toBe(201);
   const unrelatedMade = (await unrelated.json()) as { id: string };
 
-  const history = await app.request('/v1/vehicles/vehicle-boundary/commands', {
-    headers: { cookie: asViewer },
-  });
+  const readHistory = (cookie: string) =>
+    app.request('/v1/vehicles/vehicle-boundary/commands', { headers: { cookie } });
+  const history = await readHistory(asViewer);
   expect(history.status).toBe(200);
   const body = (await history.json()) as {
     commands: Array<{ id: string; name: string; properties: Record<string, unknown> }>;
   };
   const visible = body.commands.find((one) => one.id === delivery?.commandId);
-  expect(visible).toMatchObject({
-    name: 'device.message',
-    properties: { text: 'Boundary dispatch text' },
-  });
-  expect(Object.keys(visible?.properties ?? {})).toEqual(['text']);
-  expect(body.commands.find((one) => one.id === directMade.id)?.properties).toEqual({
-    text: 'Direct dispatch text',
-  });
+  expect(visible).toMatchObject({ name: 'device.message', properties: {} });
+  expect(body.commands.find((one) => one.id === directMade.id)?.properties).toEqual({});
   expect(body.commands.find((one) => one.id === unrelatedMade.id)?.properties).toEqual({
     keys: ['apn'],
+  });
+
+  const reporting = await readHistory(asOperator);
+  expect(reporting.status).toBe(200);
+  const reporterBody = (await reporting.json()) as typeof body;
+  expect(reporterBody.commands.find((one) => one.id === delivery?.commandId)?.properties).toEqual({
+    text: 'Boundary dispatch text',
+  });
+  expect(reporterBody.commands.find((one) => one.id === directMade.id)?.properties).toEqual({
+    text: 'Direct dispatch text',
   });
 
   const auditPage = await app.request('/v1/audit?action=unit.command&target=vehicle-boundary', {

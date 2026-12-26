@@ -1,4 +1,4 @@
-import type { CommandName, UnitCommand } from '@routly/contract';
+import type { CommandName, Role, UnitCommand } from '@routly/contract';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { unitCommand } from '../../db/schema.js';
@@ -10,6 +10,7 @@ export async function cancelCommand(
   vehicleId: string,
   id: string,
   allowed: (name: CommandName) => boolean,
+  role?: Role,
 ): Promise<UnitCommand | 'missing' | 'not_queued' | { refused: CommandName }> {
   const mine = and(eq(unitCommand.id, id), eq(unitCommand.vehicleId, vehicleId));
   const found = (await db.select({ name: unitCommand.name }).from(unitCommand).where(mine))[0];
@@ -20,5 +21,5 @@ export async function cancelCommand(
     .set({ state: 'cancelled' })
     .where(and(mine, eq(unitCommand.state, 'queued')))
     .returning();
-  return row ? commandAnswer(row) : 'not_queued';
+  return row ? commandAnswer(row, role) : 'not_queued';
 }
