@@ -31,6 +31,8 @@ export type FieldDef = {
   additive?: false;
   /// One occurrence over a range, attributed whole to the assignment at its start when split.
   whole?: true;
+  /// Raw instants to attribute this measure by; records carry a value and an optional distinct key.
+  instants?: string;
   /// Whose data it is when it is not the fleet's own. Carried by the answer, not the field catalogue.
   credit?: DataCredit;
 };
@@ -77,6 +79,7 @@ const fieldSchema = z.strictObject({
   align: z.literal('right').optional(),
   additive: z.literal(false).optional(),
   whole: z.literal(true).optional(),
+  instants: z.string().min(1).optional(),
   credit: dataCredit.optional(),
 });
 

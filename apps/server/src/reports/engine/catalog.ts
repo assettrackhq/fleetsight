@@ -33,7 +33,10 @@ export function shapesOf(
     Object.entries(sources).map(([source, def]) => [
       source,
       Object.entries(def.fields).map(
-        ([key, { unit: _unit, credit: _credit, whole: _whole, ...field }]) => ({
+        ([
+          key,
+          { unit: _unit, credit: _credit, whole: _whole, instants: _instants, ...field },
+        ]) => ({
           key,
           ...field,
         }),

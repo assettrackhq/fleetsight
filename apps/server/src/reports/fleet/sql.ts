@@ -188,16 +188,13 @@ async function health(query: Query, { units, ids, start, end, zone }: Scope): Pr
       [...ids, start, end],
     ),
     query(
-      `select vehicle_id as "unitId", ${QUARTER('started_at')} as q,
-          count(*)::int as clips, coalesce(sum(size_bytes), 0)::float8 as bytes
-        from media where vehicle_id in (${marks(ids)}) and ${within('started_at', ids)}
-        group by vehicle_id, q`,
+      `select vehicle_id as "unitId", ${ms('started_at')} as at, coalesce(size_bytes, 0)::float8 as "dataBytes"
+        from media where vehicle_id in (${marks(ids)}) and ${within('started_at', ids)}`,
       [...ids, start, end],
     ),
     query(
-      `select vehicle_id as "unitId", ${QUARTER('occurred_at')} as q, count(*)::int as events
-        from event where vehicle_id in (${marks(ids)}) and ${within('occurred_at', ids)}
-        group by vehicle_id, q`,
+      `select vehicle_id as "unitId", ${ms('occurred_at')} as at
+        from event where vehicle_id in (${marks(ids)}) and ${within('occurred_at', ids)}`,
       [...ids, start, end],
     ),
   ]);
@@ -216,17 +213,23 @@ async function health(query: Query, { units, ids, start, end, zone }: Scope): Pr
     set.add(Math.floor((q * QUARTER_MS - spanOf(day).start) / HOUR_MS));
     hours.set(key, set);
   }
-  const summed = (rows: Raw[], column: string) => {
-    const by = new Map<string, number>();
-    for (const row of rows) {
-      const key = `${row.unitId}|${dayOfQuarter(Number(row.q))}`;
-      by.set(key, (by.get(key) ?? 0) + Number(row[column]));
-    }
-    return by;
-  };
-  const clipCount = summed(clips, 'clips');
-  const bytes = summed(clips, 'bytes');
-  const eventCount = summed(alarms, 'events');
+  const keyOf = (row: Raw) => `${row.unitId}|${dayOfQuarter(Number(row.q))}`;
+  const instantOf = (row: Raw) => `${row.unitId}|${dayIn(Number(row.at), zone)}`;
+  const eventEvidence = grouped(alarms, instantOf, (one) => ({ at: Number(one.at), value: 1 }));
+  const clipEvidence = grouped(clips, instantOf, (one) => ({ at: Number(one.at), value: 1 }));
+  const byteEvidence = grouped(clips, instantOf, (one) => ({
+    at: Number(one.at),
+    value: Number(one.dataBytes),
+  }));
+  const onlineEvidence = grouped(seen, keyOf, (one) => {
+    const q = Number(one.q);
+    const day = dayOfQuarter(q);
+    return {
+      at: q * QUARTER_MS,
+      value: 1,
+      key: Math.floor((q * QUARTER_MS - spanOf(day).start) / HOUR_MS),
+    };
+  });
 
   const rows: Raw[] = [];
   for (let day = dayIn(start, zone); spanOf(day).start < end; day = shiftDay(day, 1)) {
@@ -240,9 +243,13 @@ async function health(query: Query, { units, ids, start, end, zone }: Scope): Pr
         end: span.end,
         onlineHours: hours.get(key)?.size ?? 0,
         windowHours: (span.end - span.start) / HOUR_MS,
-        clips: clipCount.get(key) ?? 0,
-        events: eventCount.get(key) ?? 0,
-        dataBytes: bytes.get(key) ?? 0,
+        clips: clipEvidence.get(key)?.length ?? 0,
+        events: eventEvidence.get(key)?.length ?? 0,
+        dataBytes: (byteEvidence.get(key) ?? []).reduce((total, one) => total + one.value, 0),
+        eventEvidence: eventEvidence.get(key) ?? [],
+        clipEvidence: clipEvidence.get(key) ?? [],
+        byteEvidence: byteEvidence.get(key) ?? [],
+        onlineEvidence: onlineEvidence.get(key) ?? [],
       });
     }
   }

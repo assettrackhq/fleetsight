@@ -59,6 +59,63 @@ describe('interval loaders', () => {
     expect(rows[0]).toMatchObject({ events: 1, eventTimes: [occurred] });
   });
 
+  describe('health loader', () => {
+    it('keeps event, media and online-hour evidence for driver attribution', async () => {
+      const zone = 'UTC';
+      const { start, end } = daySpan('2026-03-02', zone);
+      const query: Query = async (sql) => {
+        if (sql.includes('from telemetry')) {
+          return [
+            { unitId: 'a', q: (start + HOUR) / 900_000 },
+            { unitId: 'a', q: (start + HOUR * 1.25) / 900_000 },
+          ];
+        }
+        if (sql.includes('from media')) {
+          return [
+            {
+              unitId: 'a',
+              q: Math.floor((start + HOUR) / 900_000),
+              at: start + HOUR,
+              clips: 1,
+              bytes: 250,
+              dataBytes: 250,
+            },
+          ];
+        }
+        if (sql.includes('from event')) {
+          return [
+            {
+              unitId: 'a',
+              q: Math.floor((start + HOUR * 2) / 900_000),
+              at: start + HOUR * 2,
+              events: 1,
+            },
+          ];
+        }
+        return [];
+      };
+      const rows = await fleetLoaders(query, async () => [], 9).health!(
+        { units: [{ id: 'a', name: 'A', attrs: {} }], ids: ['a'], start, end, zone },
+        undefined,
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        unitId: 'a',
+        onlineHours: 1,
+        clips: 1,
+        events: 1,
+        dataBytes: 250,
+        eventEvidence: [{ at: start + HOUR * 2, value: 1 }],
+        clipEvidence: [{ at: start + HOUR, value: 1 }],
+        byteEvidence: [{ at: start + HOUR, value: 250 }],
+        onlineEvidence: [
+          { at: start + HOUR, value: 1, key: 1 },
+          { at: start + HOUR * 1.25, value: 1, key: 1 },
+        ],
+      });
+    });
+  });
+
   it('counts a stop that sticks out of the window for its time inside', async () => {
     const stops: Raw[] = [
       { unitId: 'a', kind: 'parking', began: start - 3 * HOUR, ended: start + HOUR, lat: null },

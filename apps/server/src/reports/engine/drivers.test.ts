@@ -126,6 +126,86 @@ it('assigns each trip event to the driver on duty when it happened', () => {
   ]);
 });
 
+it('attributes health evidence by its instant, not the driver time shares', () => {
+  const from = Date.parse('2026-01-01T00:00:00Z');
+  const handover = Date.parse('2026-01-01T12:00:00Z');
+  const to = Date.parse('2026-01-02T00:00:00Z');
+  const at = (hour: number) => from + hour * 60 * 60_000;
+  const health: Raw = {
+    unitId: 'u',
+    begin: from,
+    end: to,
+    events: 4,
+    clips: 3,
+    dataBytes: 700,
+    onlineHours: 3,
+    eventEvidence: [1, 2, 3, 4].map((hour) => ({ at: at(hour), value: 1 })),
+    clipEvidence: [1, 2, 13].map((hour) => ({ at: at(hour), value: 1 })),
+    byteEvidence: [
+      { at: at(1), value: 100 },
+      { at: at(2), value: 200 },
+      { at: at(13), value: 400 },
+    ],
+    onlineEvidence: [
+      { at: at(1), value: 1, key: 1 },
+      { at: at(1.25), value: 1, key: 1 },
+      { at: at(2), value: 1, key: 2 },
+      { at: at(13), value: 1, key: 13 },
+    ],
+    driverSpans: [
+      { id: 'one', name: 'One', from, to: handover, groupIds: [] },
+      { id: 'two', name: 'Two', from: handover, to, groupIds: [] },
+    ],
+  };
+  const split = splitDriverIntervals(
+    [health],
+    { ...spec([{ field: 'driverId' }]), source: 'health' } as never,
+    [{ field: 'driverId' }] as never,
+    FLEET_CATALOG,
+  );
+  expect(
+    split.map((one) => [one.driverName, one.events, one.clips, one.dataBytes, one.onlineHours]),
+  ).toEqual([
+    ['One', 4, 2, 300, 2],
+    ['Two', 0, 1, 400, 1],
+  ]);
+
+  const reports = createReports({
+    catalog: FLEET_CATALOG,
+    loaders: Object.fromEntries(
+      Object.keys(FLEET_CATALOG.sources).map((source) => [source, async () => [health]]),
+    ) as never,
+    driverRows: async (rows) => rows,
+    units: { list: async () => [{ id: 'u', name: 'Unit', attrs: {} }] },
+    groupLevels: 2,
+    mostBuckets: 100,
+    mostDays: 100,
+  });
+  const parsed = reports.parseSpec({
+    source: 'health',
+    window: { from: '2026-01-01', to: '2026-01-02' },
+    groupBy: ['unit'],
+    metrics: [
+      {
+        field: 'events',
+        agg: 'sum',
+        as: 'oneEvents',
+        where: [{ field: 'driverId', op: '=', value: 'one' }],
+      },
+      {
+        field: 'events',
+        agg: 'sum',
+        as: 'twoEvents',
+        where: [{ field: 'driverId', op: '=', value: 'two' }],
+      },
+    ],
+  });
+  if ('error' in parsed) throw new Error(parsed.error);
+  return expect(reports.runSpec(parsed.spec, 'UTC')).resolves.toMatchObject({
+    rows: [{ unit: 'Unit', oneEvents: 4, twoEvents: 0 }],
+  });
+});
+
 it('keeps a range occurrence whole for the driver on duty at its start', () => {
   const split = splitDriverIntervals(
     [
