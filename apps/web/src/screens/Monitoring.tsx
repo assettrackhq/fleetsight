@@ -15,7 +15,7 @@ import { Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
-import { CAMERAS, camerasToLook } from '@/domain/camera';
+import { CAMERAS, camerasToLook, hasCamera } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
@@ -28,14 +28,14 @@ import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
-import { useEscapeStack, useMonitoringUrl } from './monitoring/url';
+import { useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
 import { StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 
 export function Monitoring({ me }: { me: Me }) {
-  const url = useMonitoringUrl();
-  const { view, status, unitId, module, sensorKeys, set } = url;
+  const address = useMonitoringUrl();
+  const { view, status, unitId, sensorKeys, set } = address;
   const recs = useRecordings();
   const [sensorTrack, setSensorTrack] = useState<TrackPoint[]>(NO_TRACK);
   const [cursor, setCursor] = useState<{ lat: number; lon: number } | null>(null);
@@ -73,6 +73,8 @@ export function Monitoring({ me }: { me: Me }) {
     />
   );
   const chosen = units?.find((unit) => unit.id === unitId) ?? null;
+  const url = useUnitUrl(address, chosen);
+  const { module } = url;
   const { trip, reloadTrip, points } = useMapOverlay(chosen, url, when);
   const [chips, setChips] = useCardChips(unitId);
   // A new ref per view lets the observer attach when the map pane comes back into the tree.
@@ -174,6 +176,8 @@ export function Monitoring({ me }: { me: Me }) {
           <LiveView
             me={me}
             units={units ? shown : null}
+            fleet={units}
+            asked={chosen && hasCamera(chosen) ? chosen.id : null}
             title={title}
             menu={stateMenu}
             zones={zones}

@@ -9,15 +9,17 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
+import { hasCamera } from '@/domain/camera';
 import { CARD_META } from '@/domain/meta';
 import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
 import { cn } from '@/lib/cn';
+import { mergeShown } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { CardChips } from './CardChips';
 import { CardMenu, CardRows } from './CardRows';
 import type { ModuleKey } from './modules';
-import { useCardRows } from './rows';
+import { type Rows, useCardRows } from './rows';
 import { LastMessage, Location } from './UnitFacts';
 import { UNIT_LINE, UnitSummary } from './Worklist';
 
@@ -40,7 +42,10 @@ export function UnitCard({
   onBack: () => void;
   className?: string;
 }) {
-  const [rows, setRows] = useCardRows();
+  const [stored, setStored] = useCardRows();
+  // One choice for every unit: a unit without a camera leaves its video row out and in place.
+  const rows = hasCamera(unit) ? stored : stored.filter((r) => r.key !== 'video');
+  const setRows = (next: Rows) => setStored(mergeShown(stored, next));
   const [editingUnit, setEditingUnit] = useState<string | null>(null);
   if (editingUnit !== null && editingUnit !== unit.id) setEditingUnit(null);
   const editing = editingUnit === unit.id;

@@ -17,6 +17,7 @@ import {
 import { Page } from '@/components/layout/Page';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
+import { hasCamera } from '@/domain/camera';
 import { useSpan } from '@/domain/period';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
@@ -74,7 +75,7 @@ export function UnitScreen({ me }: { me: Me }) {
     );
   const when = useSpan();
   const { data: unit, error, reload } = useLoad<Unit>(`/vehicles/${id}`, POLL_MS.near, 'units');
-  const noCamera = unit?.cameraChannels === null;
+  const noCamera = unit !== null && !hasCamera(unit);
   const tabs = noCamera ? TABS.filter((t) => t.key !== 'video') : TABS;
   const shown: Tab = noCamera && tab === 'video' ? 'general' : tab;
 

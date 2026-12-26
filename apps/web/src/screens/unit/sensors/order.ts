@@ -17,12 +17,20 @@ const rebuild = <T extends Item>(all: T[], own: T[]): T[] => {
   });
 };
 
-/** The list with a movable sensor moved one place up or down among the movable ones, or null. */
-export function movedBy<T extends Item>(all: T[], id: string, step: -1 | 1): T[] | null {
+/** The list with a movable sensor moved past the next movable one the list shows, up or down, or
+ *  null; the ones it leaves out stay in the order. */
+export function movedBy<T extends Item>(
+  all: T[],
+  id: string,
+  step: -1 | 1,
+  shown: (s: T) => boolean = () => true,
+): T[] | null {
   const own = all.filter(movable);
   const at = own.findIndex((s) => s.id === id);
-  const to = at + step;
-  if (at < 0 || to < 0 || to >= own.length) return null;
+  if (at < 0) return null;
+  let to = at + step;
+  for (let s = own[to]; s && !shown(s); s = own[to]) to += step;
+  if (!own[to]) return null;
   const [one] = own.splice(at, 1);
   if (!one) return null;
   own.splice(to, 0, one);

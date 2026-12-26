@@ -28,6 +28,19 @@ describe('movedBy', () => {
   });
 });
 
+describe('movedBy past sensors the list leaves out', () => {
+  const seen = (s: Row) => s.id !== 'b';
+
+  it('takes one step past the next one shown, and leaves the hidden one in the order', () => {
+    expect(ids(movedBy(rows(), 'a', 1, seen))).toEqual(['t', 'b', 'c', 'a', 's']);
+    expect(ids(movedBy(rows(), 'c', -1, seen))).toEqual(['t', 'c', 'a', 'b', 's']);
+  });
+
+  it('stops where only hidden ones are left', () => {
+    expect(movedBy(rows(), 'a', 1, (s) => s.id === 'a')).toBeNull();
+  });
+});
+
 describe('placed', () => {
   it('drops before or after a row, including after the last movable one', () => {
     expect(ids(placed(rows(), 'c', 'a', false))).toEqual(['t', 'c', 'a', 'b', 's']);

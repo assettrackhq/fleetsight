@@ -63,7 +63,7 @@ function ViewAside(p: AsideProps) {
     return (
       <Panel title={m.common_title_new_widget()} foldable={false} onClose={() => p.onSpot(null)}>
         <div className="p-2">
-          <AddList cards={view.cards} onChange={p.onChange} onPick={p.onPick} at={p.spot} />
+          <AddList {...p} cards={view.cards} at={p.spot} />
         </div>
       </Panel>
     );
@@ -83,15 +83,12 @@ function ViewAside(p: AsideProps) {
   }
   return (
     <ViewPanel
+      {...p}
       target={view.id === BUILT_IN ? undefined : p.target}
       name={view.name}
       onName={p.onRename}
       cards={view.cards}
-      onChange={p.onChange}
-      onPick={p.onPick}
       {...ends(p.at, p.count)}
-      onMove={p.onMove}
-      onDuplicate={p.onDuplicate}
       onDelete={view.id === BUILT_IN ? undefined : p.onDelete}
     />
   );

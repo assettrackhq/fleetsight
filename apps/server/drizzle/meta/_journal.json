@@ -470,6 +470,13 @@
       "when": 1798195972080,
       "tag": "0066_brainy_secret_warriors",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798211091527,
+      "tag": "0067_wealthy_crusher_hogan",
+      "breakpoints": true
     }
   ]
 }

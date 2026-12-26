@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { EventDetails, Me, Message, SensorSeries, Unit } from '@/api';
 import { useFollow } from '@/charts/zoom';
 import type { Frame } from '@/components/domain/chrome';
 import { TrackMap } from '@/components/domain/maps';
 import { type Mark, MIN_WINDOW_MS, SensorPanel, usePicked } from '@/components/domain/timeline';
+import { seriesOf } from '@/domain/camera';
 import { channelName } from '@/domain/channels';
 import { eventName, levelMeta } from '@/domain/meta';
 import { cn } from '@/lib/cn';
@@ -109,7 +110,8 @@ function FootageBody({
   // What is on besides the cameras is remembered, so every event and story opens the same way.
   const [charts, setCharts] = usePersisted(CHARTS_KEY, '1', onOff);
   const [picked, pick] = usePicked();
-  const { series, outer, home, span, setSpan } = useSeries(source);
+  const { series: read, outer, home, span, setSpan } = useSeries(source);
+  const series = useMemo(() => seriesOf(unit ?? undefined, read), [unit, read]);
   useFollow(now, span, outer, setSpan);
   useReportSeries(series, onSeries);
   const name = (n: number | null) => (n ? channelName(unit, n) : m.common_term_camera());

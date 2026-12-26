@@ -92,7 +92,7 @@ it('says on a dry run what each row would do, and writes nothing', async () => {
     ['add', null],
     ['update', null],
     ['error', 'the same ident as row 2'],
-    ['error', 'channels must be a whole number from 1 to 16'],
+    ['error', 'channels must be a whole number from 0 to 16'],
     ['error', 'no ident'],
   ]);
   expect(dry.lines[0]?.knocking).toBe(true);
@@ -168,4 +168,40 @@ it('reads IDs without a protocol in canonical form and still finds a unit stored
   const units = await listUnits('UTC');
   expect(units.find((u) => u.ident === '2081107352')).toMatchObject({ name: '2081107352' });
   expect(units.find((u) => u.ident === '02081107399')).toMatchObject({ name: 'Found' });
+});
+
+it('reads 0 cameras as none, and leaves an empty cell and a tracker as they are', async () => {
+  await db.insert(vehicle).values([
+    { id: 'z1', ident: 'cam-z1', name: 'Z1', cameraChannels: 4 },
+    { id: 'z2', ident: 'cam-z2', name: 'Z2', cameraChannels: 4 },
+    {
+      id: 'z3',
+      ident: '356789012349999',
+      name: 'Z3',
+      expectedProtocol: 'teltonika',
+      cameraChannels: null,
+    },
+  ]);
+  const rows = [
+    { ident: 'cam-z1', cameraChannels: 0 },
+    { ident: 'cam-z2' },
+    { ident: '356789012349999', cameraChannels: 4 },
+    { ident: 'cam-z4', cameraChannels: 0 },
+    { ident: '356789012348888', protocol: 'teltonika', cameraChannels: 4 },
+  ];
+  const done = (await (await send(asOwner, { rows })).json()) as Imported;
+  expect(done.lines.map((l) => [l.outcome, l.changes])).toEqual([
+    ['update', ['cameraChannels']],
+    ['same', []],
+    ['same', []],
+    ['add', []],
+    ['add', []],
+  ]);
+  const stored = new Map(
+    (await db.select().from(vehicle)).map((unit) => [unit.ident, unit.cameraChannels]),
+  );
+  expect(rows.map((row) => stored.get(row.ident))).toEqual([null, 4, null, null, null]);
+
+  const again = (await (await send(asOwner, { rows })).json()) as Imported;
+  expect(again.lines.map((l) => l.outcome)).toEqual(['same', 'same', 'same', 'same', 'same']);
 });

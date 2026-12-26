@@ -23,6 +23,7 @@ import {
   TextRow,
   ValueRow,
 } from '@/components/ui/setting-rows';
+import { hasCamera } from '@/domain/camera';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { DeviceRows } from './DeviceRows';
@@ -205,7 +206,11 @@ export function UnitRows({
       </RowGroup>
       <RowGroup
         title={
-          kind && !DEVICE_KINDS[kind].camera ? DEVICE_KINDS[kind].label : m.common_term_camera()
+          kind && !DEVICE_KINDS[kind].camera
+            ? DEVICE_KINDS[kind].label
+            : hasCamera(unit)
+              ? m.common_term_camera()
+              : m.common_term_device_id()
         }
       >
         {mayWrite && !locked ? (
@@ -218,7 +223,7 @@ export function UnitRows({
             copy={unit.ident}
           />
         )}
-        {(unit.cameraChannels === null ? [] : shown).map((channel, i) => (
+        {(hasCamera(unit) ? shown : []).map((channel, i) => (
           <DialogRow
             // biome-ignore lint/suspicious/noArrayIndexKey: a channel is its position on the camera
             key={i}

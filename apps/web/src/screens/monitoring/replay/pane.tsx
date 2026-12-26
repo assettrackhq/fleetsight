@@ -11,6 +11,7 @@ import { Link } from '@/components/nav';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
+import { seriesOf } from '@/domain/camera';
 import { eventName, levelMeta } from '@/domain/meta';
 import type { Period } from '@/domain/period';
 import { rememberReturn } from '@/lib/back';
@@ -152,9 +153,10 @@ function Sensors({
   onSeek: (t: number) => void;
 }) {
   const [picked, pick] = usePicked();
-  const { data, error } = useLoad<SensorSeries>(
+  const { data: read, error } = useLoad<SensorSeries>(
     `/vehicles/${unit.id}/sensors/series?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`,
   );
+  const data = seriesOf(unit, read);
   return (
     <Fold
       name="sensors"

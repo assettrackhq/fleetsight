@@ -30,6 +30,7 @@ export function SensorPanel({
   others,
   parameters,
   channels,
+  camera = true,
   mayWrite,
   busy = false,
   onClose,
@@ -46,6 +47,8 @@ export function SensorPanel({
   parameters: string[];
   /** The unit's camera channels, which a lens covered sensor watches one of. */
   channels: Channel[];
+  /** False for a unit without one: no type that reads its card or lens. */
+  camera?: boolean;
   mayWrite: boolean;
   /** A write is in flight: Add waits for it, or a second click would make a second sensor. */
   busy?: boolean;
@@ -122,6 +125,7 @@ export function SensorPanel({
       saved={sensor.name}
       others={others}
       channels={channels}
+      camera={camera}
       editable={editable}
       items={items}
       onClose={onClose}

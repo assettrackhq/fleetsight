@@ -39,7 +39,7 @@ import { lockLiveOrganization } from '../settings/index.js';
 import { putInTrash } from '../trash/index.js';
 import type { Channel } from './channels.js';
 import { learnSensors } from './protocol.js';
-import { onChanged, onUnitLane, rekeyed } from './rekey.js';
+import { camerasAfter, onChanged, onUnitLane, rekeyed } from './rekey.js';
 
 export type NewUnit = {
   name: string;
@@ -263,6 +263,15 @@ export function changeUnit(
           const keyed = await rekeyed(tx, id, asked);
           if (keyed === undefined || keyed === 'taken' || 'error' in keyed) return keyed;
           patch = keyed.set;
+        }
+        if (asked.cameraChannels !== undefined || asked.expectedProtocol !== undefined) {
+          const [unit] = await tx
+            .select(columns(vehicle))
+            .from(vehicle)
+            .where(eq(vehicle.id, id))
+            .for('update');
+          if (!unit) return undefined;
+          patch = { ...patch, cameraChannels: camerasAfter(unit, asked) };
         }
         const before = trip
           ? (

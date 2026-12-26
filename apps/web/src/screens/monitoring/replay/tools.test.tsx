@@ -18,8 +18,9 @@ vi.mock('@/components/domain/UnitsField', () => ({
   },
 }));
 
-import type { Unit } from '@/api';
-import { ReplayUnits } from './tools';
+import type { Me, Unit } from '@/api';
+import { unit } from '@/mock/fixtures/units';
+import { ReplayUnits, UnitActs } from './tools';
 
 const units = [{ id: 'u1', name: 'Van 1', plate: 'PL 1', model: 'Transit' }] as unknown as Unit[];
 
@@ -51,5 +52,38 @@ describe('ReplayUnits', () => {
     };
     picker.onChange({ unitIds: ['u1'], groupIds: [] });
     expect(onChange).toHaveBeenCalledWith(['u1']);
+  });
+});
+
+describe('UnitActs', () => {
+  const acts = (one: Unit, props: { online: boolean; channelOn: boolean }) =>
+    renderToStaticMarkup(
+      createElement(UnitActs, {
+        me: { role: 'owner' } as Me,
+        unit: one,
+        watching: false,
+        onPhoto: () => {},
+        onWatch: () => {},
+        onFootage: () => {},
+        ...props,
+      }),
+    );
+  const off = (html: string) => html.match(/disabled=""/g)?.length ?? 0;
+
+  it('offers nothing of a unit without a camera', () => {
+    const tracker = unit('v3', 'Tracker 3', 'AB 3', 'moving', {
+      cameraChannels: null,
+      channels: [],
+    });
+    expect(acts(tracker, { online: true, channelOn: false })).toBe('');
+  });
+
+  it('keeps the acts of a unit with a camera, off while they cannot be done', () => {
+    const camera = unit('v1', 'Van 1', 'AB 1', 'moving', {});
+    const offline = acts(camera, { online: false, channelOn: true });
+    expect(offline).toContain('Request footage');
+    expect(off(acts(camera, { online: true, channelOn: true }))).toBe(0);
+    expect(off(offline)).toBe(2);
+    expect(off(acts(camera, { online: true, channelOn: false }))).toBe(3);
   });
 });

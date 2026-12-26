@@ -24,7 +24,7 @@ export function EventDetail({ me }: { me: Me }) {
     EVENT_REFRESH_MS,
     'events',
   );
-  const [sections, setSections] = useEventSections();
+  const sections = useEventSections(data);
   const back = { to: '/events', label: m.common_term_tasks() };
   if (!data)
     return (
@@ -41,12 +41,18 @@ export function EventDetail({ me }: { me: Me }) {
       actions={
         <span className="ml-auto flex items-center gap-1">
           <EventActions data={data} me={me} />
-          <SectionsMenu sections={sections} onChange={setSections} />
+          <SectionsMenu {...sections} />
         </span>
       }
     >
       <Problem error={error} />
-      <EventBody key={data.event.id} data={data} me={me} reload={reload} sections={sections} />
+      <EventBody
+        key={data.event.id}
+        data={data}
+        me={me}
+        reload={reload}
+        sections={sections.sections}
+      />
     </Page>
   );
 }

@@ -1,6 +1,7 @@
 // The demo's answer to one report question: shaped from the spec itself (the same columns,
 // plausible numbers, stable per key) rather than from rows, and narrowed to the units asked about.
 import type { ReportResult, ReportSpec, SpecCondition, Unit, Widget } from '@/api';
+import { hasCamera } from '@/domain/camera';
 import { isoWeek } from '@/format';
 import { catalog, columnsOf } from '../fields';
 import { DAY, TYPES, unitGroups, units, ymd } from '../fixtures';
@@ -153,7 +154,9 @@ function spans(fleet: Unit[], from: string, to: string): ReportResult {
 
 /** Over the units a scope means: null is every unit, an empty list none. */
 export function answer(spec: ReportSpec, unitIds: string[] | null = null): ReportResult {
-  const fleet = unitIds ? units.filter((one) => unitIds.includes(one.id)) : units;
+  const fleet = units.filter(
+    (one) => (!unitIds || unitIds.includes(one.id)) && (spec.source !== 'health' || hasCamera(one)),
+  );
   const from = spec.window.from;
   const to = spec.window.to;
   if (spec.source === 'trips' && !spec.groupBy?.length && spec.columns?.includes('began'))
