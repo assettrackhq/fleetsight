@@ -1,4 +1,6 @@
 // The passage screen holds its question's answer; the shared loader cancels superseded reads.
+
+import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLoad } from '@/api/hooks';
@@ -6,7 +8,17 @@ import { useLoad } from '@/api/hooks';
 vi.hoisted(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
 const requests = vi.hoisted(() => vi.fn());
 const lost = vi.hoisted(() => vi.fn());
-vi.mock('expo-router', () => ({ useFocusEffect: vi.fn(), router: { setParams: vi.fn() } }));
+const focus = vi.hoisted(() => ({
+  leave: undefined as undefined | (() => void),
+  begin: undefined as undefined | (() => () => void),
+}));
+vi.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => () => void) => {
+    focus.begin = effect;
+    React.useEffect(effect, [effect]);
+  },
+  router: { setParams: vi.fn() },
+}));
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
 }));
@@ -32,7 +44,7 @@ let current: ReturnType<typeof useLoad<'/v1/passes'>>;
 let screen: ReactTestRenderer | undefined;
 
 /** The same key and reset choice as usePassage, without a second, unrelated fleet read. */
-function Harness({ day }: { day: string }) {
+function Harness({ day, accepted = false }: { day: string; accepted?: boolean }) {
   const query = makeQuestion(
     { ...DEFAULT_DRAFT, coordinates: '36.72016, -4.42034', day },
     { isTown: false, lat: null, lon: null },
@@ -40,12 +52,17 @@ function Harness({ day }: { day: string }) {
     'Europe/Berlin',
   );
   if (typeof query === 'string') throw new Error(query);
-  current = useLoad('/v1/passes', { query, resetOnKeyChange: true, trackLifecycle: true });
+  current = useLoad('/v1/passes', {
+    query,
+    resetOnKeyChange: true,
+    trackLifecycle: true,
+    skip: accepted,
+  });
   return null;
 }
 
-const update = async (day: string) => {
-  await act(async () => screen?.update(<Harness day={day} />));
+const update = async (day: string, accepted = false) => {
+  await act(async () => screen?.update(<Harness day={day} accepted={accepted} />));
 };
 
 beforeEach(() => {
@@ -114,5 +131,18 @@ describe('passage response lifecycle', () => {
     expect(current.pending).toBe(false);
     expect(current.error).toBeNull();
     expect(current.data?.passes).toEqual([]);
+  });
+  it('does not read again on focus after accepting a passage answer', async () => {
+    await act(async () => {
+      screen = create(<Harness day="2026-01-01" />);
+    });
+    pending[0]?.resolve({ passes: [{ vehicleId: 'held' }] });
+    await act(async () => {});
+    await update('2026-01-01', true);
+    await act(async () => {
+      focus.begin?.();
+    });
+    expect(requests).toHaveBeenCalledTimes(1);
+    expect(current.data?.passes).toEqual([{ vehicleId: 'held' }]);
   });
 });

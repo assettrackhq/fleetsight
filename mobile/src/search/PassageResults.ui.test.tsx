@@ -14,8 +14,16 @@ const probe = vi.hoisted(() => ({
   navigate: vi.fn(),
   allowed: true,
   asked: false,
+  actions: [] as string[],
 }));
-vi.mock('@/api/access', () => ({ useAccess: () => ({ can: () => probe.allowed }) }));
+vi.mock('@/api/access', () => ({
+  useAccess: () => ({
+    can: (action: string) => {
+      probe.actions.push(action);
+      return action === 'sd.request' && probe.allowed;
+    },
+  }),
+}));
 vi.mock('@/flows/go', () => ({ go: (href: unknown) => () => probe.navigate(href) }));
 vi.mock('@/media', () => ({
   PULL_LANDS: 'The clip lands under Videos › Pulled.',
@@ -87,6 +95,7 @@ beforeEach(() => {
   probe.navigate.mockReset();
   probe.allowed = true;
   probe.asked = false;
+  probe.actions = [];
 });
 async function render(row: React.ReactElement) {
   await act(async () => {
@@ -209,6 +218,7 @@ describe('passage result presentation', () => {
     await render(<PassRow unit={unit} pass={pass} units={units} />);
     expect(tree!.root.findAllByProps({ label: 'Get clip' })).toHaveLength(0);
     expect(probe.pull).not.toHaveBeenCalled();
+    expect(probe.actions).toContain('sd.request');
     await close();
   });
 });

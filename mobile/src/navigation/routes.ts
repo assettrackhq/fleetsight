@@ -187,6 +187,9 @@ export interface RouteParams {
 }
 
 export type RouteName = keyof RouteParams;
+type RequiredRouteKey<P> = {
+  [K in keyof P]-?: object extends Pick<P, K> ? never : K;
+}[keyof P];
 export type RouteHref<K extends RouteName> = {
   pathname: (typeof ROUTES)[K]['pathname'];
 } & (keyof RouteParams[K] extends never ? { params?: never } : { params: RouteParams[K] });
@@ -194,7 +197,9 @@ export type RouteHref<K extends RouteName> = {
 /** Builds the object form of an expo-router href while retaining this destination's exact path. */
 export function to<K extends RouteName>(
   name: K,
-  ...args: keyof RouteParams[K] extends never ? [] : [params?: RouteParams[K]]
+  ...args: RequiredRouteKey<RouteParams[K]> extends never
+    ? [params?: RouteParams[K]]
+    : [params: RouteParams[K]]
 ): RouteHref<K> {
   const params = args[0];
   return (

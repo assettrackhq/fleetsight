@@ -45,7 +45,7 @@ vi.mock('@/api/hooks', () => ({
       pending: false,
       reload: vi.fn(),
     };
-    if (options?.skip) return empty;
+    if (options?.query === undefined) return empty;
     const input = { path, query: options?.query };
     const key = JSON.stringify(input);
     if (!probe.keys.has(key)) {
@@ -121,7 +121,7 @@ describe('Find interaction state', () => {
       to: '2026-01-01T06:30:00.000Z',
       units: undefined,
     });
-    expect(find.read).toMatchObject({ data: { passes: [pass] } });
+    expect(find.current?.passes).toEqual([pass]);
     expect(probe.log).toHaveLength(1);
     const previousQuestion = find.question;
     expect(find.current?.passes).toEqual([pass]);
@@ -263,7 +263,31 @@ describe('Find interaction state', () => {
     ).toBeNull();
   });
 
-  it.each(['', '-1', '24', '1.5', '07.0', 'abc'])('refuses the invalid hour draft %s', (hour) => {
+  it('keeps unfinished text with a held answer and its scroll', () => {
+    const question = makeQuestion(
+      { ...DEFAULT_DRAFT, coordinates: '1, 2', day: '2026-01-01' },
+      { isTown: false, lat: 1, lon: 2 },
+      [],
+      'Europe/Berlin',
+    );
+    if (typeof question === 'string') throw new Error(question);
+    const answer = { key: JSON.stringify(question), passes: { passes: [pass] } };
+    const restored = restorePassage(
+      JSON.stringify({
+        draft: { ...DEFAULT_DRAFT, coordinates: '1, 2', day: '2026-1', hour: '' },
+        place: { isTown: false, lat: 1, lon: 2 },
+        selected: [],
+        question,
+        answer,
+        scroll: 190,
+      }),
+    );
+    expect(restored?.draft).toMatchObject({ day: '2026-1', hour: '' });
+    expect(restored?.answer).toEqual(answer);
+    expect(restored?.scroll).toBe(190);
+  });
+
+  it.each(['-1', '24', '1.5', '07.0', 'abc'])('refuses the invalid hour draft %s', (hour) => {
     expect(restorePassage(JSON.stringify({ draft: { ...DEFAULT_DRAFT, hour } }))).toBeNull();
   });
 

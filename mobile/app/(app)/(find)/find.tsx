@@ -171,6 +171,7 @@ export default function Find() {
               label={`${find.selected.includes(unit.id) ? 'Deselect' : 'Select'} ${unit.name}`}
               kind={find.selected.includes(unit.id) ? 'tinted' : 'plain'}
               onPress={() => find.toggle(unit.id)}
+              disabled={Boolean(find.units.error)}
             />
           </View>
         ))}

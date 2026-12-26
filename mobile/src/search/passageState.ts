@@ -41,9 +41,14 @@ export function restorePassage(raw: string | undefined): SavedFind | null {
       draft.place.length > 200 ||
       typeof draft.coordinates !== 'string' ||
       draft.coordinates.length > 100 ||
+      typeof draft.day !== 'string' ||
+      typeof draft.hour !== 'string'
+    )
+      return null;
+    if (
       !RADIUS_INPUTS.includes(Number(draft.radius) as (typeof RADIUS_INPUTS)[number]) ||
-      !/^(?:\d{4}-\d{2}-\d{2})?$/.test(draft.day) ||
-      !/^\d{1,2}$/.test(draft.hour) ||
+      !/^[0-9]{0,4}(?:-[0-9]{0,2}(?:-[0-9]{0,2})?)?$/.test(draft.day) ||
+      !/^\d{0,2}$/.test(draft.hour) ||
       Number(draft.hour) > 23
     )
       return null;
@@ -172,7 +177,11 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
   const received =
     reading && key && !read.loading && !read.pending && !read.error && read.data ? read.data : null;
   useEffect(() => {
-    if (received && key) setAnswer({ key, passes: received });
+    if (received && key) {
+      setAnswer({ key, passes: received });
+      // A passage answer remains the submitted evidence when this mounted screen regains focus.
+      setReading(false);
+    }
   }, [received, key]);
   const current = key && answer?.key === key ? answer.passes : null;
   const savedAnswer = key && answer?.key === key ? answer : null;
@@ -285,7 +294,10 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
       setQuestion(next);
       setReading(true);
     },
-    retry: read.reload,
+    retry: () => {
+      setReading(true);
+      read.reload();
+    },
     editQuestion: () => {
       cancelTown();
       setQuestion(null);
