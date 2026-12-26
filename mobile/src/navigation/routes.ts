@@ -13,9 +13,9 @@ export const ROUTES = {
   find: {
     pathname: '/find',
     file: '(app)/(find)/find.tsx',
-    parameters: ['unit'],
+    parameters: ['unit', 'state'],
   },
-  videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: [] },
+  videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: ['shelf'] },
   more: { pathname: '/more', file: '(app)/(more)/more/index.tsx', parameters: [] },
   unit: {
     pathname: '/unit/[id]',
@@ -150,8 +150,8 @@ export interface RouteParams {
   join: { token: string };
   fleet: None;
   events: Partial<Record<EventFilterName, string>>;
-  find: { unit?: string };
-  videos: None;
+  find: { unit?: string; state?: string };
+  videos: { shelf?: 'saved' | 'pulled' | 'shared' };
   more: None;
   unit: { id: string };
   track: { id: string; day: string };
@@ -189,6 +189,9 @@ export interface RouteParams {
 }
 
 export type RouteName = keyof RouteParams;
+type RequiredRouteKey<P> = {
+  [K in keyof P]-?: object extends Pick<P, K> ? never : K;
+}[keyof P];
 export type RouteHref<K extends RouteName> = {
   pathname: (typeof ROUTES)[K]['pathname'];
 } & (keyof RouteParams[K] extends never ? { params?: never } : { params: RouteParams[K] });
@@ -196,7 +199,9 @@ export type RouteHref<K extends RouteName> = {
 /** Builds the object form of an expo-router href while retaining this destination's exact path. */
 export function to<K extends RouteName>(
   name: K,
-  ...args: keyof RouteParams[K] extends never ? [] : [params: RouteParams[K]]
+  ...args: RequiredRouteKey<RouteParams[K]> extends never
+    ? [params?: RouteParams[K]]
+    : [params: RouteParams[K]]
 ): RouteHref<K> {
   const params = args[0];
   return (

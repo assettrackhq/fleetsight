@@ -1,37 +1,52 @@
 // Real screen composition, rendered without loading Expo's native shells.
 
 import type { ComponentProps, ReactNode } from 'react';
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { MediaItem, SavedReport, Unit } from '@/api/schema';
 import { placed } from '@/domain/meta';
 import { dateTime } from '@/lib/format';
+import Find from '../../app/(app)/(find)/find';
 import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
 import About from '../../app/(app)/(more)/more/about';
 import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
 import Help from '../../app/(app)/(more)/more/help';
 import EventScreen from '../../app/(app)/(queue)/event/[id]';
 import MediaScreen from '../../app/(app)/(videos)/media/[id]';
+import Videos from '../../app/(app)/(videos)/videos';
 import { Finding, SearchSections } from './Finding';
 import { type SearchHits, searchIdle } from './reader';
 
-vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRONMENT: true }));
+vi.mock('@/theme', () => ({
+  GUTTER: 16,
+  SPACE: { xs: 4, sm: 6, md: 8, lg: 16, xl: 24, xxl: 40 },
+  useTheme: () => ({ c: { card: 'white' } }),
+}));
 const probe = vi.hoisted(() => ({
   rows: [] as { title?: string; subtitle?: ReactNode; onPress?: () => void }[],
-  buttons: [] as { label: string; onPress?: () => void }[],
+  buttons: [] as { label: string; onPress?: () => void; disabled?: boolean }[],
   open: vi.fn(),
   replace: vi.fn(),
   back: vi.fn(),
   load: vi.fn(),
   poll: vi.fn(),
   readerTimezone: null as string | null,
+  find: null as ReturnType<typeof import('@/search/passageState').usePassage> | null,
+  params: {} as Record<string, string>,
+  shelves: [] as string[],
 }));
 type Children = { children?: ReactNode };
 type ListRowProps = ComponentProps<typeof import('@/ui')['ListRow']>;
 type ButtonProps = ComponentProps<typeof import('@/ui')['Button']>;
 
+vi.mock('@/search/passageState', () => ({
+  usePassage: () => probe.find,
+}));
 vi.mock('@/api/hooks', () => ({
   useLoad: probe.load,
   usePoll: probe.poll,
@@ -62,7 +77,7 @@ vi.mock('expo-constants', () => ({
 }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: 'secret-record-id' }),
+  useLocalSearchParams: () => ({ id: 'secret-record-id', ...probe.params }),
   useCanGoBack: () => false,
   router: { back: probe.back, replace: probe.replace },
 }));
@@ -70,6 +85,10 @@ vi.mock('react-native', () => ({
   View: 'div',
   Text: 'span',
   ScrollView: 'div',
+  FlatList: ({ ListHeaderComponent: header }: { ListHeaderComponent?: ReactNode }) => (
+    <div>{header}</div>
+  ),
+  RefreshControl: () => null,
   Pressable: 'button',
   TextInput: 'input',
   ActivityIndicator: 'progress',
@@ -87,7 +106,7 @@ vi.mock('expo-haptics', () => ({
 }));
 vi.mock('expo-file-system', () => ({ File: vi.fn(), Paths: { cache: {} } }));
 vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
-vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null }));
+vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null, PlaceMap: () => null }));
 vi.mock('@/media', () => ({
   Clip: () => null,
   LiveView: () => null,
@@ -131,8 +150,13 @@ vi.mock('@/ui', () => ({
     return <button type="button">{props.label}</button>;
   },
   Txt: ({ children }: Children) => <span>{children}</span>,
-  Segments: () => null,
+  Segments: ({ chosen }: { chosen: string }) => {
+    probe.shelves.push(chosen);
+    return null;
+  },
   Field: () => null,
+  Search: () => null,
+  RowDivider: () => null,
   Thread: () => null,
   TownsCredit: () => null,
   Icon: () => null,
@@ -158,9 +182,72 @@ beforeEach(() => {
   probe.rows.length = 0;
   probe.buttons.length = 0;
   probe.readerTimezone = null;
+  probe.params = {};
+  probe.shelves.length = 0;
   vi.clearAllMocks();
   probe.load.mockReturnValue(reading());
   probe.poll.mockReturnValue(reading());
+});
+
+describe('passage Find controls', () => {
+  async function renderFind(only: string | undefined, cancelled = false) {
+    probe.find = {
+      only,
+      cancelled,
+      draft: {
+        place: 'Office',
+        coordinates: '36.7, -4.4',
+        radius: '250',
+        day: '',
+        hour: '12',
+        before: 30,
+        after: 30,
+      },
+      place: { isTown: true, lat: 36.7, lon: -4.4 },
+      units: { ...reading(), data: { vehicles: [fixtureUnit(1)] } },
+      read: reading(),
+      selected: only ? [only] : [],
+      toggle: vi.fn(),
+      question: null,
+      current: null,
+      onScroll: vi.fn(),
+      rememberScroll: vi.fn(),
+    } as unknown as NonNullable<typeof probe.find>;
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(<Find />);
+    });
+    return tree;
+  }
+
+  it('explains a fixed-unit route and disables selectors that cannot change it', async () => {
+    const unit = fixtureUnit(1);
+    const tree = await renderFind(unit.id);
+    expect(probe.buttons.find(({ label }) => label === `Deselect ${unit.name}`)?.disabled).toBe(
+      true,
+    );
+    expect(JSON.stringify(tree.toJSON())).toContain('This route searches only this unit');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('If none are selected');
+    await act(async () => tree.unmount());
+  });
+
+  it('keeps unit selection available on an unrestricted Find', async () => {
+    const unit = fixtureUnit(1);
+    const tree = await renderFind(undefined);
+    const select = probe.buttons.find(({ label }) => label === `Select ${unit.name}`);
+    expect(select?.disabled).toBe(false);
+    expect(JSON.stringify(tree.toJSON())).toContain('If none are selected');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('This route searches only this unit');
+    select?.onPress?.();
+    expect(probe.find?.toggle).toHaveBeenCalledWith(unit.id);
+    await act(async () => tree.unmount());
+  });
+
+  it('renders a cancelled search message only once in the composed screen', async () => {
+    const tree = await renderFind(undefined, true);
+    expect(JSON.stringify(tree.toJSON()).match(/Search cancelled/g)).toHaveLength(1);
+    await act(async () => tree.unmount());
+  });
 });
 
 describe('grouped results', () => {
@@ -248,6 +335,25 @@ describe('grouped results', () => {
 
   it('renders the real empty Search screen without a driver suggestion', () => {
     expect(renderToStaticMarkup(<Finding />)).toContain('fleet records your role can read');
+  });
+});
+
+describe('mounted Videos shelf navigation', () => {
+  it('opens the requested Pulled shelf on an existing mounted screen', async () => {
+    probe.params = { shelf: 'saved' };
+    let mounted: ReactTestRenderer | undefined;
+    await act(async () => {
+      mounted = create(<Videos />);
+    });
+    expect(probe.shelves[0]).toBe('saved');
+    probe.params = { shelf: 'pulled' };
+    await act(async () => {
+      mounted?.update(<Videos />);
+    });
+    expect(probe.shelves.at(-1)).toBe('pulled');
+    await act(async () => {
+      mounted?.unmount();
+    });
   });
 });
 

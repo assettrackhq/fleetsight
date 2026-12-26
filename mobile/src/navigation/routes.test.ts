@@ -73,6 +73,13 @@ describe('destination registry', () => {
       params: { id: 'unit-7', day: '2026-12-25' },
     });
     expect(to('drivers')).toEqual({ pathname: '/more/drivers' });
+    // @ts-expect-error a unit destination cannot omit its ID
+    void (() => to('unit'));
+    expect(to('videos', { shelf: 'pulled' })).toEqual({
+      pathname: '/videos',
+      params: { shelf: 'pulled' },
+    });
+
     expect(to('events', {})).toEqual({ pathname: '/events' });
     expect(to('events', { units: 'unit-7,unit-8', review: 'in_review' })).toEqual({
       pathname: '/events',
