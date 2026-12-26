@@ -2,15 +2,15 @@
 // published card untouched; the returned event is the only review state this screen adopts.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
-import type { EventCard, EventDetails, MediaRow } from '@/api/schema';
+import type { EventCard, EventDetails } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { around } from '@/domain/find';
 import { CARD_STATUS, eventLabel, severityLabel } from '@/domain/meta';
+import { AttachedMedia } from '@/events/parts/AttachedMedia';
 import { inThreadOrder, type ReviewField, type ReviewValue } from '@/events/query';
 import { ReviewControls } from '@/events/ReviewControls';
 import { go } from '@/flows/go';
@@ -19,7 +19,7 @@ import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
 import { dateTime, dayOf, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
-import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
+import { PULL_LANDS, usePullClip, useShareLink } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { goTrack, to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
@@ -28,39 +28,16 @@ import {
   Busy,
   Button,
   Card,
-  Empty,
   Frame,
   Group,
   Inset,
   ListRow,
   Page,
   Refusal,
-  Segments,
   Thread,
   TownsCredit,
   Txt,
 } from '@/ui';
-
-const channelOf = (clip: MediaRow) => (clip.channel === null ? 'Clip' : `Channel ${clip.channel}`);
-
-function Footage({ clips }: { clips: MediaRow[] }) {
-  const [shown, setShown] = useState(clips[0]?.id ?? '');
-  const clip = clips.find((row) => row.id === shown) ?? clips[0];
-  if (!clip) return <Empty icon="video.slash">No clip arrived with this card.</Empty>;
-  return (
-    <View style={{ gap: SPACE.md }}>
-      <Clip key={clip.id} mediaId={clip.id} label={channelOf(clip)} />
-      {clips.length > 1 ? (
-        <Segments
-          choices={clips.map((row) => ({ value: row.id, label: channelOf(row) }))}
-          chosen={clip.id}
-          onChoose={setShown}
-          label="Channel"
-        />
-      ) : null}
-    </View>
-  );
-}
 
 function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
   const { values, mark, error } = useSpeedAround(vehicleId, at);
@@ -152,9 +129,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
             ) : null,
         }}
       />
-      <Inset>
-        <Footage clips={clips} />
-      </Inset>
+      <AttachedMedia files={held.media} canDownload={can('media.download')} />
       <Group>
         <ListRow
           title={held.vehicleName ?? 'Unclaimed camera'}

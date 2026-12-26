@@ -10,7 +10,7 @@ import { useFileDownload } from './save';
 
 export { fileLabel } from './retention';
 
-function Download({ file }: { file: MediaRow }) {
+export function FileDownload({ file }: { file: MediaRow }) {
   const state = useFileDownload();
   return (
     <>
@@ -109,7 +109,7 @@ export function FileDetails({
         chevron={false}
       />
       <PlaceLinks file={file} />
-      {canDownload && file.status === 'ready' ? <Download file={file} /> : null}
+      {canDownload && file.status === 'ready' ? <FileDownload file={file} /> : null}
       {canDownload ? null : (
         <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER, padding: SPACE.sm }}>
           Downloading requires media.download.
