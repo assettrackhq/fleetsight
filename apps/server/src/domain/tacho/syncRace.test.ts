@@ -27,6 +27,7 @@ const storedKey = (bytes: Uint8Array) =>
 let listing: 'driver' | 'vehicle' = 'driver';
 let remoteId = 'd1';
 let downloadBytes: Buffer = CARD;
+let pauseCompanies: (() => Promise<void>) | undefined;
 const item = (company: string) => ({
   id: remoteId,
   fileName: `${remoteId}.ddd`,
@@ -43,19 +44,21 @@ const page = (items: unknown[]) => ({
   items,
 });
 
-const remote: Server = createServer((req, res) => {
+const remote: Server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://remote');
   const send = (status: number, body: unknown) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   if (req.headers['x-api-key'] !== KEY)
     return send(401, { statusCode: 401, message: 'Invalid API key', entries: [] });
-  if (url.pathname === '/v1/Companies')
+  if (url.pathname === '/v1/Companies') {
+    await pauseCompanies?.();
     return send(200, {
       id: ROOT,
       name: 'Haulage',
       parentCompanyId: null,
       childCompanies: [{ id: CHILD, name: 'Depot', parentCompanyId: ROOT, childCompanies: [] }],
     });
+  }
   if (url.pathname === '/v1/DriverFiles')
     return send(
       200,
@@ -91,7 +94,9 @@ const { ORG, organization, tachoFile, tachoSync, tachoSyncSeen, tachoUnit, vehic
   '../../db/schema.js'
 );
 const { deps } = await import('../../ports/index.js');
-const { restoreOrganization } = await import('../settings/index.js');
+const { defaultInstallName, restoreOrganization, softDeleteOrganization } = await import(
+  '../settings/index.js'
+);
 const { linkSync, syncOnce, syncState, unlinkSync } = await import('./index.js');
 
 const pooled = it.skipIf(deps().database.singleConnection);
@@ -143,10 +148,34 @@ async function holdSeen(kind: 'driver' | 'vehicle', remoteId: string) {
 }
 
 afterEach(async () => {
+  pauseCompanies = undefined;
   listing = 'driver';
   remoteId = 'd1';
   downloadBytes = CARD;
   await reset();
+});
+
+pooled('only a live organization can link TachoSync', async () => {
+  await reset();
+  let release = () => {};
+  const resume = new Promise<void>((done) => (release = done));
+  let arrived = () => {};
+  const reached = new Promise<void>((done) => (arrived = done));
+  pauseCompanies = async () => {
+    arrived();
+    await resume;
+  };
+  const linking = linkSync(KEY, ROOT);
+  await reached;
+  try {
+    // Deletion must commit before the remote answer arrives; without a live-organization guard at
+    // commit, this link would recreate an integration into an organization whose access is closed.
+    expect(await softDeleteOrganization(defaultInstallName)).toEqual({ ok: true });
+  } finally {
+    release();
+  }
+  await expect(linking).resolves.toEqual({ error: 'organization is already deleted', status: 409 });
+  expect(await acrossOrgs(() => db.select().from(tachoSync))).toEqual([]);
 });
 
 pooled('an unlink waits for a guarded seen write and leaves no imported count', async () => {
