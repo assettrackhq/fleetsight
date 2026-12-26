@@ -78,8 +78,9 @@ export default defineConfig({
         ]
       : []),
   ],
-  // The hosted scheduler fixtures never share a stand with ordinary E2E. Their route to the clock
-  // calls maintainReportSchedules in the same process as their database and real SMTP relay.
+  // Started one after another, so the two builds do not compile the messages over each other.
+  // The two evidence consoles share a source tree but have different API proxies. Their distinct
+  // modes keep Vite 8's same-root command lock from mistaking the second for a duplicate server.
   webServer: [
     ...(reportEvidence
       ? [5181, 5182].map((api, index) => ({
@@ -95,8 +96,11 @@ export default defineConfig({
         }))
       : []),
     {
-      command: reportEvidence ? `pnpm exec vite --port ${port} --strictPort` : 'sh e2e/stand.sh',
-      url: `http://localhost:${port}/v1/brand`,
+      command: reportEvidence
+        ? `pnpm exec vite --mode report-schedule --port ${port} --strictPort`
+        : 'sh e2e/stand.sh',
+      // The production stand answers health itself; Vite proves its real API through the proxy.
+      url: reportEvidence ? `http://localhost:${port}/v1/brand` : `http://localhost:${port}/health`,
       timeout: 180_000,
       reuseExistingServer: false,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
@@ -106,7 +110,7 @@ export default defineConfig({
     ...(reportEvidence
       ? [
           {
-            command: `pnpm exec vite --port ${port + 2} --strictPort`,
+            command: `pnpm exec vite --mode report-schedule-no-mail --port ${port + 2} --strictPort`,
             url: `http://localhost:${port + 2}/v1/brand`,
             env: { ...process.env, FS_REPORT_SCHEDULE_API: 'http://localhost:5182' },
             timeout: 180_000,
