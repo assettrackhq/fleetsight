@@ -3,6 +3,7 @@
 import { Hono } from 'hono';
 import {
   acceptInvite,
+  invitedEmail,
   makeInvite,
   outstandingInvites,
   remintInvite,
@@ -130,6 +131,11 @@ users.post('/invites', may('users.write'), async (c) => {
 /** A link cannot be shown twice, so asking again mints a new one and retires the old. */
 users.post('/invites/:id/link', may('users.write'), async (c) => {
   const me = c.get('user');
+  const email = await invitedEmail(c.req.param('id'));
+  if (!email) return c.json({ error: 'no such invitation' }, 404);
+  if (await emailTaken(email)) {
+    return c.json({ error: 'somebody already signs in with that address' }, 409);
+  }
   const origin = originFor(c.req.url);
   const made = await remintInvite(c.req.param('id'));
   if (!made) return c.json({ error: 'no such invitation' }, 404);

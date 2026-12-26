@@ -105,7 +105,14 @@ export const PEOPLE_ROUTES: Route[] = [
     path: '/v1/users/invites/{id}/link',
     summary: 'Mint a fresh link for an invitation and retire the old one.',
     action: 'users.write',
-    answers: { 200: mintedInvite, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+    answers: {
+      200: mintedInvite,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      409: apiError,
+      413: apiError,
+    },
   },
   {
     method: 'delete',
