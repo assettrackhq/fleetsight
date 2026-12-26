@@ -140,11 +140,10 @@ test('finalization waits for a delayed request body without losing its journal r
       sent.once('error', fail);
       sent.write(body.slice(0, 20));
       setImmediate(() => {
-        void ready
-          .then(() => {
-            void post(port, '/finish');
-            sent.end(body.slice(20));
-          }, fail);
+        void ready.then(() => {
+          void post(port, '/finish');
+          sent.end(body.slice(20));
+        }, fail);
       });
     });
     assert.equal(await pending, 204);
@@ -160,7 +159,11 @@ test('finalization drains response writes and idle connections without cancellin
       new Promise((done, fail) => {
         const sent = httpRequest(
           `http://localhost:${port}/request`,
-          { agent, method: 'POST', headers: { 'Content-Length': Buffer.byteLength(JSON.stringify(row)) } },
+          {
+            agent,
+            method: 'POST',
+            headers: { 'Content-Length': Buffer.byteLength(JSON.stringify(row)) },
+          },
           (response) => {
             response.resume();
             response.once('end', () => done(response.statusCode));

@@ -2,9 +2,9 @@
 // journal itself, never a request body or a header. It is a collector, never an API stand or proxy.
 
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { once } from 'node:events';
 import { dirname, resolve } from 'node:path';
 
 const EXPECTED = resolve(process.env.MOBILE_EVIDENCE_EXPECTED ?? '');
