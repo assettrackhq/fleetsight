@@ -43,7 +43,7 @@ export const SYSTEM_ROUTES: Route[] = [
     path: '/.well-known/oauth-protected-resource',
     summary: 'What a client finds before it has a key.',
     action: null,
-    answers: { 200: protectedResource },
+    answers: { 200: protectedResource, 400: apiError },
   },
   {
     /// Both spellings RFC 9728 allows for a resource that has a path. The same document.
@@ -51,7 +51,7 @@ export const SYSTEM_ROUTES: Route[] = [
     path: '/.well-known/oauth-protected-resource/v1/mcp',
     summary: "The same document under the resource's own path.",
     action: null,
-    answers: { 200: protectedResource },
+    answers: { 200: protectedResource, 400: apiError },
   },
   {
     /**
