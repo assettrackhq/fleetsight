@@ -183,6 +183,15 @@ function values(spec, name, exported) {
   return `export const ${exported} = [${schema.enum.map(lit).join(', ')}] as const satisfies readonly ${name}[];`;
 }
 
+/** A string enum on a named schema's property, emitted so screens never restate its values. */
+function propertyValues(spec, schemaName, property, exported) {
+  const list = spec.components.schemas[schemaName]?.properties?.[property]?.enum;
+  if (!Array.isArray(list) || !list.length || list.some((one) => typeof one !== 'string')) {
+    throw new Error(`${schemaName}.${property} is not the string enum this generator emits`);
+  }
+  return `export const ${exported} = [${list.map(lit).join(', ')}] as const satisfies readonly NonNullable<${schemaName}['${property}']>[];`;
+}
+
 const bodyOf = (op) => {
   const schema = op.requestBody?.content?.['application/json']?.schema;
   return schema ? render(schema, 6) : 'never';
@@ -309,6 +318,8 @@ function build() {
     '',
     values(spec, 'Role', 'ROLES'),
     values(spec, 'Action', 'ACTIONS'),
+    propertyValues(spec, 'UnitPatch', 'icon', 'UNIT_ICONS'),
+    propertyValues(spec, 'UnitPatch', 'color', 'UNIT_COLORS'),
     '',
     paths(spec),
     HELPERS,

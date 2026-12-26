@@ -53,12 +53,17 @@ vi.mock('expo-router', () => ({
     },
   },
   useLocalSearchParams: () => ({ id: 'fixture-1' }),
+  usePreventRemove: () => undefined,
 }));
 vi.mock('@/navigation/back', () => ({ useBack: () => probe.back }));
 vi.mock('@/lib/feel', () => ({
   feel: { done: probe.done, refused: probe.refused, select: vi.fn(), tap: vi.fn() },
 }));
-vi.mock('@/lib/format', () => ({ since: (iso: string) => `since ${iso}` }));
+vi.mock('@/lib/format', () => ({
+  dateTime: (iso: string) => `dt ${iso}`,
+  bytes: (value: number) => `${value} bytes`,
+  since: (iso: string) => `since ${iso}`,
+}));
 vi.mock('@/theme', () => ({ useTheme: () => ({ c: { success: 'green' } }) }));
 vi.mock('react-native', () => ({
   AppState: {
@@ -113,6 +118,7 @@ vi.mock('@/ui', () => ({
     return <button type="button">{props.label}</button>;
   },
   Refusal: ({ children }: Children) => <aside>{children}</aside>,
+  Txt: ({ children }: Children) => <span>{children}</span>,
   Busy: ({ label }: { label: string }) => <span>{label}</span>,
   Missing: ({ children }: Children) => <div>{children}</div>,
 }));
@@ -168,7 +174,9 @@ async function unavailable() {
   });
   await settle();
   expect(accessReads()).toBe(previous + 1);
-  expect(fetched.mock.calls.at(-1)?.[0]).toBe('https://fleet.test/v1/users/allowed');
+  expect(
+    fetched.mock.calls.some(([url]) => String(url) === 'https://fleet.test/v1/users/allowed'),
+  ).toBe(true);
 }
 
 async function recover() {
@@ -201,6 +209,9 @@ beforeEach(() => {
         : Response.json({ role: 'viewer', actions: allowed, allowed });
     }
     if (String(url).endsWith(`/v1/vehicles/${unit.id}`)) return Response.json(unit);
+    if (String(url).endsWith(`/v1/vehicles/${unit.id}/log`)) {
+      return Response.json({ entries: [], total: 0, page: 1, pageSize: 20 });
+    }
     throw new Error(`Unexpected test request: ${String(url)}`);
   });
   probe.platform = 'ios';
@@ -337,17 +348,22 @@ describe('camera read and refusal states', () => {
 });
 
 describe('unit Settings ownership and permission entry', () => {
-  it('keeps name, plate and VIN out of the camera write and saves those fields alone', async () => {
+  it('keeps name, plate and VIN out of the camera write and sends only changed unit fields', async () => {
     probe.send.mockResolvedValue(unit);
     const widget = await mount();
     expect(probe.headerRight).toBeDefined();
+    await act(async () => {
+      probe.fields.findLast((field) => field.label === 'Name')?.onChangeText?.('Draft name');
+    });
     if (probe.headerRight) renderToStaticMarkup(probe.headerRight());
-    await probe.buttons.find((button) => button.label === 'Save')?.onPress();
+    await act(async () => {
+      await probe.buttons.findLast((button) => button.label === 'Save')?.onPress?.();
+    });
     expect(probe.send).toHaveBeenCalledWith({
       params: { id: unit.id },
-      body: { name: unit.name, plate: unit.plate, vin: unit.vin },
+      body: { name: 'Draft name' },
     });
-    expect(probe.back).toHaveBeenCalledOnce();
+    expect(probe.back).not.toHaveBeenCalled();
     await act(async () => widget.unmount());
   });
 
@@ -407,7 +423,7 @@ describe('unit Settings ownership and permission entry', () => {
     });
     expect(probe.send).toHaveBeenNthCalledWith(1, {
       params: { id: unit.id },
-      body: { name: 'Draft unit', plate: unit.plate, vin: unit.vin },
+      body: { name: 'Draft unit' },
     });
     await act(async () => {
       await probe.buttons.findLast((button) => button.label === 'Save camera')?.onPress?.();
@@ -420,7 +436,7 @@ describe('unit Settings ownership and permission entry', () => {
       },
     });
     expect(probe.done).toHaveBeenCalledTimes(2);
-    expect(probe.back).toHaveBeenCalledOnce();
+    expect(probe.back).not.toHaveBeenCalled();
     await act(async () => widget.unmount());
     probe.permissionFailure = true;
     probe.fields.length = 0;
