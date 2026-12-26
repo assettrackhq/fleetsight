@@ -130,6 +130,7 @@ describe('Find interaction state', () => {
     });
     await act(async () => {
       find.edit('before', 60);
+      find.edit('hour', '24');
     });
     await act(async () => {
       find.toggle('fixture-1');
@@ -147,8 +148,16 @@ describe('Find interaction state', () => {
     expect(find.scroll).toBe(340);
     expect(find.draft.radius).toBe('1000');
     expect(find.draft.before).toBe(60);
+    expect(find.draft.hour).toBe('24');
     expect(find.selected).toEqual(['fixture-1']);
     expect(find.question).toEqual(previousQuestion);
+    expect(probe.log).toHaveLength(1);
+    await act(async () => {
+      find.submit();
+    });
+    expect(find.validation).toBe('Choose a whole local hour from 0 to 23.');
+    expect(find.question).toEqual(previousQuestion);
+    expect(find.current?.passes).toEqual([pass]);
     expect(probe.log).toHaveLength(1);
   });
 
@@ -287,7 +296,7 @@ describe('Find interaction state', () => {
     expect(restored?.scroll).toBe(190);
   });
 
-  it.each(['-1', '24', '1.5', '07.0', 'abc'])('refuses the invalid hour draft %s', (hour) => {
+  it.each(['-1', '1.5', '07.0', 'abc'])('refuses the invalid hour draft %s', (hour) => {
     expect(restorePassage(JSON.stringify({ draft: { ...DEFAULT_DRAFT, hour } }))).toBeNull();
   });
 
