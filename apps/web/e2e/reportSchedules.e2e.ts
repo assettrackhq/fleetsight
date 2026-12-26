@@ -120,7 +120,10 @@ for (const width of [1280, 375] as const) {
         .getByTestId('schedule-summary')
         .getByRole('button', { name: 'Delete', exact: true })
         .click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: 'Delete Schedule?', exact: true })
+        .getByRole('button', { name: 'Delete it', exact: true })
+        .click();
       await expect(page.getByTestId('schedule-editor')).toBeVisible();
       const removed = await page.request.get(`${primary}/v1/reports/saved/${report}/schedule`);
       expect(removed.status()).toBe(404);

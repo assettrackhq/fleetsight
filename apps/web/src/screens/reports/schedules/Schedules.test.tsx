@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, ReportSchedule, ReportScheduleBody, ReportScheduleRun } from '@/api';
 import { Button } from '@/components/ui/button';
+import { Confirm } from '@/components/ui/modal';
 import { m } from '@/paraglide/messages.js';
 import { ReportScheduleHistory } from './History';
 import { Schedules } from './index';
@@ -23,12 +24,18 @@ const state = vi.hoisted(() => ({
     | undefined,
   put: vi.fn(),
   post: vi.fn(),
+  del: vi.fn(),
   reload: vi.fn(),
 }));
 
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
-  api: { ...(await original<typeof import('@/api')>()).api, put: state.put, post: state.post },
+  api: {
+    ...(await original<typeof import('@/api')>()).api,
+    put: state.put,
+    post: state.post,
+    del: state.del,
+  },
   useLoad: (path: string | null) => ({
     data:
       path === '/users'
@@ -109,6 +116,7 @@ beforeEach(() => {
   state.form = undefined;
   state.put.mockReset().mockResolvedValue({ schedule });
   state.post.mockReset();
+  state.del.mockReset().mockResolvedValue({ schedule: null });
   state.reload.mockReset();
 });
 
@@ -153,6 +161,25 @@ describe('Schedules', () => {
       enabled: true,
     });
     await act(async () => resumed.unmount());
+  });
+
+  it('deletes the selected schedule only after the history disclosure', async () => {
+    state.schedule = { schedule };
+    const root = await render(createElement(Schedules, { reportId: 'report', me }));
+    expect(root.root.findByType(Confirm).props.open).toBe(false);
+    await act(async () =>
+      root.root.findByProps({ children: m.common_button_delete() }).props.onClick(),
+    );
+    const confirmation = root.root.findByType(Confirm);
+    expect(confirmation.props.open).toBe(true);
+    expect(confirmation.props.body).toBe(m.report_schedule_dialog_delete_body());
+    await act(async () => {
+      confirmation.props.onConfirm();
+      await Promise.resolve();
+    });
+    expect(state.del).toHaveBeenCalledWith('/reports/saved/report/schedule');
+    expect(root.root.findByType(Confirm).props.open).toBe(false);
+    await act(async () => root.unmount());
   });
 
   it('refuses missing SMTP before a save and offers no edit action to a viewer', async () => {
