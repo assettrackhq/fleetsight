@@ -84,7 +84,8 @@ export function memoryFeeder(
  */
 export async function draftProfile(
   vehicleId: string,
-  draft: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'>,
+  draft: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'> &
+    Partial<Pick<AlertRow, 'id' | 'units'>>,
   zone: string,
   members: Map<string, string[]> = new Map(),
 ): Promise<ResolvedProfile<'calculators'> | undefined> {

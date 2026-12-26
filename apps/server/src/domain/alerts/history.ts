@@ -8,6 +8,7 @@ import {
   alertTransition,
   type CalculatorDocument,
   draftProfile,
+  driverFeeder,
   dropJumps,
   engineContext,
   type Fix,
@@ -59,10 +60,17 @@ const candidateOf = (f: Firing): Candidate => ({
 /// thread runs.
 async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
   const zone = draft.filters.some((one) => one.kind === 'schedule') ? await installZone() : 'UTC';
-  const profile = await draftProfile(unit.id, draft, zone);
+  const profile = await draftProfile(unit.id, { ...draft, id: TEST_ALERT }, zone);
   if (!profile) return [];
   const slug = alertSlug(TEST_ALERT);
-  const feeder = threadFeeder(memoryFeeder(profile), (_id, kept) => kept === slug, true);
+  const feeder = threadFeeder(
+    await driverFeeder(
+      memoryFeeder(profile),
+      new Map([[unit.id, [{ id: TEST_ALERT, trigger: draft.trigger, units: draft.units }]]]),
+    ),
+    (_id, kept) => kept === slug,
+    true,
+  );
   const settings = tripSettingsOf(unit);
   // Loaded here: the ingest module imports this one.
   const { engineInputs } = await import('../ingest/index.js');

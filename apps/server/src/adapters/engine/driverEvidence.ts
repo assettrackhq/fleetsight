@@ -70,25 +70,26 @@ export function annotateDriverMessages(
   const out: NormalizedMessage[] = [];
   let previous: NormalizedMessage | undefined;
   for (const message of messages) {
-    if (previous) {
-      const before = previous.timestamp.getTime();
-      const now = message.timestamp.getTime();
-      for (const boundary of boundaries) {
-        if (
-          boundary > before &&
-          boundary < now &&
-          [...histories.values()].some(
-            (scope) =>
-              selected(scope, new Date(boundary - 1)) && !selected(scope, new Date(boundary)),
-          )
+    // A fresh feed needs no mutable cursor or second delivery of the preceding real message. The
+    // roster itself supplies selected-loss evidence before its first message; its threshold is
+    // inert, and only previously selected membership can have an open episode to close.
+    const before = previous?.timestamp.getTime() ?? Number.NEGATIVE_INFINITY;
+    const now = message.timestamp.getTime();
+    for (const boundary of boundaries) {
+      if (
+        boundary > before &&
+        boundary < now &&
+        [...histories.values()].some(
+          (scope) =>
+            selected(scope, new Date(boundary - 1)) && !selected(scope, new Date(boundary)),
         )
-          out.push(
-            sample(previous, new Date(boundary), {
-              ...markers(histories, new Date(boundary)),
-              [driverBoundaryKey]: 1,
-            }),
-          );
-      }
+      )
+        out.push(
+          sample(previous ?? message, new Date(boundary), {
+            ...markers(histories, new Date(boundary)),
+            [driverBoundaryKey]: 1,
+          }),
+        );
     }
     out.push(sample(message, message.timestamp, markers(histories, message.timestamp)));
     previous = message;
@@ -100,13 +101,13 @@ export function annotateDriverMessages(
 /// evidence; its use is bounded to supported, non-place-scoped alerts. No other calculator pays it.
 export async function driverFeeder(
   feeder: Feeder,
-  covering: Map<string, AlertRow[]>,
+  covering: Map<string, Pick<AlertRow, 'id' | 'units' | 'trigger'>[]>,
 ): Promise<Feeder> {
   if (![...covering.values()].some((rows) => rows.some(scopedAlert))) return feeder;
   // Engine construction registers trash on the domain side; history is read only when a feed starts.
   const { temporalDrivers } = await import('../../domain/drivers/index.js');
   const histories = new Map<string, Map<string, Scoped>>();
-  const specs = new Map<string, AlertRow[]>();
+  const specs = new Map<string, Pick<AlertRow, 'id' | 'units' | 'trigger'>[]>();
   for (const [unit, rows] of covering) {
     const scoped = rows.filter(scopedAlert);
     if (scoped.length === 0) continue;
@@ -142,14 +143,8 @@ export async function driverFeeder(
                   messages: scope
                     ? marked.filter((message) => {
                         if (message.rawData?.[driverBoundaryKey] !== 1) return true;
-                        const previous = entry.messages.findLast(
-                          (earlier) => earlier.timestamp < message.timestamp,
-                        );
-                        return (
-                          previous !== undefined &&
-                          selected(scope, previous.timestamp) &&
-                          !selected(scope, message.timestamp)
-                        );
+                        const at = message.timestamp;
+                        return selected(scope, new Date(at.getTime() - 1)) && !selected(scope, at);
                       })
                     : marked,
                 },

@@ -430,6 +430,142 @@ async function saveImmediate(body: AlertBody) {
 }
 
 // Both alerts share a driver membership, but not a calculator slug. Each needs its own input pass.
+
+type Real = { mode: Mode; kind: Kind; incoming: boolean };
+
+async function realMessages({ mode, kind, incoming }: Real) {
+  const id = `driver-dry-membership-${mode}-${kind}-${incoming}`;
+  const { alertId: outgoingId } = await setup(id, kind, true);
+  let body = handoverBody(id, kind, { driverIds: [`${id}-driver`] });
+  await db.update(alert).set({ timing: IMMEDIATE }).where(eq(alert.id, outgoingId));
+  if (incoming) {
+    await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
+    await db.insert(driverAssignment).values({
+      id: `${id}-handover`,
+      vehicleId: id,
+      driverId: `${id}-next`,
+      source: 'app',
+      beganAt: at(71),
+      endedAt: at(300),
+    });
+    body = handoverBody(id, kind, { driverIds: [`${id}-next`] });
+  }
+  await db
+    .update(driverAssignment)
+    .set({ endedAt: at(71) })
+    .where(eq(driverAssignment.id, `${id}-assignment`));
+  // The original saved alert tracks the outgoing driver; a live incoming alert is independently
+  // stored before its draft is tested. Neither mode judges the wrong alert.
+  const alertId = incoming && mode !== 'test' ? await saveImmediate(body) : outgoingId;
+  vi.setSystemTime(at(210));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(210).toISOString(),
+    positions: positions(id, kind, incoming ? [1, 70, 72, 100, 140] : [1, 70, 72, 140]).map(
+      (position) => {
+        const above =
+          position.timestamp === at(70).toISOString() ||
+          position.timestamp === at(100).toISOString();
+        return {
+          ...position,
+          'position.speed': above ? 100 : 50,
+          params: {
+            ...position.params,
+            ...(kind === 'sensor' ? { 'io.temperature': above ? 9 : 5 } : {}),
+          },
+        };
+      },
+    ),
+  });
+  const expected = incoming
+    ? [
+        ['start', 100],
+        ['end', 100],
+      ]
+    : [
+        ['start', 70],
+        ['end', 70],
+      ];
+  if (mode !== 'test') expect(await storedFirings(alertId)).toEqual(expected);
+  if (mode === 'recompute') {
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+    await recompute(id);
+    expect(await storedFirings(alertId)).toEqual(expected);
+    // Unchanged roster history cannot create or move a firing on a second pass.
+    await recompute(id);
+    expect(await storedFirings(alertId)).toEqual(expected);
+  } else if (mode === 'test') {
+    const tested = await testAlert(body, id, 1, at(300));
+    if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+    expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+      expected,
+    );
+  }
+}
+
+it.each(
+  MODES.flatMap((mode) =>
+    (['speed', 'sensor'] as Kind[]).flatMap((kind) =>
+      [false, true].map((incoming) => ({ mode, kind, incoming })),
+    ),
+  ),
+)('$mode $kind dry-run membership with incoming=$incoming matches live and replay', realMessages);
+
+it.each(
+  (['live', 'recompute'] as const).flatMap((mode) =>
+    (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind })),
+  ),
+)('$mode $kind preserves a selected loss across feed seams', async ({ mode, kind }) => {
+  const id = `driver-seam-${mode}-${kind}`;
+  const { alertId } = await setup(id, kind, true);
+  await db.delete(driverAssignment).where(eq(driverAssignment.vehicleId, id));
+  await db.insert(driverAssignment).values([
+    {
+      id: `${id}-first`,
+      vehicleId: id,
+      driverId: `${id}-driver`,
+      source: 'app',
+      beganAt: at(0),
+      endedAt: at(71),
+    },
+    {
+      id: `${id}-reassigned`,
+      vehicleId: id,
+      driverId: `${id}-driver`,
+      source: 'app',
+      beganAt: at(80),
+      endedAt: at(300),
+    },
+  ]);
+  const seconds = mode === 'live' ? [70, 140, 200] : [1, 70, 140, 200];
+  for (const second of seconds) {
+    vi.setSystemTime(at(300));
+    await ingestBatch({
+      gateway: 't',
+      sentAt: at(300).toISOString(),
+      positions: positions(id, kind, [second]),
+    });
+  }
+  const expected = [
+    ['start', 70],
+    ['end', 70],
+    ['start', 140],
+    ['end', 140],
+  ];
+  expect(await storedFirings(alertId)).toEqual(expected);
+  if (mode === 'recompute') {
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+    const chunk = limits.units.replayChunk;
+    try {
+      (limits.units as { replayChunk: number }).replayChunk = 2;
+      await recompute(id);
+    } finally {
+      (limits.units as { replayChunk: number }).replayChunk = chunk;
+    }
+    expect(await storedFirings(alertId)).toEqual(expected);
+  }
+});
+
 it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind }))))(
   '$mode $kind keeps every same-unit scoped alert out of the unannotated pass',
   async ({ mode, kind }) => {

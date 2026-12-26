@@ -1,5 +1,6 @@
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import { expect, it } from 'vitest';
+import { driverBoundaryKey } from './alerts.js';
 import { annotateDriverMessages } from './driverEvidence.js';
 
 const at = (hour: number, speedKmh: number) =>
@@ -18,6 +19,23 @@ const span = {
   groupNames: { g1: 'One', g2: 'Two' },
 };
 const key = 'driverScope_alert';
+
+it('supplies a selected loss before the first message of a later feed', () => {
+  const selection = new Map([
+    ['alert', { history: [span], driverIds: new Set(['d1']), groupIds: new Set<string>() }],
+  ]);
+  expect(annotateDriverMessages([at(1, 100)], selection)).toHaveLength(1);
+  expect(
+    annotateDriverMessages([at(3, 100)], selection).map((one) => [
+      one.timestamp.toISOString(),
+      one.rawData[key],
+      one.rawData[driverBoundaryKey],
+    ]),
+  ).toEqual([
+    ['2026-01-01T02:00:00.000Z', 0, 1],
+    ['2026-01-01T03:00:00.000Z', 0, 0],
+  ]);
+});
 
 it('marks live groups at assignment time, including boundaries and unassigned records', () => {
   const marked = annotateDriverMessages(

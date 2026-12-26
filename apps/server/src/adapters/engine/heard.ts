@@ -81,15 +81,16 @@ async function scopedHeardGroups(
   rows: HeardRow[],
   gap: number,
   vehicleId: string,
+  annotated: boolean,
 ): Promise<HeardGroup[]> {
   const { scopedHeardKeep } = await import('./driverEvidence.js');
   const groups = new Map<string, { rows: HeardRow[]; keep: boolean[]; threshold: number }>();
   for (const row of rows) {
     const hears = messages.map((message) => alertHears(row, message));
-    /// Supported speed/sensor scopes hear an unselected driver's real message so the outgoing
-    /// episode can close at its last selected activity. Other driver scopes retain their filter.
+    /// An annotated pass retains negative driver evidence so the outgoing episode can close at its
+    /// last selected activity. Without one, the same temporal filter selects the real messages.
     const evidence =
-      hasAlertDriverScope(row.units) && !scopedAlert(row)
+      hasAlertDriverScope(row.units) && (!annotated || !scopedAlert(row))
         ? await scopedHeardKeep(row.units, vehicleId, messages)
         : messages.map(() => true);
     const keep = messages.map((_, index) => hears[index] === true && evidence[index] === true);
@@ -173,14 +174,15 @@ export async function feedHeard(
   heardStates?: Map<string, unknown>,
 ): Promise<Transition[]> {
   const gap = gapMs(settings);
+  const allSlugs = new Set(rows.map((row) => alertSlug(row.id)));
+  const annotated = (feederOf(allSlugs).driverFeeds?.length ?? 0) > 0;
   const groups = rows.some(scopedAlert)
-    ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId)
+    ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId, annotated)
     : heardGroups(messages, rows, gap);
   const active = groups.filter((group) => group.messages.length > 0);
   const held =
     hold !== undefined &&
     active.every((group) => heardRuns(group.messages, group.threshold).length === 1);
-  const allSlugs = new Set(rows.map((row) => alertSlug(row.id)));
   let initialStates = heardStates;
   if (initialStates === undefined && allSlugs.size > 0)
     initialStates = await readHeardStates(entry.vehicleId, rows, feederOf(allSlugs));
