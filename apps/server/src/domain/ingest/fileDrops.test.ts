@@ -119,14 +119,15 @@ it('preserves a key claimed by a queued resend until that resend completes', asy
   expect(existsSync(file('resend.mp4'))).toBe(false);
 });
 
-it('accepts no media resend whose replacement object is already absent', async () => {
-  await keepFileDrops(['missing-resend.mp4']);
-  await expect(queueBatch(upload('missing-resend.mp4'))).rejects.toThrow(
-    'queued media is missing from storage',
-  );
-  expect(await db.select().from(batchQueue)).toEqual([]);
+it('admits a replay whose pending upload has not reached storage yet', async () => {
+  await keepFileDrops(['pending-upload.mp4']);
+  const result = await queueBatch(upload('pending-upload.mp4'));
+  expect(result.seq).toBeGreaterThan(0);
+  expect(await db.select().from(batchQueue)).toMatchObject([
+    { batch: { media: [{ storageKey: 'pending-upload.mp4' }] } },
+  ]);
   expect(await db.select().from(pendingFileDrop)).toMatchObject([
-    { storageKey: 'missing-resend.mp4' },
+    { storageKey: 'pending-upload.mp4' },
   ]);
 });
 
@@ -212,6 +213,7 @@ pooled('a media claim holds deletion until it commits', async () => {
     throw new Error('storage down');
   };
   await dropFiles(['claim-race.mp4']);
+  expect(await db.select().from(pendingFileDrop)).toMatchObject([{ storageKey: 'claim-race.mp4' }]);
   let release = () => {};
   let started = () => {};
   const ready = new Promise<void>((done) => (started = done));
@@ -240,14 +242,14 @@ pooled('a media claim holds deletion until it commits', async () => {
     release();
     await writer;
     expect(await retrying).toBe(0);
-    expect(attempted).toEqual([expect.stringMatching(/race\.mp4$/)]);
+    expect(attempted).toEqual([]);
   } finally {
     release();
     await writer;
     mediaPort().remove = original;
   }
   expect(existsSync(file('claim-race.mp4'))).toBe(true);
-  expect(attempted).toEqual(['claim-race.mp4']);
+  expect(attempted).toEqual([]);
 });
 
 pooled('a queued resend holds deletion until it commits', async () => {
@@ -257,6 +259,9 @@ pooled('a queued resend holds deletion until it commits', async () => {
     throw new Error('storage down');
   };
   await dropFiles(['resend-race.mp4']);
+  expect(await db.select().from(pendingFileDrop)).toMatchObject([
+    { storageKey: 'resend-race.mp4' },
+  ]);
   let release = () => {};
   let started = () => {};
   const ready = new Promise<void>((done) => (started = done));
@@ -280,7 +285,7 @@ pooled('a queued resend holds deletion until it commits', async () => {
     release();
     await writer;
     expect(await retrying).toBe(0);
-    expect(attempted).toEqual([expect.stringMatching(/race\.mp4$/)]);
+    expect(attempted).toEqual([]);
   } finally {
     release();
     await writer;
@@ -288,10 +293,10 @@ pooled('a queued resend holds deletion until it commits', async () => {
     mediaPort().remove = original;
   }
   expect(existsSync(file('resend-race.mp4'))).toBe(true);
-  expect(attempted).toEqual(['resend-race.mp4']);
+  expect(attempted).toEqual([]);
 });
 
-pooled('a removal commits before a resend checks its replacement object', async () => {
+pooled('a removal commits before a resend takes the admission fence', async () => {
   const key = 'removed-before-resend.mp4';
   writeFileSync(file(key), 'video');
   await keepFileDrops([key]);
@@ -304,24 +309,26 @@ pooled('a removal commits before a resend checks its replacement object', async 
     unlinked();
     await new Promise<void>((done) => (releaseRemove = done));
   };
-  const sizes = vi.spyOn(mediaPort(), 'size');
   const retrying = retryFileDrops();
   let admission: Promise<unknown> | undefined;
   try {
     await deleted;
     admission = queueBatch(upload(key));
-    // The check sees the completed removal rather than the bytes that were present before it.
-    await vi.waitFor(() => expect(sizes).toHaveBeenCalledWith(key));
+    // Admission waits out the removal transaction rather than observing its half-finished unlink.
+    await new Promise((done) => setTimeout(done, 25));
+    expect(await db.select().from(batchQueue)).toEqual([]);
     releaseRemove();
     await expect(retrying).resolves.toBe(1);
-    await expect(admission).rejects.toThrow('queued media is missing from storage');
-    expect(await db.select().from(batchQueue)).toEqual([]);
-    expect(await db.select().from(pendingFileDrop)).toMatchObject([{ storageKey: key }]);
+    await expect(admission).resolves.toMatchObject({ seq: expect.any(Number) });
+    expect(await db.select().from(batchQueue)).toMatchObject([
+      { batch: { media: [{ storageKey: key }] } },
+    ]);
+    expect(await db.select().from(pendingFileDrop)).toEqual([]);
   } finally {
     releaseRemove();
     await admission?.catch(() => {});
     await retrying;
+    await db.delete(batchQueue);
     mediaPort().remove = original;
-    sizes.mockRestore();
   }
 });
