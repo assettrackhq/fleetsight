@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { FLEET_CATALOG } from '../fleet/catalog.js';
 import { splitDriverIntervals } from './drivers.js';
 import { createReports, DRIVER_SELECTION } from './index.js';
+import { aggregate } from './pure.js';
 import type { Raw } from './types.js';
 
 const row: Raw = {
@@ -356,6 +357,95 @@ it('keeps the loader day for events, trips and every health row when splitting',
     ['2026-05-07', 'd'],
   ]);
 });
+
+const handoverCase = (startField: string, endField: string) => {
+  const from = Date.parse('2026-05-05T10:00:00Z');
+  const to = Date.parse('2026-05-05T11:05:00Z');
+  const handover = Date.parse('2026-05-05T10:55:00Z');
+  const spans = [
+    { id: 'one', name: 'One', from, to: handover, groupIds: [] },
+    { id: 'two', name: 'Two', from: handover, to, groupIds: [] },
+  ];
+  return {
+    from,
+    to,
+    handover,
+    spans,
+    row: {
+      begin: from,
+      end: to,
+      unitId: 'u',
+      [startField]: from,
+      [endField]: to,
+      driverSpans: spans,
+    } as Raw,
+  };
+};
+
+const STAMPED_SOURCES = [
+  { source: 'trips', start: 'began', end: 'ended' },
+  { source: 'zoneVisits', start: 'entered', end: 'left' },
+  { source: 'stops', start: 'began', end: 'ended' },
+];
+
+it.each(STAMPED_SOURCES)(
+  'preserves $source timestamps across a driver handover',
+  ({ source, start, end }) => {
+    const test = handoverCase(start, end);
+    const split = (input: Raw, levels = [{ field: 'driverId' }]) =>
+      splitDriverIntervals(
+        [input],
+        { ...spec(levels), source } as never,
+        levels as never,
+        FLEET_CATALOG,
+      );
+    const parts = split(test.row);
+    expect(parts.map((one) => [one.driverName, one[start], one[end]])).toEqual([
+      ['One', test.from, test.to],
+      ['Two', test.from, test.to],
+    ]);
+    expect(aggregate(parts, { field: start, agg: 'min' })).toBe(test.from);
+
+    const control = split({
+      ...test.row,
+      driverSpans: [{ ...test.spans[0]!, to: test.to }],
+    });
+    expect(control.map((one) => [one[start], one[end]])).toEqual([[test.from, test.to]]);
+
+    expect(aggregate(control, { field: start, agg: 'min' })).toBe(test.from);
+
+    const unstamped = split({ ...test.row, [start]: undefined, [end]: null });
+    expect(unstamped.map((one) => [one[start], one[end]])).toEqual([
+      [undefined, null],
+      [undefined, null],
+    ]);
+  },
+);
+
+it.each(STAMPED_SOURCES)(
+  'groups $source by its clipped part boundaries',
+  ({ source, start, end }) => {
+    const test = handoverCase(start, end);
+    const parts = (field: string) =>
+      splitDriverIntervals(
+        [test.row],
+        { ...spec([{ field, granularity: 'hour' }] as never), source } as never,
+        [{ field, granularity: 'hour' }] as never,
+        FLEET_CATALOG,
+      );
+    expect(parts(start).map((one) => one[start])).toEqual([test.from, test.handover]);
+    expect(parts(end).map((one) => one[end])).toEqual([test.handover, test.to]);
+
+    const unstamped = { ...test.row, [start]: undefined, [end]: undefined };
+    const missing = splitDriverIntervals(
+      [unstamped],
+      { ...spec([{ field: start, granularity: 'hour' }] as never), source } as never,
+      [{ field: start, granularity: 'hour' }] as never,
+      FLEET_CATALOG,
+    );
+    expect(missing.map((one) => one[start])).toEqual([undefined, undefined]);
+  },
+);
 
 it('overlapping group rows never add up twice in the totals', async () => {
   const reports = createReports({
