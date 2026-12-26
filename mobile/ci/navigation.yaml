@@ -91,3 +91,87 @@ appId: app.routly.mobile
       index: 0
     timeout: 30000
 - takeScreenshot: 05-videos
+- extendedWaitUntil:
+    visible:
+      text: More
+    timeout: 10000
+- tapOn:
+    text: More
+- extendedWaitUntil:
+    visible: Tachograph
+    timeout: 30000
+- takeScreenshot: 06-more
+- tapOn:
+    text: Tachograph
+- extendedWaitUntil:
+    visible: Evidence vehicle 1
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Asking the install when downloads are due…"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Evidence driver 1
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Evidence driver 2
+    timeout: 30000
+- takeScreenshot: 07-tacho-due
+# The two filter requests are part of the typed fixture journal; clearing them returns to the
+# unfiltered list before opening both detail cards.
+- tapOn:
+    text: Driver cards
+- extendedWaitUntil:
+    visible: Evidence driver 1
+    timeout: 30000
+- tapOn:
+    text: Overdue
+- extendedWaitUntil:
+    visible: No downloads match these filters.
+    timeout: 30000
+- takeScreenshot: 08-tacho-filters
+- tapOn:
+    text: Overdue
+- extendedWaitUntil:
+    visible: Evidence driver 1
+    timeout: 30000
+- tapOn:
+    text: Driver cards
+- extendedWaitUntil:
+    visible: Evidence vehicle 1
+    timeout: 30000
+- tapOn:
+    text: Evidence vehicle 1
+- extendedWaitUntil:
+    visible: Lock gaps
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: Nordic Freight
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 09-tacho-vehicle
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible: Evidence driver 1
+    timeout: 30000
+- tapOn:
+    text: Evidence driver 1
+- extendedWaitUntil:
+    visible: Opening the driver screen needs drivers.read.
+    timeout: 30000
+- takeScreenshot: 10-tacho-driver-refusal
+- scrollUntilVisible:
+    element:
+      text: Card expiry
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 11-tacho-driver-expiry
+# The fixture now reports an install with no tracked units or cards; the unfiltered list owns that
+# copy, unlike the filtered no-match screenshot above.
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible: No vehicle unit or driver card is tracked yet.
+    timeout: 30000
+- takeScreenshot: 12-tacho-empty

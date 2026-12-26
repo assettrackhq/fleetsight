@@ -235,6 +235,7 @@ describe('reports catalogue', () => {
   });
 
   it('offers Reports in More without removing any existing entry', () => {
+    probe.allowed = ['report.run', 'tacho.read'];
     probe.rows.length = 0;
     probe.pushes.length = 0;
     renderToStaticMarkup(<More />);

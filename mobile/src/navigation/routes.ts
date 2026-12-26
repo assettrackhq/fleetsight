@@ -114,6 +114,11 @@ export const ROUTES = {
     file: '(app)/(more)/more/tacho.tsx',
     parameters: [],
   },
+  tachoDue: {
+    pathname: '/more/tacho-due/[subject]/[id]',
+    file: '(app)/(more)/more/tacho-due/[subject]/[id].tsx',
+    parameters: ['subject', 'id'],
+  },
   reports: { pathname: '/more/reports', file: '(app)/(more)/more/reports.tsx', parameters: [] },
   report: {
     pathname: '/more/report/[id]',
@@ -178,6 +183,7 @@ export interface RouteParams {
   help: None;
   about: None;
   tachograph: None;
+  tachoDue: { subject: string; id: string };
   reports: None;
   report: { id: string };
   dashboards: None;

@@ -102,7 +102,8 @@ const manifest = {
   schema: 'routly.mobile.hosted-navigation.v1',
   commit,
   transport: { mode: 'navigation', origin: 'http://routly-fixture.invalid', realApiServer: false },
-  scope: 'Fleet, Events, Find and Videos roots, plus final screen; simulator only',
+  scope:
+    'Fleet, Events, Find, Videos and More roots, plus Tachograph due list, filters, vehicle and driver details, an empty install and the final screen; simulator only',
   dependencies: {
     'packages/contract/openapi.json': {
       sha256: hash(readFileSync(join(root, 'packages/contract/openapi.json'))),
@@ -115,6 +116,9 @@ const manifest = {
     },
     'mobile/src/api/navigation.fixture.ts': {
       sha256: hash(readFileSync(join(root, 'mobile/src/api/navigation.fixture.ts'))),
+    },
+    'mobile/src/api/tacho.fixture.ts': {
+      sha256: hash(readFileSync(join(root, 'mobile/src/api/tacho.fixture.ts'))),
     },
     'mobile/ci/navigation.yaml': { sha256: hash(flow) },
   },
