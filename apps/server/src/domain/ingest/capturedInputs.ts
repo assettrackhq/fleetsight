@@ -6,7 +6,7 @@ import { rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { NAMED } from '../core/index.js';
 import type { CompiledSet, Input } from '../sensors/index.js';
-import type { MomentBound } from './along.js';
+import { ALWAYS, type MomentBound, OVERLAY } from './along.js';
 
 export const CAPTURED_PARAM_NAMES = [
   'engine.ignition.status',
@@ -86,9 +86,9 @@ export async function lastCaptured(
   return new Map(rows.map((r) => [r.key, r.value]));
 }
 
-export const NAMED_PARAMS: readonly string[] = [NAMED.ignition, NAMED.mileage, NAMED.signal];
+export const TELEMETRY_PARAMS: readonly string[] = OVERLAY;
 
-/** A column that is not a position param (GPS and mileage seed through lastCarried). */
+/** A telemetry column, rather than the journal of ordinary parameter changes. */
 export async function lastNamedCarried(
   ident: string,
   keys: string[],
@@ -107,11 +107,19 @@ export async function lastNamedCarried(
             when ${NAMED.ignition} then to_jsonb(t.acc)
             when ${NAMED.mileage} then to_jsonb(t.odometer_km)
             when ${NAMED.signal} then to_jsonb(t.rssi)
+            when 'position.valid' then to_jsonb(t.valid)
+            when 'position.speed' then to_jsonb(t.speed_kmh)
+            when 'position.direction' then to_jsonb(t.heading_deg)
+            when 'position.altitude' then to_jsonb(t.altitude_m)
+            when 'position.latitude' then to_jsonb(t.lat)
+            when 'position.longitude' then to_jsonb(t.lon)
+            when 'position.satellites' then to_jsonb(t.satellites)
           end as value
         from telemetry t
         left join param_keys p on p.id = t.keys_id
         where t.ident = ${ident} and t.at < ${before}
-          and (t.keys_id is null or k.key = any(p.keys))
+          and (t.keys_id is null or k.key = any(p.keys)
+            or k.key in (select jsonb_array_elements_text(${JSON.stringify(ALWAYS)}::jsonb)))
         union all
         select e.occurred_at, 1, e.id, e.detail -> k.key
         from event e
@@ -121,6 +129,7 @@ export async function lastNamedCarried(
           and (case when jsonb_typeof(e.detail) = 'object' then e.detail else '{}'::jsonb end) ? k.key
           and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
       ) c
+      where c.value is not null
       order by c.at desc, c.source desc, c.id collate "C" desc
       limit 1
     ) c`);

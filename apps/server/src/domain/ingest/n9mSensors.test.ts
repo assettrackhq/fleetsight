@@ -250,6 +250,108 @@ it.each([
   expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
 });
 
+it.each([
+  {
+    slug: 'speed',
+    other: { kind: 'sensor', sensor: 'Speed', test: 'above', above: 50 } as const,
+  },
+  {
+    slug: 'satellites',
+    other: { kind: 'sensor', sensor: 'Satellites', test: 'above', above: 5 } as const,
+  },
+  {
+    slug: 'and',
+    formula: 'din.1 && engine.ignition.status',
+    other: { kind: 'sensor', sensor: 'Ignition and digital one', test: 'on' } as const,
+  },
+  {
+    slug: 'or',
+    formula: 'din.1 ?? engine.ignition.status',
+    other: { kind: 'sensor', sensor: 'Ignition or digital one', test: 'on' } as const,
+  },
+])('reads ignition and $slug carried before a captured event', async (one) => {
+  const ident = `n9m-filter-${one.slug}`;
+  await n9m(ident);
+  if ('formula' in one)
+    await sensors.createSensor(ident, {
+      name: one.other.sensor,
+      type: 'customDigital',
+      formula: one.formula,
+    });
+  const alertId = await made(
+    {
+      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+      filters: [{ kind: 'sensor', sensor: 'Ignition', test: 'on' }, one.other],
+    },
+    ident,
+  );
+  await send(
+    {
+      positions: [
+        {
+          ...position(ident, 10, {
+            'engine.ignition.status': true,
+            'din.1': true,
+          }),
+          'position.speed': 60,
+          'position.satellites': 9,
+        },
+      ],
+    },
+    10,
+  );
+  await send({ events: [alarm(ident, 20, {})] }, 20);
+  expect(
+    await stateAt(
+      ident,
+      at(20),
+      [
+        { ref: 'Ignition', changed: false },
+        { ref: one.other.sensor, changed: false },
+      ],
+      false,
+    ),
+  ).toEqual({
+    'sensor:Ignition': 1,
+    [`sensor:${one.other.sensor}`]:
+      one.other.sensor === 'Speed' ? 60 : one.other.sensor === 'Satellites' ? 9 : 1,
+  });
+  expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
+});
+
+it('does not fire a composite filter never sent before a captured event', async () => {
+  const ident = 'n9m-filter-unknown';
+  await n9m(ident);
+  await sensors.createSensor(ident, {
+    name: 'Ignition and digital one',
+    type: 'customDigital',
+    formula: 'din.1 && engine.ignition.status',
+  });
+  const alertId = await made(
+    {
+      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+      filters: [
+        { kind: 'sensor', sensor: 'Ignition', test: 'on' },
+        { kind: 'sensor', sensor: 'Ignition and digital one', test: 'on' },
+      ],
+    },
+    ident,
+  );
+  await send({ events: [alarm(ident, 20, {})] }, 20);
+  expect(
+    await stateAt(
+      ident,
+      at(20),
+      [
+        { ref: 'Ignition', changed: false },
+        { ref: 'Ignition and digital one', changed: false },
+      ],
+      false,
+    ),
+  ).toEqual({ 'sensor:Ignition': null, 'sensor:Ignition and digital one': 0 });
+  expect(await seen(alertId)).toEqual([]);
+});
+
 it('does not take a captured filter from either a later position or another unit', async () => {
   await n9m('n9m-filter-cutoff');
   await n9m('n9m-filter-other');

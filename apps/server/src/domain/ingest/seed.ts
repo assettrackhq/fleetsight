@@ -13,7 +13,7 @@ import {
   usesPrev,
 } from '../sensors/index.js';
 import { FIX, type Moment, type MomentBound, momentCursor, OVERLAY } from './along.js';
-import { lastCaptured, lastNamedCarried, NAMED_PARAMS } from './capturedInputs.js';
+import { lastCaptured, lastNamedCarried, TELEMETRY_PARAMS } from './capturedInputs.js';
 import {
   carry,
   holds,
@@ -91,26 +91,30 @@ const withoutUndecided = (run: Run) =>
     return now;
   });
 
-/// The one parameter a sensor's value comes from, when a message without it reads null: its last
-/// value is then what the last message that carried the parameter gave it. A parameter kept in a
-/// column of the message has no stored changes to ask.
-function soleParameter(set: CompiledSet, def: SensorDef, captured = false): string | undefined {
-  const [only, ...rest] = new Set(parametersOf(set, def));
-  return only !== undefined &&
-    rest.length === 0 &&
-    only !== FIX &&
-    (!OVERLAY.includes(only) || (captured && NAMED_PARAMS.includes(only))) &&
+/// The parameters a sensor reads without earlier messages. One whose bare read is null takes its
+/// last reported value when a message leaves it out. A captured composite needs every parameter:
+/// an absent input could otherwise short-circuit it to zero rather than leave it null.
+function storedParameters(set: CompiledSet, def: SensorDef, captured = false): string[] {
+  const parameters = [...new Set(parametersOf(set, def))];
+  // Outside a captured event a composite still reads through the history, including its nulls.
+  if (parameters.length > 1 && !captured) return [];
+  return parameters.length > 0 &&
+    !parameters.includes(FIX) &&
+    parameters.every(
+      (key) => !OVERLAY.includes(key) || (captured && TELEMETRY_PARAMS.includes(key)),
+    ) &&
     readsNoPrev(set, def) &&
-    nullBare(set, def)
-    ? only
-    : undefined;
+    (parameters.length > 1 || nullBare(set, def))
+    ? parameters
+    : [];
 }
 
 /**
  * The needs an indexed read of stored changes answers, whatever the history's length: a sensor of
  * one parameter reads what it was last sent, and one whose parameter was never sent is known to be
- * null. A value the sensor reads as null, or one a `bounded` read cannot tell, leaves the need to
- * the pages.
+ * null. For a captured composite every parameter is recovered: an absent input can otherwise
+ * short-circuit it to zero rather than leave it null. A value a `bounded` read cannot tell leaves
+ * the need to the pages.
  */
 export async function lastReported(
   ident: string,
@@ -119,42 +123,44 @@ export async function lastReported(
   needs: Set<string>,
   bounded: boolean,
   captured = false,
-): Promise<EvalState> {
+): Promise<EvalState & { reported: EvalState['lastParam'] }> {
   const seed = midHistory();
   const asked = [...needs].flatMap((key) => {
     const def = key.startsWith('s:') ? set.byId.get(key.slice(2)) : undefined;
-    const parameter = def && soleParameter(set, def, captured);
-    return parameter ? [{ id: def.id, parameter }] : [];
+    const parameters = def ? storedParameters(set, def, captured) : [];
+    return def && parameters.length > 0 ? [{ id: def.id, parameters }] : [];
   });
-  const parameters = [...new Set(asked.map((a) => a.parameter))];
+  const parameters = [...new Set(asked.flatMap((a) => a.parameters))];
   const sent = captured
     ? new Map([
         ...(await lastCarried(
           ident,
-          parameters.filter((key) => !NAMED_PARAMS.includes(key)),
+          parameters.filter((key) => !TELEMETRY_PARAMS.includes(key)),
           before,
           false,
         )),
         ...(await lastCaptured(
           ident,
-          parameters.filter((key) => !NAMED_PARAMS.includes(key)),
+          parameters.filter((key) => !TELEMETRY_PARAMS.includes(key)),
           before,
         )),
         ...(await lastNamedCarried(
           ident,
-          parameters.filter((key) => NAMED_PARAMS.includes(key)),
+          parameters.filter((key) => TELEMETRY_PARAMS.includes(key)),
           before,
         )),
       ])
     : await lastCarried(ident, parameters, before, bounded);
   const told = [...sent].flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]));
   const message = { at: before, params: Object.fromEntries(told), keys: new Set(sent.keys()) };
+  const reported = new Map<string, string | number | boolean>(Object.entries(message.params));
   const [read] = evaluateFrom(set, [message], midHistory()).values;
-  for (const { id, parameter } of asked) {
+  for (const { id, parameters } of asked) {
     const value = read?.get(id) ?? null;
-    if (value !== null || !sent.has(parameter)) seed.lastSensor.set(id, value);
+    if (value !== null || parameters.every((key) => !sent.has(key))) seed.lastSensor.set(id, value);
   }
-  return seed;
+  // The moment reader needs the field values, but they are not a previous message's parameters.
+  return Object.assign(seed, { reported });
 }
 
 /**
