@@ -120,6 +120,9 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
       severity: span.severity,
       began,
       ended,
+      /// Internal clipped bounds keep temporal attribution on the same interval as these measures.
+      begin: from,
+      end: to,
       distanceKm: counter(span.metrics, 'distance') * share,
       durationMin: inside,
       maxSpeedKmh: counter(span.metrics, 'maxSpeed'),

@@ -28,8 +28,13 @@ type Span = { id: string; name: string; from: number; to: number; groupIds: stri
 export type DriverEvidence = typeof temporalDrivers;
 
 function period(row: Raw, source: string): readonly [number, number] {
-  if (source === 'trips' || source === 'stops') return [Number(row.began), Number(row.ended)];
-  if (source === 'zoneVisits') return [Number(row.entered), Number(row.left)];
+  if (source === 'trips' || source === 'stops' || source === 'zoneVisits') {
+    /// Public occurrence stamps stay whole; these internal bounds name the measures' clipped period.
+    const clipped = [Number(row.begin), Number(row.end)] as const;
+    if (clipped.every(Number.isFinite)) return clipped;
+    if (source === 'zoneVisits') return [Number(row.entered), Number(row.left)];
+    return [Number(row.began), Number(row.ended)];
+  }
   if (source === 'units') {
     const at = Number(row.lastSeen);
     return [at, at];

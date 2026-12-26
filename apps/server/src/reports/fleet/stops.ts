@@ -59,13 +59,16 @@ function rowOf(
   const began = Number(row.began);
   const ended = Number(row.ended);
   const from = Math.max(began, start);
+  const to = Math.min(ended, end);
   return {
     unitId: String(row.unitId),
     day: dayIn(from, zone),
     kind: row.kind,
     began,
     ended,
-    durationMin: Math.max(0, Math.min(ended, end) - from),
+    begin: from,
+    end: to,
+    durationMin: Math.max(0, to - from),
     ...(place?.address ? { address: place.address } : {}),
     ...(place?.zone ? { zone: place.zone } : {}),
   };
