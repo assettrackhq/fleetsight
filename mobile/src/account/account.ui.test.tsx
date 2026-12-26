@@ -172,7 +172,7 @@ describe('native two-step verification', () => {
 
     await press('Open authenticator');
     expect(probe.open).toHaveBeenCalledWith('otpauth://totp/fixture?secret=FIXTURE-SECRET');
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     probe.call.mockResolvedValueOnce({ backupCodes: ['FIXTURE-BACKUP-1', 'FIXTURE-BACKUP-2'] });
     await press('Confirm and turn on');
     expect(probe.call).toHaveBeenLastCalledWith(
@@ -219,7 +219,7 @@ describe('native two-step verification', () => {
     await press('Turn on two-step verification');
     await enter('Password', 'fixture-password');
     await press('Start setup');
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     await press('Confirm and turn on');
     expect(probe.prevent?.enabled).toBe(true);
     await act(async () => probe.prevent?.callback({ repeat: probe.repeat }));
@@ -253,7 +253,7 @@ describe('native two-step verification', () => {
     await press('Turn on two-step verification');
     await enter('Password', 'fixture-password');
     await press('Start setup');
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     await press('Confirm and turn on');
     await press('Save backup codes');
     expect(shown(widget)).toContain('FIXTURE-BACKUP');
@@ -294,7 +294,7 @@ describe('native two-step verification', () => {
     await press('Turn on two-step verification');
     await enter('Password', 'fixture-password');
     await press('Start setup');
-    await enter('Two-step', '999999');
+    await enter('Authenticator code', '999999');
     await press('Confirm and turn on');
     expect(shown(widget)).toContain('wrong or too late. Start again');
     expect(shown(widget)).not.toContain('FIXTURE-SECRET');
@@ -303,16 +303,17 @@ describe('native two-step verification', () => {
     widget.unmount();
   });
 
-  it('accepts either a password or code only after the off request succeeds', async () => {
+  it('accepts a current authenticator code only after the off request succeeds', async () => {
     probe.twoFactor = true;
     probe.call.mockResolvedValueOnce({});
     const widget = await mount(<TwoFactor />);
     await press('Turn off two-step verification');
-    await enter('Two-step', 'FIXTURE-BACKUP');
+    await enter('Authenticator code', '654321');
+    expect(shown(widget)).toContain('Backup codes work only when signing in.');
     expect(button('Turn off').disabled).toBe(false);
     await press('Turn off');
     expect(probe.call).toHaveBeenCalledWith('https://fleet.example', 'post', '/v1/auth/2fa/off', {
-      body: { code: 'FIXTURE-BACKUP' },
+      body: { code: '654321' },
     });
     expect(probe.amend).toHaveBeenCalledWith({ twoFactor: false });
     widget.unmount();
@@ -356,7 +357,7 @@ describe('native passkeys', () => {
     expect(shown(widget)).toContain('other sessions');
     expect(shown(widget)).not.toContain('create passkey');
     await press('Remove Fixture phone');
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     await press('Remove passkey');
     await sheet(null);
     expect(probe.call).not.toHaveBeenCalled();
@@ -378,7 +379,7 @@ describe('native passkeys', () => {
     probe.call.mockResolvedValueOnce({});
     const widget = await mount(<Passkeys />);
     await press('Remove Fixture phone');
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     await press('Remove passkey');
     await sheet(0);
     expect(probe.call).toHaveBeenCalledWith(
@@ -453,9 +454,9 @@ describe('native account deletion', () => {
     const widget = await mount(<DeleteAccount />);
     await press('Delete account');
     await enter('Password', 'fixture-password');
-    await enter('Two-step', '123');
+    await enter('Authenticator code', '123');
     expect(button('Delete my account').disabled).toBe(true);
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     expect(button('Delete my account').disabled).toBe(false);
     await press('Cancel');
     expect(probe.remove).not.toHaveBeenCalled();
@@ -468,7 +469,7 @@ describe('native account deletion', () => {
     const widget = await mount(<DeleteAccount />);
     await press('Delete account');
     await enter('Password', 'fixture-password');
-    await enter('Two-step', '123456');
+    await enter('Authenticator code', '123456');
     await press('Delete my account');
     await sheet(0);
     expect(probe.remove).toHaveBeenCalledWith({ password: 'fixture-password', code: '123456' });

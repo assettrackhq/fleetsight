@@ -229,7 +229,10 @@ export function TwoFactor() {
       ) : null}
       {step === 'off' ? (
         <View style={styles.form}>
-          <Txt>Enter your password or a current two-step code. A backup code works too.</Txt>
+          <Txt>
+            Enter your password or a current authenticator code. Backup codes work only when signing
+            in.
+          </Txt>
           <CredentialFields
             password={password}
             onPassword={setPassword}

@@ -36,7 +36,14 @@ export function createAccountDeletion(owner: AccountDeletionOwner) {
   async function retry(): Promise<void> {
     return start(async () => {
       try {
-        const record = accepted ?? (await readDeletion());
+        let record: Pending | null = null;
+        try {
+          record = accepted ?? (await readDeletion());
+        } catch (reason) {
+          // An unreadable marker must recover through the guarded store path, never a new identity.
+          if (accepted !== null) throw reason;
+          await owner.commit(retryPending);
+        }
         if (record !== null) await owner.commit(() => finish(record));
         accepted = null;
         owner.setBase('');

@@ -33,7 +33,7 @@ export function CredentialFields({
       ) : null}
       {code !== undefined && onCode ? (
         <Field
-          label={`Two-step or backup code${codeRequired ? ' *' : ''}`}
+          label={`Authenticator code${codeRequired ? ' *' : ''}`}
           value={code}
           onChangeText={onCode}
           keyboard="number-pad"

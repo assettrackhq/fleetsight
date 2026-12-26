@@ -85,6 +85,10 @@ export function Passkeys() {
       {removing ? (
         <View style={styles.form} accessibilityLabel={`Remove ${removing.name}`}>
           <Txt face="headline">Remove {removing.name}?</Txt>
+          <Txt>
+            Enter your password or a current authenticator code. Backup codes work only when signing
+            in.
+          </Txt>
           <CredentialFields
             password={password}
             onPassword={setPassword}
