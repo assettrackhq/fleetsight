@@ -245,10 +245,13 @@ describe('reports catalogue', () => {
       'Zones',
       'Drivers',
       'Tachograph',
+      'Dashboards',
       'Reports',
       'Account',
       'Help & About',
     ]);
+    probe.rows.find((row) => row.title === 'Dashboards')?.onPress?.();
+    expect(probe.pushes).toContainEqual({ pathname: '/more/dashboards' });
     probe.rows.find((row) => row.title === 'Reports')?.onPress?.();
     expect(probe.pushes).toContainEqual({ pathname: '/more/reports' });
   });
