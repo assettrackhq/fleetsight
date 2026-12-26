@@ -8,7 +8,7 @@ import { timeAlert, timeOccurrence } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
 import type { Refusal } from './bad.js';
-import { nextSlot, type Slot } from './calendar.js';
+import { isScheduledWall, nextSlot, type Slot } from './calendar.js';
 import { RECIPIENTS_CHANGED_RESULT } from './forget.js';
 import { readTimeAlert as getTimeAlert } from './read.js';
 import { draftOf, recipientsForSnapshot } from './recipients.js';
@@ -129,6 +129,7 @@ export async function insertBoundary(
   status: 'pending' | 'missed',
   at: Date,
   replaceCancelled = false,
+  recipientCancellationOnly = false,
 ): Promise<string | null> {
   const recipients = await recipientsForSnapshot(row.recipientIds, tx);
   const zone = await installZone();
@@ -192,6 +193,9 @@ export async function insertBoundary(
           eq(timeOccurrence.alertId, row.id),
           eq(timeOccurrence.wall, wall),
           eq(timeOccurrence.status, 'cancelled'),
+          recipientCancellationOnly
+            ? eq(timeOccurrence.result, RECIPIENTS_CHANGED_RESULT)
+            : undefined,
           or(
             status === 'missed'
               ? lte(timeOccurrence.scheduledAt, at)
@@ -256,7 +260,10 @@ export async function insertCurrentBoundary(
       .from(timeAlert)
       .where(and(eq(timeAlert.id, row.id), eq(timeAlert.enabled, true)))
       .for('update');
-    if (!current) return null;
-    return insertBoundary(tx, current, slot, status, at, replaceCancelled);
+    // A save takes this same lock. Recheck both its schedule and the cancellation provenance it
+    // may have changed while a reconstruction candidate waited: neither a stale wall nor a
+    // configuration cancellation can be brought back by the older pass.
+    if (!current || !isScheduledWall(current, slot.wall)) return null;
+    return insertBoundary(tx, current, slot, status, at, replaceCancelled, true);
   });
 }
