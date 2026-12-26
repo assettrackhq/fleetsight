@@ -20,6 +20,11 @@ function slotInZone(wall: string, zone: string): WallSlot {
   };
 }
 
+/** Only the persisted report boundary identity may turn a unique violation into reconciliation. */
+export function isBoundaryCollision(error: unknown): boolean {
+  return violatedUnique(error) === 'report_schedule_run_boundary';
+}
+
 /** A live sender and its row lock keep the original report-period snapshot until it finishes. */
 export async function movePendingRuns(
   now: Date,
@@ -80,10 +85,7 @@ export async function movePendingRuns(
         )
         .returning();
     } catch (error) {
-      const constraint = violatedUnique(error);
-      if (constraint === null || (constraint && constraint !== 'report_schedule_run_boundary')) {
-        throw error;
-      }
+      if (!isBoundaryCollision(error)) throw error;
     }
     if (moved) {
       await writeAudit({

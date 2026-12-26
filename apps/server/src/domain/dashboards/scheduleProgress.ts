@@ -16,6 +16,7 @@ import {
 } from '../../db/schema.js';
 import { writeAudit } from '../../infra/audit.js';
 import { sendMailDetailed } from '../../infra/mail.js';
+import { installZone } from '../settings/index.js';
 import { shownSchedule } from './schedule.js';
 import {
   nextBoundary,
@@ -25,6 +26,7 @@ import {
 } from './scheduleBoundary.js';
 import { failureSummary } from './scheduleRecipients.js';
 import { shownRun } from './scheduleRuns.js';
+import { movePendingRuns } from './scheduleZones.js';
 
 export type ScheduleRunOutcome =
   { run: ReportScheduleRun; schedule: ReportSchedule } | { error: string; status: number };
@@ -72,10 +74,16 @@ export async function advanceNextBoundary(
   at: Date,
   expectedWall: string,
 ): Promise<ReportScheduleRow | null> {
-  const next = nextBoundary(clockOf(schedule), at.getTime());
+  const zone = await installZone();
+  const ready = await movePendingRuns(at, schedule.id, zone);
+  const next = nextBoundary(
+    { ...clockOf(schedule), zone: ready ? zone : schedule.zone },
+    at.getTime(),
+  );
   const [updated] = await db
     .update(reportSchedule)
     .set({
+      ...(ready ? { zone } : {}),
       nextRunAt: next?.at ?? null,
       nextWall: next?.wall ?? null,
       nextDst: next?.dst ?? null,
@@ -107,6 +115,9 @@ export async function finishRun(
     recipients?: ReportRecipientOutcome[];
   },
 ): Promise<ScheduleRunOutcome> {
+  // A changed organisation zone must use the real finish instant after provider exchanges. Old
+  // claim time cannot decide whether the next local wall already passed in that new zone.
+  const finishedAt = (await installZone()) === schedule.zone ? at : new Date();
   const [done] = await db
     .update(reportScheduleRun)
     .set({
@@ -114,7 +125,7 @@ export async function finishRun(
       processingAt: null,
       processingToken: null,
       tries: row.tries + 1,
-      updatedAt: at,
+      updatedAt: finishedAt,
     })
     .where(and(eq(reportScheduleRun.id, row.id), eq(reportScheduleRun.processingToken, token)))
     .returning();
@@ -122,11 +133,11 @@ export async function finishRun(
   const [updated] = await db
     .update(reportSchedule)
     .set({
-      lastRunAt: at,
+      lastRunAt: finishedAt,
       lastStatus: done.status,
       lastError: done.error,
       lastRunId: done.id,
-      updatedAt: at,
+      updatedAt: finishedAt,
     })
     .where(eq(reportSchedule.id, row.scheduleId))
     .returning();
@@ -134,7 +145,7 @@ export async function finishRun(
     return { error: 'The schedule was removed while its run was executing.', status: 404 };
   const advanced =
     mode === 'due' && schedule.enabled
-      ? await advanceNextBoundary(schedule, at, occurrence.wall)
+      ? await advanceNextBoundary(schedule, finishedAt, occurrence.wall)
       : null;
   await writeAudit({
     actorKind: 'alert',

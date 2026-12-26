@@ -22,7 +22,7 @@ const { retryScheduleRun } = await import('./scheduleRetry.js');
 const { submitRecipient } = await import('./scheduleProgress.js');
 const { findOrCreateRun } = await import('./scheduleRuns.js');
 const { maintainReportSchedules } = await import('./scheduleSweep.js');
-const { reconcileScheduleZones } = await import('./scheduleZones.js');
+const { isBoundaryCollision, reconcileScheduleZones } = await import('./scheduleZones.js');
 
 const clock = {
   cadence: 'daily' as const,
@@ -1184,6 +1184,92 @@ it('leaves a fresh claim to its holder and refuses an overlapping retry', async 
     error: 'This schedule run is already executing.',
   });
   expect(mail.send).not.toHaveBeenCalled();
+});
+
+it('does not treat an unnamed uniqueness error as a boundary collision', () => {
+  expect(
+    isBoundaryCollision(Object.assign(new Error('another unique index'), { code: '23505' })),
+  ).toBe(false);
+  expect(isBoundaryCollision(new Error('not a unique violation'))).toBe(false);
+  expect(
+    isBoundaryCollision(
+      Object.assign(new Error('boundary conflict'), {
+        code: '23505',
+        constraint: 'report_schedule_run_boundary',
+      }),
+    ),
+  ).toBe(true);
+});
+
+it('calculates the next wall in the changed zone after the last old-zone sender finishes', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer');
+  const report = await keepReport('Midnight Zone Fleet', 'owner');
+  await setZone('UTC');
+  const saved = await saveSchedule(
+    report.id,
+    { cadence: 'daily', atTime: '23:58', recipientIds: [recipient.id], enabled: true },
+    { id: owner.id, name: owner.name },
+  );
+  if ('error' in saved) throw new Error(saved.error);
+  const oldClock = { ...clock, atTime: '23:58', zone: 'UTC' };
+  const boundary = occurrenceOf(
+    oldClock,
+    nextBoundary(oldClock, Date.parse('2026-01-14T23:57:00Z'))!,
+  );
+  expect(boundary).toMatchObject({ wall: '2026-01-14T23:58' });
+  await setNext(saved.id, {
+    wall: boundary.wall,
+    at: boundary.scheduledAt,
+    dst: boundary.dst,
+  });
+  const originalRow = await findOrCreateRun(await scheduleRow(saved.id), boundary);
+  const other = occurrenceOf(oldClock, nextBoundary(oldClock, boundary.scheduledAt!.getTime())!);
+  const otherRow = await findOrCreateRun(await scheduleRow(saved.id), other);
+  const finishedAt = new Date('2026-01-15T00:03:00Z');
+  mail.send.mockImplementation(async () => {
+    await setZone('America/Los_Angeles');
+    await reconcileScheduleZones(new Date('2026-01-15T00:02:00Z'), 'America/Los_Angeles');
+    expect(await scheduleRow(saved.id)).toMatchObject({ zone: 'UTC', nextWall: boundary.wall });
+    expect(await runRow(otherRow.id)).toMatchObject({ zone: 'America/Los_Angeles' });
+    vi.setSystemTime(finishedAt);
+    return { sent: true, attempted: true, detail: undefined };
+  });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-01-14T23:58:30Z'));
+  try {
+    const outcome = await attemptScheduleBoundary(saved.id, boundary);
+    expect(outcome).toMatchObject({
+      run: { id: originalRow.id, status: 'sent', boundaryKey: boundary.boundaryKey },
+    });
+    expect(await runRow(originalRow.id)).toMatchObject({
+      zone: 'UTC',
+      scheduledAt: boundary.scheduledAt,
+      periodFrom: boundary.from.toISOString(),
+      periodTo: boundary.to.toISOString(),
+    });
+    expect(await scheduleRow(saved.id)).toMatchObject({
+      zone: 'America/Los_Angeles',
+      nextWall: '2026-01-14T23:58',
+      nextRunAt: new Date('2026-01-15T07:58:00Z'),
+      nextDst: 'normal',
+      lastRunAt: finishedAt,
+    });
+    expect(
+      await db.select().from(reportScheduleRun).where(eq(reportScheduleRun.id, otherRow.id)),
+    ).toHaveLength(1);
+    expect(await runRow(otherRow.id)).toMatchObject({
+      wall: other.wall,
+      boundaryKey: occurrenceOf(
+        { ...oldClock, zone: 'America/Los_Angeles' },
+        { wall: other.wall, at: other.scheduledAt, dst: other.dst },
+      ).boundaryKey,
+      zone: 'America/Los_Angeles',
+      status: 'pending',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('fails an overdue boundary without sending and advances the schedule', async () => {
