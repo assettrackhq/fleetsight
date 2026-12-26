@@ -19,7 +19,7 @@ export function UnitGroupList({ unitId }: { unitId: string }) {
   const needle = find.trim().toLowerCase();
   const shown = groups?.filter((group) => group.name.toLowerCase().includes(needle));
   return (
-    <>
+    <div className="pointer-coarse:[&_label]:min-h-11">
       {groups && groups.length > SEARCH_FROM ? (
         <SearchField
           value={find}
@@ -49,6 +49,6 @@ export function UnitGroupList({ unitId }: { unitId: string }) {
           <Problem error={refused ?? error} />
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

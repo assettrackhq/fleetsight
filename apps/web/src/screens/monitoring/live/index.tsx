@@ -260,7 +260,6 @@ export function LiveView({
               chosen={null}
               onPick={toggle}
               picked={onWall}
-              bare
               title={title}
               menu={menu}
             />

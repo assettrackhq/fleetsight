@@ -4,7 +4,7 @@
 import { moveTo } from '@/components/domain/arrange';
 import { type Shown, shownCodec, usePersisted } from '@/lib/persist';
 
-export const CARD_ROWS = ['info', 'timeline', 'video'] as const;
+export const CARD_ROWS = ['info', 'timeline', 'video', 'commands'] as const;
 export type CardRow = (typeof CARD_ROWS)[number];
 export type Rows = Shown<CardRow>;
 

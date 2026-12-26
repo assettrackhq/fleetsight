@@ -2,7 +2,6 @@
 // Mounted only while open, so a form inside starts empty every time it is opened.
 
 import { type ReactNode, useEffect, useId, useState } from 'react';
-import { ArrowLeft } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -16,8 +15,6 @@ export function Modal({
   hint,
   footer,
   wide = false,
-  sheet = false,
-  onBack,
   children,
 }: {
   open: boolean;
@@ -26,10 +23,6 @@ export function Modal({
   hint?: string;
   footer?: ReactNode;
   wide?: boolean;
-  /** Along the bottom edge at full width, where a phone's thumb reaches it: a menu, not a form. */
-  sheet?: boolean;
-  /** One step up, for a sheet that steps through levels. */
-  onBack?: () => void;
   children: ReactNode;
 }) {
   const [node, setNode] = useState<HTMLDialogElement | null>(null);
@@ -68,7 +61,6 @@ export function Modal({
       className={cn(
         'fixed inset-0 m-auto w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-0 text-foreground shadow-pop',
         wide ? 'max-w-3xl' : 'max-w-lg',
-        sheet && 'top-auto bottom-0 m-0 w-full max-w-none rounded-b-none border-x-0 border-b-0',
       )}
     >
       <div
@@ -77,17 +69,6 @@ export function Modal({
           hint ? 'items-start' : 'items-center',
         )}
       >
-        {onBack ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onBack}
-            aria-label={m.common_button_back()}
-            title={m.common_button_back()}
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
-        ) : null}
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="text-field leading-5 font-semibold">
             {title}
@@ -96,7 +77,7 @@ export function Modal({
         </div>
         <CloseButton onClose={onClose} />
       </div>
-      <div className={cn('max-h-[70vh] overflow-y-auto', sheet ? 'p-2' : 'px-4 py-4')}>
+      <div className="max-h-[70vh] overflow-y-auto px-4 py-4">
         <FlatHost.Provider value={false}>
           <Layer.Provider value={node}>{children}</Layer.Provider>
         </FlatHost.Provider>

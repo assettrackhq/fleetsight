@@ -39,17 +39,15 @@ for (const method of ['put', 'delete'] as const)
   unitGroups[method]('/:id/units/:unitId', may('settings.write'), async (c) => {
     const unitId = c.req.param('unitId');
     const on = method === 'put';
-    const done = await setUnitInGroup(c.req.param('id'), unitId, on);
-    if (!done) return c.json({ error: 'no such group or unit' }, 404);
-    const { group, changed } = done;
-    if (changed)
-      await audited(c, 'unit-groups.update', group.id, {
-        name: group.name,
+    const group = await setUnitInGroup(c.req.param('id'), unitId, on, (now) =>
+      audited(c, 'unit-groups.update', now.id, {
+        name: now.name,
         fields: ['unitIds'],
-        units: group.unitIds.length,
+        units: now.unitIds.length,
         [on ? 'added' : 'removed']: unitId,
-      });
-    return c.json(group);
+      }),
+    );
+    return group ? c.json(group) : c.json({ error: 'no such group or unit' }, 404);
   });
 
 unitGroups.delete('/:id', may('settings.write'), async (c) => {

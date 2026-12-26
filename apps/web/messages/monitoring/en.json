@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "monitoring_badge_state_count": "{count} {state}",
-  "monitoring_button_add_sensor": "Add sensor",
+  "monitoring_button_add_badge": "Add a badge",
   "monitoring_button_delete_layout": "Delete layout",
   "monitoring_button_record": "Record",
   "monitoring_button_resume": "Resume",
@@ -22,13 +22,11 @@
   "monitoring_empty_no_trips_period": "No trips in this period",
   "monitoring_empty_nothing_kept": "No photos or clips in this period",
   "monitoring_empty_timeline_quiet": "No trips or events in the last {days} days",
+  "monitoring_field_badge": "{name}, {place} of {count}",
   "monitoring_field_find_unit": "Name, plate or ident",
   "monitoring_field_hotspot_type": "Event type",
   "monitoring_field_layout_name": "Layout name",
-  "monitoring_field_line_sensor": "{name}, {place} of {count}",
   "monitoring_field_search_chips": "Search chips",
-  "monitoring_menu_actions": "Actions for {name}",
-  "monitoring_menu_customize_lines": "Customize lines",
   "monitoring_menu_edit_chips": "Edit chips",
   "monitoring_menu_unit_groups": "Unit groups",
   "monitoring_receipt_layout_deleted": "Layout deleted",
@@ -65,6 +63,8 @@
   "monitoring_term_timeline": "Timeline",
   "monitoring_term_year": "Year",
   "monitoring_text_avg_speed": "Avg {speed}",
+  "monitoring_text_badges_count": "{count} of {most}",
+  "monitoring_text_badges_most": "{most} is the most a line holds",
   "monitoring_text_camera_offline": "Camera offline",
   "monitoring_text_camera_online": "Camera online",
   "monitoring_text_camera_unknown": "Camera state unknown",
@@ -99,13 +99,12 @@
   ],
   "monitoring_text_last_clip": "Last clip {when}",
   "monitoring_text_last_message": "Last message {when}",
-  "monitoring_text_line_sensors": "{count} of {most}",
-  "monitoring_text_line_sensors_most": "{most} is the most a line holds",
   "monitoring_text_max_speed": "Max {speed}",
   "monitoring_text_newest_of": "Newest {count} of {total}",
   "monitoring_text_no_clip_yet": "No clip from it yet",
   "monitoring_text_no_message_yet": "Nothing has reported from it yet",
   "monitoring_text_nothing_today": "Nothing today",
+  "monitoring_text_offline_at": "Offline, {address}",
   "monitoring_text_photos_count": [
     {
       "declarations": [
@@ -144,37 +143,6 @@
   "monitoring_tip_find_unit": "Find a unit",
   "monitoring_tip_idling": "Idling",
   "monitoring_tip_kept": "{what} · {camera} · {time}",
-  "monitoring_tip_more_sensors": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "match": {
-        "countPlural=*": "{count} more sensors",
-        "countPlural=one": "{count} more sensor"
-      },
-      "selectors": [
-        "countPlural"
-      ]
-    }
-  ],
-  "monitoring_tip_more_sensors_alarm": [
-    {
-      "declarations": [
-        "input count",
-        "input alarms",
-        "local countPlural = count: plural"
-      ],
-      "match": {
-        "countPlural=*": "{count} more sensors, {alarms} in alarm",
-        "countPlural=one": "{count} more sensor, in alarm"
-      },
-      "selectors": [
-        "countPlural"
-      ]
-    }
-  ],
   "monitoring_tip_open_in_live": "Open in Live",
   "monitoring_tip_open_tasks": [
     {
@@ -194,11 +162,10 @@
   "monitoring_tip_route": "{from} → {to}",
   "monitoring_tip_show_hotspot": "Show on the map",
   "monitoring_tip_stop": "Parked {duration} from {time}",
+  "monitoring_title_badges": "Badges in the list",
   "monitoring_title_cameras": "Needs attention · {count}",
   "monitoring_title_hotspots": "Event hotspots",
-  "monitoring_title_line_sensors": "Sensors, in this order",
   "monitoring_title_module": "Module",
-  "monitoring_title_more_sensors": "More sensors of {name}",
   "monitoring_title_trips_today": "Trips today",
   "monitoring_title_units_state": "Units · {state}"
 }

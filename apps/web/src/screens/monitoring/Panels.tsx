@@ -113,6 +113,7 @@ export function UnitPanels({
           ) : (
             <UnitCard
               unit={unit}
+              me={me}
               path={[toUnits]}
               chips={chips}
               onChips={onChips}

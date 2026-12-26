@@ -6,7 +6,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { moveTo } from '@/components/domain/arrange';
-import { ChevronRight, Ellipsis, GripVertical, Pencil } from '@/components/icons';
+import { Boxes, ChevronRight, Ellipsis, GripVertical, Pencil } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
@@ -137,15 +137,18 @@ export function CardRows({
   );
 }
 
-/** The card's ⋯: editing its chips, then each module row with a check to show or hide it. */
+/** The card's ⋯: editing its chips and the unit's groups, then each module row with a check to show or hide it. */
 export function CardMenu({
   rows,
   onRows,
   onEdit,
+  onGroups,
 }: {
   rows: Rows;
   onRows: (next: Rows) => void;
   onEdit: () => void;
+  /** Opens the unit's groups; absent for a person who may not change them. */
+  onGroups?: () => void;
 }) {
   const layer = useLayer();
   const [open, setOpen] = useState(false);
@@ -176,6 +179,19 @@ export function CardMenu({
             <Pencil />
             {m.monitoring_menu_edit_chips()}
           </button>
+          {onGroups ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onGroups();
+              }}
+              className={cn(MENU_ROW, '[&_svg]:text-muted-foreground')}
+            >
+              <Boxes />
+              {m.monitoring_menu_unit_groups()}
+            </button>
+          ) : null}
           <div className="-mx-1 my-1 h-px bg-border" />
           {rows.map((r) => {
             const item = moduleOf(r.key);

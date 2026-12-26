@@ -26,3 +26,19 @@ it('never calls a refused or failed command sent', async () => {
   answer({ compatible: true, state: 'failed', error: 'The gateway is away.' });
   await expect(runSaved('u1', saved)).rejects.toThrow('The gateway is away.');
 });
+
+it('does not call a cancelled or expired command sent', async () => {
+  for (const state of ['cancelled', 'expired']) {
+    answer({ compatible: true, state });
+    await expect(runSaved('u1', saved)).rejects.toThrow(
+      'The command did not go through. Try again.',
+    );
+  }
+});
+
+it('resolves once a command was sent or answered', async () => {
+  for (const state of ['sent', 'answered']) {
+    answer({ compatible: true, state });
+    await expect(runSaved('u1', saved)).resolves.toBe(state);
+  }
+});

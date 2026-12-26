@@ -22,14 +22,14 @@ export function StateMenu({
   status,
   onStatus,
   cameras,
-  onCustomize,
+  onBadges,
 }: {
   status: string;
   onStatus: (value: string) => void;
   /** How many units' cameras need looking at. */
   cameras: number;
-  /** Opens the editor of the lines; absent where the list only picks units. */
-  onCustomize?: () => void;
+  /** Opens the editor of the badges; absent where the list only picks units. */
+  onBadges?: () => void;
 }) {
   const mark = (value: string) =>
     value === status ? <Check className="text-accent!" /> : <span className="size-4" />;
@@ -52,12 +52,12 @@ export function StateMenu({
           icon: mark(CAMERAS),
           onSelect: () => onStatus(CAMERAS),
         },
-        ...(onCustomize
+        ...(onBadges
           ? [
               {
-                label: m.monitoring_menu_customize_lines(),
+                label: m.monitoring_title_badges(),
                 icon: <Sliders />,
-                onSelect: onCustomize,
+                onSelect: onBadges,
               },
             ]
           : []),
@@ -78,13 +78,12 @@ export const unitsTitle = (status: string, cameras: number) =>
 
 /** What the lines show beside the unit, and what a click there does. */
 export type Lines = {
-  /** The sensors chosen for the whole list, in order. */
+  /** The badges chosen for the whole list, in order. */
   chips: Chip[];
   /** Every unit's readings by its id; null while they load. */
   readings: Map<string, Sensor[]> | null;
   error: string | null;
   onSensor: (unitId: string, key: string | null) => void;
-  actions: (unit: Unit) => ReactNode;
 };
 
 export function Worklist({
@@ -94,7 +93,6 @@ export function Worklist({
   chosen,
   onPick,
   picked,
-  bare = false,
   menu,
   title = m.common_term_units(),
   health = false,
@@ -110,15 +108,14 @@ export function Worklist({
   onPick: (id: string) => void;
   /** Several units marked at once, such as those on the live wall. */
   picked?: string[];
-  /** Without the count of open tasks on each line. */
-  bare?: boolean;
   /** The pane's ⋯, after its search. */
   menu?: ReactNode;
   title?: string;
   /** Each line says what is wrong with the camera rather than where the unit is. */
   health?: boolean;
+  /** The badges on each line; without it a line is only picked from, as on the live wall. */
   lines?: Lines;
-  /** Over the list and under the search, out of what scrolls: the editor of the lines. */
+  /** Over the list and under the search, out of what scrolls: the editor of the badges. */
   above?: ReactNode;
   className?: string;
 }) {
@@ -172,7 +169,7 @@ export function Worklist({
         </div>
       ) : null}
       {above}
-      {lines?.error && lines.chips.length ? (
+      {lines?.error && lines.chips.some((chip) => chip.group === 'sensors') ? (
         <div className="shrink-0 border-b border-border px-4 py-2">
           <Problem error={lines.error} />
         </div>
@@ -203,13 +200,11 @@ export function Worklist({
                     unit={unit}
                     chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}
                     marked={picked !== undefined}
-                    tasks={!bare}
                     place={health ? healthLine(unit) : undefined}
                     onPick={() => onPick(unit.id)}
                     chips={lines?.chips}
                     sensors={lines?.readings ? (lines.readings.get(unit.id) ?? []) : undefined}
                     onSensor={(key) => lines?.onSensor(unit.id, key)}
-                    actions={lines?.actions(unit)}
                   />
                 </li>
               ))}

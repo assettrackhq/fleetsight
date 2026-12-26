@@ -97,7 +97,6 @@
   "commands_text_system": "by the system",
   "commands_text_rtt": "answered in {ms} ms",
   "commands_field_keys_placeholder": "2001, 2002",
-  "commands_menu_manage": "Manage commands",
   "commands_field_search": "Search commands",
   "commands_error_failed": "The command did not go through. Try again.",
   "commands_empty_unit": "No commands for this unit"

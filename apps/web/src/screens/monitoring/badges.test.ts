@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest';
 import { allPages, type Sensor, type UnitSensors } from '@/api';
-import { chosenChips, chosenCodec, LINE_SENSORS_MOST, readingFor, sensorsOnOffer } from './lines';
+import {
+  BADGES_MOST,
+  chosenChips,
+  chosenCodec,
+  EVENTS,
+  readingFor,
+  sensorsOnOffer,
+} from './badges';
 
 const sensor = (key: string, label: string, value = '1'): Sensor => ({
   key,
@@ -36,13 +43,23 @@ it('keeps the place of a chosen sensor no unit reports any more', () => {
   expect(chosenChips(['sensor:gone'], []).map((c) => c.label)).toEqual(['gone']);
 });
 
-it('stores names with commas, and never reads back more than a line holds', () => {
+it('starts from Events when no valid choice is stored, and reads an empty list as empty', () => {
+  for (const raw of ['', 'nonsense', '{}']) expect(chosenCodec.decode(raw)).toEqual(['open_tasks']);
+  expect(chosenCodec.decode('[]')).toEqual([]);
+  expect(chosenCodec.decode('[1,null,"x"]')).toEqual([]);
+});
+
+it('stores names with commas, cuts past the most, and keeps Events among sensors', () => {
   const keys = ['sensor:axle 1, left', 'sensor:fuel'];
   expect(chosenCodec.decode(chosenCodec.encode(keys))).toEqual(keys);
   const many = Array.from({ length: 9 }, (_, i) => `sensor:s${i}`);
-  expect(chosenCodec.decode(JSON.stringify(many))).toHaveLength(LINE_SENSORS_MOST);
-  for (const broken of ['', 'nonsense', '{}', '[1,null,"x"]'])
-    expect(chosenCodec.decode(broken)).toEqual([]);
+  expect(chosenCodec.decode(JSON.stringify(many))).toHaveLength(BADGES_MOST);
+  const mixed = ['sensor:a', EVENTS.key, 'sensor:b', 'sensor:c'];
+  expect(chosenCodec.decode(JSON.stringify(mixed))).toEqual(['sensor:a', 'open_tasks', 'sensor:b']);
+});
+
+it('draws the stored Events key as the Events badge', () => {
+  expect(chosenChips([EVENTS.key], [])[0]).toBe(EVENTS);
 });
 
 it('reads a fleet that fits a page in one request, and a larger one a page at a time', async () => {

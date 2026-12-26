@@ -1,7 +1,8 @@
 // What the monitoring screen keeps in the address: the view, the filter, the picked unit and
 // whichever of its panes are open, so a view is a link.
 import { useEffect } from 'react';
-import type { Trip } from '@/api';
+import { can } from '@/access';
+import type { Me, Trip } from '@/api';
 import { overlayOpen } from '@/lib/keys';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { asModule } from './modules';
@@ -71,6 +72,19 @@ export function useMonitoringUrl() {
 }
 
 export type MonitoringUrl = ReturnType<typeof useMonitoringUrl>;
+
+/**
+ * The address as this person may see it: the commands of a unit are the unit's card for a person
+ * who may send none, and leave the address.
+ */
+export function useUnitUrl(url: MonitoringUrl, me: Me): MonitoringUrl {
+  const none = url.module === 'commands' && !can(me, 'unit.control');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `set` is new on every render
+  useEffect(() => {
+    if (none) url.set(CLOSE_MODULE, true);
+  }, [none]);
+  return none ? { ...url, module: null } : url;
+}
 
 /** Esc closes one level, the way a stack of panels is expected to behave. */
 export function useEscapeStack(

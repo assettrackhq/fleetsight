@@ -178,14 +178,16 @@ export async function updateUnitGroup(
 
 /**
  * Puts one unit in a group or takes it out, touching no other member, so two people changing the
- * same group at once keep both changes. `changed` is false when it already stood that way;
- * undefined when there is no such group or unit.
+ * same group at once keep both changes. `record` runs with the group as it then stands, only when
+ * something changed and before it is committed, so no change is kept without its record. Undefined
+ * when there is no such group or unit.
  */
 export async function setUnitInGroup(
   id: string,
   unitId: string,
   on: boolean,
-): Promise<{ group: UnitGroup; changed: boolean } | undefined> {
+  record: (group: UnitGroup) => Promise<void>,
+): Promise<UnitGroup | undefined> {
   const changed = await db.transaction(async (tx) => {
     // The same row lock as a new member list takes, so neither writes over the other.
     const group = await tx
@@ -210,12 +212,11 @@ export async function setUnitInGroup(
           .delete(unitGroupMember)
           .where(and(eq(unitGroupMember.groupId, id), eq(unitGroupMember.unitId, unitId)))
           .returning({ unitId: unitGroupMember.unitId });
+    if (rows.length > 0) await record((await getUnitGroup(id)) as UnitGroup);
     return rows.length > 0;
   });
-  if (changed === undefined) return undefined;
   if (changed) await regroupZones(id, [unitId]);
-  const group = await getUnitGroup(id);
-  return group && { group, changed };
+  return changed === undefined ? undefined : await getUnitGroup(id);
 }
 
 /** The group that went, a refusal, or undefined when there was none. Its units stay. */

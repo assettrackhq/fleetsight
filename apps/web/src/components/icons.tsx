@@ -286,5 +286,4 @@ export {
   VolumeX,
   Watch,
   Weight,
-  Zap,
 } from 'lucide-react';

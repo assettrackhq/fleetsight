@@ -1,6 +1,5 @@
-// The question before a saved command goes to one unit, and what became of it. The screen holds it
-// and not the unit's line: a line leaves the list when the unit changes state, and a question on
-// screen, or an answer on its way, must not leave with it.
+// The question before a saved command goes to one unit, and what became of it. Closed while the
+// command is on its way, it tells the outcome in a receipt.
 import type { CommandTemplate } from '@routly/contract';
 import { useEffect, useRef } from 'react';
 import { say, type Unit, useSend } from '@/api';
@@ -11,18 +10,19 @@ import { OutputDialog } from '@/screens/unit/commands/outputs';
 import { CommandCheck } from './CommandCheck';
 import { runSaved } from './run';
 
-export type Asked = {
+export function SavedCommand({
+  unit,
+  template,
+  from,
+  onRun,
+  onClose,
+}: {
   unit: Unit;
   template: CommandTemplate;
   /** The button it was asked from, which gets the focus back. */
   from: HTMLElement | null;
-};
-
-export function SavedCommand({
-  asked: { unit, template, from },
-  onClose,
-}: {
-  asked: Asked;
+  /** The server has answered, whatever it said: the history may hold a new row. */
+  onRun: () => void;
   onClose: () => void;
 }) {
   const { send, busy, error } = useSend();
@@ -49,6 +49,8 @@ export function SavedCommand({
         // Closed meanwhile: there is no dialog left to say it in, and it was asked for.
         if (!open.current) say(named((failed as Error).message), { failed: true });
         throw failed;
+      } finally {
+        onRun();
       }
     });
     if (state === undefined) return false;

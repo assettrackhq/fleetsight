@@ -33,17 +33,52 @@ const TEMPLATES = [
   saved('ct3', 'Ask for its position', { command: 'position.request', profile: 'JC400P' }),
 ];
 
+/** What the demo's units were sent, newest first; a command sent in the demo joins them. */
+const SENT: UnitCommand[] = [];
+for (const [i, unit] of units.slice(0, 2).entries()) {
+  const before = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  sent(
+    unit.id,
+    'position.request',
+    {},
+    {
+      state: 'failed',
+      askedBy: 'Alex Moreno',
+      createdAt: before(200 + i),
+      error: 'The device did not answer.',
+    },
+  );
+  sent(
+    unit.id,
+    'config.get',
+    { keys: ['0x0029'] },
+    {
+      state: 'answered',
+      askedBy: 'Alex Moreno',
+      createdAt: before(35 + i),
+      reply: '0x0029=30',
+      rttMs: 840,
+    },
+  );
+}
+
 export function handleCommands(
   root: string | undefined,
   method: string,
   one: string | undefined,
   two: string | undefined,
-  _query: URLSearchParams,
+  query: URLSearchParams,
   body: Body,
   seg: string[],
 ): unknown {
   if (root === 'vehicles' && two === 'commands') {
-    if (method === 'GET') return { commands: [], total: 0, page: 1, pageSize: 50 };
+    if (method === 'GET') {
+      const all = SENT.filter((c) => c.vehicleId === one);
+      const pageSize = Number(query.get('pageSize') ?? 50);
+      const page = Number(query.get('page') ?? 1);
+      const commands = all.slice((page - 1) * pageSize, page * pageSize);
+      return { commands, total: all.length, page, pageSize };
+    }
     return sent(one ?? '', String(body.name), body.properties);
   }
   if (root !== 'commands' || one !== 'templates') return undefined;
@@ -83,10 +118,15 @@ export function handleCommands(
   } satisfies CommandTemplateRun;
 }
 
-function sent(vehicleId: string, name: string, properties: unknown): UnitCommand {
+function sent(
+  vehicleId: string,
+  name: string,
+  properties: unknown,
+  over: Partial<UnitCommand> = {},
+): UnitCommand {
   const now = Date.now();
-  return {
-    id: `c${now.toString(36)}`,
+  const command: UnitCommand = {
+    id: `c${SENT.length}-${now.toString(36)}`,
     vehicleId,
     name: name as UnitCommand['name'],
     properties: (properties ?? {}) as UnitCommand['properties'],
@@ -100,5 +140,8 @@ function sent(vehicleId: string, name: string, properties: unknown): UnitCommand
     sentAt: null,
     answeredAt: null,
     rttMs: null,
+    ...over,
   };
+  SENT.unshift(command);
+  return command;
 }

@@ -8,7 +8,7 @@ const { audit, event, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
-const { scopeIds } = await import('../domain/fleet/unitGroups.js');
+const { scopeIds, setUnitInGroup } = await import('../domain/fleet/unitGroups.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -137,6 +137,11 @@ it('adds and removes one unit without touching the members somebody else is chan
   expect((await one('PUT', 'v2')).status).toBe(200);
   expect((await one('DELETE', 'v1')).status).toBe(200);
   expect(await written()).toEqual(before);
+
+  // A change whose record cannot be written is not kept, so asking again writes both.
+  const unwritten = setUnitInGroup(id, 'v1', true, () => Promise.reject(new Error('disk full')));
+  await expect(unwritten).rejects.toThrow('disk full');
+  expect(await members()).toEqual(['t1', 'v2']);
 
   expect((await one('PUT', 'v1', asViewer)).status).toBe(403);
   expect((await one('PUT', 'ghost')).status).toBe(404);

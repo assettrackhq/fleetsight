@@ -19,7 +19,6 @@ import { CAMERAS, camerasToLook } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
-import { type Asked, SavedCommand } from './monitoring/actions/SavedCommand';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
 import { DockPane, useDock } from './monitoring/dock';
@@ -30,13 +29,13 @@ import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
 import { UnitList } from './monitoring/UnitList';
-import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl } from './monitoring/url';
+import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
 import { StateMenu, unitsTitle } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 
 export function Monitoring({ me }: { me: Me }) {
-  const url = useMonitoringUrl();
+  const url = useUnitUrl(useMonitoringUrl(), me);
   const { view, status, unitId, module, sensorKeys, set } = url;
   const recs = useRecordings();
   const [sensorTrack, setSensorTrack] = useState<TrackPoint[]>(NO_TRACK);
@@ -67,14 +66,13 @@ export function Monitoring({ me }: { me: Me }) {
     [status, looking, units],
   );
   const title = unitsTitle(status, looking.length);
-  const [customizing, setCustomizing] = useState(false);
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [badging, setBadging] = useState(false);
   const stateMenu = (
     <StateMenu
       status={status}
       cameras={looking.length}
       onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
-      onCustomize={view === 'map' ? () => setCustomizing(true) : undefined}
+      onBadges={view === 'map' ? () => setBadging(true) : undefined}
     />
   );
   const chosen = units?.find((unit) => unit.id === unitId) ?? null;
@@ -215,12 +213,9 @@ export function Monitoring({ me }: { me: Me }) {
               <DockPane dock={dock} hidden={Boolean(chosen)}>
                 {(className) => (
                   <UnitList
-                    me={me}
-                    editing={customizing && !chosen}
-                    onEditing={setCustomizing}
+                    editing={badging && !chosen}
+                    onEditing={setBadging}
                     onSensor={openSensor}
-                    onCommand={setAsked}
-                    away={Boolean(chosen)}
                     className={className}
                     title={title}
                     menu={stateMenu}
@@ -260,13 +255,6 @@ export function Monitoring({ me }: { me: Me }) {
           </>
         )}
       </Sheet>
-      {asked ? (
-        <SavedCommand
-          // The unit as it is now: it may have gone offline since the menu was opened.
-          asked={{ ...asked, unit: units?.find((one) => one.id === asked.unit.id) ?? asked.unit }}
-          onClose={() => setAsked(null)}
-        />
-      ) : null}
     </div>
   );
 }

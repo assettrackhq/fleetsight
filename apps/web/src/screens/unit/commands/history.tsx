@@ -9,6 +9,9 @@ import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, carried, replyOf, STATE_META } from './meta';
 
+type One = Column<UnitCommand>;
+type Columns = [asked: One, command: One, state: One, reply: One, act: One];
+
 /** Every command this unit was sent, newest first, with what the device said back. */
 export function CommandHistory({
   commands,
@@ -17,6 +20,7 @@ export function CommandHistory({
   onWithdraw,
   busy,
   pager,
+  narrow = false,
 }: {
   commands: UnitCommand[] | null;
   loading: boolean;
@@ -24,8 +28,10 @@ export function CommandHistory({
   onWithdraw: (id: string) => void;
   busy: boolean;
   pager: ReactNode;
+  /** In a pane: what was sent, when and its answer in one column, how it stands in the other. */
+  narrow?: boolean;
 }) {
-  const columns: Column<UnitCommand>[] = [
+  const wide: Columns = [
     {
       key: 'asked',
       header: m.commands_table_asked(),
@@ -85,8 +91,8 @@ export function CommandHistory({
           <pre
             className={
               said.failed
-                ? 'whitespace-pre-wrap break-all font-mono text-label text-danger'
-                : 'whitespace-pre-wrap break-all font-mono text-label'
+                ? 'whitespace-pre-wrap wrap-anywhere font-mono text-label text-danger'
+                : 'whitespace-pre-wrap wrap-anywhere font-mono text-label'
             }
           >
             {said.text}
@@ -117,6 +123,36 @@ export function CommandHistory({
         ) : null,
     },
   ];
+  const [, command, state, reply, act] = wide;
+  const columns = narrow
+    ? [
+        {
+          ...command,
+          cell: (c: UnitCommand) => (
+            <div className="grid gap-0.5 py-1">
+              {command.cell(c)}
+              <span className="truncate text-label text-muted-foreground tabular-nums">
+                {dayAt(c.createdAt)}{' '}
+                {c.askedBy ? m.commands_text_by({ name: c.askedBy }) : m.commands_text_system()}
+              </span>
+              {reply.cell(c)}
+            </div>
+          ),
+          // No wider than what the other column leaves, so a long value is cut and an answer wraps.
+          className: 'w-full max-w-0 align-top!',
+        },
+        {
+          ...state,
+          cell: (c: UnitCommand) => (
+            <div className="grid justify-items-start gap-1 py-1">
+              {state.cell(c)}
+              {act.cell(c)}
+            </div>
+          ),
+          className: 'align-top!',
+        },
+      ]
+    : wide;
 
   return (
     <Card>

@@ -1,14 +1,26 @@
-// The sensors a person put on every line of the unit list: one set and order for the whole list,
-// kept in this browser. A unit's own sensors have ids nobody else's share, so a choice is a
-// sensor's name, which is one of a kind on a unit whatever its case: "Fuel" is each unit's Fuel.
+// The badges a person put on every line of the unit list, the open tasks and the sensors: one set
+// and order for the whole list, kept in this browser. A unit's own sensors have ids nobody else's
+// share, so a choice is a sensor's name, which is one of a kind on a unit whatever its case:
+// "Fuel" is each unit's Fuel.
 
 import { allPages, type Sensor, type UnitSensors, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
+import { ClipStack } from '@/components/icons';
 import { type Codec, usePersisted } from '@/lib/persist';
+import { m } from '@/paraglide/messages.js';
 import { type Chip, sensorChip } from './chips';
 
-/** More would not fit the widest line, and a longer line is a table. */
-export const LINE_SENSORS_MOST = 5;
+/** More would leave the location no room, and a longer line is a table. */
+export const BADGES_MOST = 3;
+
+/** The unit's open tasks. The one badge a list starts with, and one a person may take off. */
+export const EVENTS: Chip = {
+  key: 'open_tasks',
+  group: 'status',
+  label: m.common_term_events(),
+  icon: ClipStack,
+  read: (d) => String(d.unit.openEvents),
+};
 
 export const folded = (name: string) => name.trim().toLowerCase();
 
@@ -16,22 +28,25 @@ const PREFIX = 'sensor:';
 /** The chosen sensor's name, folded, out of its chip key. */
 export const nameOf = (key: string) => key.slice(PREFIX.length);
 
-/** A name may hold a comma, so the list is JSON; anything else that was stored is no choice. */
+/** A name may hold a comma, so the list is JSON; anything else that was stored is no choice, and
+ *  the list is as it starts. */
 export const chosenCodec: Codec<string[]> = {
   decode: (raw) => {
     try {
       const list: unknown = JSON.parse(raw);
-      if (!Array.isArray(list)) return [];
-      const keys = list.filter((k): k is string => typeof k === 'string' && k.startsWith(PREFIX));
-      return [...new Set(keys)].slice(0, LINE_SENSORS_MOST);
+      if (!Array.isArray(list)) return [EVENTS.key];
+      const keys = list.filter(
+        (k): k is string => typeof k === 'string' && (k === EVENTS.key || k.startsWith(PREFIX)),
+      );
+      return [...new Set(keys)].slice(0, BADGES_MOST);
     } catch {
-      return [];
+      return [EVENTS.key];
     }
   },
   encode: (keys) => JSON.stringify(keys),
 };
 
-export const useLineSensors = () => usePersisted('fs.list.sensors', '[]', chosenCodec);
+export const useBadges = () => usePersisted('fs.list.badges', '', chosenCodec);
 
 /** Every sensor the units report, once under its first spelling, by name. */
 export function sensorsOnOffer(readings: UnitSensors | null): Chip[] {
@@ -46,9 +61,10 @@ export function sensorsOnOffer(readings: UnitSensors | null): Chip[] {
 
 /** The chosen keys as chips; one no unit reports now keeps its place under its name. */
 export const chosenChips = (keys: string[], offer: Chip[]) =>
-  keys.map(
-    (key) =>
-      offer.find((c) => c.key === key) ?? sensorChip({ key: nameOf(key), label: nameOf(key) }),
+  keys.map((key) =>
+    key === EVENTS.key
+      ? EVENTS
+      : (offer.find((c) => c.key === key) ?? sensorChip({ key: nameOf(key), label: nameOf(key) })),
   );
 
 /** A unit's own reading of a chosen sensor; undefined when the unit has no such sensor. */

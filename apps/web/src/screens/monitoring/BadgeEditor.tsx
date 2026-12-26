@@ -1,5 +1,5 @@
-// "Customize lines", over the real list so every line shows a change at once: the chosen sensors in
-// their order, one more from a searchable list, and Done. Each change is kept as it is made.
+// "Badges in the list", over the real list so every line shows a change at once: the chosen badges
+// in their order, one more from a searchable list, and Done. Each change is kept as it is made.
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,9 +11,9 @@ import { Problem } from '@/components/ui/notice';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { ghostStyle } from '../events/drag';
+import { BADGES_MOST, chosenChips, EVENTS } from './badges';
 import { ChipPicker } from './ChipPicker';
 import { type Chip, dropChip } from './chips';
-import { chosenChips, LINE_SENSORS_MOST } from './lines';
 import { useChipOrder, useLeaveOnEscape } from './order';
 
 const STEP: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
@@ -29,7 +29,7 @@ function Face({ chip }: { chip: Chip }) {
   );
 }
 
-export function LineEditor({
+export function BadgeEditor({
   keys,
   onKeys,
   offer,
@@ -52,7 +52,7 @@ export function LineEditor({
   const { drag, start, shift } = useChipOrder(wrap, keys, onKeys, STEP);
   const order = drag ? moveTo(chips, drag.from, drag.over) : chips;
   const dragged = drag && chips[drag.from];
-  const full = keys.length >= LINE_SENSORS_MOST;
+  const full = keys.length >= BADGES_MOST;
   useLeaveOnEscape(!picking, onDone);
   // The menu that opened this is gone, and focus with it.
   useEffect(() => add.current?.focus(), []);
@@ -66,13 +66,13 @@ export function LineEditor({
   return (
     <section
       ref={wrap}
-      aria-label={m.monitoring_menu_customize_lines()}
+      aria-label={m.monitoring_title_badges()}
       className="grid shrink-0 gap-2 border-b border-border px-4 py-3"
     >
       <div className="flex items-baseline gap-2 text-label">
-        <h3 className="font-medium">{m.monitoring_title_line_sensors()}</h3>
+        <h3 className="font-medium">{m.monitoring_title_badges()}</h3>
         <span role="status" className="ml-auto tabular-nums text-muted-foreground">
-          {m.monitoring_text_line_sensors({ count: keys.length, most: LINE_SENSORS_MOST })}
+          {m.monitoring_text_badges_count({ count: keys.length, most: BADGES_MOST })}
         </span>
       </div>
       {chips.length ? (
@@ -91,7 +91,7 @@ export function LineEditor({
               <button
                 type="button"
                 data-chip={chip.key}
-                aria-label={m.monitoring_field_line_sensor({
+                aria-label={m.monitoring_field_badge({
                   name: chip.label,
                   place: i + 1,
                   count: chips.length,
@@ -119,7 +119,7 @@ export function LineEditor({
         <ChipPicker
           chips={keys}
           onChips={onKeys}
-          offer={offer ?? []}
+          offer={[EVENTS, ...(offer ?? [])]}
           instead={
             offer ? null : error ? (
               <Problem error={error} />
@@ -127,7 +127,7 @@ export function LineEditor({
               <Skeletons n={3} className="my-1 h-control w-full" />
             )
           }
-          most={LINE_SENSORS_MOST}
+          most={BADGES_MOST}
           onOpenChange={setPicking}
         >
           <Button
@@ -137,12 +137,12 @@ export function LineEditor({
             aria-describedby={full ? limit : undefined}
             icon={<PlusStill className="size-3.5" />}
           >
-            {m.monitoring_button_add_sensor()}
+            {m.monitoring_button_add_badge()}
           </Button>
         </ChipPicker>
         {full ? (
           <span id={limit} className="min-w-0 text-caption text-muted-foreground">
-            {m.monitoring_text_line_sensors_most({ most: LINE_SENSORS_MOST })}
+            {m.monitoring_text_badges_most({ most: BADGES_MOST })}
           </span>
         ) : null}
         <Button size="sm" variant="accent" className="ml-auto" onClick={onDone}>

@@ -1,11 +1,12 @@
 // The unit list's lines in a real browser: what fits at each width, where every target leads, and
-// the editor of their sensors. Readings are answered here, so the other tests' rows stay as they were.
+// the editor of their badges. Readings are answered here, so the other tests' rows stay as they were.
 import { expect, type Page, test } from '@playwright/test';
 import type { Units } from '@routly/contract';
 import { line } from './line.ts';
 import { read } from './read.ts';
 
 const NAMES = ['Battery', 'Cargo', 'Fuel', 'Door', 'Signal'];
+const EVENTS = 'open_tasks';
 const KEYS = NAMES.map((name) => `sensor:${name.toLowerCase()}`);
 
 /** Answers the fleet's readings, each unit's sensors under ids of its own; returns what was asked. */
@@ -43,53 +44,64 @@ async function readings(page: Page) {
 const choose = (page: Page, keys: string[], dock?: number) =>
   page.addInitScript(
     ([list, width]) => {
-      if (localStorage.getItem('fs.list.sensors') === null)
-        localStorage.setItem('fs.list.sensors', String(list));
+      if (localStorage.getItem('fs.list.badges') === null)
+        localStorage.setItem('fs.list.badges', String(list));
       if (width) localStorage.setItem('monitoring.dock', String(width));
     },
     [JSON.stringify(keys), dock ?? 0] as const,
   );
 
-for (const [width, sensors, speed] of [
-  [300, 1, false],
-  [339, 1, false],
-  [340, 2, false],
-  [400, 3, false],
-  [460, 4, false],
-  [500, 5, false],
-  [600, 5, true],
+/** Every unit with this many open tasks. */
+const withTasks = (page: Page, count: number) =>
+  page.route('**/v1/vehicles', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as Units;
+    for (const unit of json.vehicles) unit.openEvents = count;
+    await route.fulfill({ response: answer, json });
+  });
+
+for (const [width, badges] of [
+  [280, 2],
+  [339, 2],
+  [340, 3],
+  [400, 3],
+  [520, 3],
+  [640, 3],
 ] as const)
-  test(`a list ${width}px wide has room for ${sensors}`, async ({ page }) => {
+  test(`a list ${width}px wide has room for ${badges} and the location`, async ({ page }) => {
     await page.setViewportSize({ width: 1520, height: 800 });
     const { vehicles, asked } = await readings(page);
-    await page.route('**/v1/vehicles', async (route) => {
-      const answer = await route.fetch();
-      const json = (await answer.json()) as Units;
-      for (const unit of json.vehicles) unit.status = 'moving';
-      await route.fulfill({ response: answer, json });
-    });
-    await choose(page, KEYS);
+    await withTasks(page, 12);
+    await choose(page, [EVENTS, ...KEYS.slice(0, 2)]);
     await page.goto('/');
     const row = line(page, vehicles[0]!.name);
     // The pane's own drag limits depend on the screen; the rule is the list's width alone.
     await page.addStyleTag({
       content: `section:has(ul){width:${width}px!important;max-width:none!important}`,
     });
-    await expect(row.locator('[data-line-sensor]:visible')).toHaveCount(sensors);
-    const more = row.getByRole('button', { name: /more sensor/ });
-    if (sensors < 5) await expect(more).toHaveText(new RegExp(`\\+${5 - sensors}`));
-    else await expect(more).toHaveCount(0);
-    await expect(row.getByText(/km\/h|mph/)).toBeVisible({ visible: speed });
+    await expect(row.locator('[data-badge]:visible')).toHaveCount(badges);
     expect((await row.boundingBox())!.height).toBe(59);
+    const place = row.locator('[id]').first();
+    expect((await place.boundingBox())!.width).toBeGreaterThan(60);
+    // The name, and a button or a link for each badge: no action of its own.
+    await expect(row.locator('button:visible, a:visible')).toHaveCount(badges + 1);
     // One question for the whole list, however many units are on it.
     expect(asked).toHaveLength(1);
   });
 
-test('with no sensor chosen the list asks for no readings', async ({ page }) => {
+test('a list starts with Events alone, asks for no readings, and shows none at zero', async ({
+  page,
+}) => {
   const { vehicles, asked } = await readings(page);
+  await withTasks(page, 4);
   await page.goto('/');
+  const badges = line(page, vehicles[0]!.name).locator('[data-badge]');
+  await expect(badges).toHaveText(['4']);
+  await page.unroute('**/v1/vehicles');
+  await withTasks(page, 0);
+  await page.reload();
   await expect(line(page, vehicles[0]!.name)).toBeVisible();
-  await expect(page.locator('[data-line-sensor]')).toHaveCount(0);
+  await expect(badges).toHaveCount(0);
   expect(asked).toEqual([]);
 });
 
@@ -98,27 +110,15 @@ test('each target opens its own place, and the rest of the line opens the unit',
 }) => {
   const { vehicles } = await readings(page);
   const [first, second] = vehicles;
-  await choose(page, KEYS.slice(0, 3));
+  await choose(page, [EVENTS, ...KEYS.slice(0, 2)]);
   // Already on every chart: a sensor pressed here joins them.
   await page.addInitScript(() => localStorage.setItem('fs.event.chart', 'speed:0'));
-  await page.route('**/v1/vehicles', async (route) => {
-    const answer = await route.fetch();
-    const json = (await answer.json()) as Units;
-    for (const unit of json.vehicles) unit.openEvents = 2;
-    await route.fulfill({ response: answer, json });
-  });
+  await withTasks(page, 2);
   await page.goto('/');
-  await line(page, second!.name).getByRole('button', { name: 'Battery: 12.6V' }).click();
+  await line(page, second!.name).getByRole('button', { name: 'Battery: 12.6 V' }).click();
   await expect(page).toHaveURL(new RegExp(`unit=${second!.id}`));
   await expect(page).toHaveURL(/module=sensors/);
   await expect(page).toHaveURL(/sensor=speed(,|%2C)own-1-0/);
-
-  await page.goto('/');
-  await line(page, first!.name)
-    .getByRole('button', { name: /more sensor/ })
-    .click();
-  await page.getByRole('dialog').getByRole('button', { name: /Fuel/ }).click();
-  await expect(page).toHaveURL(/sensor=speed(,|%2C)own-0-2/);
 
   await page.goto('/');
   // Under the name, on the location: no target of its own.
@@ -133,41 +133,54 @@ test('each target opens its own place, and the rest of the line opens the unit',
   await expect(page).toHaveURL(new RegExp(`/events\\?unit=${first!.id}$`));
 });
 
-test('lines are customized over the list: five at most, in an order the keyboard changes', async ({
+test('badges are picked over the list: three at most, Events among them, in an order the keyboard changes', async ({
   page,
 }) => {
   const { vehicles } = await readings(page);
-  await choose(page, KEYS.slice(0, 1), 400);
+  await withTasks(page, 2);
+  await choose(page, [EVENTS], 400);
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
-  await page.getByRole('button', { name: 'Customize lines' }).click();
-  const editor = page.getByRole('region', { name: 'Customize lines' });
-  await expect(editor.getByRole('status')).toHaveText('1 of 5');
+  await page.getByRole('button', { name: 'Badges in the list' }).click();
+  const editor = page.getByRole('region', { name: 'Badges in the list' });
+  const add = editor.getByRole('button', { name: 'Add a badge' });
+  await expect(editor.getByRole('status')).toHaveText('1 of 3');
 
-  await editor.getByRole('button', { name: 'Add sensor' }).click();
+  await add.click();
   await page
     .getByRole('searchbox', { name: 'Search sensors' })
     .or(page.getByRole('textbox', { name: 'Search sensors' }))
     .fill('car');
   await page.getByRole('checkbox', { name: 'Cargo' }).check();
-  const row = line(page, vehicles[0]!.name);
-  await expect(row.locator('[data-line-sensor]')).toHaveCount(2);
+  const badges = line(page, vehicles[0]!.name).locator('[data-badge]');
+  await expect(badges).toHaveCount(2);
   await page.keyboard.press('Escape');
-  await expect(editor.getByRole('button', { name: 'Add sensor' })).toBeFocused();
+  await expect(add).toBeFocused();
 
   await editor.getByRole('button', { name: 'Cargo, 2 of 2' }).press('Alt+ArrowUp');
   await expect(editor.getByRole('button', { name: 'Cargo, 1 of 2' })).toBeFocused();
-  await expect(row.locator('[data-line-sensor]').first()).toHaveAttribute('title', /^Cargo/);
+  await expect(badges.first()).toHaveAttribute('title', /^Cargo/);
 
-  await editor.getByRole('button', { name: 'Add sensor' }).click();
-  for (const name of ['Fuel', 'Door', 'Signal']) await page.getByRole('checkbox', { name }).check();
+  await add.click();
+  await page.getByRole('checkbox', { name: 'Fuel' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Door' })).toBeDisabled();
   await page.keyboard.press('Escape');
-  await expect(editor.getByRole('status')).toHaveText('5 of 5');
-  await expect(editor.getByRole('button', { name: 'Add sensor' })).toBeDisabled();
-  await expect(editor.getByText('5 is the most a line holds')).toBeVisible();
+  await expect(editor.getByRole('status')).toHaveText('3 of 3');
+  await expect(add).toBeDisabled();
+  await expect(editor.getByText('3 is the most a line holds')).toBeVisible();
+
+  await editor.getByRole('button', { name: 'Remove Events' }).click();
+  await expect(add).toBeFocused();
+  await expect(badges).toHaveCount(2);
+  await expect(line(page, vehicles[0]!.name).getByRole('link')).toHaveCount(0);
+  await add.click();
+  await page.getByRole('checkbox', { name: 'Events' }).check();
+  await page.keyboard.press('Escape');
+  await expect(badges.last()).toHaveAttribute('title', '2 open tasks');
 
   // A unit opened meanwhile takes the list's place, and Escape closes the unit, not the editor.
-  await row.getByRole('button', { name: vehicles[0]!.name, exact: true }).click();
+  const name = vehicles[0]!.name;
+  await line(page, name).getByRole('button', { name, exact: true }).click();
   await expect(page).toHaveURL(/unit=/);
   await expect(editor).toBeHidden();
   await expect(async () => {
@@ -176,12 +189,11 @@ test('lines are customized over the list: five at most, in an order the keyboard
     await expect(editor).toBeVisible({ timeout: 2_000 });
   }).toPass();
 
-  await editor.getByRole('button', { name: 'Remove Cargo' }).click();
-  await expect(editor.getByRole('button', { name: 'Add sensor' })).toBeFocused();
-  await editor.getByRole('button', { name: 'Done' }).click();
+  await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
   await page.reload();
-  await expect(line(page, vehicles[0]!.name).locator('[data-line-sensor]')).toHaveCount(4);
+  await expect(badges).toHaveCount(3);
+  await expect(badges.first()).toHaveAttribute('title', /^Cargo/);
 });
 
 test("a unit's sensor still opens when other units' sensors fill the picks", async ({ page }) => {
@@ -203,8 +215,8 @@ test('the picker says why there is nothing to choose from', async ({ page }) => 
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
-  await page.getByRole('button', { name: 'Customize lines' }).click();
-  await page.getByRole('button', { name: 'Add sensor' }).click();
+  await page.getByRole('button', { name: 'Badges in the list' }).click();
+  await page.getByRole('button', { name: 'Add a badge' }).click();
   const picker = page.getByRole('dialog');
   await expect(picker.getByText('the readings are not there')).toBeVisible();
   await expect(picker.getByText('Nothing matches')).toHaveCount(0);
@@ -213,12 +225,13 @@ test('the picker says why there is nothing to choose from', async ({ page }) => 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('two sensors fit, every target is a finger wide and none overlap', async ({ page }) => {
+  test('three badges fit, every target is a finger wide and none overlap', async ({ page }) => {
     const { vehicles } = await readings(page);
-    await choose(page, KEYS);
+    await withTasks(page, 2);
+    await choose(page, [EVENTS, ...KEYS]);
     await page.goto('/');
     const row = line(page, vehicles[0]!.name);
-    await expect(row.locator('[data-line-sensor]:visible')).toHaveCount(2);
+    await expect(row.locator('[data-badge]:visible')).toHaveCount(3);
     const boxes = await row.locator('button:visible, a:visible').evaluateAll((els) =>
       els.slice(1).map((el) => {
         const box = el.getBoundingClientRect();
@@ -232,22 +245,11 @@ test.describe('on a phone', () => {
         };
       }),
     );
-    expect(boxes.length).toBeGreaterThanOrEqual(4);
+    expect(boxes).toHaveLength(3);
     for (const [i, box] of boxes.entries()) {
       expect(box.right - box.left, `${box.name} is wide enough`).toBeGreaterThanOrEqual(44);
       expect(box.height, `${box.name} is tall enough`).toBeGreaterThanOrEqual(44);
       if (i) expect(box.left).toBeGreaterThanOrEqual(boxes[i - 1]!.right - 0.01);
     }
-
-    await row.getByRole('button', { name: /^Actions for/ }).tap();
-    const sheet = page.getByRole('dialog');
-    const entry = sheet.getByRole('button', { name: 'Commands' });
-    expect((await entry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await entry.tap();
-    const box = (await sheet.boundingBox())!;
-    expect(box.y + box.height).toBeCloseTo(844, 0);
-    expect(box.width).toBeCloseTo(390, 0);
-    await sheet.getByRole('button', { name: 'Back' }).tap();
-    await expect(sheet.getByRole('button', { name: 'Unit groups' })).toBeVisible();
   });
 });
