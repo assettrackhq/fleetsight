@@ -43,8 +43,7 @@ export async function movePendingRuns(
       continue;
     }
     // Until an old-key sender stops holding its row lock, this schedule must keep using that
-    // occurrence.reconcile Occurrences does not inspect the sending row before its next claim.
-    if (!ready && row.processingToken === 'running') continue;
+    // occurrence: reconcileOccurrences does not inspect the sending row before its next claim.
     const slot = slotInZone(row.wall, zone);
     const occurrence = occurrenceOf(
       {

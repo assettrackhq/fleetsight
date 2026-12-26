@@ -219,19 +219,17 @@ test('a scoped job skips step by step and never as a whole', () => {
 });
 
 /** Scheduled-mail evidence covers actual persisted SMTP results at both responsive widths. */
-test('a completed console run uploads the guarded report-schedule screenshots', () => {
+test('a console run uploads the preserved report-schedule screenshots on success or failure', () => {
   const step = jobs.e2e.steps.find((one) => one.with?.name === 'report-schedule-evidence');
   assert.ok(step);
-  assert.equal(
-    step.if,
-    "steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/**/report-schedule-*.png') != ''",
-  );
-  assert.equal(step.with.path, 'apps/web/test-results/');
-  assert.equal(step.with['if-no-files-found'], 'ignore');
+  const hash = "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png') != ''";
+  assert.equal(step.if, `always() && steps.scope.outputs.console == 'true' && ${hash}`);
+  assert.equal(step.with.path, 'apps/web/test-results/report-schedule-evidence/');
+  assert.equal(step.with['if-no-files-found'], 'error');
   assert.equal(step.with['retention-days'], 7);
   const outputs = { steps: { scope: { outputs: { console: 'true' } } } };
   const matching = {
-    "hashFiles('apps/web/test-results/**/report-schedule-*.png')": 'one.png',
+    "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png')": 'one.png',
   };
   assert.equal(evaluate(step.if, outputs, matching), true);
   assert.equal(evaluate(step.if, outputs), false);

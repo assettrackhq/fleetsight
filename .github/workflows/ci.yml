@@ -231,12 +231,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - if: steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/**/report-schedule-*.png') != ''
+      - if: always() && steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report-schedule-evidence
-          path: apps/web/test-results/
-          if-no-files-found: ignore
+          path: apps/web/test-results/report-schedule-evidence/
+          if-no-files-found: error
           retention-days: 7
 
   gateway:

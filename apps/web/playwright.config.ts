@@ -26,6 +26,8 @@ process.env.E2E_PASSWORD = OWNER.password;
 
 export default defineConfig({
   testDir: 'e2e',
+  // A later ordinary browser run clears its sibling output path, not these kept visual proofs.
+  outputDir: reportEvidence ? 'test-results/report-schedule-evidence' : 'test-results',
   // Every test leaves the others' rows alone, so they share one stand and run side by side.
   fullyParallel: true,
   forbidOnly: ci,
