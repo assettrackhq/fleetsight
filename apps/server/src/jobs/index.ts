@@ -9,6 +9,7 @@ import { firingsJob } from './firings.js';
 import { intakeJob } from './intake.js';
 import { intervalJob } from './intervals.js';
 import { keyCountryJob } from './keyCountries.js';
+import { reportSchedulesJob } from './reportSchedules.js';
 import { sweepJob } from './retention.js';
 import { dispatchJob } from './sdqueue.js';
 import { tachoDueJob } from './tachoDue.js';
@@ -31,7 +32,14 @@ export function schedule(jobs: Jobs): void {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal)) });
   }
   /// A deleted organisation gets no letters and no imports; both go on once it is restored.
-  for (const job of [tachoDueJob, tachoSyncJob, timeAlertsJob, firingsJob, keyCountryJob]) {
+  for (const job of [
+    tachoDueJob,
+    tachoSyncJob,
+    timeAlertsJob,
+    reportSchedulesJob,
+    firingsJob,
+    keyCountryJob,
+  ]) {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal), 'live') });
   }
 }

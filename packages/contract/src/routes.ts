@@ -19,6 +19,7 @@ import { MEDIA_ROUTES } from './media/index.js';
 import { PASSKEY_ROUTES } from './passkeys.js';
 import { PEOPLE_ROUTES } from './people.js';
 import { PUSH_ROUTES } from './push.js';
+import { REPORT_SCHEDULE_ROUTES } from './report-schedules.js';
 import { REPORT_ROUTES } from './reports.js';
 import type { Route } from './route.js';
 import { SD_ROUTES } from './sd.js';
@@ -84,6 +85,7 @@ export const ROUTES: Route[] = [
   ...LIVE_ROUTES,
   ...STREAM_ROUTES,
   ...PUSH_ROUTES,
+  ...REPORT_SCHEDULE_ROUTES,
 ];
 
 export function routeFor(method: Route['method'], path: string): Route | undefined {

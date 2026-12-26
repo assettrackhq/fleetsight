@@ -291,6 +291,17 @@ export const limits = {
     mostBuckets: num('FS_REPORT_MOST_BUCKETS', 20000),
     /// Loaders and dense reports walk every day of a window, whatever grain it is cut at.
     mostDays: num('FS_REPORT_MOST_DAYS', 7320),
+    /// Recurring saved-report delivery: how often the sweep runs, how long an interrupted claim
+    /// waits before explicit retry may replace it, how late automatic delivery may be, and how
+    /// long terminal boundary history is kept. All protect the server except the history dial.
+    schedule: {
+      every: num('FS_REPORT_SCHEDULE_EVERY_SECONDS', 30) * SECOND_MS,
+      leaseMs: num('FS_REPORT_SCHEDULE_LEASE_MS', 5 * MINUTE_MS),
+      latestMs: num('FS_REPORT_SCHEDULE_LATEST_MS', 5 * MINUTE_MS),
+      /// Bounds one sweep's catch-up work per schedule after a long outage; the next tick resumes.
+      mostCatchUp: num('FS_REPORT_SCHEDULE_MOST_CATCH_UP', 400),
+      runDays: num('FS_REPORT_SCHEDULE_RUN_DAYS', 365),
+    },
   },
 
   /// A saved dashboard: how much of one an install allows.

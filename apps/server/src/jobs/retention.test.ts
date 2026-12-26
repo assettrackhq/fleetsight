@@ -369,3 +369,88 @@ it('drops deleted unit views only past their purge date and counts them', async 
   expect(stored.views.map((v) => v.id)).toEqual(['v']);
   await db.delete(setting).where(eq(setting.key, 'unitViews'));
 });
+
+it('drops terminal schedule-run history past its own retention in bounded bites', async () => {
+  const { reportSchedule, reportScheduleRun, savedReport } = await import('../db/schema.js');
+  const retention = limits.retention as { batch: number };
+  const savedBatch = retention.batch;
+  retention.batch = 2;
+  const now = new Date('2026-06-01T00:00:00Z');
+  const old = new Date('2024-01-01T00:00:00Z');
+  const kept = new Date(now.getTime() - DAY_MS);
+  const base = {
+    scheduleId: 'ret-schedule',
+    reportId: 'ret-schedule-report',
+    cadence: 'daily' as const,
+    zone: 'UTC',
+    wall: '2024-01-01T09:00',
+    dst: 'normal' as const,
+    periodFrom: '2024-01-01T00:00:00.000Z',
+    periodTo: '2024-01-02T00:00:00.000Z',
+    subject: 'Ret schedule',
+    body: '# Ret schedule',
+  };
+  try {
+    await db.insert(savedReport).values({
+      id: 'ret-schedule-report',
+      name: 'Ret schedule',
+      query: { source: 'units', columns: ['unit'] } as never,
+    });
+    await db.insert(reportSchedule).values({
+      id: 'ret-schedule',
+      reportId: 'ret-schedule-report',
+      cadence: 'daily',
+      atTime: '09:00',
+      zone: 'UTC',
+      principalId: 'ret-principal',
+      createdBy: 'ret-principal',
+      updatedBy: 'ret-principal',
+    });
+    await db.insert(reportScheduleRun).values([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        ...base,
+        id: `rs-old-${i}`,
+        boundaryKey: `old-${i}`,
+        status: 'failed' as const,
+        createdAt: old,
+        updatedAt: old,
+      })),
+      {
+        ...base,
+        id: 'rs-pending-old',
+        boundaryKey: 'pending-old',
+        status: 'pending' as const,
+        createdAt: old,
+        updatedAt: old,
+      },
+      {
+        ...base,
+        id: 'rs-claim-old',
+        boundaryKey: 'claim-old',
+        status: 'failed' as const,
+        processingAt: old,
+        processingToken: 'claim-token',
+        createdAt: old,
+        updatedAt: old,
+      },
+      {
+        ...base,
+        id: 'rs-kept',
+        boundaryKey: 'kept',
+        status: 'sent' as const,
+        createdAt: kept,
+        updatedAt: kept,
+      },
+    ]);
+
+    const done = await sweep(now);
+    expect(done.scheduleRuns).toBe(5);
+    const left = (await db.select().from(reportScheduleRun))
+      .map((row) => row.id)
+      .filter((id) => id.startsWith('rs-'))
+      .sort();
+    expect(left).toEqual(['rs-claim-old', 'rs-kept', 'rs-pending-old']);
+  } finally {
+    retention.batch = savedBatch;
+  }
+});

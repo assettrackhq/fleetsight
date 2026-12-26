@@ -4,11 +4,16 @@ import { measurementOf } from '@routly/contract';
 import { Hono } from 'hono';
 import {
   deleteSavedReport,
+  deleteSchedule,
   fieldCatalog,
   listSavedReports,
+  listScheduleRuns,
+  readSchedule,
+  retryScheduleRun,
   runReport,
   type SavedTemplate,
   saveReport,
+  saveSchedule,
   updateReport,
 } from '../domain/dashboards/index.js';
 import { FORMATS, type Format, MIME, render } from '../reports/render.js';
@@ -86,4 +91,76 @@ reports.delete('/saved/:id', may('report.save'), async (c) => {
     return c.json({ error: 'no such report' }, 404);
   await audited(c, 'report.save', id, { report: 'deleted' });
   return c.json({ ok: true });
+});
+
+reports.get('/saved/:id/schedule', may('report.run'), async (c) => {
+  const row = await readSchedule(c.req.param('id'));
+  return row ? c.json({ schedule: row }) : c.json({ error: 'no schedule for this report' }, 404);
+});
+
+reports.put('/saved/:id/schedule', may('report.save'), async (c) => {
+  const id = c.req.param('id');
+  const me = c.get('user');
+  const before = await readSchedule(id);
+  const result = await saveSchedule(id, await bodyOf(c), {
+    id: me?.id ?? null,
+    name: me?.name ?? '',
+  });
+  if ('error' in result) {
+    const status = result.status as 400 | 403 | 404 | 409;
+    return c.json(
+      { error: result.error, ...(status === 400 && result.field ? { field: result.field } : {}) },
+      status,
+    );
+  }
+  await audited(c, 'report.save', id, {
+    schedule: result.id,
+    cadence: result.cadence,
+    enabled: result.enabled,
+    zone: result.zone,
+    nextRunAt: result.nextRunAt,
+    nextWall: result.nextWall,
+    nextDst: result.nextDst,
+    principalId: result.principalId,
+    principalName: result.principalName,
+    ...(before && before.principalId !== result.principalId
+      ? { previousPrincipalId: before.principalId, previousPrincipalName: before.principalName }
+      : {}),
+  });
+  return c.json({ schedule: result });
+});
+
+reports.delete('/saved/:id/schedule', may('report.save'), async (c) => {
+  const id = c.req.param('id');
+  if (!(await deleteSchedule(id))) return c.json({ error: 'no such schedule' }, 404);
+  await audited(c, 'report.save', id, { schedule: 'deleted' });
+  return c.json({ ok: true });
+});
+
+reports.get('/saved/:id/schedule/runs', may('report.run'), async (c) => {
+  const id = c.req.param('id');
+  if (!(await readSchedule(id))) return c.json({ error: 'no such schedule' }, 404);
+  return c.json({ runs: await listScheduleRuns(id) });
+});
+
+reports.post('/saved/:id/schedule/runs/:runId/retry', may('report.run'), async (c) => {
+  const id = c.req.param('id');
+  const runId = c.req.param('runId');
+  const me = c.get('user');
+  const result = await retryScheduleRun(id, runId, {
+    id: me?.id ?? null,
+    name: me?.name ?? '',
+    role: me?.role ?? null,
+  });
+  if ('error' in result) return c.json({ error: result.error }, result.status as 403 | 404 | 409);
+  await audited(c, 'report.schedule.retry', runId, {
+    reportId: id,
+    schedule: result.schedule.id,
+    status: result.run.status,
+    recipients: result.run.recipients.map((one) => ({
+      userId: one.userId,
+      status: one.status,
+    })),
+  });
+  return c.json(result);
 });

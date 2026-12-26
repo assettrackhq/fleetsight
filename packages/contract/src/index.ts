@@ -26,6 +26,7 @@ export * from './people.js';
 export * from './plain/index.js';
 export * from './primitives.js';
 export * from './push.js';
+export * from './report-schedules.js';
 export * from './reports.js';
 export * from './route.js';
 export * from './routes.js';

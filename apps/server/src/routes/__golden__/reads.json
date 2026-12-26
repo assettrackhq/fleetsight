@@ -5118,6 +5118,46 @@
     },
     "status": 200
   },
+  "/v1/reports/saved/{id}/schedule": {
+    "body": {
+      "schedule": {
+        "atTime": "09:00",
+        "cadence": "daily",
+        "createdAt": "2026-06-15T15:30:00.000Z",
+        "createdBy": "u-owner",
+        "createdByName": "Olga Owner",
+        "dayOfMonth": null,
+        "dayOfWeek": null,
+        "enabled": false,
+        "id": "schedule-golden",
+        "lastError": null,
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "nextDst": null,
+        "nextRunAt": null,
+        "nextWall": null,
+        "principalId": "u-owner",
+        "principalName": "Olga Owner",
+        "recipientIds": [
+          "u-owner"
+        ],
+        "reportId": "trips",
+        "updatedAt": "2026-06-15T15:30:00.000Z",
+        "updatedBy": "u-owner",
+        "updatedByName": "Olga Owner",
+        "zone": "UTC",
+        "zoneSource": "organization"
+      }
+    },
+    "status": 200
+  },
+  "/v1/reports/saved/{id}/schedule/runs": {
+    "body": {
+      "runs": []
+    },
+    "status": 200
+  },
   "/v1/sd/requests": {
     "body": {
       "page": 1,
