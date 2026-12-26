@@ -67,13 +67,15 @@
           "key": "began",
           "label": "Began",
           "kind": "measure",
-          "shape": "stamp"
+          "shape": "stamp",
+          "additive": false
         },
         {
           "key": "ended",
           "label": "Ended",
           "kind": "measure",
-          "shape": "stamp"
+          "shape": "stamp",
+          "additive": false
         },
         {
           "key": "distanceKm",
@@ -644,13 +646,15 @@
           "key": "entered",
           "label": "Entered",
           "kind": "measure",
-          "shape": "stamp"
+          "shape": "stamp",
+          "additive": false
         },
         {
           "key": "left",
           "label": "Left",
           "kind": "measure",
-          "shape": "stamp"
+          "shape": "stamp",
+          "additive": false
         },
         {
           "key": "dwellMin",
@@ -729,13 +733,15 @@
           "key": "began",
           "label": "Began",
           "kind": "measure",
-          "shape": "stamp"
+          "shape": "stamp",
+          "additive": false
         },
         {
           "key": "ended",
           "label": "Ended",
           "kind": "measure",
-          "shape": "stamp"
+          "shape": "stamp",
+          "additive": false
         },
         {
           "key": "durationMin",

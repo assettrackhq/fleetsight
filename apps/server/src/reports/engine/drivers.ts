@@ -149,10 +149,11 @@ export function splitDriverIntervals(
       }
       /// A loader-stamped day stays as the loader filed it; only stamp levels move to the split
       /// boundary, so driver attribution cannot refile a row in another day (or zone).
-      if (timeLevel && timeLevel.field !== 'day' && out[timeLevel.field] !== undefined) {
-        const at = Number(row.begin);
-        if (out[timeLevel.field] === from) out[timeLevel.field] = at;
-        else if (out[timeLevel.field] === to) out[timeLevel.field] = at + part;
+      if (timeLevel && fields.get(timeLevel.field)?.shape === 'stamp') {
+        const boundary = ['began', 'entered'].includes(timeLevel.field) ? start : end;
+        if (out[timeLevel.field] === from || out[timeLevel.field] === to) {
+          out[timeLevel.field] = boundary;
+        }
       }
       if (spec[DRIVER_SELECTION]) {
         // The symbol itself never serializes: this only narrows the interval allocation above.
