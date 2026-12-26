@@ -3,14 +3,11 @@ import { LIMITS } from '@/config/limits';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
 
-// Only the explicitly named evidence mode overrides ordinary transport.
-if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
-  // The production packager removes this branch when that public build-time name is absent,
-  // so an ordinary release does not hold the fixture implementation, credentials or observation hook.
-  require('./fixtures').installFixtureTransport(
-    require('./navigation.fixture').createFixtureTransport,
-  );
+let fixtureEntry: (() => void) | undefined;
+if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE) {
+  fixtureEntry = () => require('./fixture-entry').installFixtureClient();
 }
+fixtureEntry?.();
 
 /** The server's one error shape, carried as an exception a screen can print. */
 export class ApiError extends Error {

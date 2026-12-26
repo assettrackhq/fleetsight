@@ -269,6 +269,9 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.equal(job.defaults.run['working-directory'], 'mobile');
   const fixtures = job.steps.find((step) => step.run?.includes('mobile-navigation'));
   assert.equal(fixtures['working-directory'], '.');
+  for (const file of ['evidence', 'ios-entitlements', 'bundle']) {
+    assert.match(commands, new RegExp(`node --test .*ci/${file}\\.test\\.mjs`));
+  }
 });
 
 test('the signed native fixture ships production JavaScript without development support', () => {
