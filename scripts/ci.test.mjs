@@ -272,9 +272,7 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
 });
 
 test('hosted navigation restores its persisted session before opening the tabs', () => {
-  const flow = loadAll(
-    readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8'),
-  ).at(-1);
+  const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
   const developmentMenuOff = {
     EXDevMenuTouchGestureEnabled: false,
     EXDevMenuMotionGestureEnabled: false,
