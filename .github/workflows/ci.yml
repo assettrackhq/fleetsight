@@ -299,6 +299,10 @@ jobs:
         run: npm run type-check
       - if: steps.scope.outputs.mobile == 'true'
         working-directory: .
+        # The contract generator imports the same definitions as the signed Release bundle.
+        env:
+          EXPO_PUBLIC_MOBILE_FIXTURE: navigation
+          EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
         run: pnpm --filter @routly/contract mobile-navigation
       - if: steps.scope.outputs.mobile == 'true'
         run: node --test ci/evidence.test.mjs ci/ios-entitlements.test.mjs ci/bundle.test.mjs

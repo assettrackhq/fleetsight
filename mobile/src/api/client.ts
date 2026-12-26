@@ -3,11 +3,11 @@ import { LIMITS } from '@/config/limits';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
 
-let fixtureEntry: (() => void) | undefined;
+// A fixture definition can transitively import the client while its own factory is still being
+// initialized. Install after that synchronous initialization, before any screen effects run.
 if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
-  fixtureEntry = () => require('./fixture-entry').installFixtureClient();
+  queueMicrotask(() => require('./fixture-entry').installFixtureClient());
 }
-fixtureEntry?.();
 
 /** The server's one error shape, carried as an exception a screen can print. */
 export class ApiError extends Error {

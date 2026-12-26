@@ -269,6 +269,8 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.equal(job.defaults.run['working-directory'], 'mobile');
   const fixtures = job.steps.find((step) => step.run?.includes('mobile-navigation'));
   assert.equal(fixtures['working-directory'], '.');
+  assert.equal(fixtures.env.EXPO_PUBLIC_MOBILE_FIXTURE, 'navigation');
+  assert.equal(fixtures.env.EXPO_PUBLIC_ROUTLY_URL, 'http://routly-fixture.invalid');
   for (const file of ['evidence', 'ios-entitlements', 'bundle']) {
     assert.match(commands, new RegExp(`node --test .*ci/${file}\\.test\\.mjs`));
   }
