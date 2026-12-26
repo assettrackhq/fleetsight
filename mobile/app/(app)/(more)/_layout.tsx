@@ -34,6 +34,8 @@ export default function MoreStack() {
       <Stack.Screen name="more/tacho" options={{ title: 'Tachograph', headerLeft: back }} />
       <Stack.Screen name="more/reports" options={{ title: 'Reports', headerLeft: back }} />
       <Stack.Screen name="more/report/[id]" options={{ title: 'Report', headerLeft: back }} />
+      <Stack.Screen name="more/dashboards" options={{ title: 'Dashboards', headerLeft: back }} />
+      <Stack.Screen name="more/dashboard/[id]" options={{ title: 'Dashboard', headerLeft: back }} />
       <Stack.Screen name="more/account" options={{ title: 'Account', headerLeft: back }} />
     </Stack>
   );

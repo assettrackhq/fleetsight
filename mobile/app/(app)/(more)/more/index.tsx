@@ -1,5 +1,6 @@
 import type { Href } from 'expo-router';
 import { useAccess } from '@/api/access';
+import { dashboardsHref } from '@/dashboards/nav';
 import { go } from '@/flows/go';
 import { to } from '@/navigation/routes';
 import type { SFSymbol } from '@/ui';
@@ -11,7 +12,7 @@ const ENTRIES: {
   subtitle: string;
   icon: SFSymbol;
   href: Href;
-  action?: 'alerts.read';
+  action?: 'alerts.read' | 'report.run';
 }[] = [
   {
     name: 'alertRules',
@@ -55,6 +56,14 @@ const ENTRIES: {
     subtitle: 'Upcoming vehicle-unit and driver-card downloads',
     icon: 'calendar.badge.clock',
     href: to('tachograph'),
+  },
+  {
+    name: 'dashboards',
+    title: 'Dashboards',
+    subtitle: 'Run shared screens with native parameters',
+    icon: 'rectangle.grid.2x2',
+    href: dashboardsHref,
+    action: 'report.run',
   },
   {
     name: 'reports',

@@ -114,6 +114,16 @@ export const ROUTES = {
     file: '(app)/(more)/more/report/[id].tsx',
     parameters: ['id'],
   },
+  dashboards: {
+    pathname: '/more/dashboards',
+    file: '(app)/(more)/more/dashboards.tsx',
+    parameters: [],
+  },
+  dashboard: {
+    pathname: '/more/dashboard/[id]',
+    file: '(app)/(more)/more/dashboard/[id].tsx',
+    parameters: ['id'],
+  },
   account: { pathname: '/more/account', file: '(app)/(more)/more/account.tsx', parameters: [] },
   fleetDrivers: { pathname: '/drivers', file: '(app)/(fleet)/drivers.tsx', parameters: [] },
   fleetTachograph: { pathname: '/tacho', file: '(app)/(fleet)/tacho.tsx', parameters: [] },
@@ -160,6 +170,8 @@ export interface RouteParams {
   tachograph: None;
   reports: None;
   report: { id: string };
+  dashboards: None;
+  dashboard: { id: string };
   account: None;
   fleetDrivers: None;
   fleetTachograph: None;
