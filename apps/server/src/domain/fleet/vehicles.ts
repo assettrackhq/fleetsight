@@ -35,6 +35,7 @@ import {
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { lockKey } from '../core/index.js';
+import { endWithoutCameras } from '../media/index.js';
 import { lockLiveOrganization } from '../settings/index.js';
 import { putInTrash } from '../trash/index.js';
 import type { Channel } from './channels.js';
@@ -272,6 +273,8 @@ export function changeUnit(
             .for('update');
           if (!unit) return undefined;
           patch = { ...patch, cameraChannels: camerasAfter(unit, asked) };
+          if (patch.cameraChannels === null || patch.cameraChannels === 0)
+            await endWithoutCameras(unit.id);
         }
         const before = trip
           ? (
