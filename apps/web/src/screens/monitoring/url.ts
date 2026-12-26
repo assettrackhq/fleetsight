@@ -1,4 +1,4 @@
-// What the monitoring screen keeps in the address: the view, the filter, the picked unit and
+// What the monitoring screen keeps in the address: the view, the group filter, the picked unit and
 // whichever of its panes are open, so a view is a link.
 import { useEffect } from 'react';
 import { can } from '@/access';
@@ -51,7 +51,8 @@ export function useMonitoringUrl() {
   const view = VIEWS.find((v) => v === params.get('view')) ?? 'map';
   return {
     view,
-    status: params.get('status') ?? 'all',
+    /** The unit group the list and the map narrow to; an old state filter narrows nothing. */
+    group: params.get('group'),
     unitId: params.get('unit'),
     module,
     eventId: carded ? params.get('event') : null,

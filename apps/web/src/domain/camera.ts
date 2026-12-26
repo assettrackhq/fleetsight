@@ -1,7 +1,6 @@
 // A camera's health in words and tones. The server decides the status; this only says it.
 
 import type { CameraHealthReason, CameraStatus } from '@routly/contract';
-import { needsLooking } from '@routly/contract/plain';
 import type { Unit } from '@/api';
 import { ago } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -61,18 +60,3 @@ export const seriesOf = <T extends { sensors: { type: string }[] } | null | unde
   series && unit && !hasCamera(unit)
     ? { ...series, sensors: sensorsOf(unit, series.sensors) }
     : series;
-
-/** The state filter's value for the units whose camera needs looking at. */
-export const CAMERAS = 'cameras';
-
-/** The units whose camera wants looking at, in the list's order. */
-export const camerasToLook = (units: readonly Unit[]) =>
-  units.filter((u) => hasCamera(u) && needsLooking(u.cameraHealth));
-
-/** A list line's account of a camera: the worst reason, how many more, and since when. */
-export function healthLine(unit: Unit): string {
-  const first = unit.cameraHealth.reasons[0];
-  const text = reasonsText(unit) ?? CAMERA_META[unit.cameraHealth.status].label;
-  // An offline reason already says since when.
-  return first?.since && first.code !== 'offline' ? `${text} · ${ago(first.since)}` : text;
-}

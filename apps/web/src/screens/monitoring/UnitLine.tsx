@@ -30,7 +30,6 @@ export function UnitLine({
   chosen,
   marked = false,
   onPick,
-  place,
   chips = [],
   sensors,
   onSensor,
@@ -40,8 +39,6 @@ export function UnitLine({
   /** One of several picked: an accent tint and bar, so the set reads at a glance. */
   marked?: boolean;
   onPick: () => void;
-  /** Stands where the location is, such as what is wrong with the camera. */
-  place?: string;
   /** The badges chosen for the list, in order, and this unit's readings; undefined while loading. */
   chips?: Chip[];
   sensors?: Sensor[];
@@ -84,12 +81,11 @@ export function UnitLine({
         </div>
         <div className="mt-0.5 flex h-6 items-center gap-1">
           <span id={where} className="min-w-0 flex-1 truncate text-label text-muted-foreground">
-            {place ??
-              (!unit.address
-                ? UNIT_META[unit.status].label
-                : offline
-                  ? m.monitoring_text_offline_at({ address: unit.address })
-                  : unit.address)}
+            {!unit.address
+              ? UNIT_META[unit.status].label
+              : offline
+                ? m.monitoring_text_offline_at({ address: unit.address })
+                : unit.address}
           </span>
           {shown.map((chip, i) =>
             chip.key === EVENTS.key ? (

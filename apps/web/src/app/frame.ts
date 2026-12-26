@@ -4,7 +4,6 @@ import { useContext, useEffect, useState } from 'react';
 import { type BoardCounts, type EventPage, type Me, type Unit, useLoad } from '@/api';
 import { FleetUnits } from '@/components/domain/vehicle-icon';
 import type { FrameNav, SidebarCard } from '@/components/layout/Frame';
-import { CAMERAS, camerasToLook } from '@/domain/camera';
 import { eventName } from '@/domain/meta';
 import { DAY_MS } from '@/domain/time';
 import { at as when } from '@/format';
@@ -92,13 +91,6 @@ export function consoleCard(
       title: m.shell_panel_tasks_need_action({ count: cards.action_needed }),
       action: m.shell_panel_open_board(),
       to: '/events',
-    };
-  const looking = camerasToLook(units).length;
-  if (looking > 0)
-    return {
-      title: m.shell_panel_cameras_need_looking({ count: looking }),
-      action: m.shell_panel_see_which(),
-      to: `/?status=${CAMERAS}`,
     };
   return null;
 }

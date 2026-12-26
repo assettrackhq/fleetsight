@@ -10,6 +10,7 @@ import {
   type Layouts,
   type Me,
   type Unit,
+  type UnitGroup,
   useLoad,
   useSend,
   type Zone,
@@ -31,6 +32,7 @@ import { hasCamera } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
+import { placeLayout } from './layout';
 import { LayoutBar } from './layout-bar';
 import { type Box, fitBox, nextBox } from './place';
 import { SaveLayoutDialog } from './save-layout-dialog';
@@ -44,10 +46,13 @@ export function LiveView({
   asked,
   title,
   menu,
+  groups,
+  grouped,
+  group,
   zones,
 }: {
   me: Me;
-  /** The units of the list, by its status filter. */
+  /** The units of the list, by its group filter. */
   units: Unit[] | null;
   /** Every unit: what is watched counts whether the list has it or not. */
   fleet: Unit[] | null;
@@ -55,6 +60,10 @@ export function LiveView({
   asked?: string | null;
   title?: string;
   menu?: ReactNode;
+  /** The install's groups and how the list splits into them. */
+  groups?: UnitGroup[] | null;
+  grouped?: boolean;
+  group?: string | null;
   zones?: Zone[];
 }) {
   const units = listed?.filter(hasCamera) ?? null;
@@ -214,37 +223,15 @@ export function LiveView({
   }
 
   function applyLayout(layout: Layout) {
-    const grouped = new Map<string, { channels: number[]; span: 1 | 2 }>();
-    for (const tile of layout.tiles) {
-      const group = grouped.get(tile.vehicleId) ?? { channels: [], span: 1 };
-      if (!group.channels.includes(tile.channel)) group.channels.push(tile.channel);
-      if (tile.span > group.span) group.span = tile.span;
-      grouped.set(tile.vehicleId, group);
-    }
     for (const id of Object.keys(boxes)) {
       const rec = running(id);
       if (rec) stop(rec.key);
     }
-    const byId = new Map((units ?? []).map((unit) => [unit.id, unit]));
-    const nextBoxes: Record<string, Box> = {};
-    const nextOrder: string[] = [];
-    const nextWatched: Cam[] = [];
-    const nextRecords: { unit: Unit; channels: number[] }[] = [];
-    let taken: Box[] = [];
-    for (const [id, group] of grouped) {
-      const unit = byId.get(id);
-      if (!unit) continue;
-      const box = nextBox(taken, area.w, group.span);
-      taken = [...taken, box];
-      nextBoxes[id] = box;
-      nextOrder.push(id);
-      if (mayRecord) nextRecords.push({ unit, channels: group.channels });
-      else for (const channel of group.channels) nextWatched.push({ vehicleId: id, channel });
-    }
-    setBoxes(nextBoxes);
-    setOrder(nextOrder);
-    setWatched(nextWatched);
-    for (const { unit, channels } of nextRecords) record(unit, channels);
+    const placed = placeLayout(layout, units ?? [], area.w, mayRecord);
+    setBoxes(placed.boxes);
+    setOrder(placed.order);
+    setWatched(placed.watched);
+    for (const { unit, channels } of placed.recordings) record(unit, channels);
     wake();
   }
 
@@ -263,6 +250,9 @@ export function LiveView({
               empty={m.monitoring_empty_no_camera_online()}
               title={title}
               menu={menu}
+              groups={groups}
+              grouped={grouped}
+              group={group}
             />
           )}
         </DockPane>
