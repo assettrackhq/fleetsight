@@ -86,6 +86,9 @@ export async function lastCaptured(
   return new Map(rows.map((r) => [r.key, r.value]));
 }
 
+// Invalid telemetry carries no fix-backed fields, even when its legacy key set is absent.
+const FIX_FIELDS = ALWAYS.filter((key) => key !== 'position.valid');
+
 export const TELEMETRY_PARAMS: readonly string[] = OVERLAY;
 
 /** A telemetry column, rather than the journal of ordinary parameter changes. */
@@ -118,8 +121,9 @@ export async function lastNamedCarried(
         from telemetry t
         left join param_keys p on p.id = t.keys_id
         where t.ident = ${ident} and t.at < ${before}
+          and (t.valid or k.key not in (select jsonb_array_elements_text(${JSON.stringify(FIX_FIELDS)}::jsonb)))
           and (t.keys_id is null or k.key = any(p.keys)
-            or (t.valid and k.key in (select jsonb_array_elements_text(${JSON.stringify(ALWAYS)}::jsonb))))
+            or k.key in (select jsonb_array_elements_text(${JSON.stringify(ALWAYS)}::jsonb)))
         union all
         select e.occurred_at, 1, e.id, e.detail -> k.key
         from event e

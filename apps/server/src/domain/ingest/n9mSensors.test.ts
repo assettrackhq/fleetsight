@@ -5,7 +5,7 @@ import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MomentBound } from './along.js';
 
-const { db } = await import('../../db/client.js');
+const { db, changed } = await import('../../db/client.js');
 const { sensor, sensorChange } = await import('../../db/schema.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
 const { alert, alertFiring, event, organization, paramKeys, telemetry, vehicle, zone } =
@@ -328,60 +328,86 @@ it.each([
 });
 
 it.each([
-  { slug: 'lower stored speed', validSpeed: 60, invalidSpeed: 0 },
-  { slug: 'higher stored speed', validSpeed: 0, invalidSpeed: 60 },
-])('captured and replay filters ignore an invalid fix with $slug', async (one) => {
-  const ident = `n9m-invalid-fix-${one.validSpeed}`;
-  await n9m(ident);
-  await made(
-    {
-      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
-      filters: [
-        { kind: 'sensor', sensor: 'Ignition', test: 'on' },
-        { kind: 'sensor', sensor: 'Speed', test: 'above', above: 50 },
-      ],
-    },
-    ident,
-  );
-  await send(
-    {
-      positions: [
-        {
-          ...position(ident, 10, { 'engine.ignition.status': true }),
-          'position.speed': one.validSpeed,
-        },
-        {
-          ...position(ident, 15, {}, false),
-          'position.speed': one.invalidSpeed,
-        },
-      ],
-      events: [alarm(ident, 20, {})],
-    },
-    20,
-  );
-  const rows = [...((await readPage([{ ident, before: at(20) }], 10)).get(ident) ?? [])].reverse();
-  const replay = inputsOf(
-    rows,
-    rows.map(() => ({})),
-  );
-  const carried = (key: string) =>
-    [...replay].reverse().find((one) => one.keys?.has(key))?.params[key] ?? null;
-  expect(carried('position.speed')).toBe(one.validSpeed);
-  expect(Object.fromEntries(await lastNamedCarried(ident, ['position.speed'], at(20)))).toEqual({
-    'position.speed': carried('position.speed'),
-  });
-  expect(
-    await stateAt(
+  { legacy: false, speed: 'lower', validSpeed: 60, invalidSpeed: 0 },
+  { legacy: false, speed: 'higher', validSpeed: 0, invalidSpeed: 60 },
+  { legacy: true, speed: 'lower', validSpeed: 60, invalidSpeed: 0 },
+  { legacy: true, speed: 'higher', validSpeed: 0, invalidSpeed: 60 },
+])(
+  'captured and replay filters ignore an invalid fix with $speed stored speed and legacy $legacy keys',
+  async (one) => {
+    const ident = `n9m-invalid-fix-${one.validSpeed}-${one.legacy}`;
+    await n9m(ident);
+    await made(
+      {
+        ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+        filters: [
+          { kind: 'sensor', sensor: 'Ignition', test: 'on' },
+          { kind: 'sensor', sensor: 'Speed', test: 'above', above: 50 },
+        ],
+      },
       ident,
-      at(20),
-      [
-        { ref: 'Ignition', changed: false },
-        { ref: 'Speed', changed: false },
-      ],
-      false,
-    ),
-  ).toEqual({ 'sensor:Ignition': 1, 'sensor:Speed': one.validSpeed });
-});
+    );
+    await send(
+      {
+        positions: [
+          {
+            ...position(ident, 10, { 'engine.ignition.status': true }),
+            'position.speed': one.validSpeed,
+          },
+          {
+            ...position(ident, 15, { 'din.1': true }, false),
+            'position.speed': one.invalidSpeed,
+          },
+        ],
+        events: [alarm(ident, 20, {})],
+      },
+      20,
+    );
+    const stored = await db
+      .select({ at: telemetry.at, keysId: telemetry.keysId, valid: telemetry.valid })
+      .from(telemetry)
+      .where(eq(telemetry.ident, ident))
+      .orderBy(asc(telemetry.at));
+    const invalid = stored.find((row) => row.at.getTime() === at(15).getTime());
+    expect(invalid?.valid).toBe(false);
+    if (one.legacy) {
+      if (!invalid?.keysId) throw new Error('the invalid fix must have a key set');
+      const deleted = await db.delete(paramKeys).where(eq(paramKeys.id, invalid.keysId));
+      expect(changed(deleted)).toBe(1);
+      await db.update(telemetry).set({ keysId: null }).where(eq(telemetry.keysId, invalid.keysId));
+    }
+    const rows = [
+      ...((await readPage([{ ident, before: at(20) }], 10)).get(ident) ?? []),
+    ].reverse();
+    const replay = inputsOf(
+      rows,
+      rows.map(() => ({})),
+    );
+    const carried = (key: string) =>
+      [...replay].reverse().find((one) => one.keys?.has(key))?.params[key] ?? null;
+    expect(carried('position.speed')).toBe(one.validSpeed);
+    expect(
+      Object.fromEntries(
+        await lastNamedCarried(ident, ['position.speed', 'position.valid'], at(20)),
+      ),
+    ).toEqual({
+      'position.speed': carried('position.speed'),
+      'position.valid': false,
+    });
+    if (!one.legacy)
+      expect(
+        await stateAt(
+          ident,
+          at(20),
+          [
+            { ref: 'Ignition', changed: false },
+            { ref: 'Speed', changed: false },
+          ],
+          false,
+        ),
+      ).toEqual({ 'sensor:Ignition': 1, 'sensor:Speed': one.validSpeed });
+  },
+);
 
 it('does not fire a composite filter never sent before a captured event', async () => {
   const ident = 'n9m-filter-unknown';
