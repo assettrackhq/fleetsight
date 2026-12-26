@@ -10,7 +10,7 @@ import {
   type ReportSpec,
   type Row,
 } from '../spec.js';
-import { DRIVER_ORIGINAL, driverMatches } from './drivers.js';
+import { DRIVER_ORIGINAL, DRIVER_WHOLE_MEASURES, driverMatches } from './drivers.js';
 import type { Level, Raw } from './types.js';
 
 export type Sort = NonNullable<ReportSpec['sort']>[number];
@@ -92,7 +92,21 @@ export function aggregate(rows: Raw[], metric: Metric, personal = driverMatches)
   if (metric.agg === 'first') return present[0];
   if (metric.agg === 'last') return present[present.length - 1];
 
-  const numbers = present.map(Number).filter((value) => Number.isFinite(value));
+  // Additive averages and minima measure whole attributed occurrences, not their temporal shares.
+  const wholeRows = new Set<unknown>();
+  const numbers = presentIn
+    .flatMap((row): unknown[] => {
+      if (metric.agg !== 'avg' && metric.agg !== 'min') return [row[metric.field]];
+      const whole = row[DRIVER_WHOLE_MEASURES] as Raw | undefined;
+      if (!whole || !(metric.field in whole)) return [row[metric.field]];
+      const original = row[DRIVER_ORIGINAL];
+      if (original === undefined) return [whole[metric.field]];
+      if (wholeRows.has(original)) return [];
+      wholeRows.add(original);
+      return [whole[metric.field]];
+    })
+    .map(Number)
+    .filter((value) => Number.isFinite(value));
   if (metric.agg === 'sum') return sum(numbers);
   if (numbers.length === 0) return undefined;
   if (metric.agg === 'avg') return sum(numbers) / numbers.length;

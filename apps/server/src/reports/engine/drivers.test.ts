@@ -384,6 +384,70 @@ const handoverCase = (startField: string, endField: string) => {
 
 const hourly = (field: string) => ({ field, granularity: 'hour' as const });
 
+it('uses a whole handed-over trip for average and minimum, not its temporal shares', () => {
+  const test = handoverCase('began', 'ended');
+  const minute = 60_000;
+  const trip = {
+    ...test.row,
+    distanceKm: 130,
+    durationMin: 65 * minute,
+    maxSpeedKmh: 80,
+  };
+  const split = (input: Raw) =>
+    splitDriverIntervals([input], spec([{ field: 'unitId' }]) as never, [], FLEET_CATALOG);
+  const parts = split(trip);
+  expect(parts.map((one) => one.durationMin)).toEqual([55 * minute, 10 * minute]);
+  expect(aggregate(parts, { field: 'began', agg: 'count' })).toBe(1);
+  expect(aggregate(parts, { field: 'durationMin', agg: 'sum' })).toBe(65 * minute);
+  expect(aggregate(parts, { field: 'durationMin', agg: 'min' })).toBe(65 * minute);
+  expect(aggregate(parts, { field: 'durationMin', agg: 'avg' })).toBe(65 * minute);
+  expect(aggregate(parts, { field: 'distanceKm', agg: 'sum' })).toBe(130);
+  expect(aggregate(parts, { field: 'distanceKm', agg: 'min' })).toBe(130);
+  expect(aggregate(parts, { field: 'distanceKm', agg: 'avg' })).toBe(130);
+  /// Maximum and non-additive measures retain their existing allocation semantics.
+  expect(aggregate(parts, { field: 'durationMin', agg: 'max' })).toBe(55 * minute);
+  expect(aggregate(parts, { field: 'maxSpeedKmh', agg: 'avg' })).toBe(80);
+
+  const first = test.spans[0]!;
+  const second = test.spans[1]!;
+  const middle = Date.parse('2026-05-05T11:00:00Z');
+  const rejoined = split({
+    ...trip,
+    driverSpans: [first, { ...second, to: middle }, { ...first, from: middle, to: test.to }],
+  });
+  expect(rejoined).toHaveLength(3);
+  expect(rejoined.map((one) => one.driverId)).toEqual([first.id, second.id, first.id]);
+  expect(aggregate(rejoined, { field: 'durationMin', agg: 'avg' })).toBe(65 * minute);
+  expect(aggregate(rejoined, { field: 'durationMin', agg: 'min' })).toBe(65 * minute);
+});
+
+it('retains instant-event and whole-visit allocations for minimum and average', () => {
+  const test = handoverCase('began', 'ended');
+  const eventTimes = [test.from + 10 * 60_000, test.from + 20 * 60_000];
+  const trips = splitDriverIntervals(
+    [{ ...test.row, events: 2, eventTimes }],
+    spec([{ field: 'unitId' }]),
+    [],
+    FLEET_CATALOG,
+  );
+  expect(trips.map((one) => one.events)).toEqual([2, 0]);
+  const visit = handoverCase('entered', 'left');
+  const visits = splitDriverIntervals(
+    [{ ...visit.row, visits: 2 }],
+    { ...spec([{ field: 'unitId' }]), source: 'zoneVisits' },
+    [],
+    FLEET_CATALOG,
+  );
+  expect(visits.map((one) => one.visits)).toEqual([2, 0]);
+  for (const [parts, field] of [
+    [trips, 'events'],
+    [visits, 'visits'],
+  ] as const) {
+    expect(aggregate(parts.slice(1), { field, agg: 'avg' })).toBe(0);
+    expect(aggregate(parts.slice(1), { field, agg: 'min' })).toBe(0);
+  }
+});
+
 const STAMPED_SOURCES = [
   { source: 'trips', start: 'began', end: 'ended' },
   { source: 'zoneVisits', start: 'entered', end: 'left' },
