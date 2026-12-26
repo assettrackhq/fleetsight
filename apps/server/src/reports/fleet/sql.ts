@@ -59,10 +59,8 @@ function grouped<T>(
   return by;
 }
 
-/// Both kinds of interval, never raw telemetry: one row per trip and one per idle, each trip
-/// carrying the idle and the events that fall inside it. An interval is read when it overlaps the
-/// window, and one that sticks out of it counts for the share of its time inside, as today's
-/// distance does on a unit. It stays one row, filed on the day its inside part begins.
+/// One row per trip and one per idle, never raw telemetry. An overlap counts its time, distance,
+/// idle and events inside the window. It stays one row, filed on its clipped start day.
 async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
   const spans = await query(
     `select vehicle_id as "unitId", type, severity, ${ms('"begin"')} as "begin", ${ms('"end"')} as "end",
@@ -178,8 +176,8 @@ function cached<K, V>(make: (key: K) => V): (key: K) => V {
 }
 
 /**
- * One row per unit per day of the window, whether or not that day said anything: a camera's health
- * is read off the hours it was quiet, and a day with no telemetry is the day that matters most.
+ * One row per unit with a camera per day of the window, even a silent day: health is read off
+ * quiet hours, and an entirely quiet day is the one that matters most.
  */
 async function health(query: Query, { units, ids, start, end, zone }: Scope): Promise<Raw[]> {
   const [seen, clips, alarms] = await Promise.all([
@@ -269,6 +267,11 @@ export function fleetLoaders(
   };
 }
 
+/// A camera's health is asked of units with a camera, the ones that answer with a camera status.
+export const fleetCovers: Partial<Record<FleetSource, (unit: Unit) => boolean>> = {
+  health: (unit) => unit.attrs.cameraStatus !== undefined,
+};
+
 /// Every vehicle the ids name, or all of them, as the units a report is about, each with the names
 /// of the groups it is in, and the camera status every unit answers with, from the contract's rule,
 /// so a report keeps no list of faults of its own.
@@ -278,7 +281,7 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
       const only = ids.length > 0 ? `where id in (${marks(ids)})` : '';
       const [rows, groups] = await Promise.all([
         query(
-          `select id, name, plate, model, camera_sd, camera_obstructed, camera_online, speed_kmh,
+          `select id, name, plate, model, camera_channels, camera_sd, camera_obstructed, camera_online, speed_kmh,
               coalesce(mileage_km, odometer_km) as odometer_km, ${ms('last_seen_at')} as last_seen_at, camera_lost_channels,
               ${ms('camera_last_active_at')} as last_active_at, ${ms('camera_sd_since')} as sd_since,
               ${ms('camera_obstructed_since')} as obstructed_since, camera_lost_since,
@@ -324,14 +327,19 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
           attrs: {
             plate: row.plate,
             type: row.model,
-            sd: sensed.cameraSd,
-            obstructed: sensed.cameraObstructed ? 'yes' : 'no',
-            online: row.camera_online ? 'yes' : 'no',
+            /// Left blank for a unit without a camera.
+            ...(row.camera_channels == null
+              ? {}
+              : {
+                  sd: sensed.cameraSd,
+                  obstructed: sensed.cameraObstructed ? 'yes' : 'no',
+                  online: row.camera_online ? 'yes' : 'no',
+                  cameraStatus: camera.status,
+                  cameraReason: camera.reasons[0]?.code ?? '',
+                }),
             speedKmh: row.speed_kmh,
             odometerKm: row.odometer_km,
             ...(row.last_seen_at == null ? {} : { lastSeen: Number(row.last_seen_at) }),
-            cameraStatus: camera.status,
-            cameraReason: camera.reasons[0]?.code ?? '',
             unitGroup: groupsOf.get(String(row.id)) ?? [],
           },
         };

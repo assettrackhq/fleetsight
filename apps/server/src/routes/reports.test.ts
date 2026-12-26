@@ -27,6 +27,7 @@ const {
   zone,
 } = await import('../db/schema.js');
 const { reports } = await import('./reports.js');
+const { parseSpec, runSpec } = await import('../domain/dashboards/index.js');
 const { Hono } = await import('hono');
 
 const owner: User = {
@@ -1061,6 +1062,50 @@ it('camera health: clips, bytes, card state and the quiet hours', async () => {
   expect(row.obstructed).toBe('yes');
   expect(row.dataBytes).toBe(3000);
   expect(row.lastSeen).toBe('2026-05-01 09:30');
+});
+
+it('asks camera health of units with a camera only, however the question groups them', async () => {
+  const bare = {
+    cameraChannels: null,
+    cameraSd: 'failing',
+    lastSeenAt: new Date('2026-05-11T09:30:00.000Z'),
+  } as const;
+  await addVehicle('v-filmed', 'Same Name', {});
+  await addVehicle('v-bare', 'Same Name', bare);
+  await addFix('cam-v-filmed', '2026-05-11T08:15:00.000Z');
+  await addFix('cam-v-bare', '2026-05-11T08:15:00.000Z');
+  await addMedia('v-bare', 'cam-v-bare', '2026-05-11T07:00:00.000Z', 1000);
+  await addEvent('v-bare', 'cam-v-bare', '2026-05-11T12:00:00.000Z');
+  const window = { from: '2026-05-11', to: '2026-05-11' };
+  const unitIds = ['v-filmed', 'v-bare'];
+  const report = await run({ ...base, template: 'camera_health', ...window, unitIds });
+  expect(report.rows).toHaveLength(1);
+
+  const filter = [{ field: 'unitId', op: 'in' as const, value: unitIds }];
+  const ask = (source: string, more: object) => {
+    const parsed = parseSpec({ source, window, filter, ...more });
+    if ('error' in parsed) throw new Error(parsed.error);
+    return runSpec(parsed.spec, 'UTC');
+  };
+  const total = await ask('health', {
+    metrics: [
+      { field: 'unitId', agg: 'countDistinct', as: 'cameras' },
+      { field: 'onlineHours', agg: 'sum', as: 'hours' },
+      { field: 'clips', agg: 'sum', as: 'clips' },
+      { field: 'events', agg: 'sum', as: 'events' },
+    ],
+  });
+  expect(total.rows).toEqual([{ cameras: 1, hours: 1, clips: 0, events: 0 }]);
+  const dense = await ask('health', {
+    groupBy: [{ field: 'unit' }, { field: 'day', granularity: 'day' }],
+    metrics: [{ field: 'onlineHours', agg: 'sum', as: 'hours' }],
+    dense: true,
+  });
+  expect(dense.rows).toHaveLength(1);
+  /// Every other source still has the unit, its kept clips among them.
+  const count = { metrics: [{ field: 'unitId', agg: 'countDistinct', as: 'units' }] };
+  expect((await ask('units', count)).rows).toEqual([{ units: 2 }]);
+  expect((await ask('media', count)).rows).toEqual([{ units: 1 }]);
 });
 
 it('utilization by day: a day column and one row per unit per day', async () => {

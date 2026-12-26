@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { api, type SensorSeries, type Unit } from '@/api';
 import type { Span } from '@/charts/zoom';
+import { seriesOf } from '@/domain/camera';
 import { addDays, ofDay } from '@/domain/period';
 import { day } from '@/format';
 
@@ -79,8 +80,8 @@ export function useSeriesDays(unit: Unit, home: Span, base: SensorSeries | null)
     home,
   );
   const series = useMemo(
-    () => (base ? merged([base, ...pieces.map((p) => p.series)]) : null),
-    [base, pieces],
+    () => (base ? seriesOf(unit, merged([base, ...pieces.map((p) => p.series)])) : null),
+    [base, pieces, unit],
   );
 
   const near = (view: Span) => {

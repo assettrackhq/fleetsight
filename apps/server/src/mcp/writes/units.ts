@@ -48,7 +48,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .nullable()
         .optional()
         .describe(
-          `How many camera channels the unit has, 1 to ${CHANNELS_MAX}; null for a unit with no camera. Two by default.`,
+          `How many camera channels the unit has, 0 to ${CHANNELS_MAX}; 0 for a unit with no camera, answered as null. Two by default; a Teltonika tracker has none.`,
         ),
       idempotencyKey,
     },
@@ -62,7 +62,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
             'bad_request',
             unit.error,
             unit.field === 'channels'
-              ? 'Leave `cameraChannels` out for two.'
+              ? 'Leave `cameraChannels` out for two, or send 0 for a unit with no camera.'
               : unit.field === 'ident' || unit.field === 'protocol'
                 ? 'Send the ID as the device reports it, for the protocol named; spaces and dashes are dropped.'
                 : 'The device number is the ident the camera reports; unclaimed ones are on the Cameras screen.',
@@ -110,7 +110,11 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
             name: z.string().optional().describe('The plate, then the ident, for a new unit.'),
             plate: z.string().optional(),
             model: z.string().optional(),
-            cameraChannels: z.number().int().optional().describe(`1 to ${CHANNELS_MAX}.`),
+            cameraChannels: z
+              .number()
+              .int()
+              .optional()
+              .describe(`0 to ${CHANNELS_MAX}; 0 for no camera.`),
             group: z.string().optional().describe('A unit group by name, made when missing.'),
           }),
         )

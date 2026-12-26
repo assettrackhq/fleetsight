@@ -11,7 +11,12 @@ import { newId } from '../../infra/id.js';
 import { VIEWS } from '../../reports/dashboard.js';
 import { createReports, DRIVER_SELECTION, type Raw } from '../../reports/engine/index.js';
 import { FLEET_CATALOG } from '../../reports/fleet/catalog.js';
-import { fleetLoaders, fleetUnits, type Query as Sql } from '../../reports/fleet/sql.js';
+import {
+  fleetCovers,
+  fleetLoaders,
+  fleetUnits,
+  type Query as Sql,
+} from '../../reports/fleet/sql.js';
 import { AGGS, type Answer, GRANULARITIES, OPS } from '../../reports/spec.js';
 import { type Actor, addressesAt } from '../core/index.js';
 import { annotateFleetDrivers, temporalDrivers } from '../drivers/index.js';
@@ -37,6 +42,7 @@ const engine = createReports({
 
   onDemand: { events: ['place', 'temperatureC', 'precipitationMm', 'iceRisk'] },
   units: fleetUnits(query),
+  covers: fleetCovers,
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,
   mostDays: limits.reports.mostDays,

@@ -38,7 +38,8 @@ export { attrsOf, newMemo, unitRows } from './types.js';
 export function createReports<C = undefined, S extends string = string>(
   options: ReportsOptions<C, S>,
 ) {
-  const { loaders, onDemand, units, groupLevels, mostBuckets, mostDays, driverRows } = options;
+  const { loaders, onDemand, units, covers, groupLevels, mostBuckets, mostDays, driverRows } =
+    options;
   const checked = catalogSchema.safeParse(options.catalog);
   if (!checked.success) throw new Error(`report catalog: ${z.prettifyError(checked.error)}`);
   const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets, mostDays);
@@ -149,7 +150,8 @@ export function createReports<C = undefined, S extends string = string>(
     const from = dayOf(spec.window.from);
     const to = dayOf(spec.window.to);
     const ids = idsIn(spec.filter);
-    const found = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
+    const asked = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
+    const found = asked.filter(covers?.[spec.source as S] ?? (() => true));
     if (!from || !to || found.length === 0)
       return { answer: { columns, rows: [], totals: null, ranAt, credits }, total: 0 };
 

@@ -1,5 +1,6 @@
 import { can } from '@/access';
 import type { Me, Unit } from '@/api';
+import { hasCamera } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import { SCREENS } from './items';
 import type { Hit } from './types';
@@ -35,13 +36,15 @@ export function hitsFor(query: string, units: readonly Unit[] | null, me: Me): H
       unit,
       group: m.common_term_units(),
     }));
-  // A unit's footage is one more row per unit found: the library, filtered to it.
-  const footage = found.map((hit) => ({
-    key: `footage-${hit.key}`,
-    label: m.shell_text_unit_footage({ name: hit.label }),
-    note: m.shell_nav_media_library(),
-    to: `/video/library?unit=${hit.key}`,
-    group: m.common_term_footage(),
-  }));
+  // A camera's footage is one more row per unit found: the library, filtered to it.
+  const footage = found
+    .filter((hit) => hasCamera(hit.unit))
+    .map((hit) => ({
+      key: `footage-${hit.key}`,
+      label: m.shell_text_unit_footage({ name: hit.label }),
+      note: m.shell_nav_media_library(),
+      to: `/video/library?unit=${hit.key}`,
+      group: m.common_term_footage(),
+    }));
   return [...found, ...footage, ...screens];
 }

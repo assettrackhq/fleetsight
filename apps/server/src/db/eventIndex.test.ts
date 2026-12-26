@@ -17,3 +17,15 @@ it('keeps the canonical N9M page index narrow, ordered and C-collated', async ()
     },
   ]);
 });
+
+it('keeps the open-task count index to the tasks that are not done', async () => {
+  const rows = await rowsOf<{ definition: string }>(sql`
+    select indexdef as definition from pg_indexes
+    where indexname in ('event_open_vehicle', 'event_review_vehicle')`);
+  expect(rows).toEqual([
+    {
+      definition:
+        "CREATE INDEX event_open_vehicle ON public.event USING btree (org_id, vehicle_id) WHERE (on_board AND (review_status <> 'done'::text))",
+    },
+  ]);
+});

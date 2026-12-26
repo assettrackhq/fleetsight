@@ -28,6 +28,7 @@ import {
   SwitchRow,
   TextRow,
 } from '@/components/ui/setting-rows';
+import { isCameraSensor } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import { numberOf, typedOr } from './calibration';
 import { TYPE_WORD } from './words';
@@ -56,13 +57,18 @@ export function ValueSection({
   form,
   onRetype,
   formula,
+  camera,
 }: SectionProps & {
+  camera: boolean;
   onRetype: (type: SensorType) => void;
   formula: React.ReactNode;
 }) {
   const taken = others.map((s) => s.type);
   const types = SENSOR_TYPES.filter(
-    (t) => t === sensor.type || !(SINGLE_TYPES.includes(t) && taken.includes(t)),
+    (t) =>
+      t === sensor.type ||
+      ((camera || !isCameraSensor({ type: t })) &&
+        !(SINGLE_TYPES.includes(t) && taken.includes(t))),
   );
   const typeOptions = [...types, ...(sensor.type === 'system' ? ['system' as const] : [])].map(
     (t) => {

@@ -19,6 +19,8 @@ export type CameraHealth = { status: CameraStatus; reasons: CameraHealthReason[]
 type Stamp = Date | string | number | null;
 /// What the health is read from: the unit's row as the server keeps it or as the contract answers it.
 export type CameraFacts = {
+  /// Null for a unit without a camera, of which nothing is said; left out where it is not known.
+  cameraChannels?: number | null;
   connected: boolean;
   lastActiveAt: Stamp;
   lastSeenAt: Stamp;
@@ -60,6 +62,7 @@ export function sensedCamera(unit: CameraFacts & CameraSensors) {
 /// A camera off the air is offline since it was last heard, however long ago: how long is for the
 /// reader to weigh, not a threshold to turn it into another status.
 export function cameraHealthOf(facts: CameraFacts & CameraSensors): CameraHealth {
+  if (facts.cameraChannels === null) return { status: 'no_data', reasons: [] };
   const { covered, ...sensed } = sensedCamera(facts);
   const unit = { ...facts, ...sensed };
   const heard = unit.lastActiveAt ?? unit.lastSeenAt;

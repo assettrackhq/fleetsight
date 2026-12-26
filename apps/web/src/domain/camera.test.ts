@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Unit } from '@/api';
-import { reasonText } from './camera';
+import { unit as made } from '@/mock/fixtures/units';
+import { camerasToLook, reasonText } from './camera';
 
 const unit = { channels: [{ name: 'Road', on: true }] } as Unit;
 
@@ -12,4 +13,13 @@ describe('reasonText', () => {
     expect(lens(1)).toBe('Lens covered on Road');
     expect(lens(2)).toBe('Lens covered on camera 2');
   });
+});
+
+it('counts no unit without a camera among the cameras to look at', () => {
+  const quiet = made('v7', 'Van 7', 'AB 7', 'offline', {});
+  const tracker = made('v8', 'Tracker 8', 'AB 8', 'offline', {
+    cameraChannels: null,
+    channels: [],
+  });
+  expect(camerasToLook([quiet, tracker]).map((u) => u.name)).toEqual(['Van 7']);
 });

@@ -18,7 +18,7 @@ import { cn } from '@/lib/cn';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { sized, titleOf, useTemplateNames } from './cards';
-import { sourceOf } from './data';
+import { shownOn, sourceOf } from './data';
 import type { Scope, UnitTab } from './data/model';
 import {
   arrowOf,
@@ -178,6 +178,9 @@ export function ViewGrid({
               }}
             >
               {items.map((item, index) => {
+                // Edited, a card this unit has nothing for keeps its frame, so it can be moved or removed.
+                const filled = shownOn(item.config.data, scope);
+                if (!filled && !editing) return null;
                 const source = sourceOf(item.config.data);
                 const where = placed(item.layout);
                 const put = (config: typeof item.config) =>
@@ -251,17 +254,19 @@ export function ViewGrid({
                       ) : undefined
                     }
                   >
-                    <source.Body
-                      scope={scope}
-                      me={me}
-                      config={item.config}
-                      period={when.period}
-                      earlier={earlier}
-                      by={by}
-                      trips={trips}
-                      go={go}
-                      onConfig={put}
-                    />
+                    {filled ? (
+                      <source.Body
+                        scope={scope}
+                        me={me}
+                        config={item.config}
+                        period={when.period}
+                        earlier={earlier}
+                        by={by}
+                        trips={trips}
+                        go={go}
+                        onConfig={put}
+                      />
+                    ) : null}
                   </WidgetFrame>
                 );
               })}

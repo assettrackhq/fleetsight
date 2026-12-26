@@ -1,7 +1,7 @@
 // Pins how a column choice is kept and read back: a column added after the choice takes its default,
 // an old comma list still reads, and a choice of none survives a reload.
 import { describe, expect, it } from 'vitest';
-import { CHOICE, chose, chosenOf } from './choice';
+import { CHOICE, chose, chosenOf, withAbsent } from './choice';
 
 // Telemetry's table as it is now: Latitude, Longitude and Alarms on by default, the device id off.
 const KEYS = ['at', 'unit.ident', 'lat', 'lon', 'alarms', 'speed', 'param.fuel.volume'];
@@ -65,4 +65,12 @@ it('reads nothing saved, or a broken value, as no choice: the defaults', () => {
   expect(CHOICE.decode('{"shown":1}')).toBeNull();
   expect(CHOICE.decode('{oops')).toBeNull();
   expect(chosenOf({ shown: [], seen: [] }, KEYS, on)).toEqual(KEYS.filter(on));
+});
+
+it('keeps the columns left out for now through a new choice', () => {
+  expect(withAbsent(['what'], ['what', 'footage', 'place'], ['footage'])).toEqual([
+    'what',
+    'footage',
+  ]);
+  expect(withAbsent(['what'], ['what', 'place'], ['footage'])).toEqual(['what']);
 });

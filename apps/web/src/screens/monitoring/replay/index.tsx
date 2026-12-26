@@ -295,7 +295,7 @@ export function PlaybackView({
                 me={me}
                 unit={focused}
                 online={online}
-                hasCamera={focused !== null && channelOf(focused) !== null}
+                channelOn={focused !== null && channelOf(focused) !== null}
                 watching={watch !== null && watch.unitId === focused?.id}
                 onPhoto={() => {
                   if (!focused) return;

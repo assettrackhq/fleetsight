@@ -1,5 +1,7 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import { paintStill } from './vehicle-icon';
+import { unit } from '@/mock/fixtures/units';
+import { paintStill, UnitVehicle } from './vehicle-icon';
 
 vi.mock('./vehicle', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./vehicle')>();
@@ -48,4 +50,24 @@ it('draws the still once its model is in', () => {
 
   expect(c.calls).toEqual([]);
   expect(c.puts).toEqual([image]);
+});
+
+const off = { connected: false };
+const van = unit('v1', 'Van 1', 'AB 1', 'offline', off);
+const tracker = unit('v3', 'Tracker 3', 'AB 3', 'offline', {
+  ...off,
+  cameraChannels: null,
+  channels: [],
+});
+
+it('says a camera is off the line by a faded icon or a dot, and nothing where there is none', () => {
+  expect(renderToStaticMarkup(<UnitVehicle unit={van} camera />)).toContain('Not connected');
+  expect(renderToStaticMarkup(<UnitVehicle unit={van} camera />)).toContain('grayscale');
+  expect(renderToStaticMarkup(<UnitVehicle unit={van} dot />)).toContain('Not connected');
+
+  const plain = renderToStaticMarkup(<UnitVehicle unit={tracker} />);
+  expect(renderToStaticMarkup(<UnitVehicle unit={tracker} camera />)).toBe(plain);
+  expect(renderToStaticMarkup(<UnitVehicle unit={tracker} dot />)).toBe(plain);
+  const status = renderToStaticMarkup(<UnitVehicle unit={tracker} dot status />);
+  expect(status).toContain('aria-label="Offline"');
 });

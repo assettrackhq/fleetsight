@@ -52,19 +52,22 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       grant references on driver to held_owner;
       alter table "user" owner to held_owner;
       alter table organization owner to held_owner;
+      -- 0067 replaces an index of event, which only the table's owner may.
+      alter table event owner to held_owner;
       set session authorization held_owner;
     `);
     const before = await client.query<{ id: number }>(
       'select id from drizzle.__drizzle_migrations',
     );
     await migrate(database, { migrationsFolder: through() });
-    // 0064 adds the reader zone; Clock alerts' 0065 and driver groups' 0066 follow it.
+    // 0064 adds the reader zone; Clock alerts' 0065, driver groups' 0066 and the open-task
+    // index's 0067 follow it.
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 3,
+      before.rows.length + 4,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 3,
+      before.rows.length + 4,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([

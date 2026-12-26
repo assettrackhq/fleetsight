@@ -10,6 +10,7 @@ import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
+import { hasCamera } from '@/domain/camera';
 import { CARD_META, eventName } from '@/domain/meta';
 import type { When } from '@/domain/period';
 import { speed } from '@/format';
@@ -100,10 +101,11 @@ export function EventsModule({ unit, when, picked, onEvent }: EventsProps) {
 export function EventsTable({ unit, when, picked, onEvent }: EventsProps) {
   const { data, error } = useEvents(unit, when);
   const rows = useMemo(() => (data ?? []).map((r) => ({ ...r, id: r.event.id })), [data]);
-  const { shown, chosen, choose } = useShownColumns(
+  const { shown, offered, chosen, choose } = useShownColumns(
     'fs.events.columns',
     EVENT_COLUMNS,
     EVENT_DEFAULTS,
+    hasCamera(unit) ? [] : ['footage'],
   );
   return (
     <>
@@ -115,7 +117,7 @@ export function EventsTable({ unit, when, picked, onEvent }: EventsProps) {
       ) : null}
       <DataTable
         rows={rows}
-        chooser={<ColumnPicker columns={EVENT_COLUMNS} chosen={chosen} onChoose={choose} />}
+        chooser={<ColumnPicker columns={offered} chosen={chosen} onChoose={choose} />}
         loading={!data && !error}
         columns={shown}
         active={picked}

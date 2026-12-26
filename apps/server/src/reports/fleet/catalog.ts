@@ -182,7 +182,7 @@ export const FLEET_CATALOG = defineCatalog({
       },
     },
     health: {
-      grain: 'one unit on one day of the window, whether or not it said anything',
+      grain: 'one unit with a camera on one day of the window, whether or not it said anything',
       fields: {
         unit: UNIT.unit,
         unitId: UNIT.unitId,

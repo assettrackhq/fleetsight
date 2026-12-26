@@ -12,7 +12,7 @@ import { fresh, sized, titleOf, useTemplateNames } from './cards';
 import { configOf, sourceOf, sourcesIn } from './data';
 import { charted } from './data/custom-panel';
 import { type Config, picked, type Scope, SHOW_LABEL, type Show, showsIn } from './data/model';
-import { FieldsPicker } from './fields';
+import { FieldsPicker, keptFields } from './fields';
 import { fits, pin, type Spot } from './layout';
 import { SHOW_ICON } from './shows';
 import type { Card } from './views';
@@ -31,7 +31,10 @@ function Rows({
   onChange: (config: Config) => void;
 }) {
   const source = sourceOf(config.data);
-  const fields = source.useFields(scope);
+  const every = source.useFields(scope);
+  const fields = every.filter((f) => !f.hidden);
+  // The card's own source stays named, also where it is not offered.
+  const sources = [...new Set([...sourcesIn(scope), source])];
   const onlys = source.useOnly?.(scope) ?? [];
   const set = (patch: Partial<Config>) => onChange({ ...config, ...patch });
   // A chart the report engine answers is shown only to a role that may ask it; sensors answer here.
@@ -63,7 +66,7 @@ function Rows({
           icon={source.icon}
           label={m.common_term_source()}
           value={config.data}
-          options={sourcesIn(scope).map((s) => ({ value: s.key, label: s.label }))}
+          options={sources.map((s) => ({ value: s.key, label: s.label }))}
           onChange={(data) => onChange(configOf(data, { title: config.title }, scope))}
         />
         {(chart ? [] : onlys).map((only) => (
@@ -104,7 +107,7 @@ function Rows({
               <FieldsPicker
                 all={fields}
                 picked={config.fields}
-                onChange={(f) => set({ fields: f })}
+                onChange={(f) => set({ fields: keptFields(every, config.fields, f) })}
               />
             )}
           </MenuRow>
@@ -123,7 +126,7 @@ export function AddList({
   scope,
 }: {
   /** A scope of many units starts each card on a show that reads them all. */
-  scope?: Scope;
+  scope: Scope;
   cards: Card[];
   onChange: (cards: Card[]) => void;
   onPick: (key: string) => void;
