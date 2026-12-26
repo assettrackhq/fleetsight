@@ -42,24 +42,8 @@
   "shell_nav_units_note": "Vehicles and their devices",
   "shell_nav_video_note": "Saved clips and what was asked of the cameras",
   "shell_nav_video_requests": "Video requests",
-  "shell_panel_cameras_need_looking": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "A camera needs attention",
-        "countPlural=*": "{count} cameras need attention"
-      }
-    }
-  ],
   "shell_panel_open_board": "Open Tasks",
   "shell_panel_open_settings": "Open Settings",
-  "shell_panel_see_which": "See which",
   "shell_panel_tasks_need_action": [
     {
       "declarations": [

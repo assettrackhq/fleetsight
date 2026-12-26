@@ -29,27 +29,13 @@
   "monitoring_field_layout_name": "Layout name",
   "monitoring_field_search_chips": "Search chips",
   "monitoring_menu_edit_chips": "Edit chips",
+  "monitoring_menu_group_list": "Group the list",
   "monitoring_menu_unit_groups": "Unit groups",
   "monitoring_receipt_layout_deleted": "Layout deleted",
   "monitoring_receipt_layout_saved": "Layout saved",
   "monitoring_receipt_task_created": "Task created",
   "monitoring_select_all_events": "All events",
   "monitoring_select_all_states": "All states",
-  "monitoring_select_cameras": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "match": {
-        "countPlural=*": "Cameras · {count} need attention",
-        "countPlural=one": "Cameras · {count} needs attention"
-      },
-      "selectors": [
-        "countPlural"
-      ]
-    }
-  ],
   "monitoring_select_layout": "Layout",
   "monitoring_select_state_count": "{state} · {count}",
   "monitoring_tab_playback": "Playback",
@@ -164,9 +150,8 @@
   "monitoring_tip_show_hotspot": "Show on the map",
   "monitoring_tip_stop": "Parked {duration} from {time}",
   "monitoring_title_badges": "Badges in the list",
-  "monitoring_title_cameras": "Needs attention · {count}",
   "monitoring_title_hotspots": "Event hotspots",
   "monitoring_title_module": "Module",
   "monitoring_title_trips_today": "Trips today",
-  "monitoring_title_units_state": "Units · {state}"
+  "monitoring_title_ungrouped": "Ungrouped"
 }

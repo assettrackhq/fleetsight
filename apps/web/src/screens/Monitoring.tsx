@@ -15,14 +15,17 @@ import { Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
-import { CAMERAS, camerasToLook, hasCamera } from '@/domain/camera';
+import { hasCamera } from '@/domain/camera';
 import { useDay } from '@/domain/period';
+import { useUnitGroups } from '@/domain/unitGroups';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
 import { DockPane, useDock } from './monitoring/dock';
+import { unitsInGroup, useGroupedList } from './monitoring/groups';
 import { HotspotPane, useHotspots } from './monitoring/hotspots';
+import { ListMenu } from './monitoring/ListMenu';
 import { LiveView } from './monitoring/live';
 import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
@@ -30,13 +33,12 @@ import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
 import { UnitList } from './monitoring/UnitList';
 import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
-import { StateMenu, unitsTitle } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 
 export function Monitoring({ me }: { me: Me }) {
   const address = useMonitoringUrl();
-  const { view, status, unitId, sensorKeys, set } = address;
+  const { view, group: askedGroup, unitId, sensorKeys, set } = address;
   const recs = useRecordings();
   const [sensorTrack, setSensorTrack] = useState<TrackPoint[]>(NO_TRACK);
   const [cursor, setCursor] = useState<{ lat: number; lon: number } | null>(null);
@@ -57,21 +59,20 @@ export function Monitoring({ me }: { me: Me }) {
   const zones = useLoad<Zones>('/zones').data?.zones;
   const units = data?.vehicles ?? null;
 
-  const looking = useMemo(() => camerasToLook(units ?? []), [units]);
-  const shown = useMemo(
-    () =>
-      status === CAMERAS
-        ? looking
-        : (units ?? []).filter((unit) => status === 'all' || unit.status === status),
-    [status, looking, units],
-  );
-  const title = unitsTitle(status, looking.length);
+  const { groups } = useUnitGroups();
+  const [grouped, setGrouped] = useGroupedList();
+  // A group no longer in the install narrows nothing, as an old state link does.
+  const group = groups?.some((one) => one.id === askedGroup) ? askedGroup : null;
+  const shown = useMemo(() => unitsInGroup(units ?? [], groups, group), [units, groups, group]);
+  const title = m.common_term_units();
   const [badging, setBadging] = useState(false);
-  const stateMenu = (
-    <StateMenu
-      status={status}
-      cameras={looking.length}
-      onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
+  const listMenu = (
+    <ListMenu
+      groups={groups}
+      group={group}
+      onGroup={(id) => set({ group: id }, true)}
+      grouped={grouped}
+      onGrouped={setGrouped}
       onBadges={view === 'map' ? () => setBadging(true) : undefined}
     />
   );
@@ -191,7 +192,10 @@ export function Monitoring({ me }: { me: Me }) {
             fleet={units}
             asked={chosen && hasCamera(chosen) ? chosen.id : null}
             title={title}
-            menu={stateMenu}
+            menu={listMenu}
+            groups={groups}
+            grouped={grouped}
+            group={group}
             zones={zones}
           />
         ) : (
@@ -223,8 +227,10 @@ export function Monitoring({ me }: { me: Me }) {
                     onSensor={openSensor}
                     className={className}
                     title={title}
-                    menu={stateMenu}
-                    health={status === CAMERAS}
+                    menu={listMenu}
+                    groups={groups}
+                    grouped={grouped}
+                    group={group}
                     units={units ? shown : null}
                     error={unitsError}
                     onRetry={reloadUnits}

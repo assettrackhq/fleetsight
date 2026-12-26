@@ -1,80 +1,21 @@
 // The list the map is read next to: every unit, two rows each, and what it is doing.
-// The state filter, in the pane's ⋯, narrows the map and the table; the search narrows the list only.
+// The list menu's group narrows the list and the map; the search narrows the list only.
 
 import { type ReactNode, useState } from 'react';
-import type { Sensor, Unit } from '@/api';
-import { Check, Search, Sliders, VehicleFront } from '@/components/icons';
+import type { Sensor, Unit, UnitGroup } from '@/api';
+import { Search, VehicleFront } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
-import { MoreMenu } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
-import { CAMERAS, healthLine, sensorsOf } from '@/domain/camera';
-import { UNIT_META } from '@/domain/meta';
+import { sensorsOf } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import type { Chip } from './chips';
+import { GroupSection } from './GroupSection';
+import { groupSections, type UnitSection, unitsInGroup } from './groups';
 import { UnitLine } from './UnitLine';
-
-/** The pane's ⋯: which units it lists, by state, and what their lines show. */
-export function StateMenu({
-  status,
-  onStatus,
-  cameras,
-  onBadges,
-}: {
-  status: string;
-  onStatus: (value: string) => void;
-  /** How many units' cameras need looking at. */
-  cameras: number;
-  /** Opens the editor of the badges; absent where the list only picks units. */
-  onBadges?: () => void;
-}) {
-  const mark = (value: string) =>
-    value === status ? <Check className="text-accent!" /> : <span className="size-4" />;
-  return (
-    <MoreMenu
-      label={m.common_term_settings()}
-      items={[
-        {
-          label: m.monitoring_select_all_states(),
-          icon: mark('all'),
-          onSelect: () => onStatus('all'),
-        },
-        ...Object.entries(UNIT_META).map(([value, meta]) => ({
-          label: meta.label,
-          icon: mark(value),
-          onSelect: () => onStatus(value),
-        })),
-        {
-          label: m.monitoring_select_cameras({ count: cameras }),
-          icon: mark(CAMERAS),
-          onSelect: () => onStatus(CAMERAS),
-        },
-        ...(onBadges
-          ? [
-              {
-                label: m.monitoring_title_badges(),
-                icon: <Sliders />,
-                onSelect: onBadges,
-              },
-            ]
-          : []),
-      ]}
-    />
-  );
-}
-
-/** The pane's title, naming the state it is narrowed to. */
-export const unitsTitle = (status: string, cameras: number) =>
-  status === 'all'
-    ? m.common_term_units()
-    : status === CAMERAS
-      ? m.monitoring_title_cameras({ count: cameras })
-      : m.monitoring_title_units_state({
-          state: UNIT_META[status as keyof typeof UNIT_META]?.label ?? status,
-        });
 
 /** What the lines show beside the unit, and what a click there does. */
 export type Lines = {
@@ -86,6 +27,22 @@ export type Lines = {
   onSensor: (unitId: string, key: string | null) => void;
 };
 
+/**
+ * The sections the units are shown under, or null for one flat list: grouped is off or the install
+ * has no group. A picked group narrows the list to its one section.
+ */
+export function sectionsOf(
+  units: Unit[],
+  groups: UnitGroup[] | null | undefined,
+  grouped: boolean,
+  group: string | null,
+): UnitSection[] | null {
+  if (!grouped || !groups?.length) return null;
+  const chosen = group ? groups.find((one) => one.id === group) : undefined;
+  if (chosen) return [{ key: chosen.id, group: chosen, units }];
+  return groupSections(units, groups);
+}
+
 export function Worklist({
   units,
   error = null,
@@ -96,7 +53,9 @@ export function Worklist({
   empty = m.common_empty_no_units(),
   menu,
   title = m.common_term_units(),
-  health = false,
+  groups = null,
+  grouped = false,
+  group = null,
   lines,
   above,
   className,
@@ -114,8 +73,12 @@ export function Worklist({
   /** The pane's ⋯, after its search. */
   menu?: ReactNode;
   title?: string;
-  /** Each line says what is wrong with the camera rather than where the unit is. */
-  health?: boolean;
+  /** The install's groups, or null while they load: the sections a grouped list splits into. */
+  groups?: UnitGroup[] | null;
+  /** Whether the list is split into a folding section per group. */
+  grouped?: boolean;
+  /** The group the list and the map are narrowed to, if one was picked. */
+  group?: string | null;
   /** The badges on each line; without it a line is only picked from, as on the live wall. */
   lines?: Lines;
   /** Over the list and under the search, out of what scrolls: the editor of the badges. */
@@ -125,12 +88,26 @@ export function Worklist({
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
-  // The search narrows this list alone: the map answers to the state filter above it.
+  // The search narrows this list alone: the map answers to the group filter above it.
+  const listed = units ? unitsInGroup(units, groups, group) : null;
   const found = needle
-    ? (units ?? []).filter((unit) =>
+    ? (listed ?? []).filter((unit) =>
         `${unit.name} ${unit.plate} ${unit.ident}`.toLowerCase().includes(needle),
       )
-    : units;
+    : listed;
+  const sections = found?.length ? sectionsOf(found, groups, grouped, group) : null;
+  const render = (unit: Unit) => (
+    <UnitLine
+      key={unit.id}
+      unit={unit}
+      chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}
+      marked={picked !== undefined}
+      onPick={() => onPick(unit.id)}
+      chips={lines?.chips}
+      sensors={lines?.readings ? sensorsOf(unit, lines.readings.get(unit.id) ?? []) : undefined}
+      onSensor={(key) => lines?.onSensor(unit.id, key)}
+    />
+  );
   return (
     <Panel
       title={title}
@@ -193,25 +170,18 @@ export function Worklist({
               icon={<VehicleFront />}
               title={units.length === 0 ? empty : m.common_empty_nothing_matches()}
             />
+          ) : sections ? (
+            sections.map((section) => (
+              <GroupSection key={section.key} section={section}>
+                {section.units.map((unit) => (
+                  <li key={unit.id}>{render(unit)}</li>
+                ))}
+              </GroupSection>
+            ))
           ) : (
             <ul>
               {found.map((unit) => (
-                <li key={unit.id}>
-                  <UnitLine
-                    unit={unit}
-                    chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}
-                    marked={picked !== undefined}
-                    place={health ? healthLine(unit) : undefined}
-                    onPick={() => onPick(unit.id)}
-                    chips={lines?.chips}
-                    sensors={
-                      lines?.readings
-                        ? sensorsOf(unit, lines.readings.get(unit.id) ?? [])
-                        : undefined
-                    }
-                    onSensor={(key) => lines?.onSensor(unit.id, key)}
-                  />
-                </li>
+                <li key={unit.id}>{render(unit)}</li>
               ))}
             </ul>
           )}
