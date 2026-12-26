@@ -31,9 +31,26 @@ it('marks live groups at assignment time, including boundaries and unassigned re
   );
   expect(marked.map((one) => [one.timestamp.toISOString(), one.rawData[key]])).toEqual([
     ['2026-01-01T00:00:00.000Z', 0],
-    ['2026-01-01T01:00:00.000Z', 1],
     ['2026-01-01T02:00:00.000Z', 0],
     ['2026-01-01T03:00:00.000Z', 0],
+  ]);
+});
+
+it('does not synthesize a handover between drivers in the same selected group', () => {
+  const selection = new Map([
+    [
+      'alert',
+      {
+        history: [span, { ...span, from: span.to, to: span.to + 3_600_000, driverId: 'd2' }],
+        driverIds: new Set<string>(),
+        groupIds: new Set<string>(['g1']),
+      },
+    ],
+  ]);
+  const marked = annotateDriverMessages([at(0, 70), at(3, 70)], selection);
+  expect(marked.map((one) => one.timestamp.toISOString())).toEqual([
+    '2026-01-01T00:00:00.000Z',
+    '2026-01-01T03:00:00.000Z',
   ]);
 });
 

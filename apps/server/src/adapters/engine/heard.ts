@@ -3,7 +3,7 @@
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import { SECOND_MS } from '../../config/time.js';
 import type { AlertRow } from '../../db/schema.js';
-import { alertSlug, hasAlertDriverScope, sensorKey } from './alerts.js';
+import { alertSlug, hasAlertDriverScope, scopedAlert, sensorKey } from './alerts.js';
 import { closeAt, type Feeder, throughEngine } from './feed.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, type TripSettings } from './tripSettings.js';
@@ -86,9 +86,12 @@ async function scopedHeardGroups(
   const groups = new Map<string, { rows: HeardRow[]; keep: boolean[]; threshold: number }>();
   for (const row of rows) {
     const hears = messages.map((message) => alertHears(row, message));
-    const evidence = hasAlertDriverScope(row.units)
-      ? await scopedHeardKeep(row.units, vehicleId, messages)
-      : messages.map(() => true);
+    /// Supported speed/sensor scopes hear an unselected driver's real message so the outgoing
+    /// episode can close at its last selected activity. Other driver scopes retain their filter.
+    const evidence =
+      hasAlertDriverScope(row.units) && !scopedAlert(row)
+        ? await scopedHeardKeep(row.units, vehicleId, messages)
+        : messages.map(() => true);
     const keep = messages.map((_, index) => hears[index] === true && evidence[index] === true);
     const threshold = silenceOf(row, gap);
     const key = `${keep.map((yes) => (yes ? '1' : '0')).join('')}|${threshold}`;
@@ -170,11 +173,9 @@ export async function feedHeard(
   heardStates?: Map<string, unknown>,
 ): Promise<Transition[]> {
   const gap = gapMs(settings);
-  const groups = feederOf(new Set(rows.map((row) => alertSlug(row.id)))).annotate
-    ? heardGroups(messages, rows, gap)
-    : rows.some((row) => hasAlertDriverScope(row.units))
-      ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId)
-      : heardGroups(messages, rows, gap);
+  const groups = rows.some(scopedAlert)
+    ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId)
+    : heardGroups(messages, rows, gap);
   const active = groups.filter((group) => group.messages.length > 0);
   const held =
     hold !== undefined &&

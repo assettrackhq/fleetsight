@@ -21,7 +21,7 @@ export const hasAlertDriverScope = (
   scope: Partial<Pick<AlertUnits, 'driverIds' | 'driverGroupIds'>>,
 ): boolean => (scope.driverIds?.length ?? 0) + (scope.driverGroupIds?.length ?? 0) > 0;
 
-export function scopedAlert(row: AlertRow): boolean {
+export function scopedAlert(row: Pick<AlertRow, 'units' | 'trigger'>): boolean {
   return (
     hasAlertDriverScope(row.units) &&
     (row.trigger.kind === 'speed' || row.trigger.kind === 'sensor')
@@ -243,12 +243,7 @@ export function alertCalculator(
           ...schedules,
           ...places,
         ]
-      : [
-          { type: 'expression' as const, expr: `$[${driverBoundaryKey}] != 1` },
-          { type: 'expression' as const, expr },
-          ...schedules,
-          ...places,
-        ],
+      : [{ type: 'expression' as const, expr }, ...schedules, ...places],
     behavior,
   };
 }

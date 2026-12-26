@@ -4,6 +4,7 @@ import type { AlertBody, IngestPosition } from '@routly/contract';
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pendingReplays, requestReplay, runReplays } from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import {
   type AlertRow,
@@ -415,6 +416,113 @@ it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({
         },
       })),
     );
+  },
+);
+
+async function saveImmediate(body: AlertBody) {
+  const saved = await saveAlert(body, { id: null, name: 'Tester' }, undefined, 'operator');
+  if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+  await db
+    .update(alert)
+    .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, saved.id));
+  return saved.id;
+}
+
+async function continuousScope(id: string, kind: Kind) {
+  await setup(id, kind, true);
+  await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
+  await db.delete(driverAssignment).where(eq(driverAssignment.vehicleId, id));
+  await db.insert(driverAssignment).values([
+    {
+      id: `${id}-first`,
+      vehicleId: id,
+      driverId: `${id}-driver`,
+      source: 'app',
+      beganAt: at(0),
+      endedAt: at(71),
+    },
+    {
+      id: `${id}-next`,
+      vehicleId: id,
+      driverId: `${id}-next`,
+      source: 'app',
+      beganAt: at(71),
+      endedAt: at(300),
+    },
+  ]);
+  const { createDriverGroup } = await import('../drivers/index.js');
+  const groupRow = await createDriverGroup({
+    name: id,
+    driverIds: [`${id}-driver`, `${id}-next`],
+  });
+  const groupBody = handoverBody(id, kind, { driverGroupIds: [groupRow.id] });
+  const unscopedBody = handoverBody(id, kind, {});
+  return {
+    group: await saveImmediate(groupBody),
+    unscoped: await saveImmediate(unscopedBody),
+    groupBody,
+    unscopedBody,
+  };
+}
+
+it.each(
+  MODES.flatMap((mode) =>
+    (['speed', 'sensor'] as Kind[]).map((kind) => ({
+      mode,
+      kind,
+      extra: mode === 'recompute' ? ' with replay chunks of two' : '',
+    })),
+  ),
+)(
+  '$mode $kind continuous real activity survives a handover in grouped and unscoped alerts$extra',
+  async ({ mode, kind }) => {
+    const id = `driver-continuous-${mode}-${kind}`;
+    const { group, unscoped, groupBody, unscopedBody } = await continuousScope(id, kind);
+    vi.setSystemTime(at(210));
+    await ingestBatch({
+      gateway: 't',
+      sentAt: at(210).toISOString(),
+      positions: positions(id, kind, [70, 72, 140, 200]).map((position) => ({
+        ...position,
+        'position.speed': position.timestamp === at(200).toISOString() ? 50 : 100,
+        params: {
+          ...position.params,
+          ...(kind === 'sensor'
+            ? { 'io.temperature': position.timestamp === at(200).toISOString() ? 5 : 9 }
+            : {}),
+        },
+      })),
+    });
+    const expected = [
+      ['start', 70],
+      ['end', 140],
+    ];
+    if (mode !== 'test') {
+      expect(await storedFirings(group)).toEqual(expected);
+      expect(await storedFirings(unscoped)).toEqual(expected);
+    }
+    if (mode === 'recompute') {
+      await db.delete(alertFiring).where(eq(alertFiring.alertId, group));
+      await db.delete(alertFiring).where(eq(alertFiring.alertId, unscoped));
+      const chunk = limits.units.replayChunk;
+      try {
+        (limits.units as { replayChunk: number }).replayChunk = 2;
+        await recompute(id);
+      } finally {
+        (limits.units as { replayChunk: number }).replayChunk = chunk;
+      }
+      expect(await storedFirings(group)).toEqual(expected);
+      expect(await storedFirings(unscoped)).toEqual(expected);
+    } else if (mode === 'test') {
+      for (const body of [groupBody, unscopedBody]) {
+        const tested = await testAlert(body, id, 1, at(300));
+        if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+        expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+          expected,
+        );
+      }
+    }
   },
 );
 

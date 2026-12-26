@@ -1,13 +1,8 @@
 // One of the engine's two threads on the same database: a feeder that resolves only that thread's
 // calculators and drops only their pending state, so a silence closed in one leaves the other alone.
 
-import type {
-  AnalysisProfileKind,
-  EngineGeofenceShape,
-  NormalizedMessage,
-  ResolvedProfile,
-} from 'fleet-telematics-engine';
-import type { Feeder } from './feed.js';
+import type { EngineGeofenceShape, NormalizedMessage } from 'fleet-telematics-engine';
+import { calculatorContext, type Feeder } from './feed.js';
 import { fixOf, type Placed } from './fixJumps.js';
 import { heardMessage } from './message.js';
 
@@ -43,24 +38,8 @@ export function threadFeeder(feeder: Feeder, keep: KeepSlug, heard = false): Fee
     );
   };
   const context = {
-    ...feeder.context,
-    async profiles<K extends AnalysisProfileKind>(kind: K, deviceIds: string[]) {
-      const profiles = await feeder.context.profiles(kind, deviceIds);
-      if (kind !== 'calculators') return profiles;
-      const out = new Map<string, ResolvedProfile<K>>();
-      for (const deviceId of deviceIds) {
-        const profile = profiles.get(deviceId);
-        if (!profile) continue;
-        const config = Object.fromEntries(
-          Object.entries(profile.config as Record<string, unknown>).filter(([slug]) =>
-            keep(deviceId, slug),
-          ),
-        );
-        out.set(deviceId, { ...profile, config } as unknown as ResolvedProfile<K>);
-      }
-      return out;
-    },
-  } as typeof feeder.context;
+    ...calculatorContext(feeder.context, keep),
+  };
   if (heard) {
     const states = feeder.context.states;
     context.geofences = async (): Promise<Map<string, EngineGeofenceShape[]>> => new Map();
@@ -80,6 +59,16 @@ export function threadFeeder(feeder: Feeder, keep: KeepSlug, heard = false): Fee
   return {
     ...feeder,
     context,
+    /// Each scope's sub-feed belongs to its calculator's thread, so replay states are not reopened
+    /// by the placed thread. Within that thread the scope feed also supplies any loss boundary.
+    driverFeeds: feeder.driverFeeds
+      ?.filter(({ slugs }) =>
+        [...slugs].some(([vehicleId, names]) => [...names].some((slug) => keep(vehicleId, slug))),
+      )
+      .map(({ slugs, feeder: own }) => ({
+        slugs,
+        feeder: threadFeeder(own, keep, heard),
+      })),
     async dropPending(vehicleId) {
       await feeder.dropPending(vehicleId, await namesOf(vehicleId));
     },

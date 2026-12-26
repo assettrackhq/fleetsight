@@ -2,8 +2,9 @@ import type { AlertUnits } from '@routly/contract';
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import type { AlertRow } from '../../db/schema.js';
 import type { DriverSpan } from '../../domain/drivers/index.js';
-import { driverBoundaryKey, driverEvidenceKey, scopedAlert } from './alerts.js';
-import type { Feeder } from './feed.js';
+import { alertSlug, driverBoundaryKey, driverEvidenceKey, scopedAlert } from './alerts.js';
+import { calculatorContext, type Feeder } from './feed.js';
+import type { VehicleMessages } from './message.js';
 
 /// Loaded only after a heard group proves it has a driver-scoped row.
 export async function scopedHeardKeep(
@@ -24,16 +25,21 @@ type Scoped = { history: Span[]; driverIds: Set<string>; groupIds: Set<string> }
 const at = (history: Span[], timestamp: Date) =>
   history.find((one) => one.from <= timestamp.getTime() && timestamp.getTime() < one.to);
 
+const selected = (scope: Scoped, timestamp: Date) => {
+  const assigned = at(scope.history, timestamp);
+  return Boolean(
+    assigned &&
+      (scope.driverIds.has(assigned.driverId) ||
+        assigned.groupIds.some((id) => scope.groupIds.has(id))),
+  );
+};
+
 const markers = (histories: ReadonlyMap<string, Scoped>, timestamp: Date) =>
   Object.fromEntries(
-    [...histories].map(([rule, scope]) => {
-      const assigned = at(scope.history, timestamp);
-      const match =
-        assigned &&
-        (scope.driverIds.has(assigned.driverId) ||
-          assigned.groupIds.some((id) => scope.groupIds.has(id)));
-      return [driverEvidenceKey(rule), match ? 1 : 0];
-    }),
+    [...histories].map(([rule, scope]) => [
+      driverEvidenceKey(rule),
+      selected(scope, timestamp) ? 1 : 0,
+    ]),
   );
 
 function sample(
@@ -68,7 +74,14 @@ export function annotateDriverMessages(
       const before = previous.timestamp.getTime();
       const now = message.timestamp.getTime();
       for (const boundary of boundaries) {
-        if (boundary > before && boundary < now)
+        if (
+          boundary > before &&
+          boundary < now &&
+          [...histories.values()].some(
+            (scope) =>
+              selected(scope, new Date(boundary - 1)) && !selected(scope, new Date(boundary)),
+          )
+        )
           out.push(
             sample(previous, new Date(boundary), {
               ...markers(histories, new Date(boundary)),
@@ -93,26 +106,62 @@ export async function driverFeeder(
   // Engine construction registers trash on the domain side; history is read only when a feed starts.
   const { temporalDrivers } = await import('../../domain/drivers/index.js');
   const histories = new Map<string, Map<string, Scoped>>();
+  const specs = new Map<string, AlertRow[]>();
   for (const [unit, rows] of covering) {
     const scoped = rows.filter(scopedAlert);
     if (scoped.length === 0) continue;
+    specs.set(unit, scoped);
     histories.set(unit, new Map());
+    const history = await temporalDrivers(unit, 0, Date.now());
     for (const row of scoped)
       histories.get(unit)?.set(row.id, {
-        history: await temporalDrivers(unit, 0, Date.now()),
+        history,
         driverIds: new Set(row.units.driverIds ?? []),
         groupIds: new Set(row.units.driverGroupIds ?? []),
       });
   }
+  const driverFeeds = [...specs].flatMap(([unit, rows]) =>
+    rows.map((row) => {
+      const chooses = (vehicleId: string, slug: string) =>
+        vehicleId === unit && slug === alertSlug(row.id);
+      const evidence = new Map([[row.id, histories.get(unit)?.get(row.id) as Scoped]]);
+      return {
+        feeder: {
+          ...feeder,
+          context: calculatorContext(feeder.context, chooses),
+          annotate: (entries: VehicleMessages[]) =>
+            entries.flatMap((entry) => {
+              if (entry.vehicleId !== unit) return [];
+              const scope = evidence.get(row.id);
+              const marked = annotateDriverMessages(entry.messages, evidence);
+              return [
+                {
+                  ...entry,
+                  // Only an outgoing scope hears this synthetic loss. A real incoming or retained
+                  // selection is never advanced at a boundary borrowed from another driver.
+                  messages: scope
+                    ? marked.filter((message) => {
+                        if (message.rawData?.[driverBoundaryKey] !== 1) return true;
+                        const previous = entry.messages.findLast(
+                          (earlier) => earlier.timestamp < message.timestamp,
+                        );
+                        return (
+                          previous !== undefined &&
+                          selected(scope, previous.timestamp) &&
+                          !selected(scope, message.timestamp)
+                        );
+                      })
+                    : marked,
+                },
+              ];
+            }),
+        },
+        slugs: [[unit, new Set([alertSlug(row.id)])]] as const,
+      };
+    }),
+  );
   return {
     ...feeder,
-    annotate: (entries) =>
-      entries.map((entry) => ({
-        ...entry,
-        messages: annotateDriverMessages(
-          entry.messages,
-          histories.get(entry.vehicleId) ?? new Map(),
-        ),
-      })),
+    driverFeeds: driverFeeds.map(({ feeder, slugs }) => ({ feeder, slugs: new Map(slugs) })),
   };
 }
