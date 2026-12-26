@@ -146,7 +146,22 @@ it('relinks no invitation whose address has since joined, preserving its token a
   const [before] = await db.select().from(invitation).where(eq(invitation.id, second.id));
   mail.sent.length = 0;
 
-  const res = await app.request(`/users/invites/${second.id}/link`, { method: 'POST' });
+  const { buildApp } = await import('../app.js');
+  const { hashPassword } = await import('../auth/password.js');
+  const { deps } = await import('../ports/index.js');
+  await db.update(user).set({ passwordHash: await hashPassword('a long enough password') });
+  const realApp = buildApp(deps());
+  const signedIn = await realApp.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: owner.email, password: 'a long enough password' }),
+  });
+  const cookie = signedIn.headers.get('set-cookie')?.split(';')[0] ?? '';
+  expect(cookie).not.toBe('');
+  const res = await realApp.request(`/v1/users/invites/${second.id}/link`, {
+    method: 'POST',
+    headers: { cookie },
+  });
 
   expect(res.status).toBe(409);
   expect(await res.json()).toEqual({ error: 'somebody already signs in with that address' });
