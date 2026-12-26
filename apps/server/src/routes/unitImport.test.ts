@@ -4,12 +4,15 @@ import type { User } from '../db/schema.js';
 process.env.FS_CONTRACT_CHECK = 'on';
 
 const { db } = await import('../db/client.js');
-const { audit, event, telemetry, unitGroup, user, vehicle } = await import('../db/schema.js');
+const { audit, event, recording, telemetry, unitGroup, user, vehicle } = await import(
+  '../db/schema.js'
+);
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { listUnitGroups } = await import('../domain/fleet/unitGroups.js');
 const { listUnits } = await import('../domain/fleet/units.js');
+const { startRecording } = await import('../domain/media/index.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -182,6 +185,8 @@ it('reads 0 cameras as none, and leaves an empty cell and a tracker as they are'
       cameraChannels: null,
     },
   ]);
+  const ended = (await startRecording('z1', 'owner'))!;
+  const kept = (await startRecording('z2', 'owner'))!;
   const rows = [
     { ident: 'cam-z1', cameraChannels: 0 },
     { ident: 'cam-z2' },
@@ -201,6 +206,9 @@ it('reads 0 cameras as none, and leaves an empty cell and a tracker as they are'
     (await db.select().from(vehicle)).map((unit) => [unit.ident, unit.cameraChannels]),
   );
   expect(rows.map((row) => stored.get(row.ident))).toEqual([null, 4, null, null, null]);
+  const recordings = await db.select().from(recording);
+  expect(recordings.find((row) => row.id === ended.id)?.endedAt).toBeInstanceOf(Date);
+  expect(recordings.find((row) => row.id === kept.id)?.endedAt).toBeNull();
 
   const again = (await (await send(asOwner, { rows })).json()) as Imported;
   expect(again.lines.map((l) => l.outcome)).toEqual(['same', 'same', 'same', 'same', 'same']);

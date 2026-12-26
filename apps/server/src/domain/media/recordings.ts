@@ -1,6 +1,6 @@
 // A live recording: every camera watched together, held as one row the clips point at.
 // The gateway files each camera's clip on its own and sometimes late, so a clip finds its recording by time.
-import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
+import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
@@ -20,14 +20,6 @@ export const PULL_RECORDING = 'pull-';
 const SLACK_MS = 15_000;
 
 type Row = TableRow<typeof recording>;
-
-/// Losing every camera ends what was playing; its clips stay filed under this recording.
-export async function endWithoutCameras(vehicleId: string): Promise<void> {
-  await db
-    .update(recording)
-    .set({ endedAt: new Date() })
-    .where(and(eq(recording.vehicleId, vehicleId), isNull(recording.endedAt)));
-}
 
 export async function startRecording(vehicleId: string, by: string | null): Promise<Row | null> {
   const unit = (
