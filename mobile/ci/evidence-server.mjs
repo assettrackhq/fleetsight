@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { dirname, resolve } from 'node:path';
 
 const EXPECTED = resolve(process.env.MOBILE_EVIDENCE_EXPECTED ?? '');
@@ -39,6 +40,11 @@ mkdirSync(dirname(OUTPUT), { recursive: true });
 const receive = (request, response) =>
   new Promise((done) => {
     let text = '';
+    response.once('finish', done);
+    response.once('error', () => {
+      failed = true;
+      done();
+    });
     request.setEncoding('utf8');
     request.on('data', (part) => {
       text += part;
@@ -46,10 +52,12 @@ const receive = (request, response) =>
     });
     request.on('aborted', () => {
       failed = true;
+      response.destroy();
       done();
     });
     request.on('error', () => {
       failed = true;
+      response.destroy();
       done();
     });
     request.on('end', () => {
@@ -68,8 +76,6 @@ const receive = (request, response) =>
       } catch (error) {
         failed = true;
         response.writeHead(400, { 'Content-Type': 'text/plain' }).end(String(error));
-      } finally {
-        done();
       }
     });
   });
@@ -84,8 +90,9 @@ const server = createServer((request, response) => {
       return;
     }
     finishing = true;
-    response.writeHead(204, { Connection: 'close' }).end();
-    void finish().catch((error) => {
+    void finish(response).catch((error) => {
+      if (!response.headersSent) response.writeHead(500, { Connection: 'close' });
+      response.end();
       console.error(error);
       process.exitCode = 1;
     });
@@ -107,11 +114,11 @@ server.listen(Number(process.env.MOBILE_EVIDENCE_PORT ?? 8090), '127.0.0.1', () 
   const address = server.address();
   if (address && typeof address === 'object') console.log(`EVIDENCE_PORT=${address.port}`);
 });
-const finish = async () => {
-  // Stop accepting first, then let accepted request bodies finish before inspecting the journal.
+const finish = async (response) => {
+  // Do not acknowledge the final request until all earlier responses have finished their writes.
   server.close();
+  server.closeIdleConnections();
   await Promise.all([...active]);
-  server.closeAllConnections();
   const missing = expected.filter(
     (read) => !served.some((row) => matches(read, row) && row.status === read.status),
   );
@@ -130,6 +137,12 @@ const finish = async () => {
       `Evidence is incomplete: ${missing.length} missing reads, ${extra.length} unexpected statuses, invalid journal: ${failed}.`,
     );
   }
+  if (response) {
+    response.writeHead(204, { Connection: 'close' }).end();
+    await once(response, 'finish');
+  }
+  server.close();
+  server.closeIdleConnections();
 };
 for (const signal of ['SIGTERM', 'SIGINT'])
   process.on(signal, () => {

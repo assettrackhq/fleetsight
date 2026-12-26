@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { Agent, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -45,6 +45,12 @@ async function collector(send, expectSuccess, observe) {
     child.once('exit', (code) => fail(new Error(`Collector exited before listening (${code}).`)));
   });
   let received;
+  const post = (port, path, options = {}) =>
+    fetch(`http://localhost:${port}${path}`, {
+      ...options,
+      method: 'POST',
+      signal: AbortSignal.timeout(2000),
+    });
   const receiving = () =>
     new Promise((done) => {
       received = done;
@@ -64,8 +70,7 @@ async function collector(send, expectSuccess, observe) {
     for (const row of send) {
       assert.equal(
         (
-          await fetch(`http://localhost:${port}/request`, {
-            method: 'POST',
+          await post(port, '/request', {
             body: JSON.stringify(row),
           })
         ).status,
@@ -73,8 +78,8 @@ async function collector(send, expectSuccess, observe) {
         `collector refused ${row.method}: ${row.path}`,
       );
     }
-    if (observe) await observe({ port, receiving });
-    else await fetch(`http://localhost:${port}/finish`, { method: 'POST' });
+    if (observe) await observe({ port, post, receiving });
+    else await post(port, '/finish');
     const { status, output } = await new Promise((done) => {
       let output = '';
       child.stderr.on('data', (data) => {
@@ -117,11 +122,11 @@ for (const [name, rows] of [
 }
 
 test('finalization waits for a delayed request body without losing its journal row', async () => {
-  const journal = await collector(expected.slice(1), true, async ({ port, receiving }) => {
+  const journal = await collector(expected.slice(1), true, async ({ port, post, receiving }) => {
     const body = JSON.stringify(expected[0]);
     const pending = new Promise((done, fail) => {
       const ready = receiving();
-      const sent = request(
+      const sent = httpRequest(
         `http://localhost:${port}/request`,
         {
           method: 'POST',
@@ -136,9 +141,8 @@ test('finalization waits for a delayed request body without losing its journal r
       sent.write(body.slice(0, 20));
       setImmediate(() => {
         void ready
-          .then(() => fetch(`http://localhost:${port}/finish`, { method: 'POST' }))
-          .then((response) => {
-            assert.equal(response.status, 204);
+          .then(() => {
+            void post(port, '/finish');
             sent.end(body.slice(20));
           }, fail);
       });
@@ -147,4 +151,60 @@ test('finalization waits for a delayed request body without losing its journal r
   });
   assert.equal(journal.requests.length, 2);
   assert.deepEqual(journal.missing, []);
+});
+
+test('finalization drains response writes and idle connections without cancelling them', async () => {
+  const journal = await collector(expected, true, async ({ port }) => {
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const report = (row) =>
+      new Promise((done, fail) => {
+        const sent = httpRequest(
+          `http://localhost:${port}/request`,
+          { agent, method: 'POST', headers: { 'Content-Length': Buffer.byteLength(JSON.stringify(row)) } },
+          (response) => {
+            response.resume();
+            response.once('end', () => done(response.statusCode));
+          },
+        );
+        sent.once('error', fail);
+        sent.end(JSON.stringify(row));
+      });
+    for (let round = 0; round < 10; round += 1) {
+      for (const row of expected) assert.equal(await report(row), 204);
+    }
+    await new Promise((done, fail) => {
+      const finish = httpRequest(
+        `http://localhost:${port}/finish`,
+        { agent, method: 'POST' },
+        (response) => {
+          response.resume();
+          response.once('end', () => {
+            if (response.statusCode === 204) done();
+            else fail(new Error(`Unexpected finish status ${response.statusCode}`));
+          });
+        },
+      );
+      finish.once('error', fail);
+      finish.end();
+    });
+  });
+  assert.equal(journal.requests.length, 22);
+});
+
+test('an incomplete request body still invalidates the journal', async () => {
+  await collector(expected.slice(1), false, async ({ port, post, receiving }) => {
+    const body = JSON.stringify(expected[0]);
+    const started = receiving();
+    const sent = httpRequest(`http://localhost:${port}/request`, {
+      method: 'POST',
+      headers: { 'Content-Length': Buffer.byteLength(body) },
+    });
+    sent.on('error', () => {
+      /* The intentionally truncated body has no valid response. */
+    });
+    sent.write(body.slice(0, -1));
+    await started;
+    sent.destroy();
+    await post(port, '/finish');
+  });
 });
