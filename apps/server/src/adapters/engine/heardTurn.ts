@@ -7,6 +7,7 @@ import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug } from './alerts.js';
 import { requestReplay } from './ask.js';
 import { madeFrom, writingFrom } from './cuts.js';
+import { driverFeeder } from './driverEvidence.js';
 import { type Feeder, feederIn, type Pending, pendingReplays } from './feed.js';
 import { feedHeard } from './heard.js';
 import { storedMessages } from './heardReads.js';
@@ -114,7 +115,7 @@ export async function feedHeardChunk(
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
   const { cuts } = heard;
-  const base = dry ?? feederIn(run);
+  const base = dry ?? (await driverFeeder(feederIn(run), covering, [{ ...entry, messages }]));
   const feederOf = (slugs: Set<string>): Feeder => {
     const own = threadFeeder(base, (_id, slug) => slugs.has(slug), true);
     return cuts ? writingFrom(own, cuts) : own;

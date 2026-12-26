@@ -6,6 +6,7 @@ export * from './ask.js';
 export * from './calculators.js';
 export * from './context.js';
 export * from './counter.js';
+export * from './driverEvidence.js';
 export * from './feed.js';
 export * from './fixJumps.js';
 export * from './heard.js';

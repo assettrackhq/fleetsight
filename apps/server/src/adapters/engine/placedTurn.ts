@@ -98,7 +98,7 @@ export async function feedPlaced(
   let thread = threadFeeder(dry ?? feederIn(run), (_id, slug) => !slugs.has(slug));
   if (!dry && [...covering.values()].some((rows) => rows.some(scopedAlert))) {
     const { driverFeeder } = await import('./driverEvidence.js');
-    const scoped = await driverFeeder(feederIn(run), covering);
+    const scoped = await driverFeeder(feederIn(run), covering, [{ ...entry, messages }]);
     thread = threadFeeder(scoped, (_id, slug) => !slugs.has(slug));
   }
   const row: Pending = {

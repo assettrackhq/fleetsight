@@ -2,10 +2,12 @@
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
 import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
+  type AnalysisProfileKind,
   IntervalEngine,
   IntervalSweeper,
   type JobContext,
   type NormalizedMessage,
+  type ResolvedProfile,
 } from 'fleet-telematics-engine';
 import { columns, db } from '../../db/client.js';
 import { calcState, telemetry } from '../../db/schema.js';
@@ -111,8 +113,41 @@ export const turnedAt = () => sql`clock_timestamp()`;
 export const throughEngine = async (
   batch: VehicleMessages[],
   feeder = DB_FEEDER,
-): Promise<Transition[]> =>
-  (await new IntervalEngine(feeder.context).process(feeder.annotate?.(batch) ?? batch)).transitions;
+): Promise<Transition[]> => {
+  const scopes = feeder.driverFeeds ?? [];
+  const names = new Map<string, string[]>();
+  for (const { slugs } of scopes) {
+    for (const [vehicleId, slugsOfUnit] of slugs) {
+      names.set(vehicleId, [...(names.get(vehicleId) ?? []), ...slugsOfUnit]);
+    }
+  }
+  const scoped = new Map([...names].map(([vehicleId, slugs]) => [vehicleId, new Set(slugs)]));
+  /// Without this separation one false selector at a synthetic timestamp silently closes or splits
+  /// an unrelated calculator. Each pass reads and commits its own states before the next begins.
+  const passes = [
+    {
+      ...feeder,
+      context: calculatorContext(
+        feeder.context,
+        (vehicleId, slug) => !scoped.get(vehicleId)?.has(slug),
+      ),
+    },
+    ...scopes.map(({ feeder: own }) => own),
+  ];
+  const made: Transition[] = [];
+  for (const pass of passes) {
+    made.push(
+      ...(await new IntervalEngine(pass.context).process(pass.annotate?.(batch) ?? batch))
+        .transitions,
+    );
+  }
+  return made;
+};
+
+export type DriverFeed = {
+  slugs: ReadonlyMap<string, ReadonlySet<string>>;
+  feeder: Feeder;
+};
 
 /// The unit's engine states, minus the monitor's.
 export function statesOf(vehicleId: string) {
@@ -134,7 +169,35 @@ export type Feeder = {
   context: JobContext;
   dropPending(vehicleId: string, names?: ReadonlySet<string>): Promise<void>;
   annotate?(entries: VehicleMessages[]): VehicleMessages[];
+  /// Real-independent driver evidence, with each scoped calculator in its own pass over real fixes.
+  driverFeeds?: DriverFeed[];
 };
+
+/// A context with only the calculators `keep` selects, shared by thread and driver feed routing.
+export function calculatorContext(
+  context: JobContext,
+  keep: (vehicleId: string, slug: string) => boolean,
+): JobContext {
+  return {
+    ...context,
+    async profiles<K extends AnalysisProfileKind>(kind: K, deviceIds: string[]) {
+      const profiles = await context.profiles(kind, deviceIds);
+      if (kind !== 'calculators') return profiles;
+      const out = new Map<string, ResolvedProfile<K>>();
+      for (const deviceId of deviceIds) {
+        const profile = profiles.get(deviceId);
+        if (!profile) continue;
+        const config = Object.fromEntries(
+          Object.entries(profile.config as Record<string, unknown>).filter(([slug]) =>
+            keep(deviceId, slug),
+          ),
+        );
+        out.set(deviceId, { ...profile, config } as unknown as ResolvedProfile<K>);
+      }
+      return out;
+    },
+  } as typeof context;
+}
 
 /// The feeder for one batch or sweep, with the zone it already read for its calculators' profiles.
 export function feederIn(run?: RunSettings): Feeder {

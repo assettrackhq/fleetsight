@@ -8,6 +8,7 @@ import {
   alertTransition,
   type CalculatorDocument,
   draftProfile,
+  driverFeeder,
   dropJumps,
   engineContext,
   type Fix,
@@ -59,10 +60,17 @@ const candidateOf = (f: Firing): Candidate => ({
 /// thread runs.
 async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
   const zone = draft.filters.some((one) => one.kind === 'schedule') ? await installZone() : 'UTC';
-  const profile = await draftProfile(unit.id, draft, zone);
+  const profile = await draftProfile(unit.id, { ...draft, id: TEST_ALERT }, zone);
   if (!profile) return [];
   const slug = alertSlug(TEST_ALERT);
-  const feeder = threadFeeder(memoryFeeder(profile), (_id, kept) => kept === slug, true);
+  const feeder = threadFeeder(
+    await driverFeeder(
+      memoryFeeder(profile),
+      new Map([[unit.id, [{ id: TEST_ALERT, trigger: draft.trigger, units: draft.units }]]]),
+    ),
+    (_id, kept) => kept === slug,
+    true,
+  );
   const settings = tripSettingsOf(unit);
   // Loaded here: the ingest module imports this one.
   const { engineInputs } = await import('../ingest/index.js');
@@ -111,7 +119,13 @@ async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promis
   const schedules = draft.filters.some((one) => one.kind === 'schedule');
   const ctx = hasPlace(draft) ? await placeContext() : undefined;
   const zone = schedules ? await installZone() : 'UTC';
-  const profile = await draftProfile(unit.id, draft, zone, ctx?.members);
+  const scopedSensor = draft.trigger.kind === 'sensor' && hasAlertDriverScope(draft.units);
+  const profile = await draftProfile(
+    unit.id,
+    scopedSensor ? { ...draft, id: TEST_ALERT } : draft,
+    zone,
+    ctx?.members,
+  );
   if (!profile) return [];
   /// The draft is not stored, so the unit's zones lack its own; the engine is handed them.
   const extra = ctx
@@ -120,7 +134,13 @@ async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promis
         return row ? [geofenceOf(row)] : [];
       })
     : [];
-  const feeder = memoryFeeder(profile, extra);
+  // Keep place filtering on the placed/fix feed; scoped sensors need the same evidence as placed live.
+  const feeder = scopedSensor
+    ? await driverFeeder(
+        memoryFeeder(profile, extra),
+        new Map([[unit.id, [{ id: TEST_ALERT, trigger: draft.trigger, units: draft.units }]]]),
+      )
+    : memoryFeeder(profile, extra);
   const settings = tripSettingsOf(unit);
   // Loaded here: the ingest module imports this one.
   const { engineInputs } = await import('../ingest/index.js');

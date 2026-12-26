@@ -6,6 +6,7 @@ import type { RunSettings } from '../../domain/settings/index.js';
 import { alertSlug, isHeard } from './alerts.js';
 import { type HeardAsk, requestReplay } from './ask.js';
 import { tripsOf } from './context.js';
+import { driverFeeder } from './driverEvidence.js';
 import {
   feederIn,
   feedVehicle,
@@ -175,7 +176,7 @@ export async function feed(
   run?: RunSettings,
   sweptPlaced?: Omit<PlacedSweep, 'rows'>,
 ): Promise<Transition[]> {
-  const base = feederIn(run);
+  const base = await driverFeeder(feederIn(run), covering, [...placedInput, ...heardInput]);
   const heardRowsById = new Map<string, HeardRow[]>();
   const placedRowsById = new Map<string, HeardRow[]>();
   for (const [vehicleId, rows] of covering) {

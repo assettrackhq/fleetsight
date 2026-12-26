@@ -3,7 +3,7 @@
 import type { NormalizedMessage } from 'fleet-telematics-engine';
 import { SECOND_MS } from '../../config/time.js';
 import type { AlertRow } from '../../db/schema.js';
-import { alertSlug, hasAlertDriverScope, sensorKey } from './alerts.js';
+import { alertSlug, hasAlertDriverScope, scopedAlert, sensorKey } from './alerts.js';
 import { closeAt, type Feeder, throughEngine } from './feed.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, type TripSettings } from './tripSettings.js';
@@ -81,14 +81,18 @@ async function scopedHeardGroups(
   rows: HeardRow[],
   gap: number,
   vehicleId: string,
+  annotated: boolean,
 ): Promise<HeardGroup[]> {
   const { scopedHeardKeep } = await import('./driverEvidence.js');
   const groups = new Map<string, { rows: HeardRow[]; keep: boolean[]; threshold: number }>();
   for (const row of rows) {
     const hears = messages.map((message) => alertHears(row, message));
-    const evidence = hasAlertDriverScope(row.units)
-      ? await scopedHeardKeep(row.units, vehicleId, messages)
-      : messages.map(() => true);
+    /// An annotated pass retains negative driver evidence so the outgoing episode can close at its
+    /// last selected activity. Without one, the same temporal filter selects the real messages.
+    const evidence =
+      hasAlertDriverScope(row.units) && (!annotated || !scopedAlert(row))
+        ? await scopedHeardKeep(row.units, vehicleId, messages)
+        : messages.map(() => true);
     const keep = messages.map((_, index) => hears[index] === true && evidence[index] === true);
     const threshold = silenceOf(row, gap);
     const key = `${keep.map((yes) => (yes ? '1' : '0')).join('')}|${threshold}`;
@@ -170,14 +174,15 @@ export async function feedHeard(
   heardStates?: Map<string, unknown>,
 ): Promise<Transition[]> {
   const gap = gapMs(settings);
-  const groups = rows.some((row) => hasAlertDriverScope(row.units))
-    ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId)
+  const allSlugs = new Set(rows.map((row) => alertSlug(row.id)));
+  const annotated = (feederOf(allSlugs).driverFeeds?.length ?? 0) > 0;
+  const groups = rows.some(scopedAlert)
+    ? await scopedHeardGroups(messages, rows, gap, entry.vehicleId, annotated)
     : heardGroups(messages, rows, gap);
   const active = groups.filter((group) => group.messages.length > 0);
   const held =
     hold !== undefined &&
     active.every((group) => heardRuns(group.messages, group.threshold).length === 1);
-  const allSlugs = new Set(rows.map((row) => alertSlug(row.id)));
   let initialStates = heardStates;
   if (initialStates === undefined && allSlugs.size > 0)
     initialStates = await readHeardStates(entry.vehicleId, rows, feederOf(allSlugs));
