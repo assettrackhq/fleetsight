@@ -33,6 +33,22 @@ export function list(name: string, fallback: string[]): string[] {
     .filter(Boolean);
 }
 
+/// Compose hands the role password over separately: interpolation cannot percent-encode URL
+/// userinfo. An explicit URL password instead would silently disagree with the role's password.
+export function databaseUrl(connection: string, password: string): string {
+  if (password === '') return connection;
+  let url: URL;
+  try {
+    url = new URL(connection);
+  } catch {
+    throw new Error('FS_DATABASE_URL must be a URL when FS_DB_APP_PASSWORD is set');
+  }
+  if (url.username === '' || url.password !== '')
+    throw new Error('FS_DB_APP_PASSWORD requires FS_DATABASE_URL with a user and no password');
+  url.password = encodeURIComponent(password);
+  return url.toString();
+}
+
 function endpointWithScheme(value: string): string {
   const endpoint = value.trim();
   if (!endpoint) return '';
@@ -84,7 +100,7 @@ export const env = {
   port: num('FS_PORT', 5181),
   /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
   /// below, which suits a laptop or a small fleet; a test run keeps it in memory.
-  databaseUrl: process.env.FS_DATABASE_URL ?? '',
+  databaseUrl: databaseUrl(process.env.FS_DATABASE_URL ?? '', process.env.FS_DB_APP_PASSWORD ?? ''),
   databaseDir: process.env.FS_DATABASE_DIR ?? (process.env.VITEST ? 'memory://' : 'var/pg'),
   mediaDir: process.env.FS_MEDIA_DIR ?? 'media',
   /// Object storage for clips and tachograph files, shared with the gateway: an empty bucket keeps

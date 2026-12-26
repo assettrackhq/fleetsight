@@ -38,10 +38,18 @@ jobs:
           FS_GATEWAY_TOKEN: gateway-token
           FS_FTP_PASS: ftp-password
           FS_DB_PASSWORD: database-password
-          FS_DB_APP_PASSWORD: app-password
+          FS_DB_APP_PASSWORD: "app/password#with?reserved@characters:in% userinfo"
         run: |
           cp deploy/.env.example deploy/.env
-          docker compose -f deploy/compose.yaml config -q
+          docker compose -f deploy/compose.yaml config --format json | node -e "
+            let input = '';
+            process.stdin.on('data', (chunk) => { input += chunk; });
+            process.stdin.on('end', () => {
+              const environment = JSON.parse(input).services.server.environment;
+              if (environment.FS_DATABASE_URL !== 'postgres://routly_app@postgres:5432/routly') process.exit(1);
+              if (environment.FS_DB_APP_PASSWORD !== process.env.FS_DB_APP_PASSWORD) process.exit(1);
+            });
+          "
 
   # A draft holds work that cannot merge yet, a spec above all: every job waits until it is ready.
   # The runner has four cores. The server's PGlite files are split over four shards and the

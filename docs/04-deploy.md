@@ -219,8 +219,10 @@ and runs `postgres-init.sh` (mounted in the postgres container as
 `/usr/local/bin/routly-app-role`) to create or update the `routly_app` login from
 `FS_DB_APP_PASSWORD` before the rest of the stack starts. If an older `.env` has no
 `FS_DB_APP_PASSWORD`, the installer adds a generated value to it and the role is updated from
-that. The helper is idempotent and safe on an existing cluster; nothing deletes the volume or
-`.env`. To run it by hand from the install directory:
+that. Compose passes the literal password to the server separately from its database URL, which
+the server percent-encodes; reserved URL characters need no encoding in `.env`. The helper is
+idempotent and safe on an existing cluster; nothing deletes the volume or `.env`. To run it by
+hand from the install directory:
 
 ```sh
 docker compose up -d --wait postgres
