@@ -19,6 +19,8 @@
      code without `Checked:` there: the commands that ran and their result, not "tests pass", or
      `Checked: none` and why. Screenshots for the console go above. `Link:` goes here too, and
      `Fixes: <12-char sha> ("<subject>")` when this repairs a change already merged, however recent.
+     Past 1500 changed lines (generated files aside) the size check fails; a change that does not
+     split says why in a `Large: <reason>` line here.
      What CI runs: pnpm check, pnpm -r type-check, pnpm -r test, the web build, and the gateway's
      gofmt, go vet and go test when gateway/ changed. -->
 

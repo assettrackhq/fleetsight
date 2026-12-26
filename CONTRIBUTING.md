@@ -59,8 +59,10 @@ the pull request has read every line, has run the checks above, and can explain 
 
 ## Commits and pull requests
 
-Commits read as prose: a present-tense subject of at most 72 characters with no prefix or
-ticket number, a blank line, then why the change is needed. The last paragraph holds the
+Commits read as prose: a present-tense statement of at most 72 characters ("Zones gain a
+colour", not "Add zone colour") with no prefix or ticket number, a blank line, then why the
+change is needed. A pull request past 1500 changed lines, generated files aside, is refused
+unless its description says in a `Large:` line why it does not split. The last paragraph holds the
 trailers, and `Checked:` names the commands you ran. `pnpm install` installs a `commit-msg`
 hook that checks this as you commit; AGENTS.md, "Commits and pull requests", has the whole rule.
 
