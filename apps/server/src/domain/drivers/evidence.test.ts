@@ -40,6 +40,31 @@ it('attributes a point at handover to the incoming driver only', async () => {
   ]);
 });
 
+it('reads driver evidence across only the interval clipped to the report window', async () => {
+  let read: readonly [number, number] | undefined;
+  const rows = await annotateFleetDrivers(
+    [
+      {
+        unitId: 'unit',
+        began: at(8),
+        ended: at(10),
+        begin: at(9),
+        end: at(10),
+        durationMin: 60 * 60_000,
+      },
+    ],
+    'trips',
+    async (_unit, start, end) => {
+      read = [start, end];
+      return spans;
+    },
+  );
+  expect(read).toEqual([at(9), at(10)]);
+  expect(rows[0]?.driverSpans).toEqual([
+    { id: 'incoming', name: 'Incoming', from: at(9), to: at(10), groupIds: [] },
+  ]);
+});
+
 it('keeps an ended assignment out and a final handover point with the incoming driver', async () => {
   const rows = [
     { unitId: 'unit', at: at(8), events: 1 },
