@@ -23,7 +23,11 @@ export function PassageResults({ find }: { find: ReturnType<typeof usePassage> }
     const invalid = find.read.cause instanceof ApiError && find.read.cause.status === 400;
     return (
       <Inset gap={12}>
-        <Refusal>{invalid ? `The install refused this place or search window. ${find.read.error}` : readFailure(find.read.error, find.read.cause)}</Refusal>
+        <Refusal>
+          {invalid
+            ? `The install refused this place or search window. ${find.read.error}`
+            : readFailure(find.read.error, find.read.cause)}
+        </Refusal>
         <Button label="Try this search again" kind="tinted" onPress={find.retry} />
       </Inset>
     );
@@ -32,11 +36,16 @@ export function PassageResults({ find }: { find: ReturnType<typeof usePassage> }
   if (!answer) return null;
   const units = new Map(find.units.data?.vehicles.map((unit) => [unit.id, unit]));
   return (
-    <Group title={`${answer.passes.length} ${answer.passes.length === 1 ? 'passage' : 'passages'}`} note={`Within ${shortDistance(find.question.radiusM, find.measurement)} of the chosen place.`}>
-      {answer.passes.length === 0 ? <Empty icon="mappin.slash">Nobody came inside the ring in that window.</Empty> : null}
-      {answer.passes.map((pass, index) => (
+    <Group
+      title={`${answer.passes.length} ${answer.passes.length === 1 ? 'passage' : 'passages'}`}
+      note={`Within ${shortDistance(find.question.radiusM, find.measurement)} of the chosen place.`}
+    >
+      {answer.passes.length === 0 ? (
+        <Empty icon="mappin.slash">Nobody came inside the ring in that window.</Empty>
+      ) : null}
+      {answer.passes.map((pass) => (
         <PassRow
-          key={`${pass.vehicleId}-${pass.at}-${index}`}
+          key={`${pass.vehicleId}-${pass.at}-${pass.metres}-${pass.position?.speed}`}
           pass={pass}
           unit={units.get(pass.vehicleId)}
           zone={find.readerTimezone ?? undefined}
@@ -47,7 +56,17 @@ export function PassageResults({ find }: { find: ReturnType<typeof usePassage> }
   );
 }
 
-export function PassRow({ unit, pass, units, zone }: { unit: Unit | undefined; pass: Pass; units: Parameters<typeof speed>[1]; zone?: string }) {
+export function PassRow({
+  unit,
+  pass,
+  units,
+  zone,
+}: {
+  unit: Unit | undefined;
+  pass: Pass;
+  units: Parameters<typeof speed>[1];
+  zone?: string;
+}) {
   const clip = usePullClip();
   const access = useAccess();
   const channels = unit ? usableChannels(unit).map(({ n }) => n) : [];
@@ -68,12 +87,24 @@ export function PassRow({ unit, pass, units, zone }: { unit: Unit | undefined; p
       />
       <Inset gap={8}>
         {canPull && channels.length > 0 ? (
-          <Button label={clip.asked ? 'Clip asked' : 'Get clip'} kind="tinted" busy={clip.busy} disabled={clip.asked || clip.busy} onPress={() => void get()} />
+          <Button
+            label={clip.asked ? 'Clip asked' : 'Get clip'}
+            kind="tinted"
+            busy={clip.busy}
+            disabled={clip.asked || clip.busy}
+            onPress={() => void get()}
+          />
         ) : null}
         {clip.asked ? (
           <>
-            <Txt face="footnote" tone="muted">Asked the SD card. {PULL_LANDS}</Txt>
-            <Button label="Open pulled clips" kind="plain" onPress={go(to('videos', { shelf: 'pulled' }))} />
+            <Txt face="footnote" tone="muted">
+              Asked the SD card. {PULL_LANDS}
+            </Txt>
+            <Button
+              label="Open pulled clips"
+              kind="plain"
+              onPress={go(to('videos', { shelf: 'pulled' }))}
+            />
           </>
         ) : null}
         <Refusal>{clip.error}</Refusal>

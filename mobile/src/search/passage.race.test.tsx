@@ -17,7 +17,8 @@ vi.mock('@/api/client', () => ({
   call: requests,
   ApiError: class ApiError extends Error {},
 }));
-import { makeQuestion, DEFAULT_DRAFT } from './passage';
+
+import { DEFAULT_DRAFT, makeQuestion } from './passage';
 
 type Query = Record<string, string | number>;
 type Pending = {
@@ -50,7 +51,12 @@ const update = async (day: string) => {
 beforeEach(() => {
   pending.length = 0;
   requests.mockReset().mockImplementation(
-    (_base: string, _method: string, _path: string, options: { query: Query; signal: AbortSignal }) =>
+    (
+      _base: string,
+      _method: string,
+      _path: string,
+      options: { query: Query; signal: AbortSignal },
+    ) =>
       new Promise<{ passes: unknown[] }>((resolve, reject) => {
         pending.push({ query: options.query, signal: options.signal, resolve, reject });
       }),
@@ -63,11 +69,17 @@ afterEach(async () => {
 
 describe('passage response lifecycle', () => {
   it('makes one current request, discards its previous answer and suppresses a late response', async () => {
-    await act(async () => { screen = create(<Harness day="2026-01-01" />); });
+    await act(async () => {
+      screen = create(<Harness day="2026-01-01" />);
+    });
     expect(pending).toHaveLength(1);
     expect(pending[0]?.query).toEqual({
-      lat: 36.72016, lon: -4.42034, radiusM: Number(DEFAULT_DRAFT.radius), units: 'fixture-1',
-      from: '2026-01-01T05:30:00.000Z', to: '2026-01-01T06:30:00.000Z',
+      lat: 36.72016,
+      lon: -4.42034,
+      radiusM: Number(DEFAULT_DRAFT.radius),
+      units: 'fixture-1',
+      from: '2026-01-01T05:30:00.000Z',
+      to: '2026-01-01T06:30:00.000Z',
     });
     pending[0]?.resolve({ passes: [{ vehicleId: 'fixture-1' }] });
     await act(async () => {});
@@ -89,7 +101,9 @@ describe('passage response lifecycle', () => {
   });
 
   it('does not let an older abort error stall or fail the current request', async () => {
-    await act(async () => { screen = create(<Harness day="2026-01-01" />); });
+    await act(async () => {
+      screen = create(<Harness day="2026-01-01" />);
+    });
     await update('2026-01-02');
     pending[0]?.reject(new DOMException('Aborted', 'AbortError'));
     await act(async () => {});

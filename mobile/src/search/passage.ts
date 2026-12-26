@@ -54,7 +54,9 @@ export function parseCoordinates(raw: string): { lat: number; lon: number } | nu
 }
 
 /** All three forms share the one typed contract request. */
-export function passageQuery(question: FindQuestion | null): { path: '/v1/passes'; query: PassageQuery } | null {
+export function passageQuery(
+  question: FindQuestion | null,
+): { path: '/v1/passes'; query: PassageQuery } | null {
   if (!question) return null;
   return {
     path: '/v1/passes',
@@ -70,7 +72,13 @@ export function passageQuery(question: FindQuestion | null): { path: '/v1/passes
 }
 
 /** The same shared wall-clock arithmetic is used for midnight, overlapping and skipped hours. */
-export function passageWindow(day: string, hour: number, before: number, after: number, zone?: string): { from: string; to: string } {
+export function passageWindow(
+  day: string,
+  hour: number,
+  before: number,
+  after: number,
+  zone?: string,
+): { from: string; to: string } {
   const middle = instantAt(day, String(hour).padStart(2, '0'), zone);
   return {
     from: new Date(middle - before * 60_000).toISOString(),
@@ -87,14 +95,23 @@ export function makeQuestion(
   const explicit = parseCoordinates(draft.coordinates);
   const center = place.isTown ? place : explicit;
   if (center?.lat === null || center?.lon === null || center === null) {
-    return place.isTown ? 'Find this town first, or enter its coordinates.' : 'Enter coordinates as latitude, longitude.';
+    return place.isTown
+      ? 'Find this town first, or enter its coordinates.'
+      : 'Enter coordinates as latitude, longitude.';
   }
   const radiusM = Number(draft.radius);
-  if (!RADIUS_INPUTS.includes(radiusM as (typeof RADIUS_INPUTS)[number])) return 'Choose a radius from the available distances.';
-  if (!/^\d{1,2}$/.test(draft.hour) || Number(draft.hour) > 23) return 'Choose a whole local hour from 0 to 23.';
-  if (!RADIUS_MINUTES.includes(draft.before as (typeof RADIUS_MINUTES)[number]) || !RADIUS_MINUTES.includes(draft.after as (typeof RADIUS_MINUTES)[number])) return 'Choose a spread of at most four hours.';
+  if (!RADIUS_INPUTS.includes(radiusM as (typeof RADIUS_INPUTS)[number]))
+    return 'Choose a radius from the available distances.';
+  if (!/^\d{1,2}$/.test(draft.hour) || Number(draft.hour) > 23)
+    return 'Choose a whole local hour from 0 to 23.';
+  if (
+    !RADIUS_MINUTES.includes(draft.before as (typeof RADIUS_MINUTES)[number]) ||
+    !RADIUS_MINUTES.includes(draft.after as (typeof RADIUS_MINUTES)[number])
+  )
+    return 'Choose a spread of at most four hours.';
   const day = draft.day || dayOf(new Date(), zone);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || dayOf(new Date(`${day}T12:00:00Z`), 'UTC') !== day) return 'Enter a real day as YYYY-MM-DD.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || dayOf(new Date(`${day}T12:00:00Z`), 'UTC') !== day)
+    return 'Enter a real day as YYYY-MM-DD.';
   return {
     lat: center.lat,
     lon: center.lon,

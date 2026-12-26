@@ -1,7 +1,7 @@
 // Everything the install holds as video, in the three ways a person comes looking: what was saved,
 // what is still being pulled off a camera, and what has been handed to someone outside.
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { useAccess } from '@/api/access';
 import { usePoll, useSend } from '@/api/hooks';
@@ -294,6 +294,10 @@ export default function Videos() {
   const { shelf: requested } = useLocalSearchParams<{ shelf?: string }>();
   const initial: Shelf = requested === 'pulled' || requested === 'shared' ? requested : 'saved';
   const [shelf, setShelf] = useState<Shelf>(initial);
+  useEffect(() => {
+    if (requested === 'pulled' || requested === 'shared' || requested === 'saved')
+      setShelf(requested);
+  }, [requested]);
   const header = (
     <View style={{ paddingHorizontal: GUTTER, paddingTop: SPACE.md }}>
       <Segments choices={SHELVES} chosen={shelf} onChoose={setShelf} label="Shelf" />

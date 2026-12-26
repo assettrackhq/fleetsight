@@ -1,7 +1,9 @@
 // Real screen composition, rendered without loading Expo's native shells.
 
 import type { ComponentProps, ReactNode } from 'react';
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { fixtureUnit } from '@/api/navigation.fixture';
@@ -14,10 +16,16 @@ import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
 import Help from '../../app/(app)/(more)/more/help';
 import EventScreen from '../../app/(app)/(queue)/event/[id]';
 import MediaScreen from '../../app/(app)/(videos)/media/[id]';
+import Videos from '../../app/(app)/(videos)/videos';
 import { Finding, SearchSections } from './Finding';
 import { type SearchHits, searchIdle } from './reader';
 
-vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRONMENT: true }));
+vi.mock('@/theme', () => ({
+  GUTTER: 16,
+  SPACE: { xs: 4, sm: 6, md: 8, lg: 16, xl: 24, xxl: 40 },
+  useTheme: () => ({ c: { card: 'white' } }),
+}));
 const probe = vi.hoisted(() => ({
   rows: [] as { title?: string; subtitle?: ReactNode; onPress?: () => void }[],
   buttons: [] as { label: string; onPress?: () => void }[],
@@ -27,6 +35,8 @@ const probe = vi.hoisted(() => ({
   load: vi.fn(),
   poll: vi.fn(),
   readerTimezone: null as string | null,
+  params: {} as Record<string, string>,
+  shelves: [] as string[],
 }));
 type Children = { children?: ReactNode };
 type ListRowProps = ComponentProps<typeof import('@/ui')['ListRow']>;
@@ -62,7 +72,7 @@ vi.mock('expo-constants', () => ({
 }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: 'secret-record-id' }),
+  useLocalSearchParams: () => ({ id: 'secret-record-id', ...probe.params }),
   useCanGoBack: () => false,
   router: { back: probe.back, replace: probe.replace },
 }));
@@ -70,6 +80,10 @@ vi.mock('react-native', () => ({
   View: 'div',
   Text: 'span',
   ScrollView: 'div',
+  FlatList: ({ ListHeaderComponent: header }: { ListHeaderComponent?: ReactNode }) => (
+    <div>{header}</div>
+  ),
+  RefreshControl: () => null,
   Pressable: 'button',
   TextInput: 'input',
   ActivityIndicator: 'progress',
@@ -131,8 +145,13 @@ vi.mock('@/ui', () => ({
     return <button type="button">{props.label}</button>;
   },
   Txt: ({ children }: Children) => <span>{children}</span>,
-  Segments: () => null,
+  Segments: ({ chosen }: { chosen: string }) => {
+    probe.shelves.push(chosen);
+    return null;
+  },
   Field: () => null,
+  Search: () => null,
+  RowDivider: () => null,
   Thread: () => null,
   TownsCredit: () => null,
   Icon: () => null,
@@ -158,6 +177,8 @@ beforeEach(() => {
   probe.rows.length = 0;
   probe.buttons.length = 0;
   probe.readerTimezone = null;
+  probe.params = {};
+  probe.shelves.length = 0;
   vi.clearAllMocks();
   probe.load.mockReturnValue(reading());
   probe.poll.mockReturnValue(reading());
@@ -248,6 +269,25 @@ describe('grouped results', () => {
 
   it('renders the real empty Search screen without a driver suggestion', () => {
     expect(renderToStaticMarkup(<Finding />)).toContain('fleet records your role can read');
+  });
+});
+
+describe('mounted Videos shelf navigation', () => {
+  it('opens the requested Pulled shelf on an existing mounted screen', async () => {
+    probe.params = { shelf: 'saved' };
+    let mounted: ReactTestRenderer | undefined;
+    await act(async () => {
+      mounted = create(<Videos />);
+    });
+    expect(probe.shelves[0]).toBe('saved');
+    probe.params = { shelf: 'pulled' };
+    await act(async () => {
+      mounted?.update(<Videos />);
+    });
+    expect(probe.shelves.at(-1)).toBe('pulled');
+    await act(async () => {
+      mounted?.unmount();
+    });
   });
 });
 

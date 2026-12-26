@@ -3,25 +3,46 @@ import { act } from 'react';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureUnit } from '@/api/navigation.fixture';
+import { DEFAULT_DRAFT, makeQuestion, passageQuery } from './passage';
 import { restorePassage, usePassage } from './passageState';
 
 vi.hoisted(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
 const probe = vi.hoisted(() => ({
   log: [] as Record<string, string>[],
   keys: new Set<string>(),
-  answers: new Map<string, { passes: { vehicleId: string; at: string; metres: number; position: { speed: number } }[] }>(),
+  answers: new Map<
+    string,
+    { passes: { vehicleId: string; at: string; metres: number; position: { speed: number } }[] }
+  >(),
   errors: new Map<string, { error: string; cause: Error }>(),
   params: {} as { state?: string },
-  reset() { this.log = []; this.keys = new Set(); this.answers = new Map(); this.errors = new Map(); this.params = {}; },
+  reset() {
+    this.log = [];
+    this.keys = new Set();
+    this.answers = new Map();
+    this.errors = new Map();
+    this.params = {};
+  },
 }));
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => probe.params,
-  router: { setParams: (next: { state?: string }) => { probe.params = { ...probe.params, ...next }; } },
+  router: {
+    setParams: (next: { state?: string }) => {
+      probe.params = { ...probe.params, ...next };
+    },
+  },
 }));
 vi.mock('@/api/session', () => ({ useSession: () => ({ readerTimezone: 'Europe/Berlin' }) }));
 vi.mock('@/api/hooks', () => ({
   useLoad: (path: string, options?: { query?: Record<string, string>; skip?: boolean }) => {
-    const empty = { data: null, error: null, cause: null, loading: false, pending: false, reload: vi.fn() };
+    const empty = {
+      data: null,
+      error: null,
+      cause: null,
+      loading: false,
+      pending: false,
+      reload: vi.fn(),
+    };
     if (options?.skip) return empty;
     const input = { path, query: options?.query };
     const key = JSON.stringify(input);
@@ -31,16 +52,32 @@ vi.mock('@/api/hooks', () => ({
     }
     if (input.path === '/v1/vehicles') return { ...empty, data: { vehicles: [fixtureUnit(1)] } };
     const answer = probe.answers.get(key);
-    return answer ? { ...empty, data: answer } : { ...empty, ...(probe.errors.get(key) ?? { pending: true }) };
+    return answer
+      ? { ...empty, data: answer }
+      : { ...empty, ...(probe.errors.get(key) ?? { pending: true }) };
   },
 }));
 
 let mounted: ReactTestRenderer | undefined;
 let find: ReturnType<typeof usePassage>;
-function Harness() { find = usePassage(probe.params); return null; }
-async function open() { await act(async () => { mounted = create(<Harness />); }); }
-async function close() { await act(async () => { mounted?.unmount(); }); mounted = undefined; }
-beforeEach(() => { probe.reset(); });
+function Harness() {
+  find = usePassage(probe.params);
+  return null;
+}
+async function open() {
+  await act(async () => {
+    mounted = create(<Harness />);
+  });
+}
+async function close() {
+  await act(async () => {
+    mounted?.unmount();
+  });
+  mounted = undefined;
+}
+beforeEach(() => {
+  probe.reset();
+});
 afterEach(close);
 async function coordinateQuestion() {
   await act(async () => {
@@ -49,23 +86,52 @@ async function coordinateQuestion() {
     find.edit('day', '2026-01-01');
   });
 }
-const key = JSON.stringify({ path: '/v1/passes', query: { lat: '36.72016', lon: '-4.42034', radiusM: '500', from: '2026-01-01T05:30:00.000Z', to: '2026-01-01T06:30:00.000Z' } });
-const pass = { vehicleId: 'fixture-1', at: '2026-01-01T06:45:00Z', metres: 42, position: { speed: 13 } };
+const key = JSON.stringify({
+  path: '/v1/passes',
+  query: {
+    lat: '36.72016',
+    lon: '-4.42034',
+    radiusM: '500',
+    from: '2026-01-01T05:30:00.000Z',
+    to: '2026-01-01T06:30:00.000Z',
+  },
+});
+const pass = {
+  vehicleId: 'fixture-1',
+  at: '2026-01-01T06:45:00Z',
+  metres: 42,
+  position: { speed: 13 },
+};
 
 describe('Find interaction state', () => {
   it('submits once, keeps the held answer while the next draft changes, and restores without searching again', async () => {
     await open();
     await coordinateQuestion();
     probe.answers.set(key, { passes: [pass] });
-    await act(async () => { find.submit(); });
-    expect(find.question).toEqual({ lat: 36.72016, lon: -4.42034, radiusM: 500, from: '2026-01-01T05:30:00.000Z', to: '2026-01-01T06:30:00.000Z', units: undefined });
+    await act(async () => {
+      find.submit();
+    });
+    expect(find.question).toEqual({
+      lat: 36.72016,
+      lon: -4.42034,
+      radiusM: 500,
+      from: '2026-01-01T05:30:00.000Z',
+      to: '2026-01-01T06:30:00.000Z',
+      units: undefined,
+    });
     expect(find.read).toMatchObject({ data: { passes: [pass] } });
     expect(probe.log).toHaveLength(1);
     const previousQuestion = find.question;
     expect(find.current?.passes).toEqual([pass]);
-    await act(async () => { find.edit('radius', '1000'); });
-    await act(async () => { find.edit('before', 60); });
-    await act(async () => { find.toggle('fixture-1'); });
+    await act(async () => {
+      find.edit('radius', '1000');
+    });
+    await act(async () => {
+      find.edit('before', 60);
+    });
+    await act(async () => {
+      find.toggle('fixture-1');
+    });
     expect(probe.log).toHaveLength(1);
     expect(find.question).toBe(previousQuestion);
     expect(find.current?.passes).toEqual([pass]);
@@ -84,18 +150,76 @@ describe('Find interaction state', () => {
     expect(probe.log).toHaveLength(1);
   });
 
+  it('restores a default-day submitted answer and its scroll from the route', async () => {
+    await open();
+    await act(async () => {
+      find.choosePlace(false);
+      find.edit('coordinates', '36.72016, -4.42034');
+    });
+    const question = makeQuestion(find.draft, find.place, find.selected, 'Europe/Berlin');
+    expect(question).not.toBeNull();
+    expect(typeof question).not.toBe('string');
+    if (question === null || typeof question === 'string') return;
+    probe.answers.set(JSON.stringify(passageQuery(question)), { passes: [pass] });
+    await act(async () => {
+      find.submit();
+    });
+    expect(find.current?.passes).toEqual([pass]);
+    await act(async () => {
+      find.onScroll({ nativeEvent: { contentOffset: { y: 275 } } } as never);
+      find.rememberScroll();
+    });
+    expect(JSON.parse(probe.params.state ?? '{}').draft.day).toBe('');
+    expect(probe.log).toHaveLength(1);
+    await close();
+    await open();
+    expect(find.draft).toEqual({ ...DEFAULT_DRAFT, coordinates: '36.72016, -4.42034' });
+    expect(find.current?.passes).toEqual([pass]);
+    expect(find.scroll).toBe(275);
+    expect(probe.log).toHaveLength(1);
+  });
+
+  it.each(['0', '7', '23'])('restores the valid hour draft %s', (hour) => {
+    const draft = { ...DEFAULT_DRAFT, hour, coordinates: '1, 2' };
+    const place = { isTown: false, lat: 1, lon: 2 };
+    expect(
+      restorePassage(
+        JSON.stringify({
+          draft,
+          place,
+          selected: [],
+          question: null,
+          answer: null,
+          scroll: 0,
+        }),
+      )?.question,
+    ).toBeNull();
+  });
+
+  it.each(['', '-1', '24', '1.5', '07.0', 'abc'])('refuses the invalid hour draft %s', (hour) => {
+    expect(restorePassage(JSON.stringify({ draft: { ...DEFAULT_DRAFT, hour } }))).toBeNull();
+  });
+
   it('cancels a held question, clears its results and does not fail the next question', async () => {
     await open();
     await coordinateQuestion();
     probe.answers.set(key, { passes: [] });
-    await act(async () => { find.submit(); });
+    await act(async () => {
+      find.submit();
+    });
     expect(find.current?.passes).toEqual([]);
-    await act(async () => { find.editQuestion(); });
+    await act(async () => {
+      find.editQuestion();
+    });
     expect(find.cancelled).toBe(true);
     expect(find.question).toBeNull();
     expect(find.current).toBeNull();
-    await act(async () => { find.edit('day', '2026-01-02'); });
-    await act(async () => { find.submit(); });
+    await act(async () => {
+      find.edit('day', '2026-01-02');
+    });
+    await act(async () => {
+      find.submit();
+    });
     expect(find.cancelled).toBe(false);
     expect(probe.log).toHaveLength(2);
   });
@@ -105,13 +229,24 @@ describe('Find interaction state', () => {
     const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await open();
     await coordinateQuestion();
-    await act(async () => { find.edit('hour', ''); });
-    await act(async () => { find.submit(); });
+    await act(async () => {
+      find.edit('hour', '');
+    });
+    await act(async () => {
+      find.submit();
+    });
     expect(find.validation).toContain('local hour');
     expect(probe.log).toHaveLength(0);
-    probe.errors.set(key, { error: 'Position', cause: Object.assign(new Error('Invalid'), { status: 400 }) });
-    await act(async () => { find.edit('hour', '07'); });
-    await act(async () => { find.submit(); });
+    probe.errors.set(key, {
+      error: 'Position',
+      cause: Object.assign(new Error('Invalid'), { status: 400 }),
+    });
+    await act(async () => {
+      find.edit('hour', '07');
+    });
+    await act(async () => {
+      find.submit();
+    });
     expect(find.read.error).toBe('Position');
     expect(find.current).toBeNull();
     for (const record of [logging, diagnostics]) {
@@ -121,35 +256,116 @@ describe('Find interaction state', () => {
   });
 
   it('uses town only after an explicit lookup and leaves coordinate entry available on refusal', async () => {
-    const lookup = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]', { status: 200 }));
+    const lookup = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('[]', { status: 200 }));
     await open();
-    await act(async () => { find.edit('place', 'Málaga'); });
-    await act(async () => { await find.locateTown(); });
+    await act(async () => {
+      find.edit('place', 'Málaga');
+    });
+    await act(async () => {
+      await find.locateTown();
+    });
     expect(find.townError).toContain('could not be found');
     expect(find.place.isTown).toBe(true);
     await coordinateQuestion();
     probe.answers.set(key, { passes: [] });
-    await act(async () => { find.submit(); });
+    await act(async () => {
+      find.submit();
+    });
     expect(probe.log).toHaveLength(1);
     expect(lookup).toHaveBeenCalledTimes(1);
     lookup.mockRestore();
   });
 
-  it('resolves a town without a map tap only when the reader acts', async () => {
-    const lookup = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([{ lat: '36.72016', lon: '-4.42034' }]), { status: 200 }));
+  it('invalidates a resolved town when its label changes until the reader resolves the new name', async () => {
+    const lookup = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        async () => new Response(JSON.stringify([{ lat: '17.8136', lon: '79' }]), { status: 200 }),
+      );
     await open();
-    await act(async () => { find.edit('place', 'Málaga'); });
+    await act(async () => {
+      find.edit('place', 'Kasih');
+    });
+    await act(async () => {
+      await find.locateTown();
+    });
+    expect(find.place.lat).toBe(17.8136);
+    await act(async () => {
+      find.edit('place', 'Bidar');
+    });
+    expect(find.place).toEqual({ isTown: true, lat: null, lon: null });
+    await act(async () => {
+      find.submit();
+    });
+    expect(find.place).toEqual({ isTown: true, lat: null, lon: null });
+    expect(find.canSubmit).toBe(true);
+    expect(find.current).toBeNull();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    let resolveTown: ((response: Response) => void) | undefined;
+    lookup.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveTown = resolve;
+        }),
+    );
+    let waiting: Promise<void> | undefined;
+    await act(async () => {
+      waiting = find.locateTown();
+      await Promise.resolve();
+    });
+    expect(find.townBusy).toBe(true);
+    expect(find.canSubmit).toBe(false);
+    expect(find.place).toEqual({ isTown: true, lat: null, lon: null });
+    await act(async () => {
+      resolveTown?.(new Response(JSON.stringify([{ lat: '17.8136', lon: '79' }]), { status: 200 }));
+      await waiting;
+    });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(String(lookup.mock.calls[1]?.[0])).toContain('q=Bidar');
+    await act(async () => {
+      find.edit('day', '2026-01-01');
+    });
+    await act(async () => {
+      find.submit();
+    });
+    expect(find.validation).toBeNull();
+    expect(find.question).toMatchObject({ lat: 17.8136, lon: 79 });
+    expect(probe.log.at(-1)).toMatchObject({ lat: '17.8136', lon: '79' });
+    lookup.mockRestore();
+  });
+
+  it('resolves a town without a map tap only when the reader acts', async () => {
+    const lookup = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify([{ lat: '36.72016', lon: '-4.42034' }]), { status: 200 }),
+      );
+    await open();
+    await act(async () => {
+      find.edit('place', 'Málaga');
+    });
     expect(lookup).not.toHaveBeenCalled();
-    await act(async () => { await find.locateTown(); });
+    await act(async () => {
+      await find.locateTown();
+    });
     expect(find.place).toEqual({ isTown: true, lat: 36.72016, lon: -4.42034 });
-    await act(async () => { find.edit('day', '2026-01-01'); });
+    await act(async () => {
+      find.edit('day', '2026-01-01');
+    });
     probe.answers.set(key, { passes: [] });
-    await act(async () => { find.submit(); });
+    await act(async () => {
+      find.submit();
+    });
     expect(probe.log).toHaveLength(1);
     lookup.mockRestore();
   });
 
-  it.each([undefined, '', '{}', '{"draft":null}', '{"draft":{"place":"injection"}}'])('refuses incomplete restored route state', (state) => {
-    expect(restorePassage(state)).toBeNull();
-  });
+  it.each([undefined, '', '{}', '{"draft":null}', '{"draft":{"place":"injection"}}'])(
+    'refuses incomplete restored route state',
+    (state) => {
+      expect(restorePassage(state)).toBeNull();
+    },
+  );
 });

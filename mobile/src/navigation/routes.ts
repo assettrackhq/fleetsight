@@ -194,7 +194,7 @@ export type RouteHref<K extends RouteName> = {
 /** Builds the object form of an expo-router href while retaining this destination's exact path. */
 export function to<K extends RouteName>(
   name: K,
-  ...args: (keyof RouteParams[K] extends never ? [] : [params?: RouteParams[K]])
+  ...args: keyof RouteParams[K] extends never ? [] : [params?: RouteParams[K]]
 ): RouteHref<K> {
   const params = args[0];
   return (
