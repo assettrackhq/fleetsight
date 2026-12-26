@@ -10,6 +10,7 @@ export * from './schema/events.js';
 export * from './schema/fleet.js';
 export * from './schema/media.js';
 export * from './schema/ops.js';
+export * from './schema/report-schedule.js';
 export * from './schema/reports.js';
 export * from './schema/sensorChanges.js';
 export * from './schema/sensors.js';

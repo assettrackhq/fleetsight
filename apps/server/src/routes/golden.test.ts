@@ -28,6 +28,7 @@ const {
   commandTemplateRun,
   commandTemplateTarget,
   interval,
+  reportSchedule,
   timeAlert,
   timeOccurrence,
   unitCommand,
@@ -166,6 +167,25 @@ await db.insert(timeOccurrence).values({
   updatedAt: NOW,
 });
 
+await db.insert(reportSchedule).values({
+  id: 'schedule-golden',
+  reportId: 'trips',
+  cadence: 'daily',
+  atTime: '09:00',
+  zone: 'UTC',
+  zoneSource: 'organization',
+  recipientIds: ['u-owner'],
+  enabled: false,
+  principalId: owner.id,
+  principalName: owner.name,
+  createdBy: owner.id,
+  createdByName: owner.name,
+  updatedBy: owner.id,
+  updatedByName: owner.name,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
 /// JSON reads only: an `opaque` route is answered by something else and a `file` route by bytes.
 const READS = ROUTES.filter(
   (r: Route) => r.method === 'get' && r.kind !== 'opaque' && r.kind !== 'file',
@@ -298,6 +318,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     events: firstId(bodyOf(answers['/v1/events'])),
     media: firstId(bodyOf(answers['/v1/media'])),
     dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
+    reports: firstId(bodyOf(answers['/v1/reports/saved'])),
     commands: firstId(bodyOf(answers['/v1/commands/templates'])),
     'command-runs': firstId(bodyOf(answers['/v1/commands/templates/results'])),
     zones: firstId(bodyOf(answers['/v1/zones'])),

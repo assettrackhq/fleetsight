@@ -103,7 +103,9 @@ const LANE = {
 // What runs whatever the scope says, the traces of a run that failed, and the evidence a finished
 // console run produced. The latter's hash is false without a console step, so GitHub skips it too.
 const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
-const isEvidence = (step) => step.with?.name === 'command-template-evidence';
+// Each evidence upload also holds its own console gate and file hash; without files none is empty.
+const isEvidence = (step) =>
+  ['command-template-evidence', 'report-schedule-evidence'].includes(step.with?.name);
 const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
   step.name === 'Record whether the iOS evidence stand ran' ||
@@ -216,6 +218,24 @@ test('a scoped job skips step by step and never as a whole', () => {
   }
 });
 
+/** Scheduled-mail evidence covers actual persisted SMTP results at both responsive widths. */
+test('a console run uploads the preserved report-schedule screenshots on success or failure', () => {
+  const step = jobs.e2e.steps.find((one) => one.with?.name === 'report-schedule-evidence');
+  assert.ok(step);
+  const hash = "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png') != ''";
+  assert.equal(step.if, `always() && steps.scope.outputs.console == 'true' && ${hash}`);
+  assert.equal(step.with.path, 'apps/web/test-results/report-schedule-evidence/');
+  assert.equal(step.with['if-no-files-found'], 'error');
+  assert.equal(step.with['retention-days'], 7);
+  const outputs = { steps: { scope: { outputs: { console: 'true' } } } };
+  const matching = {
+    "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png')": 'one.png',
+  };
+  assert.equal(evaluate(step.if, outputs, matching), true);
+  assert.equal(evaluate(step.if, outputs), false);
+  outputs.steps.scope.outputs.console = 'false';
+  assert.equal(evaluate(step.if, outputs, matching), false);
+});
 /** Evidence is captured in Playwright's output directories. A broken condition must not silently
  * turn this into an empty upload.
  */

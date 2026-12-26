@@ -15,20 +15,13 @@ import {
   useSend,
 } from '@/api';
 import type { UnitsPick } from '@/components/domain/UnitsField';
-import {
-  Download,
-  FileText,
-  Pencil,
-  Plus,
-  Printer,
-  Report as ReportIcon,
-} from '@/components/icons';
+import { Report as ReportIcon } from '@/components/icons';
 import { Page } from '@/components/layout/Page';
 import { SplitView } from '@/components/layout/SplitView';
 import { useGo } from '@/components/nav';
 import { Button } from '@/components/ui/button';
 import { EmptyState, FailedState, Skeletons } from '@/components/ui/feedback';
-import { deleteItem, duplicateItem, GearMenu, type MenuItem } from '@/components/ui/menu';
+import { GearMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { type Period, type PresetKey, recut, resolve } from '@/domain/period';
@@ -36,15 +29,16 @@ import { useReportTemplates } from '@/domain/reports';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { day, timeZone } from '@/format';
 import { writeLocal } from '@/lib/persist';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { readerZoneName } from '@/readerZone';
 import { LAST_KEY, ReportList } from '../Reports';
+import { reportGear } from './actions';
 import { Controls } from './Controls';
-import { csv, markdown } from './export';
 import { ReportPanel } from './panel';
 import { ordered, ResultTable, type Sort } from './ResultTable';
+import { Schedules } from './schedules/index';
 import { runnable, startOf } from './spec';
-
 export function Report({ me }: { me: Me }) {
   const { id = 'new' } = useParams();
   const store = useReportTemplates();
@@ -71,7 +65,6 @@ export function Report({ me }: { me: Me }) {
     </Page>
   );
 }
-
 function ReportBody({
   id,
   me,
@@ -83,6 +76,8 @@ function ReportBody({
 }) {
   const fresh = id === 'new';
   const navigate = useGo();
+  const [query, setQuery] = useKeptSearchParams();
+  const scheduleOpen = query.has('schedule');
   const { templates, error: failed, reload: reloadTemplates, run, create, update, remove } = store;
   const kept = templates?.find((one) => one.id === id);
   const {
@@ -95,7 +90,6 @@ function ReportBody({
   const { send, busy, error } = useSend();
   const maySave = can(me, 'report.save');
   const mayRun = can(me, 'report.run');
-
   const [span, setSpan] = useState<{ key: PresetKey | null; period: Period }>(() => ({
     key: '7d',
     period: resolve('7d'),
@@ -117,7 +111,6 @@ function ReportBody({
   editingRef.current = editing;
   const specRef = useRef(spec);
   specRef.current = spec;
-
   useEffect(() => {
     if (kept && (!editingRef.current || !specRef.current)) {
       setName(kept.name);
@@ -171,6 +164,18 @@ function ReportBody({
   const onSort = (next: Sort) =>
     editing && spec ? setSpec({ ...spec, sort: next ? [next] : undefined }) : setViewSort(next);
 
+  const openSchedule = () => {
+    setEditing(false);
+    setQuery(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (scheduleOpen) next.delete('schedule');
+        else next.set('schedule', 'open');
+        return next;
+      },
+      { replace: true },
+    );
+  };
   const begin = () => {
     before.current = { name, spec };
     setViewSort(undefined);
@@ -226,32 +231,16 @@ function ReportBody({
     );
 
   const shown = result && ordered(result, sort);
-  const gear: MenuItem[] = [
-    ...(maySave
-      ? [
-          // The way to make another sits first in the ⚙, as New dashboard does on a dashboard.
-          { label: m.reports_menu_new(), icon: <Plus />, onSelect: () => navigate('/reports/new') },
-          { label: m.reports_menu_edit(), icon: <Pencil />, onSelect: begin },
-        ]
-      : []),
-    ...(maySave ? [duplicateItem(() => void duplicate())] : []),
-    ...(shown
-      ? [
-          {
-            label: m.common_menu_export_csv(),
-            icon: <Download />,
-            onSelect: () => csv(shown, file),
-          },
-          {
-            label: m.reports_menu_export_markdown(),
-            icon: <FileText />,
-            onSelect: () => markdown(shown, file),
-          },
-          { label: m.common_menu_pdf(), icon: <Printer />, onSelect: () => window.print() },
-        ]
-      : []),
-    ...(maySave ? [deleteItem(() => setDropping(true))] : []),
-  ];
+  const gear = reportGear({
+    maySave,
+    file,
+    shown,
+    create: () => navigate('/reports/new'),
+    begin,
+    duplicate: () => void duplicate(),
+    drop: () => setDropping(true),
+    schedule: !fresh ? openSchedule : undefined,
+  });
 
   return (
     <>
@@ -315,10 +304,13 @@ function ReportBody({
                     ? {}
                     : { onDuplicate: () => void duplicate(), onDelete: () => setDropping(true) })}
                 />
+              ) : !fresh && scheduleOpen ? (
+                <div className="h-full overflow-y-auto rounded-md border border-border bg-card p-4">
+                  <Schedules reportId={id} me={me} />
+                </div>
               ) : null
             }
           >
-            {/* PDF is the browser's own printer, pointed at this box alone. */}
             <div data-print className="h-full overflow-y-auto">
               <h2 className="hidden pb-3 text-title font-semibold print:block">
                 {name} · {day(new Date(span.period.from))} – {day(new Date(span.period.to))} ·{' '}

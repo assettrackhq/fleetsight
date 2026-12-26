@@ -4,6 +4,7 @@ import { limits } from '../config/limits.js';
 import { DAY_MS, HOUR_MS } from '../config/time.js';
 import { dropFiringsBefore } from '../domain/alerts/index.js';
 import { dropToolCallsBefore } from '../domain/core/index.js';
+import { dropScheduleRunsBefore } from '../domain/dashboards/index.js';
 import { dropDeletedUnitViews, dropDeviceLogBefore } from '../domain/fleet/index.js';
 import { dropPositionsBefore, dropSetAside, retryFileDrops } from '../domain/ingest/index.js';
 import { expireClips } from '../domain/media/index.js';
@@ -18,6 +19,7 @@ export interface Swept {
   sessions: number;
   auditRows: number;
   receipts: number;
+  scheduleRuns: number;
   batches: number;
   deviceLog: number;
   firings: number;
@@ -48,6 +50,9 @@ export async function sweep(now = new Date()): Promise<Swept> {
     requests: await past(dropRequestsBefore),
     trash: await purgeTrash(now),
     unitViews: await dropDeletedUnitViews(now),
+    scheduleRuns: await dropScheduleRunsBefore(
+      before(now, limits.reports.schedule.runDays * DAY_MS),
+    ),
   };
 }
 

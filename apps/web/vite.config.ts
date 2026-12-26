@@ -40,5 +40,10 @@ export default defineConfig({
     dedupe: extensions ? ['react', 'react-dom', 'react-router-dom'] : [],
   },
   // In development the console and the API are two ports; in production the API serves dist.
-  server: { port: 5182, proxy: { '/v1': 'http://localhost:5181' } },
+  server: {
+    port: 5182,
+    proxy: {
+      '/v1': process.env.FS_REPORT_SCHEDULE_API ?? 'http://localhost:5181',
+    },
+  },
 });

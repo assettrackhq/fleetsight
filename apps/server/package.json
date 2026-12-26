@@ -10,6 +10,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "type-check": "tsc --noEmit",
+    "evidence:report-schedule": "tsx src/cli/reportScheduleEvidence.ts",
     "test": "vitest run",
     "seed": "tsx src/cli/main.ts seed",
     "db:generate": "drizzle-kit generate",
@@ -42,8 +43,10 @@
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
+    "@types/smtp-server": "^3.5.13",
     "@vitest/coverage-v8": "5.1.2",
     "drizzle-kit": "^0.31.11",
+    "smtp-server": "^3.23.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

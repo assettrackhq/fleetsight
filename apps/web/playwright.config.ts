@@ -19,11 +19,15 @@ const ci = Boolean(process.env.CI);
 const screens = ci || Boolean(process.env.E2E_SCREENS);
 const demoUrl = `http://localhost:${port + 1}`;
 const demoDir = 'node_modules/.cache/demo-console';
+const reportEvidence = Boolean(process.env.FS_REPORT_SCHEDULE_EVIDENCE);
+process.env.FS_REPORT_SCHEDULE_API = 'http://localhost:5181';
 process.env.E2E_EMAIL = OWNER.email;
 process.env.E2E_PASSWORD = OWNER.password;
 
 export default defineConfig({
   testDir: 'e2e',
+  // A later ordinary browser run clears its sibling output path, not these kept visual proofs.
+  outputDir: reportEvidence ? 'test-results/report-schedule-evidence' : 'test-results',
   // Every test leaves the others' rows alone, so they share one stand and run side by side.
   fullyParallel: true,
   forbidOnly: ci,
@@ -45,7 +49,7 @@ export default defineConfig({
     {
       name: 'console',
       testMatch: '*.e2e.ts',
-      testIgnore: 'screens.e2e.ts',
+      testIgnore: ['screens.e2e.ts', 'reportSchedules.e2e.ts'],
       dependencies: ['setup'],
       use: { storageState: SIGNED_IN },
     },
@@ -58,18 +62,66 @@ export default defineConfig({
           },
         ]
       : []),
+    ...(reportEvidence
+      ? [
+          {
+            name: 'schedule-setup',
+            testMatch: 'reportSchedules.setup.ts',
+          },
+          {
+            name: 'report-schedule-evidence',
+            testMatch: 'reportSchedules.e2e.ts',
+            dependencies: ['schedule-setup'],
+            use: {
+              baseURL: `http://localhost:${port}`,
+              storageState: 'test-results/.auth/schedule-owner.json',
+            },
+          },
+        ]
+      : []),
   ],
   // Started one after another, so the two builds do not compile the messages over each other.
+  // The two evidence consoles share a source tree but have different API proxies. Their distinct
+  // modes keep Vite 8's same-root command lock from mistaking the second for a duplicate server.
   webServer: [
+    ...(reportEvidence
+      ? [5181, 5182].map((api, index) => ({
+          command: 'pnpm --dir ../server evidence:report-schedule',
+          url: `http://localhost:${api}/v1/brand`,
+          env: {
+            ...process.env,
+            FS_REPORT_SCHEDULE_PORT: String(api),
+            FS_REPORT_SCHEDULE_NO_MAIL: index ? '1' : '',
+          },
+          timeout: 180_000,
+          reuseExistingServer: false,
+        }))
+      : []),
     {
-      command: 'sh e2e/stand.sh',
-      url: `http://localhost:${port}/health`,
+      command: reportEvidence
+        ? `pnpm exec vite --mode report-schedule --port ${port} --strictPort`
+        : 'sh e2e/stand.sh',
+      // The production stand answers health itself; Vite proves its real API through the proxy.
+      url: reportEvidence ? `http://localhost:${port}/v1/brand` : `http://localhost:${port}/health`,
       timeout: 180_000,
       reuseExistingServer: false,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
       stdout: 'ignore',
       stderr: 'pipe',
     },
+    ...(reportEvidence
+      ? [
+          {
+            command: `pnpm exec vite --mode report-schedule-no-mail --port ${port + 2} --strictPort`,
+            url: `http://localhost:${port + 2}/v1/brand`,
+            env: { ...process.env, FS_REPORT_SCHEDULE_API: 'http://localhost:5182' },
+            timeout: 180_000,
+            reuseExistingServer: false,
+            stdout: 'ignore' as const,
+            stderr: 'pipe' as const,
+          },
+        ]
+      : []),
     ...(screens
       ? [
           {
