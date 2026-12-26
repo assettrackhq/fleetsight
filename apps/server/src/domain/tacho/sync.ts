@@ -107,8 +107,11 @@ export async function linkSync(
   const company = found.companies.find((c) => c.id === companyId);
   if (!company) return { error: 'this API key does not reach that company', status: 400 };
   const sealed = seal(apiKey, sealContext());
-  await db.transaction(async (tx) => {
+  const linked = await db.transaction(async (tx) => {
     await lockKey(syncKey(currentOrg()));
+    // The remote lookup happened before this transaction. Hold a live organization until commit so
+    // its link cannot land after a deletion that finished while the remote answer was in flight.
+    if (!(await lockLiveOrganization(tx, 'key share'))) return false;
     const [earlier] = await tx
       .select({ companyId: tachoSync.companyId, linkedAt: tachoSync.linkedAt })
       .from(tachoSync);
@@ -130,7 +133,9 @@ export async function linkSync(
           ...(sameCompany ? {} : { checkpoint: null, lastRunAt: null }),
         },
       });
+    return true;
   });
+  if (!linked) return { error: 'organization is already deleted', status: 409 };
   return syncState();
 }
 
