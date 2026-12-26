@@ -1,6 +1,6 @@
 import { ApiError, receive, refusal } from '@/api/client';
 import type { SdClips } from '@/api/schema';
-import { instantAt } from '@/lib/readerTime';
+import { instantAt, timeSeconds } from '@/lib/readerTime';
 
 export const JPEG_REFUSAL = 'The install returned something other than a JPEG. No still is shown.';
 
@@ -8,6 +8,9 @@ export interface Frame {
   readonly uri: string;
   readonly byteCount: number;
 }
+
+/** A non-JPEG success has no invented HTTP or gateway status. */
+export class FrameFormatError extends Error {}
 
 /** The byte read uses the same held session cookie and cancellation as every other API read. */
 export const readFrame = (
@@ -35,7 +38,7 @@ export const readFrame = (
         bytes.at(-2) !== 0xff ||
         bytes.at(-1) !== 0xd9
       ) {
-        throw new ApiError(502, JPEG_REFUSAL);
+        throw new FrameFormatError(JPEG_REFUSAL);
       }
       // Hermes accepts bounded argument chunks; the service's roughly 165 KB still needs no file.
       let binary = '';
@@ -58,14 +61,7 @@ export const secondAt = (day: string, clock: string, zone?: string): string | nu
   return at.toISOString();
 };
 
-export const wallClock = (at: string, zone?: string): string =>
-  new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(at));
+export const wallClock = timeSeconds;
 
 export interface ReadFailure {
   readonly title: string;
@@ -73,8 +69,11 @@ export interface ReadFailure {
 }
 
 /** Distinguish transport and gateway failures without replacing the install's actual reason. */
-export function readFailure(cause: unknown, subject: 'card' | 'still'): ReadFailure {
+export function readFailure(cause: unknown, subject: 'unit' | 'card' | 'still'): ReadFailure {
   const reason = cause instanceof Error ? cause.message : String(cause);
+  if (cause instanceof FrameFormatError) {
+    return { title: 'The install returned an invalid still body.', reason };
+  }
   if (!(cause instanceof ApiError)) {
     return { title: 'Cannot reach the install.', reason: `${reason} Reconnect and try again.` };
   }

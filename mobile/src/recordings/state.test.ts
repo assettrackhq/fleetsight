@@ -60,6 +60,20 @@ describe('SD windows and returned clip descriptions', () => {
     expect(secondAt('2026-10-25', 'not a time', 'Europe/Berlin')).toBeNull();
   });
 
+  it('falls back to a readable clock when the phone does not know the install zone', () => {
+    const original = Intl.DateTimeFormat;
+    const phoneOnly = class extends original {
+      constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+        super(
+          locales,
+          options?.timeZone ? options : { ...options, timeZone: 'America/Los_Angeles' },
+        );
+      }
+    };
+    vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: phoneOnly });
+    expect(wallClock('2026-10-25T00:30:05.000Z', 'Not/AZone')).toBe('17:30:05');
+  });
+
   it('groups every returned channel chronologically and sums only returned sizes', () => {
     const clips: SdClips['clips'] = [
       {
@@ -118,7 +132,13 @@ describe('authenticated JPEG reads', () => {
         headers: { 'Content-Type': 'image/png' },
       }),
     );
-    await expect(read()).rejects.toMatchObject({ status: 502, message: JPEG_REFUSAL });
+    const failure = await read().catch((cause: unknown) => cause);
+    expect(failure).toMatchObject({ message: JPEG_REFUSAL });
+    expect(failure).not.toHaveProperty('status');
+    expect(readFailure(failure, 'still')).toEqual({
+      title: 'The install returned an invalid still body.',
+      reason: JPEG_REFUSAL,
+    });
   });
 
   it.each([

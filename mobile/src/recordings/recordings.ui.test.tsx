@@ -12,7 +12,12 @@ const probe = vi.hoisted(() => ({
   day: '2026-03-29',
   reads: {} as Record<string, Record<string, unknown>>,
   loads: [] as { path: string; options: Record<string, unknown> }[],
-  chips: [] as { label: string; onChoose: (value: string | null) => void; choices: Choice[] }[],
+  chips: [] as {
+    label: string;
+    onChoose: (value: string | null) => void;
+    choices: Choice[];
+    chosen?: string;
+  }[],
   buttons: [] as { label: string; onPress: () => void; busy?: boolean }[],
   fields: [] as { value: string; onChangeText: (value: string) => void }[],
   frame: vi.fn(),
@@ -71,6 +76,7 @@ vi.mock('@/ui', () => ({
     label: string;
     onChoose: (value: string | null) => void;
     choices: Choice[];
+    chosen?: string;
   }) => {
     probe.chips.push(props);
     return null;
@@ -342,6 +348,38 @@ describe('recordings route', () => {
     expect(screen.root.findAllByProps({ testID: 'returned-frame' })).toHaveLength(0);
   });
 
+  it('withholds pending and late frames across a zero-channel refresh until a new read', async () => {
+    const late = Promise.withResolvers<{ uri: string; byteCount: number }>();
+    probe.frame.mockResolvedValue({ uri: 'data:image/jpeg;base64,new', byteCount: 10 });
+    probe.frame.mockReturnValueOnce(late.promise);
+    const screen = await show();
+    await tapRead();
+    const buttonCount = probe.buttons.length;
+    const signal = onlySignal();
+    probe.reads['/v1/vehicles/{id}'] = reading({ ...unit, channels: [] });
+    await act(async () => screen.update(<Recordings />));
+    expect(signal.aborted).toBe(true);
+    expect(probe.buttons.slice(buttonCount).some(({ label }) => label === 'Read still')).toBe(
+      false,
+    );
+    probe.reads['/v1/vehicles/{id}'] = reading({
+      ...unit,
+      channels: [{ name: 'Front', on: true }],
+    });
+    await act(async () => screen.update(<Recordings />));
+    await act(async () => late.resolve({ uri: 'data:image/jpeg;base64,old', byteCount: 3 }));
+    expect(screen.root.findAllByProps({ testID: 'returned-frame' })).toHaveLength(0);
+    expect(probe.chips.findLast(({ label }) => label === 'Still channel')).toMatchObject({
+      chosen: '1',
+    });
+    await tapRead();
+    expect(probe.frame).toHaveBeenCalledTimes(2);
+    const next = probe.frame.mock.calls[1];
+    if (!next) throw new Error('The restored channel did not start a new read');
+    expect((next[3] as { query: { channel: number } }).query.channel).toBe(1);
+    expect(screen.root.findByProps({ testID: 'returned-frame' }).props.source.uri).toContain('new');
+  });
+
   it('keeps a second frame attempt busy and rejects a third tap until that read settles', async () => {
     probe.frame.mockResolvedValue({ uri: 'data:image/jpeg;base64,initial', byteCount: 10 });
     probe.frame.mockResolvedValueOnce({ uri: 'data:image/jpeg;base64,first', byteCount: 10 });
@@ -413,5 +451,25 @@ describe('recordings route', () => {
     expect(screen.root.findByProps({ testID: 'returned-frame' }).props.source.uri).toContain(
       'retried',
     );
+  });
+
+  it('names a refused unit read accurately', async () => {
+    probe.reads['/v1/vehicles/{id}'] = reading(null, {
+      error: 'refused',
+      cause: new ApiError(403, 'The unit is unavailable in this install.'),
+    });
+    const unitPage = JSON.stringify((await show()).toJSON());
+    expect(unitPage).toContain('refused the unit read (403)');
+    expect(unitPage).not.toContain('refused the card read');
+  });
+
+  it('does not offer retry while the local second is malformed', async () => {
+    const screen = await show();
+    await act(async () => probe.fields.at(-1)?.onChangeText('not a time'));
+    await tapRead();
+    const page = JSON.stringify(screen.toJSON());
+    expect(page).toContain('Use a local time in HH:mm:ss format.');
+    expect(page).not.toContain('Try again');
+    expect(probe.frame).not.toHaveBeenCalled();
   });
 });

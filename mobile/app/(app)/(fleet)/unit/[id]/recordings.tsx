@@ -9,6 +9,7 @@ import { bytes, dateTime, dayChoices, dayStamp, dayWindow } from '@/lib/format';
 import { dayParam } from '@/navigation/params';
 import { CardClips, RecordingRefusal } from '@/recordings/sections';
 import {
+  FrameFormatError,
   readFailure,
   readFrame,
   type Frame as Still,
@@ -16,7 +17,20 @@ import {
   wallClock,
 } from '@/recordings/state';
 import { SPACE } from '@/theme';
-import { Busy, Button, Chips, Empty, Field, Frame, Group, Inset, ListRow, Page, Txt } from '@/ui';
+import {
+  Busy,
+  Button,
+  Chips,
+  Empty,
+  Field,
+  Frame,
+  Group,
+  Inset,
+  ListRow,
+  Page,
+  Refusal,
+  Txt,
+} from '@/ui';
 import { FrameImage } from './parts';
 
 type Request = { channel: number; at: string; attempt: number; owner: string };
@@ -49,20 +63,30 @@ export default function Recordings() {
     query: window,
     resetOnKeyChange: true,
   });
-  const [selection, setSelection] = useState({ unit: id, channel: 1 });
+  const actual = unit.data;
+  const [selection, setSelection] = useState<{ unit: string; channel: number | null }>({
+    unit: id,
+    channel: 1,
+  });
+  const channel = selection.unit === id ? selection.channel : null;
+  const selectedChannel = actual?.channels.length
+    ? channel !== null && actual.channels[channel - 1]
+      ? channel
+      : 1
+    : null;
   useEffect(() => {
-    setSelection({ unit: id, channel: 1 });
-  }, [id]);
-  const channel = selection.unit === id ? selection.channel : 1;
+    setSelection((previous) =>
+      previous.unit === id && previous.channel === selectedChannel
+        ? previous
+        : { unit: id, channel: selectedChannel },
+    );
+  }, [id, selectedChannel]);
+  const owner = `${id}/${zone ?? ''}/${day}/${selectedChannel ?? 'none'}`;
   const [clock, setClock] = useState(() => wallClock(new Date().toISOString(), zone));
   const [requested, setRequested] = useState<Request | null>(null);
   const [still, setStill] = useState<Still | null>(null);
   const [busy, setBusy] = useState(false);
   const [cause, setCause] = useState<unknown>(null);
-  const actual = unit.data;
-  const selectedChannel =
-    actual?.channels[channel - 1] === undefined && actual?.channels.length ? 1 : channel;
-  const owner = `${id}/${zone ?? ''}/${day}/${selectedChannel}`;
 
   // A changed unit, zone, day or channel withdraws its read and every returned byte immediately.
   // biome-ignore lint/correctness/useExhaustiveDependencies: selection identity cancels the old still even though it is not read inside
@@ -103,7 +127,7 @@ export default function Recordings() {
     setBusy(false);
   };
   const read = () => {
-    if (busy || !actual?.channels[selectedChannel - 1]) return;
+    if (busy || selectedChannel === null || !actual?.channels[selectedChannel - 1]) return;
     setStill(null);
     const at = secondAt(day, clock, zone);
     if (at === null) {
@@ -125,14 +149,14 @@ export default function Recordings() {
   if (!unit.data || unit.error) {
     return (
       <Page>
-        <RecordingRefusal failure={readFailure(unit.cause, 'card')} onRetry={unit.reload} />
+        <RecordingRefusal failure={readFailure(unit.cause, 'unit')} onRetry={unit.reload} />
       </Page>
     );
   }
   const current = unit.data;
   const failure =
     cause && (!requested || requested.owner === owner)
-      ? cause instanceof ApiError || !(cause instanceof Error)
+      ? cause instanceof ApiError || cause instanceof FrameFormatError || !(cause instanceof Error)
         ? readFailure(cause, 'still')
         : { title: 'The still could not be read.', reason: cause.message }
       : null;
@@ -193,7 +217,7 @@ export default function Recordings() {
         <ListRow
           title="Channel"
           value={
-            current.channels.length === 0 ? 'None available' : nameOf(current, selectedChannel)
+            current.channels.length === 0 ? 'None available' : nameOf(current, selectedChannel ?? 1)
           }
           chevron={false}
         />
@@ -226,7 +250,13 @@ export default function Recordings() {
               onSubmitEditing={read}
             />
             <Button label="Read still" busy={busy} onPress={read} />
-            {failure ? <RecordingRefusal failure={failure} onRetry={read} /> : null}
+            {failure ? (
+              secondAt(day, clock, zone) === null ? (
+                <Refusal>Use a local time in HH:mm:ss format.</Refusal>
+              ) : (
+                <RecordingRefusal failure={failure} onRetry={read} />
+              )
+            ) : null}
             {still && requested && requested.owner === owner ? (
               <View role="group" accessibilityLabel="Returned still">
                 <Txt face="headline" heading>

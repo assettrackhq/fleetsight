@@ -2,9 +2,10 @@
 
 const DAY_MS = 86_400_000;
 
-type Pattern = 'time' | 'dateTime' | 'day' | 'parts';
+type Pattern = 'time' | 'timeSeconds' | 'dateTime' | 'day' | 'parts';
 const OPTIONS: Record<Pattern, Intl.DateTimeFormatOptions> = {
   time: { hour: '2-digit', minute: '2-digit' },
+  timeSeconds: { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' },
   dateTime: { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' },
   day: { weekday: 'short', day: 'numeric', month: 'short' },
   parts: {
@@ -73,12 +74,16 @@ const dateText = (pattern: Exclude<Pattern, 'parts'>, iso: string, zone?: string
   const parts = utcParts(when);
   return pattern === 'time'
     ? `${parts.hour}:${parts.minute}`
-    : pattern === 'dateTime'
-      ? `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute}`
-      : `${parts.year}-${parts.month}-${parts.day}`;
+    : pattern === 'timeSeconds'
+      ? `${parts.hour}:${parts.minute}:${parts.second}`
+      : pattern === 'dateTime'
+        ? `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute}`
+        : `${parts.year}-${parts.month}-${parts.day}`;
 };
 
 export const time = (iso: string, zone?: string): string => dateText('time', iso, zone);
+export const timeSeconds = (iso: string, zone?: string): string =>
+  dateText('timeSeconds', iso, zone);
 export const dateTime = (iso: string, zone?: string): string => dateText('dateTime', iso, zone);
 
 /** `YYYY-MM-DD` as the reader's calendar names the instant. */
