@@ -36,6 +36,11 @@ export const ROUTES = {
     file: '(app)/(fleet)/unit/[id]/live.tsx',
     parameters: ['id', 'channel'],
   },
+  recordings: {
+    pathname: '/unit/[id]/recordings',
+    file: '(app)/(fleet)/unit/[id]/recordings.tsx',
+    parameters: ['id', 'day'],
+  },
   unitSettings: {
     pathname: '/unit/[id]/settings',
     file: '(app)/(fleet)/unit/[id]/settings.tsx',
@@ -133,6 +138,8 @@ export const ROUTES = {
 export const goTrack = (id: string, day: string) => to('track', { id, day });
 export const goTrip = (id: string, day: string, begin: string) => to('trip', { id, day, begin });
 
+export const goRecordings = (id: string, day: string) => to('recordings', { id, day });
+
 export const goLive = (id: string, channel?: number) =>
   to('live', { id, channel: String(channel ?? 1) });
 
@@ -148,6 +155,7 @@ export interface RouteParams {
   track: { id: string; day: string };
   trip: { id: string; day: string; begin: string };
   live: { id: string; channel: string };
+  recordings: { id: string; day: string };
   unitSettings: { id: string };
   event: { id: string };
   firings: None;
