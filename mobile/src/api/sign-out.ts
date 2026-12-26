@@ -3,7 +3,7 @@ import * as Store from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { clearHandoffFiles } from '../media/handoff';
 import { ApiError, call, cancelRequests } from './client';
-import { INSTALL } from './install';
+import { addressOf, INSTALL } from './install';
 
 const PENDING = 'routly.signout';
 const DELETION = 'routly.deletion';
@@ -35,7 +35,15 @@ const read = async (key: string): Promise<Pending[]> => {
     const records = [JSON.parse(raw) as Pending | Pending[]].flat();
     if (
       key === PENDING &&
-      !records.every((one) => typeof one?.base === 'string' && typeof one.cookie === 'string')
+      !records.every((one) => {
+        if (typeof one?.base !== 'string' || typeof one.cookie !== 'string') return false;
+        if (!one.base || !one.cookie) return false;
+        try {
+          return addressOf(one.base) === one.base;
+        } catch {
+          return false;
+        }
+      })
     ) {
       throw new Error('Malformed sign-out record');
     }
@@ -146,12 +154,17 @@ const retire = (retired: (one: Pending) => boolean, abandon = false): Promise<vo
     } catch (reason) {
       if (!abandon) throw reason;
       // Explicit discard is the reconciliation for a record that cannot identify a session.
-      await Promise.all([Store.deleteItemAsync(COOKIE), Store.deleteItemAsync(PENDING)]);
+      await Store.deleteItemAsync(COOKIE);
+      // The guard must survive a failure to remove the credential it protects.
+      await Store.deleteItemAsync(PENDING);
       publish(false);
       return;
     }
     const base = await Store.getItemAsync(INSTALL);
     const cookie = await Store.getItemAsync(COOKIE);
+    if (!abandon && cookie && owed.length > 0 && !base) {
+      throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
+    }
     if (base && cookie && owed.some((one) => retired(one) && matches(one, { base, cookie }))) {
       await Store.deleteItemAsync(COOKIE);
     }
@@ -189,6 +202,9 @@ export const savedCookie = async (): Promise<string | null> => {
   const cookie = await Store.getItemAsync(COOKIE);
   if (!cookie) return null;
   const base = await Store.getItemAsync(INSTALL);
+  if (owed.length > 0 && !base) {
+    throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
+  }
   if (!base || !owed.some((one) => matches(one, { base, cookie }))) return cookie;
   await Store.deleteItemAsync(COOKIE).catch(() => {});
   return null;

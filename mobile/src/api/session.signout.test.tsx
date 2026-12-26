@@ -95,9 +95,11 @@ beforeEach(() => {
 
 afterEach(async () => {
   await stop();
+  store.remove.mockImplementation(async (key: string) => void disk.delete(key));
   await act(() => abandonSignOut());
   holdCookie(null);
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -184,30 +186,84 @@ it('does not restore a cookie whose sign-out was recorded before the app stopped
   expect(pending()).toEqual(owed('old'));
 });
 
-it.each(['{', JSON.stringify({ base: BASE, cookie: 7 })])(
-  'fails closed when the pending sign-out record is unreadable: %s',
-  async (invalid) => {
-    disk.set('routly.signout', invalid);
-    revoke = async () => Response.json({ ok: true });
-    await start();
-    expect(held).toMatchObject({ phase: 'out', headers: {} });
-    expect(disk.get('routly.cookie')).toBe('old');
-    expect(disk.get('routly.signout')).toBe(invalid);
-    expect(revoked).toEqual([]);
-    expect(abandonButton()).toBeDefined();
+it.each([
+  '{',
+  JSON.stringify({ base: BASE, cookie: 7 }),
+  JSON.stringify({ base: BASE, cookie: '' }),
+  JSON.stringify({ base: '', cookie: 'old' }),
+  JSON.stringify({ base: 'not-an-install', cookie: 'old' }),
+])('fails closed when the pending sign-out record is unreadable: %s', async (invalid) => {
+  disk.set('routly.signout', invalid);
+  revoke = async () => Response.json({ ok: true });
+  await start();
+  expect(held).toMatchObject({ phase: 'out', headers: {} });
+  expect(disk.get('routly.cookie')).toBe('old');
+  expect(disk.get('routly.signout')).toBe(invalid);
+  expect(revoked).toEqual([]);
+  expect(abandonButton()).toBeDefined();
 
-    await act(() =>
-      expect(held!.signIn(NEXT, 'person@example.com', 'fixture-password')).rejects.toThrow(),
-    );
-    expect(disk.get('routly.install')).toBe(BASE);
-    expect(disk.get('routly.cookie')).toBe('old');
+  await act(() =>
+    expect(held!.signIn(NEXT, 'person@example.com', 'fixture-password')).rejects.toThrow(),
+  );
+  expect(disk.get('routly.install')).toBe(BASE);
+  expect(disk.get('routly.cookie')).toBe('old');
 
-    await act(async () => abandonButton()?.props.onPress());
-    expect(disk.has('routly.cookie')).toBe(false);
-    expect(disk.has('routly.signout')).toBe(false);
-    expect(abandonButton()).toBeUndefined();
-  },
-);
+  await act(async () => abandonButton()?.props.onPress());
+  expect(disk.has('routly.cookie')).toBe(false);
+  expect(disk.has('routly.signout')).toBe(false);
+  expect(abandonButton()).toBeUndefined();
+});
+
+it('retains an unreadable marker when its stored cookie cannot be removed', async () => {
+  disk.set('routly.signout', '{');
+  revoke = never;
+  await start();
+  store.remove.mockImplementation(async (key: string) => {
+    if (key === 'routly.cookie') throw new Error('Fixture locked credential store');
+    disk.delete(key);
+  });
+  await act(async () => abandonButton()?.props.onPress());
+
+  expect(disk.get('routly.signout')).toBe('{');
+  await restart();
+  expect(held).toMatchObject({ phase: 'out', headers: {} });
+  expect(disk.get('routly.cookie')).toBe('old');
+  expect(disk.get('routly.signout')).toBe('{');
+});
+
+it('fails closed when a pending session has no shared install identity', async () => {
+  disk.delete('routly.install');
+  disk.set('routly.signout', JSON.stringify(owed('old')));
+  vi.stubEnv('EXPO_PUBLIC_ROUTLY_URL', BASE);
+  revoke = never;
+  await start();
+
+  expect(held).toMatchObject({ phase: 'out', headers: {} });
+  expect(held?.trouble).toContain('stored install is missing');
+  expect(disk.get('routly.cookie')).toBe('old');
+  expect(pending()).toEqual(owed('old'));
+  await act(async () =>
+    expect(held!.signIn(BASE, 'person@example.com', 'fixture-password')).rejects.toThrow(
+      'stored install is missing',
+    ),
+  );
+});
+
+it('keeps a marker whose install is missing when its answer arrives', async () => {
+  const answered = Promise.withResolvers<Response>();
+  revoke = () => answered.promise;
+  await start();
+  await act(() => held!.signOut());
+  disk.delete('routly.install');
+  disk.set('routly.cookie', 'old');
+
+  answered.resolve(Response.json({ ok: true }));
+  await tick();
+  expect(pending()).toEqual(owed('old'));
+  await restart();
+  expect(held).toMatchObject({ phase: 'out', headers: {} });
+  expect(pending()).toEqual(owed('old'));
+});
 
 it('uses the install and cookie together when retiring a recorded sign-out', async () => {
   const answered = Promise.withResolvers<Response>();
