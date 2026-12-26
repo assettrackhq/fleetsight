@@ -21,7 +21,7 @@ it.each([
   expect(url.hostname).toBe('postgres');
   expect(url.port).toBe('5432');
   expect(url.pathname).toBe('/routly');
-  expect(new Client({ connectionString: connection }).connectionParameters.password).toBe(password);
+  expect(new Client({ connectionString: connection }).password).toBe(password);
 });
 
 it('percent-encodes every userinfo delimiter and a literal percent once', () => {
