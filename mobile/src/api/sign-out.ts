@@ -30,7 +30,8 @@ export const commitStore = <T>(write: () => Promise<T>): Promise<T> => {
 
 const read = async (key: string): Promise<Pending[]> => {
   const raw = await Store.getItemAsync(key);
-  if (!raw) return [];
+  // SecureStore distinguishes an absent value (null) from a present empty string.
+  if (raw === null) return [];
   try {
     const records = [JSON.parse(raw) as Pending | Pending[]].flat();
     if (key === PENDING && records.length === 0) throw new Error('Malformed sign-out record');
@@ -198,6 +199,8 @@ export const retryRevocations = async (): Promise<void> => {
       return [];
     }
   });
+  // Without an install identity, recovery is already actionable even if revocation never settles.
+  if (owed.length > 0 && !(await Store.getItemAsync(INSTALL))) publish(true);
   await Promise.all(owed.map((one) => settle(one, revoke(one.base, one.cookie))));
 };
 

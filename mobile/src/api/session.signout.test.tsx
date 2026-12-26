@@ -187,6 +187,7 @@ it('does not restore a cookie whose sign-out was recorded before the app stopped
 });
 
 it.each([
+  '',
   '[]',
   '{',
   JSON.stringify({ base: BASE, cookie: 7 }),
@@ -257,6 +258,23 @@ it('fails closed when a pending session has no shared install identity', async (
 });
 
 it('offers explicit abandonment on a cold start without an install fallback', async () => {
+  disk.delete('routly.install');
+  disk.set('routly.signout', JSON.stringify(owed('old')));
+  revoke = never;
+  await start();
+
+  expect(held).toMatchObject({ phase: 'out', headers: {} });
+  expect(abandonButton()).toBeDefined();
+  expect(disk.get('routly.cookie')).toBe('old');
+  expect(pending()).toEqual(owed('old'));
+  await act(async () => abandonButton()?.props.onPress());
+  expect(disk.has('routly.cookie')).toBe(false);
+  expect(disk.has('routly.signout')).toBe(false);
+  await restart();
+  expect(abandonButton()).toBeUndefined();
+});
+
+it('offers explicit abandonment after an accepted answer loses its install identity', async () => {
   disk.delete('routly.install');
   disk.set('routly.signout', JSON.stringify(owed('old')));
   revoke = async () => Response.json({ ok: true });
