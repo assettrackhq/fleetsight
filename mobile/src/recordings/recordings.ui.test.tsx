@@ -260,7 +260,66 @@ describe('recordings route', () => {
     expect(probe.loads.at(-1)?.options.query).toEqual(dayWindow('2026-10-25', 'Europe/Berlin'));
   });
 
-  it('shows an acquired JPEG with unit, channel and exact reader second, then clears it on refusal', async () => {
+  it('offers exactly the unit channels, including off and sixteen-channel units', async () => {
+    await show();
+    const offered = probe.chips.findLast(({ label }) => label === 'Still channel');
+    expect(offered?.choices.map((choice) => choice.label)).toEqual(['Front', 'Rear']);
+    probe.reads['/v1/vehicles/{id}'] = reading({
+      ...unit,
+      channels: [
+        { name: 'Front', on: true },
+        { name: 'Rear', on: false },
+      ],
+    });
+    await show();
+    expect(
+      probe.chips
+        .findLast(({ label }) => label === 'Still channel')
+        ?.choices.map((choice) => choice.label),
+    ).toEqual(['Front', 'Rear · Off']);
+    const sixteen = Array.from({ length: 16 }, (_, index) => ({
+      name: `Camera ${index + 1}`,
+      on: true,
+    }));
+    probe.reads['/v1/vehicles/{id}'] = reading({ ...unit, channels: sixteen });
+    await show();
+    expect(
+      probe.chips
+        .findLast(({ label }) => label === 'Still channel')
+        ?.choices.map((choice) => choice.value),
+    ).toEqual(sixteen.map((_, index) => String(index + 1)));
+    const start = probe.chips.length;
+    const buttons = probe.buttons.length;
+    probe.reads['/v1/vehicles/{id}'] = reading({ ...unit, channels: [] });
+    const screen = await show();
+    expect(probe.chips.slice(start).some(({ label }) => label === 'Still channel')).toBe(false);
+    expect(probe.buttons.slice(buttons).some(({ label }) => label === 'Read still')).toBe(false);
+    expect(JSON.stringify(screen.toJSON())).toContain('This unit has no camera channels');
+  });
+
+  it('keeps a second frame attempt busy and rejects a third tap until that read settles', async () => {
+    probe.frame.mockResolvedValue({ uri: 'data:image/jpeg;base64,initial', byteCount: 10 });
+    probe.frame.mockResolvedValueOnce({ uri: 'data:image/jpeg;base64,first', byteCount: 10 });
+    const screen = await show();
+    await tapRead();
+    expect(screen.root.findByProps({ testID: 'returned-frame' })).toBeDefined();
+    const second = Promise.withResolvers<{ uri: string; byteCount: number }>();
+    probe.frame.mockReturnValueOnce(second.promise);
+    await tapRead();
+    expect(screen.root.findAllByProps({ testID: 'returned-frame' })).toHaveLength(0);
+    expect(probe.buttons.findLast(({ label }) => label === 'Read still')?.busy).toBe(true);
+    await tapRead();
+    expect(probe.frame).toHaveBeenCalledTimes(2);
+    await act(async () => second.resolve({ uri: 'data:image/jpeg;base64,second', byteCount: 10 }));
+    probe.frame.mockResolvedValueOnce({ uri: 'data:image/jpeg;base64,third', byteCount: 10 });
+    await tapRead();
+    expect(probe.frame).toHaveBeenCalledTimes(3);
+    expect(screen.root.findByProps({ testID: 'returned-frame' }).props.source.uri).toContain(
+      'third',
+    );
+  });
+
+  it('shows the acquired JPEG with unit, channel and exact reader second, then clears it on refusal', async () => {
     probe.day = '2026-10-25';
     probe.frame.mockResolvedValueOnce({
       uri: 'data:image/jpeg;base64,acquired',

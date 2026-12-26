@@ -63,10 +63,13 @@ export default function Recordings() {
     setRequested(null);
     setStill(null);
     setCause(null);
+    setBusy(false);
   }, [id, day, channel, zone]);
   useEffect(() => {
     if (requested === null) return;
     const mine = new AbortController();
+    // A replacement's cleanup aborts the old request, not the new one's visible pending state.
+    setBusy(true);
     setStill(null);
     setCause(null);
     readFrame(base, id, requested.channel, requested.at, mine.signal)
@@ -83,7 +86,6 @@ export default function Recordings() {
       });
     return () => {
       mine.abort();
-      setBusy(false);
     };
   }, [base, id, lost, requested]);
 
@@ -91,6 +93,7 @@ export default function Recordings() {
     setRequested(null);
     setStill(null);
     setCause(null);
+    setBusy(false);
   };
   const read = () => {
     if (busy) return;
@@ -98,6 +101,7 @@ export default function Recordings() {
     const at = secondAt(day, clock, zone);
     if (at === null) {
       setRequested(null);
+      setBusy(false);
       setCause(new Error('Use a local time in HH:mm:ss format.'));
       return;
     }
@@ -179,63 +183,75 @@ export default function Recordings() {
         note="The install acquires and retains the returned JPEG. It is not a Live picture. Every signed-in role may attempt the read; the install answers per channel."
       >
         <ListRow title="Unit" value={current.name} chevron={false} />
-        <ListRow title="Channel" value={nameOf(current, channel)} chevron={false} />
-      </Group>
-      <Chips
-        choices={Array.from({ length: 8 }, (_, index) => ({
-          value: String(index + 1),
-          label: nameOf(current, index + 1),
-        }))}
-        chosen={String(channel)}
-        label="Still channel"
-        onChoose={(picked) => {
-          if (picked !== null) setChannel(Number(picked));
-        }}
-      />
-      <Inset gap={SPACE.md}>
-        <Field
-          label={`Local time (HH:mm:ss) · ${readerTimezone ?? 'phone time zone'}`}
-          value={clock}
-          keyboard="numbers-and-punctuation"
-          placeholder="14:30:00"
-          onChangeText={(next) => {
-            setClock(next);
-            resetFrame();
-          }}
-          onSubmitEditing={read}
+        <ListRow
+          title="Channel"
+          value={current.channels.length === 0 ? 'None available' : nameOf(current, channel)}
+          chevron={false}
         />
-        <Button label="Read still" busy={busy} onPress={read} />
-        {failure ? <RecordingRefusal failure={failure} onRetry={read} /> : null}
-        {still && requested && requested.owner === owner ? (
-          <View role="group" accessibilityLabel="Returned still">
-            <Txt face="headline" heading>
-              Returned JPEG
-            </Txt>
-            <Txt face="footnote" tone="muted">
-              {current.name} · {nameOf(current, requested.channel)} · {dateTime(requested.at, zone)}
-              :{wallClock(requested.at, zone).slice(-2)}
-            </Txt>
-            <Frame height={240}>
-              <FrameImage
-                uri={still.uri}
-                label={`${current.name}, ${nameOf(current, requested.channel)}, ${wallClock(requested.at, zone)}, ${readerTimezone ?? 'phone time zone'}`}
-                onError={() => {
-                  setStill(null);
-                  setCause(new Error('The returned JPEG cannot be displayed. No still is shown.'));
-                }}
-              />
-            </Frame>
-            <Txt face="footnote" tone="muted" tabular>
-              {bytes(still.byteCount)} returned by this read.
-            </Txt>
-          </View>
-        ) : !busy && !failure ? (
-          <Empty icon="camera">
-            Choose a channel and local second, then Read still. Selecting a clip fills in its begin
-            time.
-          </Empty>
-        ) : null}
-      </Inset>
+      </Group>
+      {current.channels.length === 0 ? (
+        <Empty icon="camera">This unit has no camera channels. A still cannot be requested.</Empty>
+      ) : (
+        <>
+          <Chips
+            choices={current.channels.map((actual, index) => ({
+              value: String(index + 1),
+              label: actual.on ? actual.name : `${actual.name} · Off`,
+            }))}
+            chosen={String(channel)}
+            label="Still channel"
+            onChoose={(picked) => {
+              if (picked !== null) setChannel(Number(picked));
+            }}
+          />
+          <Inset gap={SPACE.md}>
+            <Field
+              label={`Local time (HH:mm:ss) · ${readerTimezone ?? 'phone time zone'}`}
+              value={clock}
+              keyboard="numbers-and-punctuation"
+              placeholder="14:30:00"
+              onChangeText={(next) => {
+                setClock(next);
+                resetFrame();
+              }}
+              onSubmitEditing={read}
+            />
+            <Button label="Read still" busy={busy} onPress={read} />
+            {failure ? <RecordingRefusal failure={failure} onRetry={read} /> : null}
+            {still && requested && requested.owner === owner ? (
+              <View role="group" accessibilityLabel="Returned still">
+                <Txt face="headline" heading>
+                  Returned JPEG
+                </Txt>
+                <Txt face="footnote" tone="muted">
+                  {current.name} · {nameOf(current, requested.channel)} ·{' '}
+                  {dateTime(requested.at, zone)}:{wallClock(requested.at, zone).slice(-2)}
+                </Txt>
+                <Frame height={240}>
+                  <FrameImage
+                    uri={still.uri}
+                    label={`${current.name}, ${nameOf(current, requested.channel)}, ${wallClock(requested.at, zone)}, ${readerTimezone ?? 'phone time zone'}`}
+                    onError={() => {
+                      setStill(null);
+                      setCause(
+                        new Error('The returned JPEG cannot be displayed. No still is shown.'),
+                      );
+                    }}
+                  />
+                </Frame>
+                <Txt face="footnote" tone="muted" tabular>
+                  {bytes(still.byteCount)} returned by this read.
+                </Txt>
+              </View>
+            ) : !busy && !failure ? (
+              <Empty icon="camera">
+                Choose a channel and local second, then Read still. Selecting a clip fills in its
+                begin time.
+              </Empty>
+            ) : null}
+          </Inset>
+        </>
+      )}
     </Page>
   );
 }
