@@ -1,5 +1,5 @@
 // The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
-import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import type { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
@@ -29,6 +29,7 @@ const NOT_KEPT = new Set<string>([
 interface Change {
   at: number;
   value: Value | null;
+  reported: boolean;
 }
 
 /// The newest change of each key of each ident, up to a moment if one is given.
@@ -45,12 +46,15 @@ async function latestPerKey(
       key: sensorChange.key,
       value: sensorChange.value,
       at: sensorChange.at,
+      reported: sensorChange.reported,
     })
     .from(sensorChange)
     .where(and(inArray(sensorChange.ident, idents), upTo ? lte(sensorChange.at, upTo) : undefined))
     .orderBy(sensorChange.ident, sensorChange.key, desc(sensorChange.at));
   for (const r of rows)
-    out.get(r.ident)?.set(r.key, { at: r.at.getTime(), value: r.value ?? null });
+    out
+      .get(r.ident)
+      ?.set(r.key, { at: r.at.getTime(), value: r.value ?? null, reported: r.reported });
   return out;
 }
 
@@ -87,16 +91,44 @@ export function paramWriter(tx: Tx) {
   /// Changes decided and not yet written. `latest` answers for them, and only a lookup of the
   /// neighbours of a late message reads the table, so only that one flushes first.
   let pending: (typeof sensorChange.$inferInsert)[] = [];
+  const confirmed = new Map<string, { ident: string; key: string; at: Date; confirmedAt: Date }>();
+  const invalidated = new Map<string, { ident: string; key: string; at: Date }>();
 
   async function flush(): Promise<void> {
     const rows = pending;
     pending = [];
+    const confirmations = [...confirmed.values()];
+    confirmed.clear();
     for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
       await tx
         .insert(sensorChange)
         .values(rows.slice(from, from + limits.ingest.rowsPerInsert))
         .onConflictDoNothing();
     }
+    for (const row of invalidated.values())
+      await tx
+        .update(sensorChange)
+        .set({ confirmedAt: null })
+        .where(
+          and(
+            eq(sensorChange.ident, row.ident),
+            eq(sensorChange.key, row.key),
+            lt(sensorChange.at, row.at),
+            gte(sensorChange.confirmedAt, row.at),
+          ),
+        );
+    for (const row of confirmations)
+      await tx
+        .update(sensorChange)
+        .set({ confirmedAt: sql`greatest(${sensorChange.confirmedAt}, ${row.confirmedAt})` })
+        .where(
+          and(
+            eq(sensorChange.ident, row.ident),
+            eq(sensorChange.key, row.key),
+            eq(sensorChange.at, row.at),
+            eq(sensorChange.reported, true),
+          ),
+        );
   }
 
   /// The stored changes either side of `at`, for each of `keys`: two queries however many keys.
@@ -107,6 +139,7 @@ export function paramWriter(tx: Tx) {
           key: sensorChange.key,
           at: sensorChange.at,
           value: sensorChange.value,
+          reported: sensorChange.reported,
         })
         .from(sensorChange)
         .where(
@@ -122,9 +155,14 @@ export function paramWriter(tx: Tx) {
       (out.get(r.key) as { before?: Change }).before = {
         at: r.at.getTime(),
         value: r.value ?? null,
+        reported: r.reported,
       };
     for (const r of await side(gt, asc))
-      (out.get(r.key) as { after?: Change }).after = { at: r.at.getTime(), value: r.value ?? null };
+      (out.get(r.key) as { after?: Change }).after = {
+        at: r.at.getTime(),
+        value: r.value ?? null,
+        reported: r.reported,
+      };
     return out;
   }
 
@@ -184,9 +222,27 @@ export function paramWriter(tx: Tx) {
       const newest = last.get(key);
       const { before, after } =
         !newest || newest.at < at ? { before: newest, after: undefined } : near.get(key);
-      if (before?.at === at || (before && before.value === value)) continue;
+      if (before?.at === at || (before && before.value === value)) {
+        // Retain only the fact of an unchanged direct report on its existing reading. A late
+        // arrival and a restoration are not that report, even when their values coincide.
+        if (before?.reported && before.at === newest?.at && before.at < at) {
+          const id = `${ident}\u0000${key}\u0000${before.at}`;
+          const previous = confirmed.get(id);
+          if (!previous || previous.confirmedAt < when)
+            confirmed.set(id, {
+              ident,
+              key,
+              at: new Date(before.at),
+              confirmedAt: when,
+            });
+        }
+        continue;
+      }
+      const forgot = invalidated.get(`${ident}\u0000${key}`);
+      if (!forgot || forgot.at > when)
+        invalidated.set(`${ident}\u0000${key}`, { ident, key, at: when });
       pending.push({ ident, key, at: when, value, reported: true });
-      if (!newest || newest.at < at) last.set(key, { at, value });
+      if (!newest || newest.at < at) last.set(key, { at, value, reported: true });
       const bound = after?.at;
       const found = nextAfter.get(bound) ?? messageAfter(ident, when, bound);
       nextAfter.set(bound, found);
@@ -200,7 +256,8 @@ export function paramWriter(tx: Tx) {
           reported: false,
         });
         const seen = last.get(key);
-        if (!seen || seen.at < next) last.set(key, { at: next, value: before?.value ?? null });
+        if (!seen || seen.at < next)
+          last.set(key, { at: next, value: before?.value ?? null, reported: false });
       }
     }
   }

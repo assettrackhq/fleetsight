@@ -26,16 +26,17 @@ export async function dropPositionsBefore(cut: Date): Promise<number> {
         limit ${bite}
       ))`,
   );
-  // The last change before the cut stays: it is the value the first kept message reads. Only rows
-  // before the cut can be older than that last change, so the walk never leaves them.
+  // The last carried report before the cut stays, including when an unchanged report confirmed an
+  // earlier change after its original telemetry. Older confirmed changes expire when a real change
+  // supersedes them, so the stored report time does not extend retention indefinitely.
   await deleteInBites(
     (bite) => sql`
       delete from ${sensorChange}
       where (${sensorChange.ident}, ${sensorChange.key}, ${sensorChange.at}) in (
         select c.ident, c.key, c.at from ${sensorChange} c
         where c.at < ${cut}
-          and c.at < (
-            select max(s.at) from ${sensorChange} s
+          and greatest(c.at, c.confirmed_at) < (
+            select max(greatest(s.at, s.confirmed_at)) from ${sensorChange} s
             where s.ident = c.ident and s.key = c.key and s.at < ${cut}
           )
         limit ${bite}

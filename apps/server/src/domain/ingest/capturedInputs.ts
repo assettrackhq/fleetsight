@@ -79,8 +79,13 @@ export async function lastCaptured(
         and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
         and not exists (
           select from sensor_change s
-          where s.ident = e.ident and s.key = k.key and s.at > e.occurred_at and s.reported
-            and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
+          where s.ident = e.ident and s.org_id = e.org_id and s.key = k.key
+            and (
+              s.reported and s.at > e.occurred_at
+                and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
+              or s.confirmed_at > e.occurred_at
+                and ${includeAt ? sql`s.confirmed_at <= ${before}` : sql`s.confirmed_at < ${before}`}
+            )
         )
         and not exists (
           select from telemetry t
@@ -136,6 +141,12 @@ export async function lastNamedCarried(
           and (t.keys_id is null or k.key = any(p.keys)
             or k.key in (select jsonb_array_elements_text(${JSON.stringify(ALWAYS)}::jsonb)))
         union all
+        select s.confirmed_at, 0 as source, '' as id, to_jsonb(s.value) as value
+        from sensor_change s
+        where s.ident = ${ident} and s.org_id = ${currentOrg()} and s.key = ${NAMED.ignition}
+          and k.key = s.key and s.confirmed_at is not null
+          and ${includeAt ? sql`s.confirmed_at <= ${before}` : sql`s.confirmed_at < ${before}`}
+        union all
         select e.occurred_at, 1, e.id, e.detail -> k.key
         from event e
         where e.ident = ${ident} and e.org_id = ${currentOrg()} and e.source = 'n9m/105'
@@ -143,6 +154,14 @@ export async function lastNamedCarried(
           and k.key = ${NAMED.ignition}
           and (case when jsonb_typeof(e.detail) = 'object' then e.detail else '{}'::jsonb end) ? k.key
           and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
+          and not exists (
+            select from sensor_change s
+            where s.ident = e.ident and s.org_id = e.org_id and s.key = k.key
+              and s.at > e.occurred_at and s.at < ${before}
+              and (
+                s.reported or s.confirmed_at > e.occurred_at and s.confirmed_at < ${before}
+              )
+          )
       ) c
       where c.value is not null
       order by c.at desc, c.source desc, c.id collate "C" desc

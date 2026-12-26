@@ -16,6 +16,8 @@ export const sensorChange = pgTable(
     /// False when late intake restored the previous value at a message that omitted this key.
     /// True on a genuine report, including one whose telemetry later reaches retention.
     reported: boolean('reported').notNull().default(true),
+    /// A later direct report carried this same value. No report parameters are duplicated.
+    confirmedAt: stamp('confirmed_at'),
     /// Null says the key had no value from here on: written where a late message's change has to
     /// end before the messages already stored after it, which never carried the key.
     value: jsonb('value').$type<number | string | boolean>(),

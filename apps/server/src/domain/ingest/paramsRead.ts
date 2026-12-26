@@ -93,8 +93,10 @@ export async function paramsAlong(
  * is absent. A stored change is that message's value only if a message carried the key while it was
  * in force: one written to end a late message's value names a message that did not. The oldest such
  * message is asked for, which for an ordinary change is the first row looked at; behind a late one
- * the database looks through the messages since, and none of them is read here. A `bounded` read
- * does not: it looks at one message a key, and a key that message did not carry is undefined.
+ * the database looks through the messages since, and none of them is read here. An unchanged report
+ * leaves a confirmation on the change, so its value stays readable after its telemetry expires. A
+ * `bounded` read does not: it looks at one message a key, and a key that message did not carry is
+ * undefined.
  */
 export async function lastCarried(
   ident: string,
@@ -105,13 +107,15 @@ export async function lastCarried(
 ): Promise<Map<string, Value | undefined>> {
   if (keys.length === 0) return new Map();
   const end = sql`${before.toISOString()}::timestamptz`;
+  const confirmed = includeAt ? sql`c."confirmedAt" <= ${end}` : sql`c."confirmedAt" < ${end}`;
   const rows = await rowsOf<{ key: string; value: Value; carried: boolean }>(sql`
     select k.key, l.value, l.carried
     from jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as k(key)
     cross join lateral (
-      select c.value, m.carried is not null as carried
+      select c.value, (m.carried is not null or ${confirmed}) as carried
       from (
-        select s.at, s.value, lag(s.at) over (order by s.at desc) as until
+        select s.at, s.value, s.confirmed_at as "confirmedAt",
+          lag(s.at) over (order by s.at desc) as until
         from ${sensorChange} s
         where s.ident = ${ident} and s.key = k.key
           and ${includeAt ? sql`s.at <= ${end}` : sql`s.at < ${end}`}
@@ -130,8 +134,9 @@ export async function lastCarried(
           and (t.keys_id is null or k.key = any(p.keys))
         order by t.at limit 1
       ) m on true
-      where c.value is not null ${bounded ? sql`` : sql`and m.carried`}
-      order by c.at desc limit 1
+      where c.value is not null
+        ${bounded ? sql`` : sql`and (m.carried or ${confirmed})`}
+      order by ${bounded ? sql`c.at` : sql`greatest(c.at, c."confirmedAt")`} desc limit 1
     ) l`);
   return new Map(rows.map((r) => [r.key, r.carried ? r.value : undefined]));
 }

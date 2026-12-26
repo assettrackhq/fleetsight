@@ -522,6 +522,13 @@ it.each([
     },
     20,
   );
+  if (one.parameter === 'din.1') {
+    const { lastCarried } = await import('./paramsRead.js');
+    expect({
+      stored: await db.select().from(sensorChange).where(eq(sensorChange.ident, ident)),
+      carried: Object.fromEntries(await lastCarried(ident, ['din.1'], at(20), true, true)),
+    }).toMatchObject({ carried: { 'din.1': one.current } });
+  }
   expect(await seen(alertId)).toEqual(one.firing);
 });
 
@@ -651,6 +658,62 @@ it('does not reactivate a captured value after its superseding report reaches re
     })),
   ).toEqual([{ at: iso(20), value: false, reported: true }]);
   expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': null });
+});
+
+it('does not reactivate earlier din.1 or Ignition captures after unchanged reports expire', async () => {
+  for (const one of [
+    { ident: 'n9m-state-captured-prechange-digital', key: 'din.1', sensor: 'Digital one' },
+    {
+      ident: 'n9m-state-captured-prechange-ignition',
+      key: 'engine.ignition.status',
+      sensor: 'Ignition',
+    },
+  ]) {
+    await n9m(one.ident);
+    if (one.key === 'din.1')
+      await sensors.createSensor(one.ident, {
+        name: one.sensor,
+        type: 'customDigital',
+        formula: one.key,
+      });
+    await send({ positions: [position(one.ident, 5, { [one.key]: true })] }, 5);
+    await send({ events: [alarm(one.ident, 8, { [one.key]: false }, 'capture')] }, 8);
+    await send({ positions: [position(one.ident, 10, { [one.key]: true })] }, 10);
+    await send({ positions: [position(one.ident, 30)] }, 30);
+    await send({ events: [alarm(one.ident, 40, {}, 'omitted')] }, 40);
+    const refs = [{ ref: one.sensor, changed: false }];
+    expect(await stateAt(one.ident, at(40), refs, false)).toEqual({ [`sensor:${one.sensor}`]: 1 });
+  }
+
+  // Retention is global: both units reach it before either reads its post-retention state.
+  expect(await dropPositionsBefore(at(35))).toBeGreaterThanOrEqual(4);
+  for (const one of [
+    { ident: 'n9m-state-captured-prechange-digital', key: 'din.1', sensor: 'Digital one' },
+    {
+      ident: 'n9m-state-captured-prechange-ignition',
+      key: 'engine.ignition.status',
+      sensor: 'Ignition',
+    },
+  ]) {
+    expect(
+      (await db.select().from(telemetry).where(eq(telemetry.ident, one.ident))).map((row) =>
+        row.at.toISOString(),
+      ),
+    ).toEqual([iso(30)]);
+    expect(
+      await db
+        .select({ value: sensorChange.value, confirmedAt: sensorChange.confirmedAt })
+        .from(sensorChange)
+        .where(eq(sensorChange.ident, one.ident)),
+    ).toEqual([{ value: true, confirmedAt: at(10) }]);
+    expect(await stateAt(one.ident, at(9), [{ ref: one.sensor, changed: false }], false)).toEqual({
+      [`sensor:${one.sensor}`]: 0,
+    });
+    expect(await stateAt(one.ident, at(40), [{ ref: one.sensor, changed: false }], false)).toEqual({
+      [`sensor:${one.sensor}`]: 1,
+    });
+    expect(Object.fromEntries(await lastCaptured(one.ident, [one.key], at(40), true))).toEqual({});
+  }
 });
 
 it('uses immediate and prior captured values when the current event omits din.1 without telemetry', async () => {

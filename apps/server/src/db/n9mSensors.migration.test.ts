@@ -498,7 +498,7 @@ describe('N9M default sensor migration', () => {
 });
 
 describe('sensor-change report provenance migration', () => {
-  it('marks only keyed-report restorations, with keys and telemetry joined inside their organisation', async () => {
+  it('preserves report, restoration and unchanged-report provenance across organisations', async () => {
     const client = new PGlite();
     const db = drizzle(client);
     try {
@@ -520,6 +520,12 @@ describe('sensor-change report provenance migration', () => {
           from param_keys where org_id = 'report-b' and digest = 'b-other';
         insert into telemetry (org_id, ident, at) values
           ('report-a', 'shared', timestamptz '2026-05-04 08:20:00+00');
+        insert into telemetry (org_id, ident, at, keys_id)
+          select 'report-a', 'shared', timestamptz '2026-05-04 08:15:00+00', id
+          from param_keys where org_id = 'report-a' and digest = 'a-carried';
+        insert into telemetry (org_id, ident, at, keys_id)
+          select 'report-a', 'shared', timestamptz '2026-05-04 08:25:00+00', id
+          from param_keys where org_id = 'report-a' and digest = 'a-carried';
         insert into sensor_change (org_id, ident, key, at, value) values
           ('report-a', 'shared', 'din.1', timestamptz '2026-05-04 08:00:00+00', 'false'),
           ('report-a', 'shared', 'din.1', timestamptz '2026-05-04 08:10:00+00', 'false'),
@@ -531,17 +537,24 @@ describe('sensor-change report provenance migration', () => {
 
       await migrate(db, { migrationsFolder: folder });
 
-      const rows = await client.query<{ org: string; at: string; key: string; reported: boolean }>(
-        `select org_id as org, to_char(at at time zone 'UTC', 'HH24:MI') as at, key, reported
+      const rows = await client.query<{
+        org: string;
+        at: string;
+        key: string;
+        reported: boolean;
+        confirmed: string | null;
+      }>(
+        `select org_id as org, to_char(at at time zone 'UTC', 'HH24:MI') as at, key, reported,
+           to_char(confirmed_at at time zone 'UTC', 'HH24:MI') as confirmed
          from sensor_change order by org_id, at, key`,
       );
       expect(rows.rows).toEqual([
-        { org: 'report-a', at: '08:00', key: 'din.1', reported: true },
-        { org: 'report-a', at: '08:10', key: 'din.1', reported: false },
-        { org: 'report-a', at: '08:20', key: 'din.1', reported: true },
-        { org: 'report-a', at: '08:30', key: 'din.1', reported: true },
-        { org: 'report-b', at: '08:00', key: 'din.1', reported: false },
-        { org: 'report-b', at: '08:00', key: 'other.key', reported: true },
+        { org: 'report-a', at: '08:00', key: 'din.1', reported: true, confirmed: null },
+        { org: 'report-a', at: '08:10', key: 'din.1', reported: false, confirmed: null },
+        { org: 'report-a', at: '08:20', key: 'din.1', reported: true, confirmed: '08:25' },
+        { org: 'report-a', at: '08:30', key: 'din.1', reported: true, confirmed: null },
+        { org: 'report-b', at: '08:00', key: 'din.1', reported: false, confirmed: null },
+        { org: 'report-b', at: '08:00', key: 'other.key', reported: true, confirmed: null },
       ]);
     } finally {
       await client.close();
