@@ -59,6 +59,31 @@ export function matchesDriverSelection(
   );
 }
 
+/** Sum a measure's evidence in one assignment, counting a shared evidence key once. */
+function evidenceWithin(
+  row: Raw,
+  field: Field | undefined,
+  start: number,
+  end: number,
+): number | undefined {
+  const evidence = field?.instants ? row[field.instants] : undefined;
+  if (!Array.isArray(evidence)) return undefined;
+  let total = 0;
+  const distinct = new Set<unknown>();
+  for (const one of evidence as (number | { at: unknown; value?: unknown; key?: unknown })[]) {
+    const record = typeof one === 'object' && one !== null ? one : undefined;
+    const at = Number(record?.at ?? one);
+    if (!Number.isFinite(at) || at < start || at >= end) continue;
+    const key = record?.key;
+    if (key !== undefined) {
+      if (distinct.has(key)) continue;
+      distinct.add(key);
+    }
+    total += Number(record?.value ?? 1);
+  }
+  return total;
+}
+
 /** Split intervals at assignment boundaries. Group fan-out stays in the ordinary grouping stage. */
 export function splitDriverIntervals(
   rows: Raw[],
@@ -72,10 +97,12 @@ export function splitDriverIntervals(
       { key, ...field },
     ]),
   );
+  const evidenceFields = new Set(
+    [...fields.values()].flatMap((field) => (field.instants ? [field.instants] : [])),
+  );
   const stampLevels = levels.filter((level) => fields.get(level.field)?.shape === 'stamp');
   return rows.flatMap((row): Raw[] => {
     const spans = (Array.isArray(row.driverSpans) ? row.driverSpans : []) as DriverSpan[];
-    const eventTimes = Array.isArray(row.eventTimes) ? row.eventTimes.map(Number) : undefined;
     const from = Number(row.begin);
     const to = Number(row.end);
     if (!Number.isFinite(from) || !Number.isFinite(to)) return [{ ...row, driverSpans: undefined }];
@@ -129,7 +156,7 @@ export function splitDriverIntervals(
       };
       for (const [key, value] of Object.entries(row)) {
         if (
-          key === 'eventTimes' ||
+          evidenceFields.has(key) ||
           key === 'driverSpans' ||
           key.startsWith('driver') ||
           key === 'driverGroupNames'
@@ -137,9 +164,9 @@ export function splitDriverIntervals(
           continue;
         const field = fields.get(key);
         const additive = field?.kind === 'measure' && field.additive !== false;
-        if (!point && key === 'events' && eventTimes) {
-          // A trip carries its event instants so each event belongs to one assignment, not a time share.
-          out[key] = eventTimes.filter((at) => at >= start && at < end).length;
+        const timed = point ? undefined : evidenceWithin(row, field, start, end);
+        if (timed !== undefined) {
+          out[key] = timed;
         } else if (!point && field?.whole && typeof value === 'number') {
           // A range count, such as a visit, belongs to the assignment under which the range began.
           out[key] = start === from ? value : 0;
