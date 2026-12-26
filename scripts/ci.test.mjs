@@ -291,6 +291,10 @@ test('the signed native fixture ships production JavaScript without development 
   assert.doesNotMatch(flow, /expo start|entry.bundle|dev=true/);
 });
 
+test('a cold Release cannot time out before the native navigation evidence', () => {
+  assert.equal(jobs['mobile-ios']['timeout-minutes'], 90);
+});
+
 test('hosted navigation restores its persisted session before opening the tabs', () => {
   const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
   assert.deepEqual(flow[0], { launchApp: { clearState: true } });
