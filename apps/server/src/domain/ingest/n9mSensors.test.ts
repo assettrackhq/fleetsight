@@ -250,6 +250,88 @@ it.each([
   expect(await seen(alertId)).toEqual([['start', 20, 'fired']]);
 });
 
+it.each([
+  {
+    slug: 'ignition-fires',
+    sensor: 'Ignition',
+    parameter: 'engine.ignition.status',
+    initial: false,
+    current: true,
+    later: false,
+    firing: [['start', 20, 'fired']],
+  },
+  {
+    slug: 'ignition-does-not-fire',
+    sensor: 'Ignition',
+    parameter: 'engine.ignition.status',
+    initial: true,
+    current: false,
+    later: true,
+    firing: [],
+  },
+  {
+    slug: 'din-fires',
+    sensor: 'Digital one',
+    parameter: 'din.1',
+    initial: false,
+    current: true,
+    later: false,
+    firing: [['start', 20, 'fired']],
+  },
+  {
+    slug: 'din-does-not-fire',
+    sensor: 'Digital one',
+    parameter: 'din.1',
+    initial: true,
+    current: false,
+    later: true,
+    firing: [],
+  },
+])('uses $parameter at the captured millisecond, $slug', async (one) => {
+  const ident = `n9m-filter-same-ms-${one.slug}`;
+  await n9m(ident);
+  if (one.parameter === 'din.1')
+    await sensors.createSensor(ident, {
+      name: one.sensor,
+      type: 'customDigital',
+      formula: one.parameter,
+    });
+  const alertId = await made(
+    {
+      ...body({ kind: 'event', types: ['device_fault'] }, ['start']),
+      filters: [{ kind: 'sensor', sensor: one.sensor, test: 'on' }],
+    },
+    ident,
+  );
+  await send(
+    { positions: [position(ident, 10, { [one.parameter]: one.initial, 'position.valid': false })] },
+    10,
+  );
+  await send(
+    {
+      events: [
+        {
+          ...alarm(ident, 15, { [one.parameter]: one.initial }, 'earlier'),
+          type: 'unrelated_fault',
+        },
+      ],
+    },
+    15,
+  );
+  await send(
+    { positions: [position(ident, 30, { [one.parameter]: one.later, 'position.valid': false })] },
+    30,
+  );
+  await send(
+    {
+      positions: [position(ident, 20, { [one.parameter]: one.current, 'position.valid': false })],
+      events: [alarm(ident, 20, {})],
+    },
+    20,
+  );
+  expect(await seen(alertId)).toEqual(one.firing);
+});
+
 it('does not take a captured filter from either a later position or another unit', async () => {
   await n9m('n9m-filter-cutoff');
   await n9m('n9m-filter-other');

@@ -101,6 +101,7 @@ export async function lastCarried(
   keys: string[],
   before: Date,
   bounded: boolean,
+  includeAt = false,
 ): Promise<Map<string, Value | undefined>> {
   if (keys.length === 0) return new Map();
   const end = sql`${before.toISOString()}::timestamptz`;
@@ -112,13 +113,20 @@ export async function lastCarried(
       from (
         select s.at, s.value, lag(s.at) over (order by s.at desc) as until
         from ${sensorChange} s
-        where s.ident = ${ident} and s.key = k.key and s.at < ${end}
+        where s.ident = ${ident} and s.key = k.key
+          and ${includeAt ? sql`s.at <= ${end}` : sql`s.at < ${end}`}
       ) c
       left join lateral (
         select true as carried from ${telemetry} t
         left join ${paramKeys} p on p.id = t.keys_id
         where t.ident = ${ident} and t.at >= c.at
-          and ${bounded ? sql`t.at <= c.at` : sql`t.at < coalesce(c.until, ${end})`}
+          and ${
+            bounded
+              ? sql`t.at <= c.at`
+              : includeAt
+                ? sql`t.at <= ${end} and (c.until is null or t.at < c.until)`
+                : sql`t.at < coalesce(c.until, ${end})`
+          }
           and (t.keys_id is null or k.key = any(p.keys))
         order by t.at limit 1
       ) m on true

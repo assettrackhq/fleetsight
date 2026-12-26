@@ -69,7 +69,8 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
     if (missing.size > 0) {
       // A captured event holds only its alarm's fields. Fill a simple filter whose value it did not
       // carry from the last telemetry or captured message that did, never beyond this unit and time.
-      const reported = await lastReported(ident, set, at, missing, true, true);
+      // Telemetry at the event's own millisecond precedes the event in the replay order.
+      const reported = await lastReported(ident, set, at, missing, true, true, true);
       for (const key of missing) {
         const id = key.slice(2);
         if (reported.lastSensor.has(id)) values[0]?.set(id, reported.lastSensor.get(id) ?? null);

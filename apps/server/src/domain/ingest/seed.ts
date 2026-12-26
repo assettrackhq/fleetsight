@@ -110,7 +110,7 @@ function soleParameter(set: CompiledSet, def: SensorDef, captured = false): stri
  * The needs an indexed read of stored changes answers, whatever the history's length: a sensor of
  * one parameter reads what it was last sent, and one whose parameter was never sent is known to be
  * null. A value the sensor reads as null, or one a `bounded` read cannot tell, leaves the need to
- * the pages.
+ * the pages. `includeAt` follows the captured event order, where telemetry at `before` comes first.
  */
 export async function lastReported(
   ident: string,
@@ -119,6 +119,7 @@ export async function lastReported(
   needs: Set<string>,
   bounded: boolean,
   captured = false,
+  includeAt = false,
 ): Promise<EvalState> {
   const seed = midHistory();
   const asked = [...needs].flatMap((key) => {
@@ -134,16 +135,19 @@ export async function lastReported(
           parameters.filter((key) => !NAMED_PARAMS.includes(key)),
           before,
           false,
+          includeAt,
         )),
         ...(await lastCaptured(
           ident,
           parameters.filter((key) => !NAMED_PARAMS.includes(key)),
           before,
+          includeAt,
         )),
         ...(await lastNamedCarried(
           ident,
           parameters.filter((key) => NAMED_PARAMS.includes(key)),
           before,
+          includeAt,
         )),
       ])
     : await lastCarried(ident, parameters, before, bounded);
