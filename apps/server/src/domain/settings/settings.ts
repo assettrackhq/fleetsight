@@ -8,6 +8,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { event, setting } from '../../db/schema.js';
 import { brandFrom } from './brand.js';
+import { lockLiveOrganization } from './organization.js';
 
 export const defaultInstallName = 'Routly Core';
 
@@ -192,7 +193,12 @@ export async function changeSettings(
     }
     writes.push(['retentionDays', Math.round(body.retentionDays)]);
   }
-  return await db.transaction(async () => {
+  return await db.transaction(async (tx) => {
+    // Deletion takes UPDATE on this row before locking settings. Taking KEY SHARE first orders
+    // both writers alike, and keeps the foreign-key insert from waiting behind deletion's next lock.
+    if (!(await lockLiveOrganization(tx, 'key share'))) {
+      return { error: 'organization is already deleted' };
+    }
     /// Locked so two writes at once each compare against what the other left, and neither
     /// records the other's field as its own.
     const before = settingsFrom(await db.select(columns(setting)).from(setting).for('update'));
