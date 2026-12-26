@@ -113,10 +113,9 @@ async function collector(send, expectSuccess, observe, reads = expected, resetKi
         () => fail(new Error('Collector did not exit after finalization.')),
         2000,
       );
-      const output = errors;
       child.once('exit', (code, signal) => {
         clearTimeout(timer);
-        done({ status: code ?? (signal ? 1 : 0), output });
+        done({ status: code ?? (signal ? 1 : 0), output: errors });
       });
     });
     assert.equal(status, expectSuccess ? 0 : 1, JSON.stringify({ expectSuccess, status, output }));
@@ -282,12 +281,35 @@ const reset = async (port, path, body, signal) => {
 };
 
 test('a reset after an accepted body preserves its journal without hanging', async () => {
-  const journal = await collector(expected.slice(1), true, async ({ port, post, receiving }) => {
-    const accepted = receiving('EVIDENCE_ACCEPTED');
-    await reset(port, '/request', JSON.stringify(expected[0]), accepted);
+  const journal = await collector(expected.slice(1), true, async ({ port, post }) => {
+    const body = JSON.stringify(expected[0]);
+    const answered = await new Promise((done, fail) => {
+      const sent = httpRequest(
+        `http://localhost:${port}/request`,
+        {
+          method: 'POST',
+          headers: { 'Content-Length': Buffer.byteLength(body) },
+        },
+        (response) => {
+          response.once('error', fail);
+          response.resume();
+          response.once('end', () => {
+            sent.socket.on('error', () => {
+              /* The reset follows the complete accepted response. */
+            });
+            sent.socket.resetAndDestroy();
+            done(response.statusCode);
+          });
+        },
+      );
+      sent.once('error', fail);
+      sent.setTimeout(2000, () => sent.destroy(new Error('Accepted response did not complete.')));
+      sent.end(body);
+    });
+    assert.equal(answered, 204);
     await post(port, '/finish');
   });
-  // The server's accepted-body trace precedes the reset; its reply may legitimately flush before it.
+  // A completed response is a client-observed barrier; the reset cannot overtake its acceptance.
   // The following incomplete-body test covers the guaranteed interruption and its rejecting exit.
   assert.equal(journal.requests.length, 2);
   assert.deepEqual(journal.missing, []);

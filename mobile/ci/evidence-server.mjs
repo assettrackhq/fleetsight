@@ -54,22 +54,23 @@ const receive = async (request, response) => {
   const responded = completed(response);
   const received = new Promise((done) => {
     let text = '';
+    let ended = false;
     request.setEncoding('utf8');
     request.on('data', (part) => {
       text += part;
       if (text.length > 4096) request.destroy();
     });
-    request.on('aborted', () => {
+    const interrupted = () => {
+      if (ended) return;
       failed = true;
       response.destroy();
       done();
-    });
-    request.on('error', () => {
-      failed = true;
-      response.destroy();
-      done();
-    });
+    };
+    request.on('aborted', interrupted);
+    request.on('error', interrupted);
     request.on('end', () => {
+      // A complete request cannot be retroactively invalidated by its response's trailing socket close.
+      ended = true;
       try {
         const row = JSON.parse(text);
         if (
