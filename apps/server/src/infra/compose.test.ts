@@ -2,9 +2,27 @@
 // camera is told to dial has to be a port the same file publishes.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { databaseUrl } from '../config/env.js';
 
 const compose = readFileSync(new URL('../../../../deploy/compose.yaml', import.meta.url), 'utf8');
 const service = /^ {2}gateway:\n([\s\S]*?)^ {2}\w+:$/m.exec(compose)?.[1] ?? '';
+const server = /^ {2}server:\n([\s\S]*?)^ {2}\w+:$/m.exec(compose)?.[1] ?? '';
+
+it('keeps the raw role password out of URL interpolation', () => {
+  const url = /^ {6}FS_DATABASE_URL: (.*)$/m.exec(server)?.[1];
+  expect(url).toBe('postgres://routly_app@postgres:5432/routly');
+  for (const password of [
+    'abcdef0123456789',
+    'slash/value',
+    'hash#value',
+    'query?value',
+    'at@value',
+    'colon:value',
+    'percent%value',
+    'space value',
+  ])
+    expect(decodeURIComponent(new URL(databaseUrl(url ?? '', password)).password)).toBe(password);
+});
 
 function gateway(env: Record<string, string>) {
   const text = service.replace(

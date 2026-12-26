@@ -113,6 +113,7 @@ services:
       - .env
     environment:
       FS_INGEST_SECRET: ${FS_INGEST_SECRET}
+      FS_DB_APP_PASSWORD: ${FS_DB_APP_PASSWORD}
       FS_GATEWAY_URL: http://gateway:8080
       FS_GATEWAY_TOKEN: ${FS_GATEWAY_TOKEN}
       FS_PUBLIC_HOST: ${FS_PUBLIC_HOST}
@@ -121,7 +122,7 @@ services:
       # The superuser password stays out of the server's environment: env_file would pass it, and
       # with it a way past row-level security.
       FS_DB_PASSWORD: ""
-      FS_DATABASE_URL: postgres://routly_app:${FS_DB_APP_PASSWORD}@postgres:5432/routly
+      FS_DATABASE_URL: postgres://routly_app@postgres:5432/routly
       FS_MEDIA_DIR: /media
       # The same bucket settings as the gateway: the server reads, writes and deletes what the
       # gateway stored. An empty bucket keeps both on the shared media directory.
