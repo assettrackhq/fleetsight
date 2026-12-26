@@ -629,6 +629,29 @@ it.each([
   },
 );
 
+it('keeps a change and its unchanged report made in one batch after retention', async () => {
+  const ident = 'n9m-state-unchanged-in-first-batch';
+  await n9m(ident);
+  const params = { 'din.1': true, 'engine.ignition.status': true };
+  await send({ positions: [position(ident, 5, params), position(ident, 20, params)] }, 20);
+  await dropPositionsBefore(at(35));
+
+  expect(
+    await db
+      .select({ key: sensorChange.key, at: sensorChange.at, confirmedAt: sensorChange.confirmedAt })
+      .from(sensorChange)
+      .where(eq(sensorChange.ident, ident)),
+  ).toEqual(
+    expect.arrayContaining(
+      Object.keys(params).map((key) => ({ key, at: at(5), confirmedAt: at(20) })),
+    ),
+  );
+  const { lastCarried } = await import('./paramsRead.js');
+  expect(Object.fromEntries(await lastCarried(ident, Object.keys(params), at(40), false))).toEqual(
+    params,
+  );
+});
+
 it('does not reactivate a captured value after its superseding report reaches retention', async () => {
   const ident = 'n9m-state-captured-retained-supersession';
   await n9m(ident);
@@ -679,6 +702,13 @@ it('does not reactivate earlier din.1 or Ignition captures after unchanged repor
     await send({ positions: [position(one.ident, 5, { [one.key]: true })] }, 5);
     await send({ events: [alarm(one.ident, 8, { [one.key]: false }, 'capture')] }, 8);
     await send({ positions: [position(one.ident, 10, { [one.key]: true })] }, 10);
+    await send({ positions: [position(one.ident, 20, { [one.key]: true })] }, 20);
+    expect(
+      await db
+        .select({ value: sensorChange.value, confirmedAt: sensorChange.confirmedAt })
+        .from(sensorChange)
+        .where(eq(sensorChange.ident, one.ident)),
+    ).toEqual([{ value: true, confirmedAt: at(20) }]);
     await send({ positions: [position(one.ident, 30)] }, 30);
     await send({ events: [alarm(one.ident, 40, {}, 'omitted')] }, 40);
     const refs = [{ ref: one.sensor, changed: false }];
@@ -705,7 +735,11 @@ it('does not reactivate earlier din.1 or Ignition captures after unchanged repor
         .select({ value: sensorChange.value, confirmedAt: sensorChange.confirmedAt })
         .from(sensorChange)
         .where(eq(sensorChange.ident, one.ident)),
-    ).toEqual([{ value: true, confirmedAt: at(10) }]);
+    ).toEqual([{ value: true, confirmedAt: at(20) }]);
+    const { lastCarried } = await import('./paramsRead.js');
+    expect(Object.fromEntries(await lastCarried(one.ident, [one.key], at(21), true))).toEqual({
+      [one.key]: undefined,
+    });
     expect(await stateAt(one.ident, at(9), [{ ref: one.sensor, changed: false }], false)).toEqual({
       [`sensor:${one.sensor}`]: 0,
     });

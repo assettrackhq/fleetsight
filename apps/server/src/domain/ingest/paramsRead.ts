@@ -112,7 +112,7 @@ export async function lastCarried(
     select k.key, l.value, l.carried
     from jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as k(key)
     cross join lateral (
-      select c.value, (m.carried is not null or ${confirmed}) as carried
+      select c.value, (m.carried is not null${bounded ? sql`` : sql` or ${confirmed}`}) as carried
       from (
         select s.at, s.value, s.confirmed_at as "confirmedAt",
           lag(s.at) over (order by s.at desc) as until

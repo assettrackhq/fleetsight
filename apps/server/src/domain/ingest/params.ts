@@ -1,5 +1,5 @@
 // The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
-import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import type { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
@@ -91,44 +91,48 @@ export function paramWriter(tx: Tx) {
   /// Changes decided and not yet written. `latest` answers for them, and only a lookup of the
   /// neighbours of a late message reads the table, so only that one flushes first.
   let pending: (typeof sensorChange.$inferInsert)[] = [];
+  const pendingReports = new Map<string, typeof sensorChange.$inferInsert>();
   const confirmed = new Map<string, { ident: string; key: string; at: Date; confirmedAt: Date }>();
   const invalidated = new Map<string, { ident: string; key: string; at: Date }>();
 
   async function flush(): Promise<void> {
     const rows = pending;
     pending = [];
+    pendingReports.clear();
     const confirmations = [...confirmed.values()];
     confirmed.clear();
+    const forgotten = [...invalidated.values()];
+    invalidated.clear();
+    const confirmAll = sql`
+      update ${sensorChange} set confirmed_at = greatest(c.confirmed_at, ${sensorChange.confirmedAt})
+      from jsonb_to_recordset(${JSON.stringify(
+        confirmations.map((row) => ({ ...row, confirmed_at: row.confirmedAt })),
+      )}::jsonb)
+        as c(ident text, key text, at timestamptz, confirmed_at timestamptz)
+      where ${sensorChange.ident} = c.ident and ${sensorChange.key} = c.key
+        and ${sensorChange.at} = c.at and ${sensorChange.reported}`;
+    const forgetAll = sql`
+      update ${sensorChange} set confirmed_at = null
+      from jsonb_to_recordset(${JSON.stringify(forgotten)}::jsonb)
+        as f(ident text, key text, at timestamptz)
+      where ${sensorChange.ident} = f.ident and ${sensorChange.key} = f.key
+        and ${sensorChange.at} < f.at and ${sensorChange.confirmedAt} >= f.at`;
     for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
-      await tx
+      const insert = tx
         .insert(sensorChange)
         .values(rows.slice(from, from + limits.ingest.rowsPerInsert))
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .getSQL();
+      // Evidence writes share an insert's statement, without scaling with the number of keys.
+      if (forgotten.length === 0 && confirmations.length === 0) await tx.execute(insert);
+      else
+        await tx.execute(sql`
+          with inserted as (${insert})
+            ${forgotten.length ? sql`, forgotten as (${forgetAll})` : sql``}
+            ${confirmations.length && from === 0 ? sql`, confirmed as (${confirmAll})` : sql``}
+          select 1`);
     }
-    for (const row of invalidated.values())
-      await tx
-        .update(sensorChange)
-        .set({ confirmedAt: null })
-        .where(
-          and(
-            eq(sensorChange.ident, row.ident),
-            eq(sensorChange.key, row.key),
-            lt(sensorChange.at, row.at),
-            gte(sensorChange.confirmedAt, row.at),
-          ),
-        );
-    for (const row of confirmations)
-      await tx
-        .update(sensorChange)
-        .set({ confirmedAt: sql`greatest(${sensorChange.confirmedAt}, ${row.confirmedAt})` })
-        .where(
-          and(
-            eq(sensorChange.ident, row.ident),
-            eq(sensorChange.key, row.key),
-            eq(sensorChange.at, row.at),
-            eq(sensorChange.reported, true),
-          ),
-        );
+    if (confirmations.length && rows.length === 0) await tx.execute(confirmAll);
   }
 
   /// The stored changes either side of `at`, for each of `keys`: two queries however many keys.
@@ -227,6 +231,12 @@ export function paramWriter(tx: Tx) {
         // arrival and a restoration are not that report, even when their values coincide.
         if (before?.reported && before.at === newest?.at && before.at < at) {
           const id = `${ident}\u0000${key}\u0000${before.at}`;
+          const writing = pendingReports.get(id);
+          // One statement's UPDATE cannot see a change that its INSERT CTE has just written.
+          if (writing) {
+            if (!writing.confirmedAt || writing.confirmedAt < when) writing.confirmedAt = when;
+            continue;
+          }
           const previous = confirmed.get(id);
           if (!previous || previous.confirmedAt < when)
             confirmed.set(id, {
@@ -241,7 +251,9 @@ export function paramWriter(tx: Tx) {
       const forgot = invalidated.get(`${ident}\u0000${key}`);
       if (!forgot || forgot.at > when)
         invalidated.set(`${ident}\u0000${key}`, { ident, key, at: when });
-      pending.push({ ident, key, at: when, value, reported: true });
+      const writing = { ident, key, at: when, value, reported: true };
+      pending.push(writing);
+      pendingReports.set(`${ident}\u0000${key}\u0000${at}`, writing);
       if (!newest || newest.at < at) last.set(key, { at, value, reported: true });
       const bound = after?.at;
       const found = nextAfter.get(bound) ?? messageAfter(ident, when, bound);
