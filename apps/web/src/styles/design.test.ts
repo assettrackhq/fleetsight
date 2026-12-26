@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // apps/web/src, from this file.
 const SRC = join(import.meta.dirname, '..');
+const WEB = join(SRC, '..');
 
 const PALETTE =
   '(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)';
@@ -66,10 +67,46 @@ describe('the design tokens, held over the console source', () => {
   it('leaves no Tailwind palette utility or raw colour in a production component', () => {
     expect(hits).toEqual([]);
   });
+
+  it('documents the allow-list marker the scan honours', () => {
+    const design = readFileSync(join(WEB, 'DESIGN.md'), 'utf8');
+    expect(design).toContain('design-allow-colour');
+  });
+});
+
+describe('the raw-colour scan itself', () => {
+  it('flags every valid hex length and colour function whatever its case', () => {
+    expect(colourHit('color: #abc;')).toBe('#abc');
+    expect(colourHit('color: #abcd;')).toBe('#abcd');
+    expect(colourHit('color: #aabbcc;')).toBe('#aabbcc');
+    expect(colourHit('color: #aabbccdd;')).toBe('#aabbccdd');
+    expect(colourHit('color: RGB(0 0 0);')).toMatch(/^RGB\(/);
+    expect(colourHit('color: HSL(0 0% 0%);')).toMatch(/^HSL\(/);
+    expect(colourHit('color: OKLCH(0.5 0.1 20);')).toMatch(/^OKLCH\(/);
+  });
+
+  it('passes an allow-listed colour and text with no colour', () => {
+    expect(colourHit('color: #abcd; /* design-allow-colour: fixed sign paint */')).toBeUndefined();
+    expect(colourHit('className="bg-background text-muted-foreground"')).toBeUndefined();
+    expect(colourHit('// #12345 is not a valid hex colour')).toBeUndefined();
+  });
 });
 
 describe('compact controls take the control heights', () => {
   const read = (path: string) => readFileSync(join(SRC, path), 'utf8');
+
+  it('gives the small button and the colour input the compact control token', () => {
+    expect(read('components/ui/button.tsx')).toMatch(/sm: '[^']*h-control-sm\b/);
+    expect(read('components/ui/button.tsx')).not.toMatch(/\bh-7\b/);
+    expect(read('components/ui/setting-rows/colour.tsx')).toMatch(/\bh-control-sm\b/);
+    expect(read('components/ui/setting-rows/colour.tsx')).not.toMatch(/\bh-7\b/);
+  });
+
+  it('declares both heights in index.css', () => {
+    const css = read('styles/index.css');
+    expect(css).toMatch(/--spacing-control-sm:\s*1\.75rem;/);
+    expect(css).toMatch(/--spacing-control:\s*2rem;/);
+  });
 
   it('raises a pressable chip to a 44px target on touch and keeps a fact chip compact', () => {
     const chip = read('components/ui/chip.tsx');
