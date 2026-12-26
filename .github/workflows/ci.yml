@@ -212,6 +212,9 @@ jobs:
       - if: steps.scope.outputs.console == 'true'
         run: pnpm --filter @routly/web exec playwright install --only-shell chromium
       - if: steps.scope.outputs.console == 'true'
+        name: Scheduled report visual evidence
+        run: pnpm --filter @routly/web e2e:report-schedule
+      - if: steps.scope.outputs.console == 'true'
         run: pnpm --filter @routly/web e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -225,6 +228,14 @@ jobs:
         with:
           name: command-template-evidence
           path: apps/web/test-results/**/command-templates-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - if: steps.scope.outputs.console == 'true' && hashFiles('apps/web/test-results/**/report-schedule-*.png') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-schedule-evidence
+          path: apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
 

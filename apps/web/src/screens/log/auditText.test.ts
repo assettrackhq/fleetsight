@@ -97,6 +97,12 @@ it('has words for clock configurations, snapshots, retries and outcomes', () => 
   expect(actionLabel('time.alert.dispatch')).toBe('Clock delivery recorded');
 });
 
+it('has words for saved-report schedule executions', () => {
+  expect(actionLabel('report.schedule.retry')).toBe('Report delivery retried');
+  expect(actionLabel('report.schedule.run')).toBe('Report delivery recorded');
+  expect(actionLabel('report.schedule.zone')).toBe('Report schedule wall clock rebased');
+});
+
 it('has words for a passkey added and removed', () => {
   expect(actionLabel('users.passkey.add')).toBe('Passkey added');
   expect(actionLabel('users.passkey.remove')).toBe('Passkey removed');

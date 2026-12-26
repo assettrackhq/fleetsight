@@ -27,8 +27,7 @@ import { failureSummary } from './scheduleRecipients.js';
 import { shownRun } from './scheduleRuns.js';
 
 export type ScheduleRunOutcome =
-  | { run: ReportScheduleRun; schedule: ReportSchedule }
-  | { error: string; status: number };
+  { run: ReportScheduleRun; schedule: ReportSchedule } | { error: string; status: number };
 
 export function clockOf(schedule: {
   cadence: ReportScheduleRow['cadence'];

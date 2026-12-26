@@ -94,6 +94,8 @@ export const reportScheduleAnswer = answer({
   schedule: reportSchedule,
 }).meta({ id: 'ReportScheduleAnswer' });
 
+export type ReportScheduleAnswer = z.infer<typeof reportScheduleAnswer>;
+
 export const reportRecipientOutcome = answer({
   userId: z.string(),
   name: z.string(),
@@ -143,6 +145,8 @@ export type ReportScheduleRun = z.infer<typeof reportScheduleRun>;
 export const reportScheduleRuns = answer({
   runs: z.array(reportScheduleRun),
 }).meta({ id: 'ReportScheduleRuns' });
+
+export type ReportScheduleRuns = z.infer<typeof reportScheduleRuns>;
 
 export const reportScheduleRunAnswer = answer({
   run: reportScheduleRun,

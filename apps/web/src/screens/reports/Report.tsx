@@ -43,8 +43,8 @@ import { Controls } from './Controls';
 import { csv, markdown } from './export';
 import { ReportPanel } from './panel';
 import { ordered, ResultTable, type Sort } from './ResultTable';
+import { Schedules } from './schedules/index';
 import { runnable, startOf } from './spec';
-
 export function Report({ me }: { me: Me }) {
   const { id = 'new' } = useParams();
   const store = useReportTemplates();
@@ -71,7 +71,6 @@ export function Report({ me }: { me: Me }) {
     </Page>
   );
 }
-
 function ReportBody({
   id,
   me,
@@ -95,7 +94,6 @@ function ReportBody({
   const { send, busy, error } = useSend();
   const maySave = can(me, 'report.save');
   const mayRun = can(me, 'report.run');
-
   const [span, setSpan] = useState<{ key: PresetKey | null; period: Period }>(() => ({
     key: '7d',
     period: resolve('7d'),
@@ -117,7 +115,6 @@ function ReportBody({
   editingRef.current = editing;
   const specRef = useRef(spec);
   specRef.current = spec;
-
   useEffect(() => {
     if (kept && (!editingRef.current || !specRef.current)) {
       setName(kept.name);
@@ -315,10 +312,13 @@ function ReportBody({
                     ? {}
                     : { onDuplicate: () => void duplicate(), onDelete: () => setDropping(true) })}
                 />
+              ) : !fresh ? (
+                <div className="h-full overflow-y-auto rounded-md border border-border bg-card p-4">
+                  <Schedules reportId={id} me={me} />
+                </div>
               ) : null
             }
           >
-            {/* PDF is the browser's own printer, pointed at this box alone. */}
             <div data-print className="h-full overflow-y-auto">
               <h2 className="hidden pb-3 text-title font-semibold print:block">
                 {name} · {day(new Date(span.period.from))} – {day(new Date(span.period.to))} ·{' '}

@@ -1,12 +1,20 @@
 // A report template, the spec it becomes over a window, its result and what may go into one. The
-// shapes come from @routly/contract, which the server's own drift test holds to the answers
-// these routes give.
+// shapes come from @routly/contract, which the server's own drift test holds to the answers.
 export type {
   DayCount,
   DayCounts,
   FieldCatalog,
   NewSavedReport,
+  ReportRecipientOutcome,
   ReportResult,
+  ReportRunStatus,
+  ReportSchedule,
+  ReportScheduleAnswer,
+  ReportScheduleBody,
+  ReportScheduleCadence,
+  ReportScheduleRun,
+  ReportScheduleRunAnswer,
+  ReportScheduleRuns,
   ReportSpec,
   ReportTemplate,
   RunReportBody,
