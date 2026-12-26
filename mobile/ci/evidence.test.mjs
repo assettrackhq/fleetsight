@@ -9,6 +9,27 @@ import { test } from 'node:test';
 import { inspectPng } from './evidence-png.mjs';
 import { testPng } from './evidence-test-image.mjs';
 
+test('hosted navigation isolates developer gestures without bypassing native acceptance', () => {
+  const flow = readFileSync(new URL('navigation.yaml', import.meta.url), 'utf8');
+  const launches = [...flow.matchAll(/^- launchApp:\n((?: {4}.+\n| {6}.+)*)+/gm)];
+  assert.equal(launches.length, 2);
+  assert.deepEqual(
+    [...flow.matchAll(/clearState: (true|false)/g)].map((match) => match[1]),
+    ['true', 'false'],
+  );
+  for (const preference of [
+    'EXDevMenuTouchGestureEnabled',
+    'EXDevMenuMotionGestureEnabled',
+    'EXDevMenuKeyCommandsEnabled',
+    'EXDevMenuShowsAtLaunch',
+    'EXDevMenuShowFloatingActionButton',
+  ]) {
+    assert.equal(flow.split(`${preference}: false`).length - 1, 2, preference);
+  }
+  assert.match(flow, /tapOn:\n {4}text: Events/);
+  assert.match(flow, /visible: "Review state"\n {4}timeout: 30000/);
+});
+
 test('a nonblank PNG is decoded, and one uniform color or malformed payload fails', () => {
   assert.equal(inspectPng(testPng(true)).differentPixels > 100, true);
   assert.throws(() => inspectPng(testPng()), /Blank/);
