@@ -17,7 +17,11 @@ commands.get('/:vehicleId/commands', signedIn, async (c) => {
   const vehicleId = c.req.param('vehicleId');
   if (!(await findUnit(vehicleId))) return c.json(NO_UNIT, 404);
   const { page, pageSize } = pageOf(c, limits.pages.listing);
-  const found = await listCommands(vehicleId, { offset: (page - 1) * pageSize, limit: pageSize });
+  const found = await listCommands(
+    vehicleId,
+    { offset: (page - 1) * pageSize, limit: pageSize },
+    c.get('user')?.role,
+  );
   return c.json({ ...found, page, pageSize });
 });
 
@@ -33,6 +37,7 @@ commands.post('/:vehicleId/commands', may('unit.control'), async (c) => {
   const made = await enqueueCommand(c.req.param('vehicleId'), parsed.data, {
     id: me.id,
     name: me.name,
+    role: me.role,
   });
   if (!made) return c.json(NO_UNIT, 404);
   await audited(c, 'unit.command', made.vehicleId, {
@@ -45,8 +50,11 @@ commands.post('/:vehicleId/commands', may('unit.control'), async (c) => {
 
 commands.post('/:vehicleId/commands/:id/cancel', may('unit.control'), async (c) => {
   const role = c.get('user')?.role ?? 'viewer';
-  const done = await cancelCommand(c.req.param('vehicleId'), c.req.param('id'), (name) =>
-    can(role, COMMAND_ACTION[name]),
+  const done = await cancelCommand(
+    c.req.param('vehicleId'),
+    c.req.param('id'),
+    (name) => can(role, COMMAND_ACTION[name]),
+    role,
   );
   if (done === 'missing') return c.json({ error: 'no such command' }, 404);
   if (done === 'not_queued')

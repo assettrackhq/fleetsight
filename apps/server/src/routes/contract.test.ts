@@ -15,12 +15,13 @@ import {
   okAnswer,
   ROUTES,
   type Route,
+  unitCommands,
 } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { event, eventComment, media, user, vehicle } = await import('../db/schema.js');
+const { event, eventComment, media, unitCommand, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -63,6 +64,14 @@ await db.insert(user).values([owner, viewer]);
 await db
   .insert(vehicle)
   .values({ id: 'veh-1', ident: 'cam-1', name: 'Van Alpha', plate: 'ABC-123' });
+await db.insert(unitCommand).values({
+  id: 'command-note-contract',
+  vehicleId: 'veh-1',
+  name: 'device.message',
+  properties: { text: 'Role-checked dispatch note', driverId: 'driver-contract' },
+  createdAt: new Date(0),
+  expiresAt: new Date('2038-01-01T00:00:00.000Z'),
+});
 await db.insert(event).values({
   id: EVENT,
   key: 'key-ev-1',
@@ -178,6 +187,22 @@ it('closes a session', async () => {
     headers: { cookie: token },
   });
   expect(okAnswer.parse(await check('post', '/v1/auth/sign-out', 200, res)).ok).toBe(true);
+});
+
+it('presents driver-message notes by role in command history', async () => {
+  const path = '/v1/vehicles/{vehicleId}/commands';
+  const asReporter = unitCommands.parse(
+    await check('get', path, 200, await get('/v1/vehicles/veh-1/commands')),
+  );
+  const asReader = unitCommands.parse(
+    await check('get', path, 200, await get('/v1/vehicles/veh-1/commands', asViewer)),
+  );
+  const noteOf = (body: typeof asReporter) =>
+    (body.commands as Array<{ id: string; properties: Record<string, unknown> }>).find(
+      (one) => one.id === 'command-note-contract',
+    )?.properties;
+  expect(noteOf(asReporter)).toEqual({ text: 'Role-checked dispatch note' });
+  expect(noteOf(asReader)).toEqual({});
 });
 
 it('answers a page of cards and the column counts', async () => {

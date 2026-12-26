@@ -1,4 +1,4 @@
-import type { UnitCommand, UnitCommandBody } from '@routly/contract';
+import { can, type Role, type UnitCommand, type UnitCommandBody } from '@routly/contract';
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
@@ -9,20 +9,21 @@ import { atomically, lockKey } from '../core/index.js';
 import { deliver } from './deliver.js';
 
 /// The recipient ID is dispatch metadata, not public command history: every role may read the
-/// history, while driver records need drivers.read. Only device.message ever stored it.
-function visibleProperties(row: UnitCommandRow): UnitCommandRow['properties'] {
+/// history, while driver records and their display notes need drivers.read. API keys omit the role.
+function visibleProperties(row: UnitCommandRow, role?: Role): UnitCommandRow['properties'] {
   if (row.name !== 'device.message') return row.properties;
   const visible = { ...row.properties };
   delete visible.driverId;
+  if (role === undefined || !can(role, 'drivers.read')) delete visible.text;
   return visible;
 }
 
-export function commandAnswer(row: UnitCommandRow): UnitCommand {
+export function commandAnswer(row: UnitCommandRow, role?: Role): UnitCommand {
   return {
     id: row.id,
     vehicleId: row.vehicleId,
     name: row.name,
-    properties: visibleProperties(row),
+    properties: visibleProperties(row, role),
     state: row.state,
     attempts: row.attempts,
     askedBy: row.askedByName,
@@ -39,7 +40,7 @@ export function commandAnswer(row: UnitCommandRow): UnitCommand {
 export async function enqueueCommand(
   vehicleId: string,
   body: UnitCommandBody,
-  by: { id: string; name: string } | null,
+  by: { id: string; name: string; role?: Role } | null,
   now = new Date(),
   templateTargetId?: string,
 ): Promise<UnitCommand | null> {
@@ -77,9 +78,9 @@ export async function enqueueCommand(
   const made = row!;
 
   if (gatewayConfigured() && found.connected) {
-    return commandAnswer(await deliver(made, found.ident, now));
+    return commandAnswer(await deliver(made, found.ident, now), by?.role);
   }
-  return commandAnswer(made);
+  return commandAnswer(made, by?.role);
 }
 
 /// Only the latest wish for an output counts: an older switch of the same output still waiting
@@ -103,6 +104,7 @@ async function supersede(vehicleId: string, index: number): Promise<void> {
 export async function listCommands(
   vehicleId: string,
   window: { offset: number; limit: number },
+  role?: Role,
 ): Promise<{ commands: UnitCommand[]; total: number }> {
   const mine = eq(unitCommand.vehicleId, vehicleId);
   const [rows, [counted]] = await Promise.all([
@@ -115,5 +117,5 @@ export async function listCommands(
       .limit(window.limit),
     db.select({ n: count() }).from(unitCommand).where(mine),
   ]);
-  return { commands: rows.map(commandAnswer), total: counted?.n ?? 0 };
+  return { commands: rows.map((row) => commandAnswer(row, role)), total: counted?.n ?? 0 };
 }

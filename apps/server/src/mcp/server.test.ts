@@ -28,7 +28,7 @@ vi.mock('../domain/fleet/index.js', async (original) => {
 });
 
 const { db } = await import('../db/client.js');
-const { event, vehicle } = await import('../db/schema.js');
+const { event, unitCommand, vehicle } = await import('../db/schema.js');
 const { createFleetMcpServer } = await import('./server.js');
 const { guard } = await import('./caller.js');
 const { HANDLERS, SERVED } = await import('./handlers.js');
@@ -186,6 +186,23 @@ it('answers the tool list and the skill without a key', async () => {
   const instructions = client.getInstructions() ?? '';
   expect(instructions).toContain('| What is asked | Tool |');
   for (const tool of listed.tools) expect(instructions).toContain(tool.name);
+});
+
+it('keeps driver-message notes out of MCP command history for keys of every role', async () => {
+  await db.insert(unitCommand).values({
+    id: 'command-note-mcp',
+    vehicleId: 'veh-1',
+    name: 'device.message',
+    properties: { text: 'Role-checked dispatch note', driverId: 'driver-mcp' },
+    expiresAt: new Date('2038-01-01T00:00:00.000Z'),
+  });
+  for (const role of ['owner', 'viewer'] as const) {
+    const client = await connect(keyFor(role));
+    const answer = await call(client, 'list_commands', { vehicleId: 'veh-1' });
+    const note = rowsOf(answer).find((one) => one.id === 'command-note-mcp');
+    expect(note?.properties, role).toEqual({});
+    await client.close();
+  }
 });
 
 /// The tools whose arguments are required: a key is checked before them, but the client validates

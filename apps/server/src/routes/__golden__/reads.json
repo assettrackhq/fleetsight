@@ -16372,10 +16372,29 @@
   },
   "/v1/vehicles/{vehicleId}/commands": {
     "body": {
-      "commands": [],
+      "commands": [
+        {
+          "answeredAt": null,
+          "askedBy": null,
+          "attempts": 0,
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "error": null,
+          "expiresAt": "2026-06-16T15:30:00.000Z",
+          "id": "command-note-golden",
+          "name": "device.message",
+          "properties": {
+            "text": "Morning dispatch note"
+          },
+          "reply": null,
+          "rttMs": null,
+          "sentAt": null,
+          "state": "queued",
+          "vehicleId": "id000005"
+        }
+      ],
       "page": 1,
       "pageSize": 100,
-      "total": 0
+      "total": 1
     },
     "status": 200
   },

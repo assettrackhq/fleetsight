@@ -61,7 +61,7 @@ it('refuses a unit that does not exist', async () => {
   expect(err.code).toBe('not_found');
 });
 
-it('omits the dispatch recipient id from the command projection', async () => {
+it('omits dispatch metadata and note text from every API-key projection', async () => {
   const made = await enqueueCommand(
     'veh-1',
     {
@@ -74,7 +74,7 @@ it('omits the dispatch recipient id from the command projection', async () => {
   const { data } = await run('list_commands', { vehicleId: 'veh-1' });
   const rows = data.rows as Array<{ id: string; properties: Record<string, unknown> }>;
   const visible = rows.find((row) => row.id === made?.id);
-  expect(visible?.properties).toEqual({ text: 'Dispatch text' });
+  expect(visible?.properties).toEqual({});
   const { eq } = await import('drizzle-orm');
   const { unitCommand } = await import('../db/schema.js');
   const [stored] = await db
