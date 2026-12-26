@@ -371,6 +371,134 @@ async function expectModes(
   }
 }
 
+it.each(
+  (['live', 'recompute'] as const).flatMap((mode) =>
+    (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind })),
+  ),
+)('$mode $kind rejoining receives its historical loss only once', async ({ mode, kind }) => {
+  const id = `driver-seam-later-${mode}-${kind}`;
+  const { alertId } = await setup(id, kind, true);
+  await db.delete(driverAssignment).where(eq(driverAssignment.vehicleId, id));
+  await db.insert(driverAssignment).values([
+    {
+      id: `${id}-first`,
+      vehicleId: id,
+      driverId: `${id}-driver`,
+      source: 'app',
+      beganAt: at(0),
+      endedAt: at(71),
+    },
+    {
+      id: `${id}-reassigned`,
+      vehicleId: id,
+      driverId: `${id}-driver`,
+      source: 'app',
+      beganAt: at(80),
+      endedAt: at(300),
+    },
+  ]);
+  vi.setSystemTime(at(305));
+  await ingestBatch({
+    gateway: 't',
+    sentAt: at(300).toISOString(),
+    positions: positions(id, kind, [70]),
+  });
+  // Two later above-threshold batches prove that a seam loss cannot follow newer evidence.
+  for (const second of [100, 140, 200]) {
+    await ingestBatch({
+      gateway: 't',
+      sentAt: at(300).toISOString(),
+      positions: positions(id, kind, [second]).map((position) => ({
+        ...position,
+        'position.speed': second === 200 ? 50 : 100,
+        params: {
+          ...position.params,
+          ...(kind === 'sensor' ? { 'io.temperature': second === 200 ? 5 : 9 } : {}),
+        },
+      })),
+    });
+  }
+  const expected = [
+    ['start', 70],
+    ['end', 70],
+    ['start', 100],
+    ['end', 140],
+  ];
+  expect(await storedFirings(alertId)).toEqual(expected);
+  if (mode === 'recompute') {
+    const chunk = limits.units.replayChunk;
+    try {
+      (limits.units as { replayChunk: number }).replayChunk = 2;
+      await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+      await recompute(id);
+      expect(await storedFirings(alertId)).toEqual(expected);
+    } finally {
+      (limits.units as { replayChunk: number }).replayChunk = chunk;
+    }
+  }
+});
+
+it.each(['speed', 'sensor'] as Kind[])(
+  '%s rejoining keeps full replay and dry-run parity',
+  async (kind) => {
+    const id = `driver-seam-parity-${kind}`;
+    const { alertId } = await setup(id, kind, true);
+    await db.update(alert).set({ timing: IMMEDIATE }).where(eq(alert.id, alertId));
+    await db.delete(driverAssignment).where(eq(driverAssignment.vehicleId, id));
+    await db.insert(driverAssignment).values([
+      {
+        id: `${id}-first`,
+        vehicleId: id,
+        driverId: `${id}-driver`,
+        source: 'app',
+        beganAt: at(0),
+        endedAt: at(71),
+      },
+      {
+        id: `${id}-reassigned`,
+        vehicleId: id,
+        driverId: `${id}-driver`,
+        source: 'app',
+        beganAt: at(80),
+        endedAt: at(300),
+      },
+    ]);
+    const input = positions(id, kind, [1, 70, 100, 140, 200]).map((position) => {
+      const second = (Date.parse(position.timestamp) - START) / S;
+      return {
+        ...position,
+        'position.speed': second === 70 || second === 100 || second === 140 ? 100 : 50,
+        params: {
+          ...position.params,
+          'io.temperature': second === 70 || second === 100 || second === 140 ? 9 : 5,
+        },
+      };
+    });
+    vi.setSystemTime(at(210));
+    await ingestBatch({ gateway: 't', sentAt: at(210).toISOString(), positions: input });
+    const expected = [
+      ['start', 70],
+      ['end', 70],
+      ['start', 100],
+      ['end', 140],
+    ];
+    expect(await storedFirings(alertId)).toEqual(expected);
+    const tested = await testAlert(
+      handoverBody(id, kind, { driverIds: [`${id}-driver`] }),
+      id,
+      1,
+      at(300),
+    );
+    if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+    expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+      expected,
+    );
+    await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+    await recompute(id);
+    expect(await storedFirings(alertId)).toEqual(expected);
+  },
+);
+
 it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind }))))(
   '$mode $kind does not revive a driver after an unassigned gap',
   async ({ mode, kind }) => {

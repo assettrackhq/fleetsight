@@ -37,6 +37,23 @@ it('supplies a selected loss before the first message of a later feed', () => {
   ]);
 });
 
+it('does not deliver a historical loss again after the driver returns', () => {
+  const selection = new Map([
+    [
+      'alert',
+      {
+        history: [span, { ...span, from: span.to + 9_000, to: span.to + 3_600_000 }],
+        driverIds: new Set(['d1']),
+        groupIds: new Set<string>(),
+      },
+    ],
+  ]);
+  const first = annotateDriverMessages([at(3, 100)], selection);
+  expect(first.filter((one) => one.timestamp.getTime() === span.to)).toHaveLength(1);
+  const later = annotateDriverMessages([at(4, 100)], selection, new Date(at(3, 100).timestamp));
+  expect(later.map((one) => one.timestamp.toISOString())).toEqual(['2026-01-01T04:00:00.000Z']);
+});
+
 it('marks live groups at assignment time, including boundaries and unassigned records', () => {
   const marked = annotateDriverMessages(
     [at(0, 70), at(3, 70)],

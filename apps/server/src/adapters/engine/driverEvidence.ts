@@ -4,6 +4,7 @@ import type { AlertRow } from '../../db/schema.js';
 import type { DriverSpan } from '../../domain/drivers/index.js';
 import { alertSlug, driverBoundaryKey, driverEvidenceKey, scopedAlert } from './alerts.js';
 import { calculatorContext, type Feeder } from './feed.js';
+import { lastMessageBefore } from './heardReads.js';
 import type { VehicleMessages } from './message.js';
 
 /// Loaded only after a heard group proves it has a driver-scoped row.
@@ -58,6 +59,7 @@ function sample(
 export function annotateDriverMessages(
   messages: NormalizedMessage[],
   histories: ReadonlyMap<string, Scoped>,
+  since?: Date,
 ): NormalizedMessage[] {
   if (histories.size === 0) return messages;
   const boundaries = [
@@ -69,11 +71,12 @@ export function annotateDriverMessages(
   ].sort();
   const out: NormalizedMessage[] = [];
   let previous: NormalizedMessage | undefined;
+  let before = since?.getTime() ?? Number.NEGATIVE_INFINITY;
   for (const message of messages) {
     // A fresh feed needs no mutable cursor or second delivery of the preceding real message. The
     // roster itself supplies selected-loss evidence before its first message; its threshold is
     // inert, and only previously selected membership can have an open episode to close.
-    const before = previous?.timestamp.getTime() ?? Number.NEGATIVE_INFINITY;
+    // `since` prevents that prefix being revisited on a later live or replay feed.
     const now = message.timestamp.getTime();
     for (const boundary of boundaries) {
       if (
@@ -93,15 +96,27 @@ export function annotateDriverMessages(
     }
     out.push(sample(message, message.timestamp, markers(histories, message.timestamp)));
     previous = message;
+    before = now;
   }
   return out;
 }
+
+export const driverStarts = (...inputs: VehicleMessages[][]): ReadonlyMap<string, Date> =>
+  new Map(
+    inputs
+      .flat()
+      .map((entry) => [
+        entry.vehicleId,
+        new Date(Math.min(...entry.messages.map((message) => message.timestamp.getTime()))),
+      ]),
+  );
 
 /// This feeder is shared by live and replay. A current roster applies to stored temporal assignment
 /// evidence; its use is bounded to supported, non-place-scoped alerts. No other calculator pays it.
 export async function driverFeeder(
   feeder: Feeder,
   covering: Map<string, Pick<AlertRow, 'id' | 'units' | 'trigger'>[]>,
+  starts: ReadonlyMap<string, Date> = new Map(),
 ): Promise<Feeder> {
   if (![...covering.values()].some((rows) => rows.some(scopedAlert))) return feeder;
   // Engine construction registers trash on the domain side; history is read only when a feed starts.
@@ -121,8 +136,21 @@ export async function driverFeeder(
         groupIds: new Set(row.units.driverGroupIds ?? []),
       });
   }
+  // Each batch can construct its feeder afresh. Its real stored predecessor is the prefix, not a
+  // cursor owned by a wrapper that lasts only one batch.
+  const prefixes = new Map<string, Date>();
+  const devices = await feeder.context.devices.tracked();
+  for (const unit of specs.keys()) {
+    const from = starts.get(unit);
+    const ident = devices.find((one) => one.deviceId === unit)?.ident;
+    if (from && ident) {
+      const previous = await lastMessageBefore(ident, from);
+      if (previous) prefixes.set(unit, previous);
+    }
+  }
   const driverFeeds = [...specs].flatMap(([unit, rows]) =>
     rows.map((row) => {
+      const key = `${unit}:${row.id}`;
       const chooses = (vehicleId: string, slug: string) =>
         vehicleId === unit && slug === alertSlug(row.id);
       const evidence = new Map([[row.id, histories.get(unit)?.get(row.id) as Scoped]]);
@@ -134,7 +162,14 @@ export async function driverFeeder(
             entries.flatMap((entry) => {
               if (entry.vehicleId !== unit) return [];
               const scope = evidence.get(row.id);
-              const marked = annotateDriverMessages(entry.messages, evidence);
+              const previous = prefixes.get(key) ?? prefixes.get(unit);
+              const marked = annotateDriverMessages(entry.messages, evidence, previous).filter(
+                (message) =>
+                  message.timestamp > (previous ?? new Date(0)) ||
+                  message.rawData?.[driverBoundaryKey] !== 1,
+              );
+              const last = entry.messages.at(-1)?.timestamp;
+              if (last) prefixes.set(key, last);
               return [
                 {
                   ...entry,
