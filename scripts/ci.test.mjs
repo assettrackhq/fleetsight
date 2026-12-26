@@ -272,12 +272,23 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
 });
 
 test('hosted navigation restores its persisted session before opening the tabs', () => {
-  const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
-  assert.deepEqual(flow[0], { launchApp: { clearState: true } });
+  const flow = loadAll(
+    readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8'),
+  ).at(-1);
+  const developmentMenuOff = {
+    EXDevMenuTouchGestureEnabled: false,
+    EXDevMenuMotionGestureEnabled: false,
+    EXDevMenuKeyCommandsEnabled: false,
+    EXDevMenuShowsAtLaunch: false,
+    EXDevMenuShowFloatingActionButton: false,
+  };
+  assert.deepEqual(flow[0], {
+    launchApp: { clearState: true, arguments: developmentMenuOff },
+  });
   const fleet = flow.findIndex((step) => step.takeScreenshot === '02-fleet');
   assert.deepEqual(flow.slice(fleet + 1, fleet + 4), [
     'stopApp',
-    { launchApp: { clearState: false } },
+    { launchApp: { clearState: false, arguments: developmentMenuOff } },
     { extendedWaitUntil: { visible: { id: 'Fleet' }, timeout: 90000 } },
   ]);
   const events = flow.findIndex((step) => step.takeScreenshot === '03-events');
