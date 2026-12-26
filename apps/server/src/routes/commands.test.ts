@@ -196,3 +196,28 @@ it('takes a direct command through the same queue, with its audit under the send
     }),
   ]);
 });
+
+it('fails at once what the unit never takes, and leaves a full queue as it was', async () => {
+  await db
+    .insert(vehicle)
+    .values({ id: 'camera', ident: '356307042441039', name: 'Camera truck', protocol: 'jt808' });
+  await db.delete(audit).where(eq(audit.action, 'unit.command.dropped'));
+  for (let index = 0; index < 10; index += 1)
+    await call('POST', '/v1/vehicles/camera/commands', asOwner, { name: 'reboot' });
+  const waiting = async () => {
+    const page = await call('GET', '/v1/vehicles/camera/commands', asOwner);
+    return ((await page.json()) as { waiting: { id: string }[] }).waiting.map((one) => one.id);
+  };
+  const before = await waiting();
+  expect(before).toHaveLength(10);
+
+  const sent = await call('POST', '/v1/vehicles/camera/commands', asOwner, output(1, true));
+  expect(sent.status).toBe(201);
+  expect(await sent.json()).toMatchObject({
+    state: 'failed',
+    attempts: 0,
+    error: 'the unit speaks jt808, which does not take output.set',
+  });
+  expect(await waiting()).toEqual(before);
+  expect(await db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'))).toEqual([]);
+});

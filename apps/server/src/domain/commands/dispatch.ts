@@ -1,4 +1,4 @@
-import { and, asc, eq, lt } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitCommand, vehicle } from '../../db/schema.js';
@@ -38,18 +38,20 @@ export async function dispatchCommands(
   if (!gatewayConfigured()) return { sent: 0, failed };
 
   /// Only the head of each unit's queue counts towards `perRun`, so a unit that never takes its
-  /// commands holds one place of a sweep and not all of them.
+  /// commands holds one place of a sweep and not all of them. The units take turns by chance: a unit
+  /// marked connected that the gateway cannot reach keeps its command and spends no try, and in a
+  /// fixed order enough of those would hold every place for good.
   const heads = await db
-    .select({ ...columns(unitCommand), ident: vehicle.ident })
+    .select({ ...columns(unitCommand), ident: vehicle.ident, protocol: vehicle.protocol })
     .from(unitCommand)
     .innerJoin(vehicle, eq(vehicle.id, unitCommand.vehicleId))
     .where(and(eq(unitCommand.state, 'queued'), eq(vehicle.connected, true), nextInLine()))
-    .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id))
+    .orderBy(sql`random()`)
     .limit(limits.commands.perRun);
 
   let sent = 0;
-  for (const { ident, ...row } of heads) {
-    const after = await deliver(row, ident, now);
+  for (const { ident, protocol, ...row } of heads) {
+    const after = await deliver(row, { ident, protocol }, now);
     if (after.state === 'cancelled') continue;
     sent += 1;
     if (after.state === 'failed') failed += 1;

@@ -20,7 +20,7 @@ import { writeAudit } from '../../infra/audit.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
 import { newId } from '../../infra/id.js';
 import { atomically, lockKey } from '../core/index.js';
-import { deliver } from './deliver.js';
+import { deliver, notTaken } from './deliver.js';
 
 /// The recipient ID is dispatch metadata, not public command history: every role may read the
 /// history, while driver records and their display notes need drivers.read. API keys omit the role.
@@ -98,11 +98,13 @@ export async function enqueueCommand(
 ): Promise<UnitCommand | null> {
   const found = (
     await db
-      .select({ connected: vehicle.connected, ident: vehicle.ident })
+      .select({ connected: vehicle.connected, ident: vehicle.ident, protocol: vehicle.protocol })
       .from(vehicle)
       .where(eq(vehicle.id, vehicleId))
   )[0];
   if (!found) return null;
+  /// It never goes out, so it takes no place in the queue from one that does.
+  const refused = notTaken(found.protocol, body.name);
   const made = await atomically(async () => {
     /// One sender at a time per unit, or two at once would both find the last free place.
     await lockKey(`commands:${vehicleId}`);
@@ -114,7 +116,7 @@ export async function enqueueCommand(
       )
       .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id));
     const id = newId();
-    await makeRoom(open, body, by, id);
+    if (!refused) await makeRoom(open, body, by, id);
     /// Later than every open command, so the order of the rows is the order of the sends even
     /// within a millisecond or on a clock set back.
     const last = open.at(-1)?.createdAt.getTime() ?? 0;
@@ -125,7 +127,8 @@ export async function enqueueCommand(
         vehicleId,
         name: body.name,
         properties: 'properties' in body ? body.properties : {},
-        state: 'queued',
+        state: refused ? 'failed' : 'queued',
+        error: refused,
         attempts: 0,
         askedBy: by?.id ?? null,
         askedByName: by?.name ?? null,
@@ -137,7 +140,7 @@ export async function enqueueCommand(
   });
 
   return await answerOne(
-    gatewayConfigured() && found.connected ? await deliver(made, found.ident, now) : made,
+    !refused && gatewayConfigured() && found.connected ? await deliver(made, found, now) : made,
     by?.role,
   );
 }

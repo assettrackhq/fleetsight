@@ -405,7 +405,8 @@ it('neither counts nor drops a command on its way', async () => {
     name: 'reboot',
     state: 'sent',
     sentAt: new Date(),
-    createdAt: new Date(Date.now() - 60_000),
+    // Newer than the backlog: counted by mistake, it would push the oldest of that out.
+    createdAt: new Date(),
   });
   await backlog('veh2', 9);
   await enqueueCommand('veh2', { name: 'reboot' }, ADA);
@@ -594,4 +595,49 @@ it('spends no try on a gateway that refuses the connection', async () => {
     attempts: 0,
     error: null,
   });
+});
+
+/// `perRun` connected units of one protocol with an old command each, as many as one sweep takes.
+async function crowd(tag: string, protocol: 'n9m' | null): Promise<string[]> {
+  const ids = Array.from({ length: limits.commands.perRun }, (_, index) => `${tag}-${index}`);
+  await db
+    .insert(vehicle)
+    .values(ids.map((id) => ({ id, ident: id, name: id, protocol, connected: true })));
+  for (const id of ids) await backlog(id, 1);
+  await db.update(unitCommand).set({ createdAt: new Date(0) });
+  return ids;
+}
+const notConnected = () => json({ error: 'not connected', code: 'not_connected' }, 409);
+
+it('fails what the protocol of a connected unit never takes, so the others get their turn', async () => {
+  const ids = await crowd('recorder', 'n9m');
+  await backlog('veh1', 1);
+  gateway = (url) => (url.includes('recorder') ? notConnected() : json({ text: 'ok' }));
+  await dispatchCommands();
+  await dispatchCommands();
+  expect((await listCommands('veh1', all)).commands[0]?.state).toBe('answered');
+  expect(asked).toHaveLength(1);
+  for (const id of ids)
+    expect((await listCommands(id, all)).commands[0]).toMatchObject({
+      state: 'failed',
+      attempts: 0,
+      error: 'the unit speaks n9m, which does not take reboot',
+    });
+  expect((await enqueueCommand(ids[0]!, { name: 'reboot' }, ADA))?.state).toBe('failed');
+  await db.delete(vehicle).where(inArray(vehicle.id, ids));
+});
+
+it('gives every unit its turn although a sweep full of others stays out of reach', async () => {
+  const ids = await crowd('elsewhere', null);
+  await backlog('veh1', 1);
+  gateway = (url) => (url.includes('elsewhere') ? notConnected() : json({ text: 'ok' }));
+  const reached = async () => (await listCommands('veh1', all)).commands[0]?.state === 'answered';
+  // One sweep misses it one time in 21, so twenty misses in a row mean it never gets a turn.
+  for (let sweep = 0; sweep < 20 && !(await reached()); sweep += 1) await dispatchCommands();
+  expect(await reached()).toBe(true);
+  expect((await listCommands(ids[0]!, all)).commands[0]).toMatchObject({
+    state: 'queued',
+    attempts: 0,
+  });
+  await db.delete(vehicle).where(inArray(vehicle.id, ids));
 });
