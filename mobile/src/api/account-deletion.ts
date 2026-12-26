@@ -1,6 +1,6 @@
 import { ApiError, cancelRequests, send } from './client';
 import type { AccountDeletion } from './schema';
-import { markDeletion, type Pending, readDeletion, retryPending } from './sign-out';
+import { cookieHeader, markDeletion, type Pending, readDeletion, retryPending } from './sign-out';
 
 export interface AccountDeletionOwner {
   base: string;
@@ -84,7 +84,7 @@ export function createAccountDeletion(owner: AccountDeletionOwner) {
       const id = owner.id;
       return start(async () => {
         const response = await send(base, 'delete', '/v1/auth/me', {
-          cookie,
+          cookie: cookieHeader(cookie),
           body,
           independent: true,
         });

@@ -466,6 +466,29 @@ describe('account deletion', () => {
     },
   );
 
+  it('prefixes the stored raw cookie only on DELETE transport', async () => {
+    const disk = memoryStore();
+    const held = await open();
+    expect(disk.get('routly.cookie')).toBe('fixture-cookie');
+    handoffCleanup.mockImplementationOnce(() => {
+      throw new Error('fixture cleanup');
+    });
+    fetched.mockResolvedValueOnce(Response.json({ ok: true }));
+    await expect(
+      held.deleteAccount({ password: 'fixture-password', code: '123456' }),
+    ).rejects.toThrow('fixture cleanup');
+    expect(fetched.mock.calls[0]?.[1]).toMatchObject({
+      method: 'DELETE',
+      credentials: 'omit',
+      headers: { Cookie: 'fs_session=fixture-cookie' },
+    });
+    expect(JSON.parse(disk.get('routly.deletion') ?? '')).toMatchObject({
+      base: BASE,
+      cookie: 'fixture-cookie',
+      owner: 'person',
+    });
+  });
+
   it('only 200 durably accepts and clears both credential keys and files before ending', async () => {
     const held = await open();
     const disk = memoryStore();
@@ -495,7 +518,7 @@ describe('account deletion', () => {
     const removed = held.deleteAccount({ password: 'fixture-password', code: '123456' });
     await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
     const request = fetched.mock.calls[0]?.[1];
-    expect(request?.headers).toMatchObject({ Cookie: 'fixture-cookie' });
+    expect(request?.headers).toMatchObject({ Cookie: 'fs_session=fixture-cookie' });
     expect(request?.signal?.aborted).toBe(false);
     const expired = call(BASE, 'get', '/v1/auth/me').catch(async (reason: unknown) => {
       if (reason instanceof Error) await held.signOut();
