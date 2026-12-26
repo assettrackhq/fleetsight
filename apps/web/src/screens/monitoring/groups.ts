@@ -31,12 +31,13 @@ export type UnitSection = {
   units: Unit[];
 };
 
-/** The units split into sections, one per group that holds any of them, the ungrouped ones last. */
+/** The units split into sections, one per group in its order, including an empty group, the
+ * ungrouped ones last. */
 export function groupSections(units: Unit[], groups: UnitGroup[]): UnitSection[] {
   const sections: UnitSection[] = [];
   for (const group of groups) {
     const members = units.filter((unit) => group.unitIds.includes(unit.id));
-    if (members.length) sections.push({ key: group.id, group, units: members });
+    sections.push({ key: group.id, group, units: members });
   }
   const held = new Set(groups.flatMap((group) => group.unitIds));
   const ungrouped = units.filter((unit) => !held.has(unit.id));

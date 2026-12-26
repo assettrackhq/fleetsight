@@ -35,12 +35,18 @@ describe('unitsInGroup', () => {
 });
 
 describe('groupSections', () => {
-  it('repeats a unit under each group it is in, leaves empty groups out and puts ungrouped last', () => {
+  it('repeats a unit under each group it is in, keeps an empty group as a 0-unit section and puts ungrouped last', () => {
     const sections = groupSections(fleet, groups);
-    expect(sections.map((section) => section.group?.name ?? null)).toEqual(['Depot', 'Vans', null]);
+    expect(sections.map((section) => section.group?.name ?? null)).toEqual([
+      'Depot',
+      'Vans',
+      'Empty',
+      null,
+    ]);
     expect(sections.map((section) => section.units.map((unit) => unit.id))).toEqual([
       ['v1', 'v2'],
       ['v1', 'v3'],
+      [],
       ['v4'],
     ]);
     expect(groupSections(fleet, [])).toEqual([{ key: '', group: null, units: fleet }]);
@@ -61,7 +67,7 @@ it('starts with grouping on and follows what this browser kept', () => {
 });
 
 it('heads a section with arrow, name, count and the blue open-task badge, hidden at zero', () => {
-  const [depot, , ungrouped] = groupSections(fleet, groups);
+  const [depot, , empty, ungrouped] = groupSections(fleet, groups);
   const html = renderToStaticMarkup(
     <GroupSection section={depot!}>
       <li />
@@ -92,6 +98,15 @@ it('heads a section with arrow, name, count and the blue open-task badge, hidden
       </GroupSection>,
     ),
   ).not.toContain('open task');
+  const emptyHtml = renderToStaticMarkup(
+    <GroupSection section={empty!}>
+      <li />
+    </GroupSection>,
+  );
+  expect(emptyHtml).toContain('Empty');
+  expect(emptyHtml).toContain('0 units');
+  expect(emptyHtml).not.toContain('open task');
+  expect(emptyHtml).not.toContain('text-accent');
   expect(
     renderToStaticMarkup(
       <GroupSection section={ungrouped!}>
@@ -111,9 +126,11 @@ const renderList = (over: Partial<Parameters<typeof Worklist>[0]> = {}) =>
 it('shows a grouped list with repeated units under each group, and a flat list when off or no groups', () => {
   const grouped = renderList({ groups, grouped: true });
   expect(grouped.match(/>Van 1</g)).toHaveLength(2);
-  expect(grouped.match(/<details/g)).toHaveLength(3);
+  expect(grouped.match(/<details/g)).toHaveLength(4);
   expect(grouped.indexOf('Depot')).toBeLessThan(grouped.indexOf('Vans'));
-  expect(grouped.indexOf('Vans')).toBeLessThan(grouped.indexOf('Ungrouped'));
+  expect(grouped.indexOf('Vans')).toBeLessThan(grouped.indexOf('Empty'));
+  expect(grouped.indexOf('Empty')).toBeLessThan(grouped.indexOf('Ungrouped'));
+  expect(grouped).toContain('0 units');
   expect(grouped.lastIndexOf('>Van 4<')).toBeGreaterThan(grouped.indexOf('Ungrouped'));
 
   for (const flat of [
