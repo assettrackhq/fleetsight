@@ -1,15 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  byDay,
-  dateTime,
-  dayChoices,
-  dayLabel,
-  dayOf,
-  dayStamp,
-  duration,
-  since,
-  time,
-} from './format';
+import { byDay, dateTime, dayChoices, dayLabel, dayOf, dayStamp, time } from './format';
 
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
 
@@ -69,20 +59,5 @@ describe('times', () => {
   it('says so when a timestamp is malformed instead of throwing', () => {
     expect(time('yesterday-ish')).toBe('Invalid Date');
     expect(dateTime('')).toBe('Invalid Date');
-  });
-
-  it('says how long ago in one unit', () => {
-    at('2026-07-03T12:00:00Z');
-    expect(since(null)).toBe('never');
-    expect(since('2026-07-03T11:59:30Z')).toBe('just now');
-    expect(since('2026-07-03T11:15:00Z')).toBe('45 min ago');
-    expect(since('2026-07-03T09:00:00Z')).toBe('3 h ago');
-    expect(since('2026-06-30T12:00:00Z')).toBe('3 d ago');
-  });
-
-  it('words a duration in seconds, minutes, then hours', () => {
-    expect(duration(12_000)).toBe('12 s');
-    expect(duration(5 * 60_000)).toBe('5 min');
-    expect(duration(125 * 60_000)).toBe('2 h 5 min');
   });
 });

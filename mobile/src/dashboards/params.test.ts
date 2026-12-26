@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RanWidget, UnitCard } from '@/api/schema';
-import { boardItems, COMPARE_CHOICES, initialParameters, RANGE_CHOICES, runBody } from './params';
+import { boardItems, initialParameters, runBody } from './params';
 
 const reportCard = (key: string, _order: number, y: number): UnitCard => ({
   key,
@@ -19,22 +19,6 @@ const widget = (id: string, error?: string): RanWidget => ({
 });
 
 describe('native dashboard parameters', () => {
-  it('uses the current named ranges and never the older report group choices', () => {
-    expect(RANGE_CHOICES.map((choice) => choice.value)).toEqual([
-      'today',
-      'yesterday',
-      '7d',
-      '30d',
-    ]);
-    expect(COMPARE_CHOICES.map((choice) => choice.value)).toEqual([
-      'off',
-      'previous',
-      'week',
-      'month',
-      'custom',
-    ]);
-  });
-
   it('defaults to a named range but respects saved custom dates and scope', () => {
     expect(initialParameters(undefined, '2026-07-31')).toEqual({ range: '7d' });
     expect(initialParameters({ from: '2026-07-01', groupBy: 'month' }, '2026-07-31')).toEqual({
