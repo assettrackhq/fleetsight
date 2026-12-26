@@ -33,7 +33,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
     await expect(page).toHaveURL(/\/settings\/templates\/alerts\/new$/);
     await page.getByRole('textbox', { name: 'Name' }).fill(NAME);
     await page.getByRole('button', { name: /^Units/ }).click();
-    await page.getByRole('button', { name: unit.name, exact: true }).click();
+    await page.locator('dialog').getByRole('button', { name: unit.name, exact: true }).click();
     await page.keyboard.press('Escape');
     const number = async (label: string, value: string) => {
       const field = page.getByRole('textbox', { name: label });

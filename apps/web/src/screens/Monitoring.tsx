@@ -8,7 +8,7 @@ import { POLL_MS } from '@/api/rhythm';
 import { useEventClock } from '@/components/domain/event';
 import { FleetMap, type Mark } from '@/components/domain/maps';
 import { useRecordings } from '@/components/domain/recording';
-import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
+import { setPicked, toggled, usePicked, withPick } from '@/components/domain/timeline';
 import { Beacon, History, MapIcon, Radio } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
 import { Dot } from '@/components/ui/badge';
@@ -28,8 +28,9 @@ import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
-import { useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
-import { StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
+import { UnitList } from './monitoring/UnitList';
+import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
+import { StateMenu, unitsTitle } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 
@@ -65,15 +66,17 @@ export function Monitoring({ me }: { me: Me }) {
     [status, looking, units],
   );
   const title = unitsTitle(status, looking.length);
+  const [badging, setBadging] = useState(false);
   const stateMenu = (
     <StateMenu
       status={status}
       cameras={looking.length}
       onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
+      onBadges={view === 'map' ? () => setBadging(true) : undefined}
     />
   );
   const chosen = units?.find((unit) => unit.id === unitId) ?? null;
-  const url = useUnitUrl(address, chosen);
+  const url = useUnitUrl(address, chosen, me);
   const { module } = url;
   const { trip, reloadTrip, points } = useMapOverlay(chosen, url, when);
   const [chips, setChips] = useCardChips(unitId);
@@ -85,6 +88,14 @@ export function Monitoring({ me }: { me: Me }) {
   const setUrl = useRef(url.set);
   setUrl.current = url.set;
   const select = useCallback((id: string) => setUrl.current({ unit: id, trip: null }), []);
+  // The pressed sensor joins the picks every chart shares, and the address names them all, as the
+  // unit's own list of sensors does.
+  const openSensor = (id: string, key: string | null) => {
+    const next = key ? withPick(picked, key) : [];
+    if (key) setPicked(next);
+    const sensor = next.map((p) => p.key).join(',') || null;
+    set({ ...CLOSE_MODULE, unit: id, module: 'sensors', sensor });
+  };
   const track = sensorKeys.length ? sensorTrack : points;
   const moment = useMoment(track, clock, series);
 
@@ -105,8 +116,9 @@ export function Monitoring({ me }: { me: Me }) {
     clock.setHover(null);
   }
 
-  // A link names its sensors: they become the picked ones, as if picked here.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, as the page opens
+  // The address names its sensors, from a link or a step Back: they become the picked ones, as if
+  // picked here.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a pick alone changes no address
   useEffect(() => {
     if (sensorKeys.length === 0 || sensorKeys.join() === picked.map((p) => p.key).join()) return;
     const kept = picked.filter((p) => sensorKeys.includes(p.key));
@@ -116,7 +128,7 @@ export function Monitoring({ me }: { me: Me }) {
         kept,
       ),
     );
-  }, []);
+  }, [sensorKeys.join()]);
 
   // Back on the map: the way back has been used, so pages stop offering it.
   useEffect(forgetReturn, []);
@@ -205,7 +217,10 @@ export function Monitoring({ me }: { me: Me }) {
             >
               <DockPane dock={dock} hidden={Boolean(chosen)}>
                 {(className) => (
-                  <Worklist
+                  <UnitList
+                    editing={badging && !chosen}
+                    onEditing={setBadging}
+                    onSensor={openSensor}
                     className={className}
                     title={title}
                     menu={stateMenu}

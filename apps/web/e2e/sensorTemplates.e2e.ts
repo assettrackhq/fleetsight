@@ -57,7 +57,7 @@ test('a template is made from a unit, applied to another, detached from, left an
     (r) => r.url().endsWith('/v1/sensor-templates') && r.request().method() === 'POST',
   );
   await page.getByRole('button', { name: /^From unit/ }).click();
-  await page.getByRole('button', { name: a.name, exact: true }).click();
+  await page.locator('dialog').getByRole('button', { name: a.name, exact: true }).click();
   const template = (await (await made).json()) as SensorTemplate;
   expect(template.name).toBe(TEMPLATE);
   expect(template.entries.map((e) => e.name)).toEqual(expect.arrayContaining([KEPT, DETACHED]));

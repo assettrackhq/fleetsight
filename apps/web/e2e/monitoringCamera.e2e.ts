@@ -116,7 +116,8 @@ test('rows arranged on a card without video keep it for the other units', async 
   await expect(rows).toHaveText([/^Info/, /^Timeline/]);
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
-  await expect(page.getByRole('checkbox')).toHaveCount(2);
+  // Info, Timeline and Commands: no Video.
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
   await page.getByRole('button', { name: 'Edit chips' }).click();
   await page.locator('[data-row="timeline"]').press('Alt+ArrowUp');
   await expect(rows).toHaveText([/^Timeline/, /^Info/]);

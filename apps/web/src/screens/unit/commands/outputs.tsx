@@ -77,7 +77,8 @@ export function OutputsCard({ unit, me, commands }: { unit: Unit; me: Me; comman
   );
 }
 
-function OutputDialog({
+/** Asks for the unit's name before an output switches; `commands.order` is what then sends it. */
+export function OutputDialog({
   unit,
   index,
   on,
@@ -87,7 +88,7 @@ function OutputDialog({
   unit: Unit;
   index: number;
   on: boolean;
-  commands: Commands;
+  commands: Pick<Commands, 'busy' | 'error' | 'order'>;
   onClose: () => void;
 }) {
   const [typed, setTyped] = useState('');
@@ -106,7 +107,7 @@ function OutputDialog({
       title={on ? m.commands_dialog_output_on(say) : m.commands_dialog_output_off(say)}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} data-autofocus>
             {m.common_button_cancel()}
           </Button>
           <Button variant="danger" disabled={!named || commands.busy} onClick={go}>

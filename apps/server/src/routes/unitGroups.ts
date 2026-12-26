@@ -6,6 +6,7 @@ import {
   createUnitGroup,
   deleteUnitGroup,
   listUnitGroups,
+  setUnitInGroup,
   updateUnitGroup,
 } from '../domain/fleet/index.js';
 import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
@@ -33,6 +34,21 @@ unitGroups.patch('/:id', may('settings.write'), async (c) => {
   });
   return c.json(changed);
 });
+
+for (const method of ['put', 'delete'] as const)
+  unitGroups[method]('/:id/units/:unitId', may('settings.write'), async (c) => {
+    const unitId = c.req.param('unitId');
+    const on = method === 'put';
+    const group = await setUnitInGroup(c.req.param('id'), unitId, on, (now) =>
+      audited(c, 'unit-groups.update', now.id, {
+        name: now.name,
+        fields: ['unitIds'],
+        units: now.unitIds.length,
+        [on ? 'added' : 'removed']: unitId,
+      }),
+    );
+    return group ? c.json(group) : c.json({ error: 'no such group or unit' }, 404);
+  });
 
 unitGroups.delete('/:id', may('settings.write'), async (c) => {
   const me = c.get('user')!;

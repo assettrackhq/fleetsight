@@ -50,7 +50,7 @@ export function replyOf(c: UnitCommand): { text: string; failed: boolean } | nul
 }
 
 /** The one line a history row says about what the command carried. */
-export function carried(c: UnitCommand): string {
+export function carried(c: Pick<UnitCommand, 'name' | 'properties'>): string {
   const p = c.properties;
   switch (c.name) {
     case 'output.set':

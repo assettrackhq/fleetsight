@@ -6,8 +6,12 @@ import { Card, CardHead } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, carried, replyOf, STATE_META } from './meta';
+
+type One = Column<UnitCommand>;
+type Columns = [asked: One, command: One, state: One, reply: One, act: One];
 
 /** Every command this unit was sent, newest first, with what the device said back. */
 export function CommandHistory({
@@ -17,6 +21,7 @@ export function CommandHistory({
   onWithdraw,
   busy,
   pager,
+  narrow = false,
 }: {
   commands: UnitCommand[] | null;
   loading: boolean;
@@ -24,8 +29,10 @@ export function CommandHistory({
   onWithdraw: (id: string) => void;
   busy: boolean;
   pager: ReactNode;
+  /** In a pane: what was sent, when and its answer in one column, how it stands in the other. */
+  narrow?: boolean;
 }) {
-  const columns: Column<UnitCommand>[] = [
+  const wide: Columns = [
     {
       key: 'asked',
       header: m.commands_table_asked(),
@@ -83,11 +90,11 @@ export function CommandHistory({
         const said = replyOf(c);
         return said ? (
           <pre
-            className={
-              said.failed
-                ? 'whitespace-pre-wrap break-all font-mono text-label text-danger'
-                : 'whitespace-pre-wrap break-all font-mono text-label'
-            }
+            className={cn(
+              'whitespace-pre-wrap font-mono text-label',
+              narrow ? 'wrap-anywhere' : 'break-all',
+              said.failed && 'text-danger',
+            )}
           >
             {said.text}
           </pre>
@@ -117,6 +124,37 @@ export function CommandHistory({
         ) : null,
     },
   ];
+  const [, command, state, reply, act] = wide;
+  const columns = narrow
+    ? [
+        {
+          ...command,
+          cell: (c: UnitCommand) => (
+            <div className="grid gap-0.5 py-1">
+              {command.cell(c)}
+              <span className="wrap-anywhere text-label text-muted-foreground tabular-nums">
+                {dayAt(c.createdAt)}{' '}
+                {c.askedBy ? m.commands_text_by({ name: c.askedBy }) : m.commands_text_system()}
+              </span>
+              {reply.cell(c)}
+            </div>
+          ),
+          // No wider than what the other column leaves, so all of it wraps rather than widen the pane.
+          className: 'w-full max-w-0 whitespace-normal align-top!',
+        },
+        {
+          ...state,
+          cell: (c: UnitCommand) => (
+            <div className="grid justify-items-start gap-1 py-1">
+              {state.cell(c)}
+              {act.cell(c)}
+            </div>
+          ),
+          // As narrow as its longest word: the times under the state wrap.
+          className: 'w-0 whitespace-normal align-top!',
+        },
+      ]
+    : wide;
 
   return (
     <Card>

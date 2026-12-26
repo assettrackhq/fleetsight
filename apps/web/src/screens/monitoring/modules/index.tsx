@@ -8,6 +8,7 @@ import { FootageModule, LiveModule, VideoModule } from '@/components/domain/modu
 import { Panel } from '@/components/ui/panel';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
+import { CommandsModule } from './commands.js';
 import { EventsModule, EventsTable } from './events.js';
 import { PositionModule } from './position.js';
 import { MODULES, type ModuleKey } from './registry.js';
@@ -17,6 +18,7 @@ import { TripsModule, TripsTable } from './trips.js';
 /** The full page each module opens in, filtered to this unit (and day, where one applies). */
 function focusOf(unit: Unit, module: ModuleKey, when: When): string {
   const live = new URLSearchParams(window.location.search).get('ch');
+  if (module === 'commands') return `/units/${unit.id}?tab=commands`;
   const extra = module === 'live' && live ? `&ch=${live}` : `&day=${when.ymd}`;
   return `/units/${unit.id}?tab=${module}${extra}`;
 }
@@ -185,6 +187,7 @@ function ModuleBody({
           <EventsModule unit={unit} when={when} picked={event} onEvent={onEvent} />
         )
       ) : null}
+      {module === 'commands' ? <CommandsModule key={unit.id} unit={unit} me={me} /> : null}
       {module === 'live' ? <LiveModule unit={unit} me={me} /> : null}
       {module === 'footage' ? <FootageModule unit={unit} me={me} when={when} wide={false} /> : null}
     </>

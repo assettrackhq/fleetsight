@@ -1,7 +1,8 @@
 // What the monitoring screen keeps in the address: the view, the filter, the picked unit and
 // whichever of its panes are open, so a view is a link.
 import { useEffect } from 'react';
-import type { Trip, Unit } from '@/api';
+import { can } from '@/access';
+import type { Me, Trip, Unit } from '@/api';
 import { hasCamera } from '@/domain/camera';
 import { overlayOpen } from '@/lib/keys';
 import { useKeptSearchParams } from '@/lib/searchParams';
@@ -74,11 +75,14 @@ export function useMonitoringUrl() {
 export type MonitoringUrl = ReturnType<typeof useMonitoringUrl>;
 
 /**
- * The address as the picked unit can answer it: a video module of a unit without a camera is the
- * unit's card, and leaves the address, so it does not open on the next unit picked.
+ * The address as this person may see the picked unit: a video module of a unit without a camera, and
+ * the commands for a person who may send none, are the unit's card. They leave the address, so they
+ * do not open on the next unit picked.
  */
-export function useUnitUrl(url: MonitoringUrl, unit: Unit | null): MonitoringUrl {
-  const none = unit !== null && !hasCamera(unit) && isVideo(url.module);
+export function useUnitUrl(url: MonitoringUrl, unit: Unit | null, me: Me): MonitoringUrl {
+  const none =
+    (unit !== null && !hasCamera(unit) && isVideo(url.module)) ||
+    (url.module === 'commands' && !can(me, 'unit.control'));
   // biome-ignore lint/correctness/useExhaustiveDependencies: `set` is new on every render
   useEffect(() => {
     if (none) url.set({ ...CLOSE_MODULE, video: null }, true);

@@ -5,7 +5,7 @@
 // so Done, or Escape, only leaves.
 
 import type { SensorTone } from '@routly/contract';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Sensors, type Trips, type Unit, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
@@ -21,9 +21,10 @@ import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { ghostStyle, useDrag } from '../events/drag';
+import { ghostStyle } from '../events/drag';
 import { ChipPicker } from './ChipPicker';
-import { type Chip, chipOfSensor, chipsOf, dropChip, isSeparator, shiftChip, tidy } from './chips';
+import { type Chip, chipOfSensor, chipsOf, dropChip, isSeparator, tidy } from './chips';
+import { useChipOrder, useLeaveOnEscape } from './order';
 
 const CELL = 'flex min-w-0 items-center gap-1 rounded-md bg-muted/60 px-2 py-1 text-label';
 // An icon keeps its size and its value gives way; a sensor's name gives way to its value.
@@ -87,35 +88,12 @@ export function CardChips({
     tone: chip.tone?.({ unit, sensors: sensors?.sensors }),
   }));
 
-  const { drag, start } = useDrag<number>(
-    (x, y) => {
-      for (const slot of wrap.current?.querySelectorAll<HTMLElement>('[data-slot]') ?? []) {
-        const r = slot.getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
-          return Number(slot.dataset.slot);
-      }
-      return null;
-    },
-    (key, to) => onChips(moveTo(chips, chips.indexOf(key), to)),
-    true,
-  );
+  const { drag, start, shift } = useChipOrder(wrap, chips, onChips, STEP);
   // Where the dragged chip would land, the others closed up around it.
   const order = drag ? moveTo(cells, drag.from, drag.over) : cells;
   const dragged = drag && cells[drag.from];
 
-  // Escape leaves editing, not the unit, which monitoring closes on Escape; the open picker and a
-  // drag in hand each take their own Escape before this sees it.
-  useEffect(() => {
-    if (!editing || picking) return;
-    const leave = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      onEditing(false);
-    };
-    document.addEventListener('keydown', leave, true);
-    return () => document.removeEventListener('keydown', leave, true);
-  }, [editing, picking, onEditing]);
+  useLeaveOnEscape(editing && !picking, () => onEditing(false));
 
   // Focus goes to the first chip on the way in; the card takes it back on the way out.
   useEffect(() => {
@@ -127,17 +105,6 @@ export function CardChips({
   useEffect(() => {
     if (!editing) setPicking(false);
   }, [editing]);
-
-  function shift(e: KeyboardEvent, key: string) {
-    const by = e.altKey ? STEP[e.key] : undefined;
-    if (!by) return;
-    e.preventDefault();
-    onChips(shiftChip(chips, key, by));
-    // The moved chip is a new node where React put it, and focus does not follow on its own.
-    requestAnimationFrame(() =>
-      wrap.current?.querySelector<HTMLElement>(`[data-chip="${CSS.escape(key)}"]`)?.focus(),
-    );
-  }
 
   return (
     <div ref={wrap} className="px-4 py-2">

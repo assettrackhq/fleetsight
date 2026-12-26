@@ -1,7 +1,7 @@
 import type { Me, Media, SensorSeries, TrackPoint, Trip, Unit } from '@/api';
 import type { EventClock } from '@/components/domain/event';
 import type { Mark } from '@/components/domain/maps';
-import { toggled, usePicked } from '@/components/domain/timeline';
+import { toggled, usePicked, withPick } from '@/components/domain/timeline';
 import type { When } from '@/domain/period';
 import { DetailWindow } from './DetailWindow';
 import { type Dock, DockPane } from './dock';
@@ -71,8 +71,9 @@ export function UnitPanels({
   // The picks are the ones every chart reads; the address names them too, which opens the pane.
   // With the pane closed, a sensor already picked elsewhere opens it rather than coming off.
   const pickSensor = (key: string) => {
-    const kept = !sensorKeys.length && picked.some((p) => p.key === key);
-    const next = kept ? picked : toggled(picked, key);
+    // A full list gives up its oldest: that may be another unit's sensor, which nothing here shows.
+    const off = sensorKeys.length > 0 && picked.some((p) => p.key === key);
+    const next = off ? toggled(picked, key) : withPick(picked, key);
     setPicked(next);
     set({ sensor: next.map((p) => p.key).join(',') || null });
   };
@@ -112,6 +113,7 @@ export function UnitPanels({
           ) : (
             <UnitCard
               unit={unit}
+              me={me}
               path={[toUnits]}
               chips={chips}
               onChips={onChips}

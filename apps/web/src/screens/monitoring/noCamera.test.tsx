@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
-import type { Unit } from '@/api';
+import type { Me, Unit } from '@/api';
 import type { When } from '@/domain/period';
 
 const answer = vi.hoisted(() => ({ sensors: [] as unknown[], events: [] as unknown[] }));
@@ -30,14 +30,17 @@ const van = unit('v1', 'Van 1', 'AB 1', 'moving', {});
 const tracker = unit('v3', 'Tracker 3', 'AB 3', 'moving', { cameraChannels: null, channels: [] });
 const drawn = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
 
-function Module({ of, module }: { of: Unit; module: string }) {
-  return `at ${useUnitUrl({ module, set: () => {} } as unknown as MonitoringUrl, of).module}`;
+function Module({ of, module, who = 'owner' }: { of: Unit; module: string; who?: Me['role'] }) {
+  const url = { module, set: () => {} } as unknown as MonitoringUrl;
+  return `at ${useUnitUrl(url, of, { role: who } as Me).module}`;
 }
 
 it('opens no video module for it from an address', () => {
   expect(drawn(<Module of={van} module="video" />)).toBe('at video');
   expect(drawn(<Module of={tracker} module="video" />)).toBe('at null');
   expect(drawn(<Module of={tracker} module="trips" />)).toBe('at trips');
+  expect(drawn(<Module of={tracker} module="commands" />)).toBe('at commands');
+  expect(drawn(<Module of={van} module="commands" who="viewer" />)).toBe('at null');
 });
 
 it('shows no chip of its card or lens, and keeps the chip while the card is edited', () => {

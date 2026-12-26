@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
-import type { Unit } from '@/api';
+import type { Me, Unit } from '@/api';
 import { unit } from '@/mock/fixtures/units';
 
 vi.mock('@/api', async (original) => ({
@@ -11,11 +11,12 @@ vi.mock('@/api', async (original) => ({
 
 import { UnitCard } from './UnitCard';
 
-const card = (one: Unit) =>
+const card = (one: Unit, role: Me['role'] = 'owner') =>
   renderToStaticMarkup(
     <MemoryRouter>
       <UnitCard
         unit={one}
+        me={{ role } as Me}
         path={[]}
         chips={[]}
         onChips={() => {}}
@@ -34,4 +35,10 @@ it('has a video row for a unit with a camera, online or not, and none without on
   expect(tracker).not.toContain('>Video<');
   expect(tracker).toContain('>Info<');
   expect(tracker).toContain('>Timeline<');
+});
+
+it('has a commands row for a person who may send one, with or without a camera', () => {
+  const tracker = unit('v3', 'Tracker 3', 'AB 3', 'moving', { cameraChannels: null, channels: [] });
+  expect(card(tracker)).toContain('>Commands<');
+  expect(card(tracker, 'viewer')).not.toContain('>Commands<');
 });

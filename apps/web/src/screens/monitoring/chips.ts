@@ -171,8 +171,12 @@ export const chipOfSensor = (key: string) => (AS_STATUS.includes(key) ? key : `s
 
 type Named = { key: string; label: string; icon?: SensorIcon };
 
+/** What a reading says: its word, or its value in the reader's own units. */
+export const readingText = (reading: Sensor) =>
+  reading.state ?? sensorText(reading.raw, reading.unit, reading.value, reading.type);
+
 /** A sensor as a chip: its glyph, its reading in its tone, left out where a unit lacks it. */
-const sensorChip = (sensor: Named): Chip => {
+export const sensorChip = (sensor: Named): Chip => {
   const of = (d: ChipData) => d.sensors?.find((s) => s.key === sensor.key);
   return {
     key: `sensor:${sensor.key}`,
@@ -181,9 +185,7 @@ const sensorChip = (sensor: Named): Chip => {
     icon: sensor.icon ? sensorGlyph(sensor.icon) : undefined,
     read: (d) => {
       const reading = of(d);
-      return reading
-        ? (reading.state ?? sensorText(reading.raw, reading.unit, reading.value, reading.type))
-        : null;
+      return reading ? readingText(reading) : null;
     },
     tone: (d) => of(d)?.tone,
   };

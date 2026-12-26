@@ -1,5 +1,5 @@
 // The only button in the app; variants map to the reference design's pill, outline and ghost styles.
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { X } from '@/components/icons';
 import { FILL, FILL_DISABLED } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
@@ -34,6 +34,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   icon?: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export const buttonStyles = (variant: Variant = 'outline', size: Size = 'md', className?: string) =>

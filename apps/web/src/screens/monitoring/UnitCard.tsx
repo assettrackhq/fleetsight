@@ -3,28 +3,40 @@
 // this unit, then the module rows they chose, each showing the value behind it.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type BoardCounts, type DayCounts, type Unit, useLoad } from '@/api';
+import { can } from '@/access';
+import {
+  type BoardCounts,
+  type DayCounts,
+  type Me,
+  type Unit,
+  type UnitCommands,
+  useLoad,
+} from '@/api';
 import { POLL_MS } from '@/api/rhythm';
+import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { hasCamera } from '@/domain/camera';
 import { CARD_META } from '@/domain/meta';
 import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
-import { cn } from '@/lib/cn';
 import { mergeShown } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
+import { STATE_META } from '@/screens/unit/commands/meta';
+import { commandsPath } from '@/screens/unit/commands/send';
+import { UnitGroupList } from './actions/UnitGroupList';
 import { CardChips } from './CardChips';
 import { CardMenu, CardRows } from './CardRows';
 import type { ModuleKey } from './modules';
 import { type Rows, useCardRows } from './rows';
 import { LastMessage, Location } from './UnitFacts';
-import { UNIT_LINE, UnitSummary } from './Worklist';
 
 export function UnitCard({
   unit,
+  me,
   path,
   chips,
   onChips,
@@ -33,6 +45,7 @@ export function UnitCard({
   className,
 }: {
   unit: Unit;
+  me: Me;
   path: { label: string; onSelect: () => void }[];
   /** The chips picked for this unit's card, in order, and changing them. */
   chips: string[];
@@ -43,9 +56,15 @@ export function UnitCard({
   className?: string;
 }) {
   const [stored, setStored] = useCardRows();
-  // One choice for every unit: a unit without a camera leaves its video row out and in place.
-  const rows = hasCamera(unit) ? stored : stored.filter((r) => r.key !== 'video');
+  const mayCommand = can(me, 'unit.control');
+  // One choice for every unit: a row this one has nothing behind is left out and keeps its place.
+  const without: string[] = [
+    ...(hasCamera(unit) ? [] : ['video']),
+    ...(mayCommand ? [] : ['commands']),
+  ];
+  const rows = stored.filter((r) => !without.includes(r.key));
   const setRows = (next: Rows) => setStored(mergeShown(stored, next));
+  const [grouping, setGrouping] = useState(false);
   const [editingUnit, setEditingUnit] = useState<string | null>(null);
   if (editingUnit !== null && editingUnit !== unit.id) setEditingUnit(null);
   const editing = editingUnit === unit.id;
@@ -71,6 +90,11 @@ export function UnitCard({
     `/events/counts?unit=${unit.id}&from=${today.from}&to=${today.to}`,
     POLL_MS.slow,
   );
+  const { data: sent } = useLoad<UnitCommands>(
+    mayCommand ? `${commandsPath(unit)}?page=1&pageSize=1` : null,
+    POLL_MS.slow,
+  );
+  const last = sent?.commands[0];
   const trips = counts?.days[0]?.trips;
   const byState = (Object.keys(CARD_META) as (keyof typeof CARD_META)[])
     .map((status) => ({ status, n: states?.[status] ?? 0 }))
@@ -102,6 +126,12 @@ export function UnitCard({
         : unit.connected
           ? m.monitoring_text_camera_online()
           : m.monitoring_text_camera_offline(),
+    // How the last one stands, which is what a person who sent it comes back for.
+    commands: last ? (
+      <Badge tone={STATE_META[last.state].tone}>{STATE_META[last.state].label}</Badge>
+    ) : sent ? (
+      m.commands_empty_none()
+    ) : null,
   };
 
   return (
@@ -118,16 +148,21 @@ export function UnitCard({
           </Button>
         ) : (
           <span ref={head} className="contents">
-            <CardMenu rows={rows} onRows={setRows} onEdit={() => setEditing(true)} />
+            <CardMenu
+              rows={rows}
+              onRows={setRows}
+              onEdit={() => setEditing(true)}
+              onGroups={can(me, 'settings.write') ? () => setGrouping(true) : undefined}
+            />
           </span>
         )
       }
       className={className}
     >
-      <div className={cn(UNIT_LINE, 'items-center pb-1')}>
-        <UnitSummary unit={unit} line={false} dot>
-          <LastMessage unit={unit} />
-        </UnitSummary>
+      <div className="flex items-center gap-2.5 px-4 pt-2 pb-1">
+        <UnitVehicle unit={unit} dot status />
+        <span className="min-w-0 flex-1 truncate text-body font-medium">{unit.name}</span>
+        <LastMessage unit={unit} />
       </div>
       {countsError || statesError ? (
         <div className="px-4">
@@ -149,6 +184,18 @@ export function UnitCard({
         editing={editing}
         onModule={onModule}
       />
+      <Modal
+        open={grouping}
+        title={m.monitoring_menu_unit_groups()}
+        hint={unit.name}
+        onClose={() => {
+          setGrouping(false);
+          // After the dialog has left, since the page behind it takes no focus until then.
+          requestAnimationFrame(() => head.current?.querySelector('button')?.focus());
+        }}
+      >
+        <UnitGroupList unitId={unit.id} />
+      </Modal>
     </Panel>
   );
 }

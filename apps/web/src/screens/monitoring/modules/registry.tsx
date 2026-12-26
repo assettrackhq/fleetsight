@@ -9,6 +9,7 @@ import {
   MapPin,
   Reel,
   Route,
+  Send,
   Timer,
   VehicleFront,
   Video,
@@ -28,7 +29,8 @@ export type ModuleKey =
   | 'events'
   | 'live'
   | 'media'
-  | 'footage';
+  | 'footage'
+  | 'commands';
 
 export const MODULES: {
   key: ModuleKey;
@@ -49,6 +51,7 @@ export const MODULES: {
   { key: 'live', label: m.monitoring_term_live_view(), icon: LensLive },
   { key: 'media', label: m.monitoring_term_media(), icon: Reel },
   { key: 'footage', label: m.common_term_footage(), icon: HistoryIcon },
+  { key: 'commands', label: m.commands_tab_commands(), icon: Send },
 ];
 
 /** The modules that show a camera's pictures, which a unit without a camera does not have. */

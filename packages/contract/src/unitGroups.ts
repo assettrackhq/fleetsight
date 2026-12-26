@@ -62,6 +62,20 @@ export const UNIT_GROUP_ROUTES: Route[] = [
     },
   },
   {
+    method: 'put',
+    path: '/v1/unit-groups/{id}/units/{unitId}',
+    summary: 'Put one unit in a group; its other members stay as they are.',
+    action: 'settings.write',
+    answers: { 200: unitGroup, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+  },
+  {
+    method: 'delete',
+    path: '/v1/unit-groups/{id}/units/{unitId}',
+    summary: 'Take one unit out of a group; its other members stay as they are.',
+    action: 'settings.write',
+    answers: { 200: unitGroup, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+  },
+  {
     method: 'delete',
     path: '/v1/unit-groups/{id}',
     summary:

@@ -260,7 +260,6 @@ export function LiveView({
               chosen={null}
               onPick={toggle}
               picked={onWall}
-              bare
               empty={m.monitoring_empty_no_camera_online()}
               title={title}
               menu={menu}

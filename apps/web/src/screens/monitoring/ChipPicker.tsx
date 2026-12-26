@@ -11,7 +11,7 @@ import { POPUP, POPUP_HEIGHT, useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { addSeparator, type ChipGroup, catalogue, dropChip } from './chips';
+import { addSeparator, type Chip, type ChipGroup, catalogue, dropChip } from './chips';
 
 const GROUPS: [ChipGroup, string][] = [
   ['status', m.common_term_status()],
@@ -26,12 +26,22 @@ export function ChipPicker({
   chips,
   onChips,
   sensors,
+  offer,
+  instead,
+  most = Number.POSITIVE_INFINITY,
   onOpenChange,
   children,
 }: {
   chips: string[];
   onChips: (next: string[]) => void;
-  sensors: Sensor[];
+  /** The unit's sensors, offered beside every other chip and the separator. */
+  sensors?: Sensor[];
+  /** These chips alone, for a place that is not a unit's card. */
+  offer?: Chip[];
+  /** Stands where the chips would while there is nothing to offer yet: loading, or why not. */
+  instead?: ReactNode;
+  /** How many may be picked; at that many, the ones not picked are off. */
+  most?: number;
   onOpenChange: (open: boolean) => void;
   /** What opens it. */
   children: ReactNode;
@@ -39,9 +49,12 @@ export function ChipPicker({
   const layer = useLayer();
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
-  const all = catalogue(sensors).filter((c) => c.label.toLowerCase().includes(needle));
+  const all = (offer ?? catalogue(sensors ?? [])).filter((c) =>
+    c.label.toLowerCase().includes(needle),
+  );
   const line = m.monitoring_term_separator();
-  const lines = line.toLowerCase().includes(needle);
+  const lines = !offer && line.toLowerCase().includes(needle);
+  const search = offer ? m.events_field_search_sensors() : m.monitoring_field_search_chips();
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -64,8 +77,8 @@ export function ChipPicker({
               autoFocus
               value={find}
               onChange={(e) => setFind(e.currentTarget.value)}
-              placeholder={m.monitoring_field_search_chips()}
-              aria-label={m.monitoring_field_search_chips()}
+              placeholder={search}
+              aria-label={search}
             />
           </div>
           <div className="min-h-0 overflow-y-auto p-1">
@@ -74,7 +87,7 @@ export function ChipPicker({
               const withLine = group === 'other' && lines;
               return rows.length || withLine ? (
                 <div key={group}>
-                  <p className={CAPTION}>{title}</p>
+                  {offer ? null : <p className={CAPTION}>{title}</p>}
                   {rows.map((c) => {
                     const on = chips.includes(c.key);
                     return (
@@ -87,6 +100,7 @@ export function ChipPicker({
                           </>
                         }
                         checked={on}
+                        disabled={!on && chips.length >= most}
                         onChange={() => onChips(on ? dropChip(chips, c.key) : [...chips, c.key])}
                       />
                     );
@@ -107,7 +121,8 @@ export function ChipPicker({
                 </div>
               ) : null;
             })}
-            {all.length || lines ? null : (
+            {instead ? <div className="px-1.5 py-1">{instead}</div> : null}
+            {instead || all.length || lines ? null : (
               <p className={CAPTION}>{m.common_empty_nothing_matches()}</p>
             )}
           </div>

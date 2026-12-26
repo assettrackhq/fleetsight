@@ -31,6 +31,7 @@ import { DAY, events, units, users, ymd } from '@/mock/fixtures';
 import { unit as made } from '@/mock/fixtures/units';
 import { messagesFor } from '@/mock/query';
 import { m } from '@/paraglide/messages.js';
+import { EVENTS } from '@/screens/monitoring/badges';
 import { Worklist } from '@/screens/monitoring/Worklist';
 
 const meta: Meta = { title: 'Parts/Lists' };
@@ -112,6 +113,7 @@ export const UnitList: StoryObj<{ openTasks: number; empty: boolean }> = {
         }
         chosen={null}
         onPick={() => {}}
+        lines={{ chips: [EVENTS], readings: null, error: null, onSensor: () => {} }}
       />
     </div>
   ),

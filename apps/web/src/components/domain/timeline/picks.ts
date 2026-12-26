@@ -24,6 +24,12 @@ export function usePicked() {
   return [useSyncExternalStore(subscribe, () => current), setPicked] as const;
 }
 
+/** The list with `key` on it: as it was when it is there, and in the oldest one's place when full. */
+export function withPick(picked: Picked[], key: string): Picked[] {
+  if (picked.some((p) => p.key === key)) return picked;
+  return toggled(picked.length < TONES.length ? picked : picked.slice(1), key);
+}
+
 /** The list with `key` taken off, or added in the first hue no other sensor wears. */
 export function toggled(picked: Picked[], key: string): Picked[] {
   if (picked.some((p) => p.key === key)) return picked.filter((p) => p.key !== key);

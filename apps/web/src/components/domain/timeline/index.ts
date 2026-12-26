@@ -3,7 +3,7 @@
 // the chart itself, inside a wider stretch.
 
 export { lanesOf } from './lanes.js';
-export { setPicked, toggled, usePicked } from './picks.js';
+export { setPicked, toggled, usePicked, withPick } from './picks.js';
 export * from './sensors.js';
 export type { Mark, Picked, Span } from './shared.js';
 export { MIN_WINDOW_MS, pickedCodec } from './shared.js';
