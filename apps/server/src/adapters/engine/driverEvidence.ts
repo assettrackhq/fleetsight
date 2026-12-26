@@ -1,5 +1,6 @@
 import type { AlertUnits } from '@routly/contract';
 import type { NormalizedMessage } from 'fleet-telematics-engine';
+import { limits } from '../../config/limits.js';
 import type { AlertRow } from '../../db/schema.js';
 import type { DriverSpan } from '../../domain/drivers/index.js';
 import { alertSlug, driverBoundaryKey, driverEvidenceKey, scopedAlert } from './alerts.js';
@@ -111,14 +112,31 @@ export const driverStarts = (...inputs: VehicleMessages[][]): ReadonlyMap<string
       ]),
   );
 
+/// The roster must cover future-stamped fixes accepted within the normal clock-ahead allowance.
+export const driverHorizons = (...inputs: VehicleMessages[][]): ReadonlyMap<string, Date> =>
+  new Map(
+    inputs
+      .flat()
+      .filter((entry) => entry.messages.length > 0)
+      .map((entry) => [
+        entry.vehicleId,
+        new Date(
+          Math.max(...entry.messages.map((message) => message.timestamp.getTime())) +
+            limits.units.fixAhead,
+        ),
+      ]),
+  );
+
 /// This feeder is shared by live and replay. A current roster applies to stored temporal assignment
 /// evidence; its use is bounded to supported, non-place-scoped alerts. No other calculator pays it.
 export async function driverFeeder(
   feeder: Feeder,
   covering: Map<string, Pick<AlertRow, 'id' | 'units' | 'trigger'>[]>,
-  starts: ReadonlyMap<string, Date> = new Map(),
+  messages: VehicleMessages[] = [],
 ): Promise<Feeder> {
   if (![...covering.values()].some((rows) => rows.some(scopedAlert))) return feeder;
+  const starts = driverStarts(messages);
+  const horizons = driverHorizons(messages);
   // Engine construction registers trash on the domain side; history is read only when a feed starts.
   const { temporalDrivers } = await import('../../domain/drivers/index.js');
   const histories = new Map<string, Map<string, Scoped>>();
@@ -128,7 +146,11 @@ export async function driverFeeder(
     if (scoped.length === 0) continue;
     specs.set(unit, scoped);
     histories.set(unit, new Map());
-    const history = await temporalDrivers(unit, 0, Date.now());
+    const history = await temporalDrivers(
+      unit,
+      0,
+      Math.max(Date.now(), horizons.get(unit)?.getTime() ?? Date.now()),
+    );
     for (const row of scoped)
       histories.get(unit)?.set(row.id, {
         history,

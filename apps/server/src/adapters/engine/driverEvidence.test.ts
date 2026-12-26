@@ -1,7 +1,10 @@
 import type { NormalizedMessage } from 'fleet-telematics-engine';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { db } from '../../db/client.js';
+import { driver, driverAssignment, vehicle } from '../../db/schema.js';
 import { driverBoundaryKey } from './alerts.js';
-import { annotateDriverMessages } from './driverEvidence.js';
+import { annotateDriverMessages, driverFeeder } from './driverEvidence.js';
+import { feederIn } from './feed.js';
 
 const at = (hour: number, speedKmh: number) =>
   ({
@@ -52,6 +55,45 @@ it('does not deliver a historical loss again after the driver returns', () => {
   expect(first.filter((one) => one.timestamp.getTime() === span.to)).toHaveLength(1);
   const later = annotateDriverMessages([at(4, 100)], selection, new Date(at(3, 100).timestamp));
   expect(later.map((one) => one.timestamp.toISOString())).toEqual(['2026-01-01T04:00:00.000Z']);
+});
+
+it('loads selected future evidence at the assignment start and while active', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(at(0, 50).timestamp);
+  try {
+    await db.insert(vehicle).values({ id: 'u1', ident: 'u1', name: 'u1', protocol: 'jt808' });
+    await db.insert(driver).values({ id: 'd1', name: 'Driver', status: 'active' });
+    await db.insert(driverAssignment).values({
+      id: 'future',
+      vehicleId: 'u1',
+      driverId: 'd1',
+      source: 'app',
+      beganAt: new Date(span.from),
+      endedAt: new Date('2026-01-01T03:00:00Z'),
+    });
+    const messages = [at(1, 100), at(2, 100)];
+    const entries = [{ vehicleId: 'u1', organizationId: 'u1', messages }];
+    const feeder = await driverFeeder(
+      feederIn(),
+      new Map([
+        [
+          'u1',
+          [
+            {
+              id: 'alert',
+              units: { unitIds: ['u1'], groupIds: [], driverIds: ['d1'] },
+              trigger: { kind: 'speed', test: 'above', above: 80 } as const,
+            },
+          ],
+        ],
+      ]),
+      entries,
+    );
+    const marked = feeder.driverFeeds?.[0]?.feeder.annotate?.(entries);
+    expect(marked?.[0]?.messages.map((one) => one.rawData[key])).toEqual([1, 1]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('marks live groups at assignment time, including boundaries and unassigned records', () => {

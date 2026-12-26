@@ -794,6 +794,87 @@ it.each(
   }
 });
 
+it.each(['live', 'recompute'] as const)(
+  '%s accepts a selected assignment at a near-future fix',
+  async (mode) => {
+    const id = `driver-future-${mode}`;
+    const { alertId } = await setup(id, 'speed', true);
+    await db.update(alert).set({ timing: IMMEDIATE }).where(eq(alert.id, alertId));
+    await db
+      .update(driverAssignment)
+      .set({ beganAt: at(60) })
+      .where(eq(driverAssignment.vehicleId, id));
+    for (const [second, received] of [[60, 0] as const, [120, 60] as const, [200, 120] as const]) {
+      vi.setSystemTime(at(received));
+      const position = onlyPosition(id, 'speed', second);
+      await ingestBatch({
+        gateway: 't',
+        sentAt: at(received).toISOString(),
+        positions: [
+          {
+            ...position,
+            receivedAt: at(received).toISOString(),
+            'position.speed': second === 200 ? 50 : 100,
+          },
+        ],
+      });
+    }
+    const expected = [
+      ['start', 60],
+      ['end', 120],
+    ];
+    expect(await storedFirings(alertId)).toEqual(expected);
+    if (mode === 'recompute') {
+      await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+      const chunk = limits.units.replayChunk;
+      try {
+        (limits.units as { replayChunk: number }).replayChunk = 1;
+        await recompute(id);
+        expect(await storedFirings(alertId)).toEqual(expected);
+      } finally {
+        (limits.units as { replayChunk: number }).replayChunk = chunk;
+      }
+    }
+  },
+);
+
+function onlyPosition(id: string, kind: Kind, second: number) {
+  const [position] = positions(id, kind, [second]);
+  if (!position) throw new Error('Fixture requires a position');
+  return position;
+}
+
+it('preserves invalid and too-far future handling in live and replay', async () => {
+  const id = 'driver-future-invalid';
+  const { alertId } = await setup(id, 'speed', true);
+  const unscopedId = await saveImmediate(handoverBody(id, 'speed', {}));
+  await db.update(alert).set({ timing: IMMEDIATE }).where(eq(alert.id, alertId));
+  await db
+    .update(driverAssignment)
+    .set({ beganAt: at(60), endedAt: at(400) })
+    .where(eq(driverAssignment.vehicleId, id));
+  const input = [60, 301].map((second) => {
+    const position = onlyPosition(id, 'speed', second);
+    return {
+      ...position,
+      receivedAt: at(0).toISOString(),
+      'position.speed': 100,
+      params: { ...position.params, 'position.valid': second !== 60 },
+    };
+  });
+  vi.setSystemTime(at(0));
+  await ingestBatch({ gateway: 't', sentAt: at(0).toISOString(), positions: input });
+  // Speed is a heard alert: an invalid non-fix still carries telemetry, while a too-far fix does not.
+  const expected = [['start', 60]];
+  expect(await storedFirings(alertId)).toEqual(expected);
+  expect(await storedFirings(unscopedId)).toEqual(expected);
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+  await db.delete(alertFiring).where(eq(alertFiring.alertId, unscopedId));
+  await recompute(id);
+  expect(await storedFirings(alertId)).toEqual(expected);
+  expect(await storedFirings(unscopedId)).toEqual(expected);
+});
+
 it.each(MODES.flatMap((mode) => (['speed', 'sensor'] as Kind[]).map((kind) => ({ mode, kind }))))(
   '$mode $kind keeps every same-unit scoped alert out of the unannotated pass',
   async ({ mode, kind }) => {

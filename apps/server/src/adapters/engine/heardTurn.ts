@@ -115,13 +115,7 @@ export async function feedHeardChunk(
   const cursor = rows.at(-1)?.timestamp ?? heard.next;
   const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
   const { cuts } = heard;
-  const base =
-    dry ??
-    (await driverFeeder(
-      feederIn(run),
-      covering,
-      new Map([[vehicleId, messages[0]?.timestamp ?? from]]),
-    ));
+  const base = dry ?? (await driverFeeder(feederIn(run), covering, [{ ...entry, messages }]));
   const feederOf = (slugs: Set<string>): Feeder => {
     const own = threadFeeder(base, (_id, slug) => slugs.has(slug), true);
     return cuts ? writingFrom(own, cuts) : own;
