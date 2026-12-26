@@ -4,6 +4,7 @@ import type { DriverMessageResponse, DriverMessageResult } from '@routly/contrac
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { driver, driverAssignment, vehicle } from '../../db/schema.js';
+import type { Sender } from '../commands/index.js';
 import { sourceRank } from './assignments.js';
 import { currentDriverScope, type DriverScope } from './scopes.js';
 
@@ -30,6 +31,7 @@ async function deliver(
   person: Person,
   current: Assignment | null,
   text: string,
+  by: Sender,
 ): Promise<DriverMessageResult> {
   const base = { driverId: person.id, driver: person, current };
   if (!current) return { ...base, outcome: 'no_assignment', error: null, delivery: null };
@@ -41,7 +43,7 @@ async function deliver(
   const command = await enqueueCommand(
     current.vehicleId,
     { name: 'device.message', properties: { text, driverId: person.id } },
-    null,
+    by,
   );
   if (!command || command.state === 'cancelled')
     return { ...base, outcome: 'send_failed', error: null, delivery: null };
@@ -63,6 +65,7 @@ async function deliver(
 export async function messageDrivers(
   scope: DriverScope,
   input: unknown,
+  by: Sender,
 ): Promise<DriverMessageResponse | { error: string }> {
   const text = typeof input === 'string' ? input : '';
   if (!text) return { error: 'text is required' };
@@ -142,7 +145,7 @@ export async function messageDrivers(
         };
         return noTarget(id, original.erasedAt ? 'erased' : 'left', snapshot);
       }
-      return deliver(person, current.get(id) ?? null, text);
+      return deliver(person, current.get(id) ?? null, text, by);
     }),
   );
   return { payloadBytes, results };

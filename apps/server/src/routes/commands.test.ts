@@ -119,7 +119,12 @@ it('withdraws a queued command once, and pages the history for any role', async 
   );
   const cancelled = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOperator);
   expect(cancelled.status).toBe(200);
-  expect(await cancelled.json()).toMatchObject({ id: made.id, state: 'cancelled' });
+  expect(await cancelled.json()).toMatchObject({
+    id: made.id,
+    state: 'cancelled',
+    removedBy: 'operator',
+    error: null,
+  });
   const again = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOperator);
   expect(again.status).toBe(409);
   expect((await call('POST', '/v1/vehicles/trk/commands/nope/cancel', asOperator)).status).toBe(
@@ -133,9 +138,21 @@ it('withdraws a queued command once, and pages the history for any role', async 
 
   const page = await call('GET', '/v1/vehicles/trk/commands?pageSize=2', asViewer);
   expect(page.status).toBe(200);
-  const body = (await page.json()) as { commands: { id: string }[]; total: number; page: number };
-  expect(body.commands.map((one) => one.id)[0]).toBe(made.id);
+  const body = (await page.json()) as {
+    commands: { state: string; createdAt: string }[];
+    waiting: { id: string; createdAt: string }[];
+    waitingLimit: number;
+    total: number;
+  };
   expect(body.commands).toHaveLength(2);
+  expect(body.commands.map((one) => one.state)).toEqual(['queued', 'queued']);
+  expect(body.commands[0]!.createdAt > body.commands[1]!.createdAt).toBe(true);
+  expect(body.waiting.length).toBeGreaterThan(2);
+  expect(body.waiting.map((one) => one.createdAt)).toEqual(
+    body.waiting.map((one) => one.createdAt).sort(),
+  );
+  expect(body.waiting.some((one) => one.id === made.id)).toBe(false);
+  expect(body.waitingLimit).toBe(10);
   expect(body.total).toBeGreaterThan(2);
 });
 

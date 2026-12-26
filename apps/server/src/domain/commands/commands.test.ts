@@ -122,20 +122,21 @@ it('fails a command after the configured attempts without an answer', async () =
   expect((await listCommands('veh1', all)).commands[0]).toMatchObject({
     state: 'failed',
     attempts: 3,
+    error: 'No answer after 3 tries',
   });
 });
 
-it('expires a queued command past its date on dispatch', async () => {
-  await enqueueCommand(
-    'veh2',
-    { name: 'reboot' },
-    null,
-    new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
-  );
+it('keeps a command for as long as the unit stays away and sends it when it connects', async () => {
+  const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const made = await enqueueCommand('veh2', { name: 'reboot' }, null, monthAgo);
+  expect(made).toMatchObject({ state: 'queued', expiresAt: null });
+  await dispatchCommands();
+  expect((await listCommands('veh2', all)).commands[0]?.state).toBe('queued');
 
-  const done = await dispatchCommands();
-  expect(done.expired).toBe(1);
-  expect((await listCommands('veh2', all)).commands[0]?.state).toBe('expired');
+  await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'veh2'));
+  gateway = () => json({ text: 'ok' });
+  await dispatchCommands();
+  expect((await listCommands('veh2', all)).commands[0]?.state).toBe('answered');
 });
 
 it('delivers two commands for one unit in order, one per sweep', async () => {
@@ -225,7 +226,7 @@ it('refuses a transport boolean as terminal evidence and never sends a settled f
   });
   const before = asked.length;
   for (let sweep = 0; sweep < 2; sweep += 1) {
-    await expect(dispatchCommands()).resolves.toEqual({ sent: 0, expired: 0, failed: 0 });
+    await expect(dispatchCommands()).resolves.toEqual({ sent: 0, failed: 0 });
     expect(asked).toHaveLength(before);
   }
   expect(
@@ -238,7 +239,6 @@ it('refuses a transport boolean as terminal evidence and never sends a settled f
 
 it('never recounts settled failures or crowds genuine stuck work out of a sweep', async () => {
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + limits.commands.ttl);
   const sentAt = new Date(now.getTime() - 2 * limits.commands.stuckAfter);
   const attempts = new Array(limits.commands.perRun).fill(1).map((_, index) => ({
     id: `settled-${index}`,
@@ -249,7 +249,6 @@ it('never recounts settled failures or crowds genuine stuck work out of a sweep'
     error: `gateway exact refusal ${index}`,
     sentAt,
     createdAt: now,
-    expiresAt,
   }));
   await db.insert(unitCommand).values(attempts);
   const [stuck] = await db
@@ -262,12 +261,11 @@ it('never recounts settled failures or crowds genuine stuck work out of a sweep'
       state: 'sent',
       sentAt,
       createdAt: now,
-      expiresAt,
     })
     .returning({ id: unitCommand.id });
   gateway = () => json({ error: 'device: exact stuck refusal', code: 'refused' }, 409);
-  await expect(dispatchCommands(now)).resolves.toEqual({ sent: 1, expired: 0, failed: 1 });
-  await expect(dispatchCommands(now)).resolves.toEqual({ sent: 0, expired: 0, failed: 0 });
+  await expect(dispatchCommands(now)).resolves.toEqual({ sent: 1, failed: 1 });
+  await expect(dispatchCommands(now)).resolves.toEqual({ sent: 0, failed: 0 });
   expect(asked).toHaveLength(1);
   expect(
     await db.query.unitCommand.findFirst({ where: (row, { eq }) => eq(row.id, stuck!.id) }),

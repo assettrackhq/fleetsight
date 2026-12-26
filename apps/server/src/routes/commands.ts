@@ -5,9 +5,14 @@ import { COMMAND_ACTION, unitCommandBody } from '@routly/contract';
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
-import { cancelCommand, enqueueCommand, listCommands } from '../domain/commands/index.js';
+import {
+  cancelCommand,
+  enqueueCommand,
+  listCommands,
+  templateDetail,
+} from '../domain/commands/index.js';
 import { findUnit } from '../domain/fleet/index.js';
-import { audited, bodyOf, may, pageOf, signedIn, type Vars } from './kit.js';
+import { audited, bodyOf, may, pageOf, senderOf, signedIn, type Vars } from './kit.js';
 
 export const commands = new Hono<Vars>();
 
@@ -34,11 +39,7 @@ commands.post('/:vehicleId/commands', may('unit.control'), async (c) => {
   const action = COMMAND_ACTION[parsed.data.name];
   if (!can(me.role, action)) return c.json({ error: `not allowed: ${action}` }, 403);
 
-  const made = await enqueueCommand(c.req.param('vehicleId'), parsed.data, {
-    id: me.id,
-    name: me.name,
-    role: me.role,
-  });
+  const made = await enqueueCommand(c.req.param('vehicleId'), parsed.data, senderOf(c));
   if (!made) return c.json(NO_UNIT, 404);
   await audited(c, 'unit.command', made.vehicleId, {
     commandId: made.id,
@@ -49,11 +50,12 @@ commands.post('/:vehicleId/commands', may('unit.control'), async (c) => {
 });
 
 commands.post('/:vehicleId/commands/:id/cancel', may('unit.control'), async (c) => {
-  const role = c.get('user')?.role ?? 'viewer';
+  const { role, name: by } = c.get('user')!;
   const done = await cancelCommand(
     c.req.param('vehicleId'),
     c.req.param('id'),
     (name) => can(role, COMMAND_ACTION[name]),
+    by,
     role,
   );
   if (done === 'missing') return c.json({ error: 'no such command' }, 404);
@@ -63,6 +65,10 @@ commands.post('/:vehicleId/commands/:id/cancel', may('unit.control'), async (c) 
     const action = COMMAND_ACTION[done.refused];
     return c.json({ error: `not allowed: ${action}` }, 403);
   }
-  await audited(c, 'unit.command.cancel', done.vehicleId, { commandId: done.id, name: done.name });
+  await audited(c, 'unit.command.cancel', done.vehicleId, {
+    commandId: done.id,
+    name: done.name,
+    ...templateDetail(done),
+  });
   return c.json(done);
 });

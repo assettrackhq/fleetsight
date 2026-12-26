@@ -1,20 +1,13 @@
-import { and, asc, eq, lt, lte } from 'drizzle-orm';
+import { and, asc, eq, lt } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitCommand, vehicle } from '../../db/schema.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
-import { deliver, retryOrFail } from './deliver.js';
+import { deliver, nextInLine, retryOrFail } from './deliver.js';
 
 export async function dispatchCommands(
   now = new Date(),
-): Promise<{ sent: number; expired: number; failed: number }> {
-  const gone = await db
-    .update(unitCommand)
-    .set({ state: 'expired' })
-    .where(and(eq(unitCommand.state, 'queued'), lte(unitCommand.expiresAt, now)))
-    .returning({ id: unitCommand.id });
-  const expired = gone.length;
-
+): Promise<{ sent: number; failed: number }> {
   const stuck = await db
     .select(columns(unitCommand))
     .from(unitCommand)
@@ -42,26 +35,25 @@ export async function dispatchCommands(
     if (taken.length > 0 && change.state === 'failed') failed += 1;
   }
 
-  if (!gatewayConfigured()) return { sent: 0, expired, failed };
+  if (!gatewayConfigured()) return { sent: 0, failed };
 
-  const queue = await db
+  /// Only the head of each unit's queue counts towards `perRun`, so a unit that never takes its
+  /// commands holds one place of a sweep and not all of them.
+  const heads = await db
     .select({ ...columns(unitCommand), ident: vehicle.ident })
     .from(unitCommand)
     .innerJoin(vehicle, eq(vehicle.id, unitCommand.vehicleId))
-    .where(and(eq(unitCommand.state, 'queued'), eq(vehicle.connected, true)))
+    .where(and(eq(unitCommand.state, 'queued'), eq(vehicle.connected, true), nextInLine()))
     .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id))
     .limit(limits.commands.perRun);
 
   let sent = 0;
-  const seen = new Set<string>();
-  for (const { ident, ...row } of queue) {
-    if (seen.has(row.vehicleId)) continue;
+  for (const { ident, ...row } of heads) {
     const after = await deliver(row, ident, now);
     if (after.state === 'cancelled') continue;
-    seen.add(row.vehicleId);
     sent += 1;
     if (after.state === 'failed') failed += 1;
   }
 
-  return { sent, expired, failed };
+  return { sent, failed };
 }

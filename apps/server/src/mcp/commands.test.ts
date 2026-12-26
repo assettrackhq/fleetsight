@@ -38,7 +38,7 @@ await db.insert(vehicle).values({
   connected: false,
 });
 
-const { enqueueCommand } = await import('../domain/commands/index.js');
+const { enqueueCommand, listCommands } = await import('../domain/commands/index.js');
 const start = new Date();
 await enqueueCommand('veh-1', { name: 'reboot' }, null, start);
 await enqueueCommand('veh-1', { name: 'position.request' }, null, new Date(start.getTime() + 1000));
@@ -75,6 +75,8 @@ it('omits dispatch metadata and note text from every API-key projection', async 
   const rows = data.rows as Array<{ id: string; properties: Record<string, unknown> }>;
   const visible = rows.find((row) => row.id === made?.id);
   expect(visible?.properties).toEqual({});
+  const { waiting } = await listCommands('veh-1', { offset: 0, limit: 50 });
+  expect(waiting.find((row) => row.id === made?.id)?.properties).toEqual({});
   const { eq } = await import('drizzle-orm');
   const { unitCommand } = await import('../db/schema.js');
   const [stored] = await db

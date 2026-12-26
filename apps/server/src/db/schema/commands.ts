@@ -21,10 +21,13 @@ export const unitCommand = pgTable(
     /// Who sent it; the name is kept so the history still says who after the person is removed.
     askedBy: text('asked_by').references(() => user.id, { onDelete: 'set null' }),
     askedByName: text('asked_by_name'),
+    /// The name of the person who withdrew it; null when the queue itself removed it.
+    removedByName: text('removed_by_name'),
     reply: text('reply'),
     error: text('error'),
     createdAt: stamp('created_at').notNull().defaultNow(),
-    expiresAt: stamp('expires_at').notNull(),
+    /// Only on rows from when a command expired; the ones made since wait without a limit.
+    expiresAt: stamp('expires_at'),
     sentAt: stamp('sent_at'),
     answeredAt: stamp('answered_at'),
     rttMs: integer('rtt_ms'),

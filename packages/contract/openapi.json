@@ -3573,7 +3573,7 @@
     },
     "/v1/vehicles/{vehicleId}/commands": {
       "get": {
-        "summary": "A page of a unit's commands, newest first, each with its state and the device's answer.",
+        "summary": "A page of a unit's commands, the queued ones first and the newest first within both, each with its state and the device's answer; `waiting` holds the whole queue in the order it goes out.",
         "parameters": [
           {
             "name": "vehicleId",
@@ -3646,7 +3646,7 @@
         }
       },
       "post": {
-        "summary": "Send a command to a unit: at once when it is connected, else when it next dials in. `unit.control` lets a person ask at all; the command named in the body needs its action from `COMMAND_ACTION` too, so an output or a configuration change answers 403 without `unit.output` or `unit.configure`.",
+        "summary": "Send a command to a unit: at once when it is connected and nothing waits before it, else in its turn, however long the unit stays away. When as many as `waitingLimit` wait already, the oldest of them is removed with the error `queue full`. `unit.control` lets a person ask at all; the command named in the body needs its action from `COMMAND_ACTION` too, so an output or a configuration change answers 403 without `unit.output` or `unit.configure`.",
         "parameters": [
           {
             "name": "vehicleId",
@@ -30443,11 +30443,58 @@
             "description": "The name of the person who sent it; null for the system.",
             "type": ["string", "null"]
           },
+          "template": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "name"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template it was sent from, named as it was then; null for a direct command."
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "name"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit group it was sent to, by its name now; null once that group is gone."
+          },
+          "removedBy": {
+            "description": "The name of the person who removed it; null when the queue did, see `error`.",
+            "type": ["string", "null"]
+          },
           "reply": {
             "description": "What the device answered, as it said it.",
             "type": ["string", "null"]
           },
           "error": {
+            "description": "Why it failed, or why the queue removed it: `queue full` when newer ones waited.",
             "type": ["string", "null"]
           },
           "createdAt": {
@@ -30456,9 +30503,17 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: a command waits without a limit. Only rows from before that keep a date."
           },
           "sentAt": {
             "anyOf": [
@@ -30506,6 +30561,9 @@
           "state",
           "attempts",
           "askedBy",
+          "template",
+          "group",
+          "removedBy",
           "reply",
           "error",
           "createdAt",
@@ -30685,6 +30743,19 @@
               "$ref": "#/components/schemas/UnitCommand"
             }
           },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitCommand"
+            },
+            "description": "Every queued command of the unit, oldest first: the order they go out in."
+          },
+          "waitingLimit": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many may wait; one more removes the oldest waiting."
+          },
           "total": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -30701,7 +30772,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": ["commands", "total", "page", "pageSize"],
+        "required": ["commands", "waiting", "waitingLimit", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "UnitGroup": {

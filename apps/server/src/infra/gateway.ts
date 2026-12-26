@@ -12,20 +12,45 @@ const gatewayAuth = (): Record<string, string> =>
 
 /// A request about one device. Null when the gateway could not be reached at all, which callers
 /// treat differently from a gateway that answered no.
-export function askGateway(
+export const askGateway = (...request: Parameters<typeof send>): Promise<Response | null> =>
+  send(...request).catch(() => null);
+
+function send(
   ident: string,
   path: string,
   body?: Record<string, unknown>,
   deadline = limits.gateway.deadline,
-): Promise<Response | null> {
+): Promise<Response> {
   const auth = gatewayAuth();
   return fetch(`${env.gatewayUrl}/v1/devices/${encodeURIComponent(ident)}${path}`, {
     method: body ? 'POST' : 'GET',
     headers: body ? { 'content-type': 'application/json', ...auth } : auth,
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(deadline),
-  }).catch(() => null);
+  });
 }
+
+/// The failures that say no connection was made, so nothing can have gone out.
+const UNREACHED = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/// A command for a device. Null only when the gateway could not be reached: after a timeout or a
+/// broken connection the device may have the command, so that reads as the gateway's `no_answer`.
+export const askCommand = (
+  ident: string,
+  body: Record<string, unknown>,
+): Promise<Response | null> =>
+  send(ident, '/command', body).catch((error: { cause?: { code?: string } }) =>
+    UNREACHED.has(error.cause?.code ?? '')
+      ? null
+      : Response.json({ error: 'no answer', code: 'no_answer' }, { status: 504 }),
+  );
 
 /// Whether the gateway answers its own liveness check; `off` on an install that has none.
 export async function gatewayState(): Promise<'up' | 'down' | 'off'> {
@@ -138,7 +163,14 @@ export async function commandOutcome(answer: Response | null): Promise<CommandOu
       error: refusal.error,
     };
   }
-  const said = (await answer.json().catch(() => ({}))) as { text?: unknown; rttMs?: unknown };
+  const said = ((await answer.json().catch(() => null)) ?? {}) as {
+    text?: unknown;
+    rttMs?: unknown;
+  };
+  // Every answer of the gateway carries one of the two; a 200 without them, a proxy's page, is not
+  // the device having answered.
+  if (typeof said.text !== 'string' && typeof said.rttMs !== 'number')
+    return { kind: 'refused', error: 'gateway: missing device answer' };
   return {
     kind: 'answered',
     text: typeof said.text === 'string' ? said.text : null,

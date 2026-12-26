@@ -66,7 +66,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'list_commands',
-    does: "A unit's commands, newest first: what was asked, its state and the device's reply.",
+    does: "A unit's commands, the queued ones first, then newest first: what was asked, its state and the device's reply.",
     action: null,
     writes: false,
   },

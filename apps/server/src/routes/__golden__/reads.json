@@ -16380,21 +16380,48 @@
           "createdAt": "2026-06-15T15:30:00.000Z",
           "error": null,
           "expiresAt": "2026-06-16T15:30:00.000Z",
+          "group": null,
           "id": "command-note-golden",
           "name": "device.message",
           "properties": {
             "text": "Morning dispatch note"
           },
+          "removedBy": null,
           "reply": null,
           "rttMs": null,
           "sentAt": null,
           "state": "queued",
+          "template": null,
           "vehicleId": "id000005"
         }
       ],
       "page": 1,
       "pageSize": 100,
-      "total": 1
+      "total": 1,
+      "waiting": [
+        {
+          "answeredAt": null,
+          "askedBy": null,
+          "attempts": 0,
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "error": null,
+          "expiresAt": "2026-06-16T15:30:00.000Z",
+          "group": null,
+          "id": "command-note-golden",
+          "name": "device.message",
+          "properties": {
+            "text": "Morning dispatch note"
+          },
+          "removedBy": null,
+          "reply": null,
+          "rttMs": null,
+          "sentAt": null,
+          "state": "queued",
+          "template": null,
+          "vehicleId": "id000005"
+        }
+      ],
+      "waitingLimit": 10
     },
     "status": 200
   },

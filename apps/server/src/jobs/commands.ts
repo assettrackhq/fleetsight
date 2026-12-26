@@ -8,6 +8,6 @@ export const commandJob: Job = {
   every: limits.commands.dispatchEvery,
   run: async () => {
     const done = await dispatchCommands();
-    if (done.sent || done.expired || done.failed) log.info(done, 'commands');
+    if (done.sent || done.failed) log.info(done, 'commands');
   },
 };

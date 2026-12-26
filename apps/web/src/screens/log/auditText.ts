@@ -106,6 +106,7 @@ const ACTIONS: Record<string, string> = {
   'push.unsubscribe': m.settings_text_audit_push_unsubscribe(),
   'unit.command': m.settings_text_audit_unit_command(),
   'unit.command.cancel': m.settings_text_audit_unit_command_cancel(),
+  'unit.command.dropped': m.settings_text_audit_unit_command_dropped(),
   'users.invite.withdraw': m.settings_text_audit_users_invite_withdraw(),
   'users.remove': m.settings_text_audit_users_remove(),
   'users.update': m.settings_text_audit_users_update(),

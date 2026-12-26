@@ -123,6 +123,12 @@ export const audited = async (
   });
 };
 
+/** The signed-in person and their address, for a deed the domain writes the audit row of itself. */
+export const senderOf = (c: Context<Vars>) => {
+  const { id, name, role } = c.get('user')!;
+  return { id, name, role, ip: callerIp(c) };
+};
+
 /** A look at something, kept once per person and thing within `FS_AUDIT_VIEW_MINUTES`. */
 export const viewed = async (
   c: Context<Vars>,

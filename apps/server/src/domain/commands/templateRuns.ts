@@ -149,7 +149,7 @@ export async function runTemplate(
   const { body, targets, template } = prepared.data;
   for (const row of targets.filter((one) => one.compatible)) {
     try {
-      const sent = await enqueueCommand(row.unitId, body, actor, new Date(), row.id);
+      const sent = await enqueueCommand(row.unitId, body, actor, undefined, row.id);
       if (sent)
         await db
           .update(commandTemplateTarget)

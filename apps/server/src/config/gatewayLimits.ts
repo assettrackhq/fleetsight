@@ -2,7 +2,7 @@
 // apart only for its length.
 
 import { num } from './env.js';
-import { HOUR_MS, SECOND_MS } from './time.js';
+import { SECOND_MS } from './time.js';
 
 const deadline = num('FS_GATEWAY_DEADLINE_SECONDS', 10) * SECOND_MS;
 
@@ -28,9 +28,9 @@ export const gatewayLimits = {
   /// whole, never truncated, and a person can split them explicitly into smaller groups.
   commandTemplateGroup: num('FS_COMMAND_TEMPLATE_GROUP', 250),
   commands: {
-    /// A command for a parked vehicle waits for the next morning's ignition; one older than a day
-    /// is no longer what anyone meant.
-    ttl: num('FS_COMMAND_TTL_HOURS', 24) * HOUR_MS,
+    /// A product threshold: how many commands may wait for one unit. Waiting has no end, so the
+    /// queue has: ten is more than anyone plans for one vehicle, and short enough to read through.
+    waiting: num('FS_COMMAND_WAITING', 10),
     /// A device that heard the command three times and never answered is not going to answer the
     /// fourth.
     attempts: num('FS_COMMAND_ATTEMPTS', 3),

@@ -254,6 +254,7 @@ it('expands current groups, skips dormant people and deduplicates a direct union
   const union = await messageDrivers(
     { driverIds: ['driver-ok', 'driver-ok'], driverGroupIds: ['message-group'] },
     'Union text',
+    { id: 'message-owner', name: 'message-owner' },
   );
   expect(
     'results' in union && union.results.filter((one) => one.driverId === 'driver-ok'),
@@ -573,7 +574,12 @@ it('cancels a queued message after handover without touching other queued work',
 
   const rows = await db.select().from(unitCommand);
   const stale = rows.find((row) => row.id === deliveryA?.commandId);
-  expect(stale).toMatchObject({ state: 'cancelled', attempts: 0, sentAt: null, error: null });
+  expect(stale).toMatchObject({
+    state: 'cancelled',
+    attempts: 0,
+    sentAt: null,
+    error: 'the driver no longer drives this unit',
+  });
   expect(rows.find((row) => row.id === unrelated.id)).toMatchObject({ state: 'answered' });
   expect(rows.find((row) => row.id === deliveryB?.commandId)).toMatchObject({ state: 'answered' });
   expect(rows.filter((row) => row.properties.text === 'Private text for A')).toHaveLength(1);

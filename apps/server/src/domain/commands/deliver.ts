@@ -1,26 +1,44 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, notExists, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand } from '../../db/schema.js';
-import { askGateway, commandOutcome, driverMessageOutcome } from '../../infra/gateway.js';
+import { askCommand, commandOutcome, driverMessageOutcome } from '../../infra/gateway.js';
 import { driverOwnsVehicle } from '../drivers/index.js';
 
 type Change = Partial<typeof unitCommand.$inferInsert>;
 
+/// A command goes out only when the unit has none on its way and none that has waited longer.
+export function nextInLine() {
+  const other = alias(unitCommand, 'other');
+  return notExists(
+    db
+      .select({ id: other.id })
+      .from(other)
+      .where(
+        and(
+          eq(other.vehicleId, unitCommand.vehicleId),
+          inArray(other.state, ['queued', 'sent']),
+          or(
+            eq(other.state, 'sent'),
+            sql`(${other.createdAt}, ${other.id}) < (${unitCommand.createdAt}, ${unitCommand.id})`,
+          ),
+        ),
+      ),
+  );
+}
+
 /// One attempt spent. Past the last one the command fails and keeps the time it went out.
 export function retryOrFail(row: UnitCommandRow, error?: string | null): Change {
   const attempts = row.attempts + 1;
-  const state = attempts >= limits.commands.attempts ? 'failed' : 'queued';
-  return {
-    state,
-    attempts,
-    ...(state === 'queued' ? { sentAt: null } : {}),
-    ...(error === undefined ? {} : { error }),
-  };
+  if (attempts < limits.commands.attempts)
+    return { state: 'queued', attempts, sentAt: null, ...(error === undefined ? {} : { error }) };
+  const tries = attempts === 1 ? '1 try' : `${attempts} tries`;
+  return { state: 'failed', attempts, error: `No answer after ${tries}` };
 }
 
-/// Sends a queued command and returns the row as it stands after. A command another sweep or
-/// request claimed first is left to it.
+/// Sends a queued command when it is the next in line and returns the row as it stands after. One
+/// that another sweep or request claimed first, or that waits behind another, is left as it is.
 export async function deliver(
   row: UnitCommandRow,
   ident: string,
@@ -35,7 +53,7 @@ export async function deliver(
     if (!stillOwns) {
       const [cancelled] = await db
         .update(unitCommand)
-        .set({ state: 'cancelled' })
+        .set({ state: 'cancelled', error: 'the driver no longer drives this unit' })
         .where(and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'queued')))
         .returning();
       if (cancelled) return cancelled;
@@ -47,14 +65,14 @@ export async function deliver(
   const claimed = await db
     .update(unitCommand)
     .set({ state: 'sent', sentAt: now })
-    .where(and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'queued')))
+    .where(and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'queued'), nextInLine()))
     .returning({ id: unitCommand.id });
   if (claimed.length === 0) {
     const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
     return current ?? row;
   }
 
-  const answer = await askGateway(ident, '/command', {
+  const answer = await askCommand(ident, {
     name: row.name,
     properties: row.name === 'device.message' ? { text: row.properties.text } : row.properties,
   });

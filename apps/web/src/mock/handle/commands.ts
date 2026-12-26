@@ -76,8 +76,13 @@ export function handleCommands(
       const all = SENT.filter((c) => c.vehicleId === one);
       const pageSize = Number(query.get('pageSize') ?? 50);
       const page = Number(query.get('page') ?? 1);
-      const commands = all.slice((page - 1) * pageSize, page * pageSize);
-      return { commands, total: all.length, page, pageSize };
+      const waiting = all.filter((c) => c.state === 'queued');
+      const commands = [...waiting, ...all.filter((c) => c.state !== 'queued')].slice(
+        (page - 1) * pageSize,
+        page * pageSize,
+      );
+      waiting.reverse();
+      return { commands, waiting, waitingLimit: 10, total: all.length, page, pageSize };
     }
     if (seg[4] === 'cancel') {
       const command = SENT.find((c) => c.id === seg[3]);
@@ -138,10 +143,13 @@ function sent(
     state: 'queued',
     attempts: 0,
     askedBy: null,
+    template: null,
+    group: null,
+    removedBy: null,
     reply: null,
     error: null,
     createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 86_400_000).toISOString(),
+    expiresAt: null,
     sentAt: null,
     answeredAt: null,
     rttMs: null,
