@@ -4,7 +4,7 @@ import type { Raw } from './types.js';
 
 /** All fragments of one source row, for counts after temporal attribution. */
 export const DRIVER_ORIGINAL = Symbol('driver-attributed source row');
-/** The loaded additive measures, before temporal attribution, shared by the row's fragments. */
+/** Temporally apportioned additive measures, before attribution, shared by a row's fragments. */
 export const DRIVER_WHOLE_MEASURES = Symbol('driver-attributed whole measures');
 
 export type DriverSpan = {
@@ -113,7 +113,13 @@ export function splitDriverIntervals(
     const wholeMeasures: Raw = {};
     for (const [key, value] of Object.entries(row)) {
       const field = fields.get(key);
-      if (field?.kind === 'measure' && field.additive !== false && typeof value === 'number')
+      if (
+        field?.kind === 'measure' &&
+        field.additive !== false &&
+        !field.whole &&
+        key !== 'events' &&
+        typeof value === 'number'
+      )
         wholeMeasures[key] = value;
     }
     return segments.map(({ span, start, end, part, whole }) => {

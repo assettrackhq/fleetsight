@@ -421,6 +421,33 @@ it('uses a whole handed-over trip for average and minimum, not its temporal shar
   expect(aggregate(rejoined, { field: 'durationMin', agg: 'min' })).toBe(65 * minute);
 });
 
+it('retains instant-event and whole-visit allocations for minimum and average', () => {
+  const test = handoverCase('began', 'ended');
+  const eventTimes = [test.from + 10 * 60_000, test.from + 20 * 60_000];
+  const trips = splitDriverIntervals(
+    [{ ...test.row, events: 2, eventTimes }],
+    spec([{ field: 'unitId' }]),
+    [],
+    FLEET_CATALOG,
+  );
+  expect(trips.map((one) => one.events)).toEqual([2, 0]);
+  const visit = handoverCase('entered', 'left');
+  const visits = splitDriverIntervals(
+    [{ ...visit.row, visits: 2 }],
+    { ...spec([{ field: 'unitId' }]), source: 'zoneVisits' },
+    [],
+    FLEET_CATALOG,
+  );
+  expect(visits.map((one) => one.visits)).toEqual([2, 0]);
+  for (const [parts, field] of [
+    [trips, 'events'],
+    [visits, 'visits'],
+  ] as const) {
+    expect(aggregate(parts.slice(1), { field, agg: 'avg' })).toBe(0);
+    expect(aggregate(parts.slice(1), { field, agg: 'min' })).toBe(0);
+  }
+});
+
 const STAMPED_SOURCES = [
   { source: 'trips', start: 'began', end: 'ended' },
   { source: 'zoneVisits', start: 'entered', end: 'left' },

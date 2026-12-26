@@ -19,6 +19,32 @@ async function local<T>(operation: () => T | Promise<T>): Promise<T> {
   }
 }
 
+export function createHandoffWriter(
+  destination: ReturnType<typeof createHandoffFile>,
+  wrap: <T>(operation: () => T | Promise<T>) => Promise<T>,
+) {
+  let pendingWrites = Promise.resolve();
+  let acceptingBody = true;
+  return {
+    write: (bytes: Uint8Array) => {
+      if (!acceptingBody) return;
+      // Abort can reject receive's read before its already-delivered chunk callback has settled.
+      const next = pendingWrites.then(() => {
+        if (!acceptingBody) return;
+        return wrap(() => destination.write(bytes, { append: true }));
+      });
+      pendingWrites = next.catch(() => {});
+      return next;
+    },
+    close: () => {
+      // Close synchronously before yielding: receive may leave a consumer alive whose later read
+      // otherwise enqueues after this cleanup and recreates the deleted file.
+      acceptingBody = false;
+      return pendingWrites;
+    },
+  };
+}
+
 export async function prepareFile(
   base: string,
   file: MediaRow,
@@ -29,25 +55,15 @@ export async function prepareFile(
   // A server-provided name can add a display extension, never a path or a whole name.
   const extension = file.fileName?.match(/\.[a-z0-9]{1,10}$/i)?.[0] ?? '';
   const destination = await local(() => createHandoffFile(extension));
-  let pendingWrites = Promise.resolve();
+  const writer = createHandoffWriter(destination, local);
   let handedOff = false;
-  let acceptingBody = true;
   try {
     const result = await download(base, '/v1/media/{id}/file', {
       params: { id: file.id },
       query: { download: '1' },
       signal,
       progress,
-      write: (bytes) => {
-        if (!acceptingBody) return;
-        // Abort can reject receive's read before its already-delivered chunk callback has settled.
-        const next = pendingWrites.then(() => {
-          if (!acceptingBody) return;
-          return local(() => destination.write(bytes, { append: true }));
-        });
-        pendingWrites = next.catch(() => {});
-        return next;
-      },
+      write: writer.write,
     });
     if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
     if (
@@ -61,13 +77,10 @@ export async function prepareFile(
     handedOff = true;
     return result.received;
   } finally {
-    // Close synchronously before yielding: receive may leave a consumer alive whose later read
-    // otherwise enqueues after this cleanup and recreates the deleted file.
-    acceptingBody = false;
     // An append may still be pending when receive rejects. It must finish before deletion so no
     // late completion can recreate a cancelled or partial file. A granted URI instead retains
     // its backing copy until the bounded retention expires.
-    await pendingWrites;
+    await writer.close();
     if (!handedOff) removeHandoffFile(destination);
   }
 }
