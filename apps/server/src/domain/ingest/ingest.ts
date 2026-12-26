@@ -13,10 +13,8 @@ import {
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import { type AlertRow, media, type Vehicle, vehicle } from '../../db/schema.js';
-import { failed } from '../../infra/log.js';
+import { type AlertRow, type Vehicle, vehicle } from '../../db/schema.js';
 import { publish } from '../../infra/stream.js';
-import { media as storage } from '../../ports/index.js';
 import { cameraMoments, cameraRows, fireMoments, type Moment } from '../alerts/index.js';
 import { toUtc } from '../core/index.js';
 import { noteProtocols } from '../fleet/index.js';
@@ -27,7 +25,7 @@ import { writeLog } from './deviceLog.js';
 import { feedEngine, forgetLateHeld, replayOwed } from './feedEngine.js';
 import { writeHealth, writeUsage } from './health.js';
 import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
-import { keepOwed, writeEvents, writeMedia } from './ingestRows.js';
+import { dropFiles, keepOwed, writeEvents, writeMedia } from './ingestRows.js';
 import { stateAtWith } from './momentState.js';
 import { DeletedOrganization } from './owners.js';
 import { type Written, writePositions } from './positions.js';
@@ -229,24 +227,7 @@ export async function apply(
     const forgotten = forgetLateHeld(written.added, known);
     return { written, alarms, clips, owed, covering, forgotten };
   });
-  // The key is the gateway's word for which file to delete, and a batch that named a clip someone
-  // keeps would otherwise take that clip's file with it: a key any row still points at stays.
-  const kept = clips.thrownAway.length
-    ? new Set(
-        (
-          await db
-            .select({ key: media.storageKey })
-            .from(media)
-            .where(inArray(media.storageKey, clips.thrownAway))
-        ).map((row) => row.key),
-      )
-    : new Set<string>();
-  for (const key of clips.thrownAway) {
-    if (kept.has(key)) continue;
-    void storage()
-      .remove(key)
-      .catch((err: unknown) => failed('dropping a thrown-away file', err, { key }));
-  }
+  await dropFiles(clips.thrownAway);
 
   return {
     positions: written.count,
@@ -292,9 +273,11 @@ async function owedLanes(owed: Owed): Promise<string[]> {
   return lanes;
 }
 
-/// What the gateway is told about its batch. The engine has run on it by the time this returns.
+/**
+ * What the gateway is told about its batch. The engine has run on it by the time this returns. A
+ * batch of the queue whose organisation is deleted throws `DeletedOrganization`, so its row stays.
+ */
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
-  const nothing: Applied = { positions: 0, events: 0, media: 0, unknownIdents: [] };
   const batch = await toUtc(sanitize(sent));
   for (;;) {
     const { lanes, owners } = await batchLanes(batch);
@@ -306,7 +289,10 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
     /// shows here and the batch asks again with the lanes of its new owners.
     const ingested = await serially(lanes, async () => {
       /// Asked inside the turn: the organisation can be deleted while the batch waits for it.
-      if (!(await organizationIsLive())) return nothing;
+      if (!(await organizationIsLive())) {
+        if (seq !== undefined) throw new DeletedOrganization('organization is deleted');
+        return { positions: 0, events: 0, media: 0, unknownIdents: [] };
+      }
       if (!sameOwners(owners, await ownersNow([...owners.keys()]))) return undefined;
       const run = await readRunSettings();
       const written = await apply(batch, seq, run);
@@ -317,9 +303,6 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
       const moments = await feedEngine(written, seq, run, sensors);
       await fireMoments(moments, new Date(), stateAtWith(sensors), undefined, false, run);
       return written;
-    }).catch((err: unknown) => {
-      if (err instanceof DeletedOrganization) return nothing;
-      throw err;
     });
     if (!ingested) continue;
     const { positions, events, media, unknownIdents } = ingested;
@@ -329,11 +312,12 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
 
 /**
  * Pays what a batch stored on an earlier try still owes. The fixes that try would have fed are
- * already rows, so the engine gets a recompute from the first of them instead of a feed.
+ * already rows, so the engine gets a recompute from the first of them instead of a feed. Throws
+ * `DeletedOrganization`, with nothing paid, while the organisation is deleted.
  */
 export async function settleOwed(owed: Owed): Promise<void> {
   await serially(await owedLanes(owed), async () => {
-    if (!(await organizationIsLive())) return;
+    if (!(await organizationIsLive())) throw new DeletedOrganization('organization is deleted');
     const run = await readRunSettings();
     const units = [...new Set((owed.moments ?? []).map((one) => one.vehicleId))];
     const sensors = await sensorsOf(units);
