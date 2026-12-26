@@ -187,7 +187,7 @@ const read = (data: unknown) => ({
 const fetched = vi.fn<typeof fetch>();
 
 beforeEach(() => {
-  probe.allowed = ['report.run'];
+  probe.allowed = ['report.run', 'tacho.read'];
   probe.rows.length = 0;
   probe.segments.length = 0;
   probe.buttons.length = 0;

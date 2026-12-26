@@ -11,6 +11,12 @@ import {
   requestPath,
 } from './fixtures';
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
+import {
+  TACHO_DUE,
+  TACHO_DUE_DRIVER,
+  TACHO_DUE_DRIVER_OVERDUE,
+  TACHO_DUE_PAGE,
+} from './tacho.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
@@ -145,7 +151,7 @@ export const navigationReads: readonly FixtureRead[] = [
   // Fleet reads its controls from the server; this is the viewer's ALLOW answer for PERSON.
   listed({
     path: '/v1/users/allowed',
-    answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read']),
+    answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read', 'tacho.read']),
   }),
   listed({ path: '/v1/vehicles', answer: <Units>{ vehicles: [1, 2, 3].map(fixtureUnit) } }),
   // The Fleet root draws the zone layer, so this list is part of the hosted navigation flow.
@@ -179,6 +185,24 @@ export const navigationReads: readonly FixtureRead[] = [
       ['pageSize', String(LIMITS.pageSize)],
     ],
     answer: { media: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
+  }),
+  // Tachograph is in More, the due list, and the two cards the hosted flow opens. The detail
+  // screen finds its row in the same unfiltered first page the list reads.
+  listed({ path: '/v1/tacho/due', query: TACHO_DUE_PAGE, answer: TACHO_DUE }),
+  listed({
+    path: '/v1/tacho/due',
+    query: TACHO_DUE_DRIVER,
+    answer: {
+      due: TACHO_DUE.due.filter((due) => due.subject === 'driver'),
+      total: 2,
+      page: 1,
+      pageSize: LIMITS.pageSize,
+    },
+  }),
+  listed({
+    path: '/v1/tacho/due',
+    query: TACHO_DUE_DRIVER_OVERDUE,
+    answer: { due: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
   }),
 ];
 

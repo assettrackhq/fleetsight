@@ -112,7 +112,7 @@ describe('the transport refusal and provenance rules', () => {
       allowed: string[];
     };
     expect(answer.role).toBe('viewer');
-    expect(answer.allowed).toEqual(['video.watch', 'report.run', 'alerts.read']);
+    expect(answer.allowed).toEqual(['video.watch', 'report.run', 'alerts.read', 'tacho.read']);
     expect(answer.actions).toContain('settings.write');
     expect(answer.allowed).not.toContain('settings.write');
     expect(fixture.requests).toEqual([
@@ -121,8 +121,8 @@ describe('the transport refusal and provenance rules', () => {
   });
 
   test('screen-only reads answer in fixture mode without joining the hosted expected list', async () => {
-    // The hosted navigation flow only opens Fleet, Events, Find and Videos; its journal must
-    // not require zone detail, group or visit answers no screen there requests.
+    // The hosted navigation flow opens Fleet, Events, Find, Videos and More -> Tachograph; its
+    // journal must not require zone detail, group or visit answers no screen there requests.
     for (const read of screenReads) {
       expect(navigationReads.some((hosted) => hosted.path === read.path)).toBe(false);
     }
