@@ -382,6 +382,8 @@ const handoverCase = (startField: string, endField: string) => {
   };
 };
 
+const hourly = (field: string) => ({ field, granularity: 'hour' as const });
+
 const STAMPED_SOURCES = [
   { source: 'trips', start: 'began', end: 'ended' },
   { source: 'zoneVisits', start: 'entered', end: 'left' },
@@ -421,6 +423,88 @@ it.each(STAMPED_SOURCES)(
         FLEET_CATALOG,
       ).map((one) => one[end]),
     ).toEqual([midnight]);
+  },
+);
+
+it('preserves an unrelated public stamp inside the clipped period', () => {
+  const lastSeen = Date.parse('2026-05-05T10:30:00Z');
+  const parts = handoverCase('began', 'ended');
+  const health = {
+    ...FLEET_CATALOG,
+    sources: {
+      ...FLEET_CATALOG.sources,
+      health: {
+        ...FLEET_CATALOG.sources.health!,
+        fields: {
+          ...FLEET_CATALOG.sources.health!.fields,
+          lastSeen: { key: 'lastSeen', label: 'Seen', kind: 'dimension', shape: 'stamp' },
+        },
+      },
+    },
+  } as typeof FLEET_CATALOG;
+  const seen = splitDriverIntervals(
+    [
+      {
+        begin: Date.parse('2026-05-05T00:00:00Z'),
+        end: Date.parse('2026-05-06T00:00:00Z'),
+        lastSeen,
+        driverSpans: parts.spans,
+      },
+    ],
+    { ...spec([hourly('lastSeen')]), source: 'health' } as never,
+    [hourly('lastSeen')],
+    health,
+  );
+  expect(seen.map((one) => one.lastSeen)).toEqual([lastSeen, lastSeen, lastSeen, lastSeen]);
+});
+
+it('preserves null and missing occurrence ends when timestamp grouping splits', () => {
+  const parts = handoverCase('began', 'ended');
+  const grouped = (ended: number | null | undefined) => {
+    const input = { ...parts.row, ended };
+    if (ended === undefined) delete input.ended;
+    return splitDriverIntervals(
+      [input],
+      { ...spec([hourly('ended')]), source: 'stops' } as never,
+      [hourly('ended')],
+      FLEET_CATALOG,
+    );
+  };
+  expect(grouped(null).map((one) => one.ended)).toEqual([null, null]);
+  const missing = grouped(undefined);
+  expect(missing.map((one) => one.ended)).toEqual([undefined, undefined]);
+  expect(missing.every((one) => !Object.hasOwn(one, 'ended'))).toBe(true);
+});
+
+it.each(STAMPED_SOURCES)(
+  'clips every $source time level, including after day and another stamp',
+  ({ source, start, end }) => {
+    const test = handoverCase(start, end);
+    const split = (levels: { field: string; granularity?: 'hour' }[]) =>
+      splitDriverIntervals(
+        [{ ...test.row, day: '2026-05-05' }],
+        { ...spec(levels as never), source } as never,
+        levels as never,
+        FLEET_CATALOG,
+      );
+    expect(
+      split([{ field: 'day' }, { field: start, granularity: 'hour' }]).map((one) => [
+        one.day,
+        one[start],
+      ]),
+    ).toEqual([
+      ['2026-05-05', test.from],
+      ['2026-05-05', test.handover],
+    ]);
+    expect(
+      split([
+        { field: start, granularity: 'hour' },
+        { field: end, granularity: 'hour' },
+      ]).map((one) => [one[start], one[end]]),
+    ).toEqual([
+      [test.from, test.handover],
+      [test.handover, test.to],
+    ]);
   },
 );
 

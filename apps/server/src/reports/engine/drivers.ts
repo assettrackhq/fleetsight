@@ -70,9 +70,7 @@ export function splitDriverIntervals(
       { key, ...field },
     ]),
   );
-  const timeLevel = levels.find(
-    (level) => level.field === 'day' || fields.get(level.field)?.shape === 'stamp',
-  );
+  const stampLevels = levels.filter((level) => fields.get(level.field)?.shape === 'stamp');
   return rows.flatMap((row): Raw[] => {
     const spans = (Array.isArray(row.driverSpans) ? row.driverSpans : []) as DriverSpan[];
     const eventTimes = Array.isArray(row.eventTimes) ? row.eventTimes.map(Number) : undefined;
@@ -147,15 +145,13 @@ export function splitDriverIntervals(
         out.driverGroupId = [];
         out.driverGroup = [];
       }
-      /// Public occurrence stamps can lie outside the report's clipped period. Group only this
-      /// stamp field at its fragment boundary; the ungrouped occurrence keeps its public stamps.
-      if (
-        timeLevel &&
-        fields.get(timeLevel.field)?.shape === 'stamp' &&
-        out[timeLevel.field] !== undefined
-      ) {
-        const boundary = ['began', 'entered'].includes(timeLevel.field) ? start : end;
-        out[timeLevel.field] = boundary;
+      /// Group every requested stamp. Only an occurrence's own start/end is clipped: unrelated
+      /// public stamps and null/missing values stay untouched, including a health lastSeen point.
+      for (const level of stampLevels) {
+        if (out[level.field] === undefined || out[level.field] === null) continue;
+        const value = Number(out[level.field]);
+        if (['began', 'entered'].includes(level.field)) out[level.field] = Math.max(start, value);
+        else if (['ended', 'left'].includes(level.field)) out[level.field] = Math.min(end, value);
       }
       if (spec[DRIVER_SELECTION]) {
         // The symbol itself never serializes: this only narrows the interval allocation above.

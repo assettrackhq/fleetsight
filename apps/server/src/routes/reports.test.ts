@@ -654,6 +654,31 @@ it('attributes only the clipped overnight interval to the driver inside the wind
     await expect(grouped(finished, '2026-05-04')).resolves.toEqual([
       { [finished]: '2026-05-05 00', driverId: 'overnight-outgoing', [duration]: 60 },
     ]);
+    expect(
+      (
+        await run({
+          spec: {
+            source,
+            groupBy: [
+              { field: started, granularity: 'hour' },
+              { field: finished, granularity: 'hour' },
+            ],
+            metrics: [{ field: duration, agg: 'sum' }],
+            driverIds: ['overnight-incoming'],
+            ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          },
+          from: '2026-05-05',
+          to: '2026-05-05',
+          unitIds: ['overnight-unit'],
+        })
+      ).rows,
+    ).toEqual([
+      {
+        [started]: '2026-05-05 00',
+        [finished]: '2026-05-05 01',
+        [duration]: 60,
+      },
+    ]);
     /// Clipping is an internal grouping and attribution fact, never a rewrite of public stamps.
     expect(
       (
