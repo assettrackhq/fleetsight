@@ -2,16 +2,16 @@
 // widens the window between the insert's BEFORE row work and its organization foreign-key check;
 // it needs several connections, so set FS_TEST_DATABASE_URL to a disposable PostgreSQL database.
 import { eq, sql } from 'drizzle-orm';
+import pg from 'pg';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db, rowsOf } = await import('../../db/client.js');
 const { acrossOrgs, asOwner, withOrg } = await import('../../db/org.js');
-const { organization, setting } = await import('../../db/schema.js');
+const { organization, sensorTemplate, setting } = await import('../../db/schema.js');
 const { deps } = await import('../../ports/index.js');
 const {
   changeSettings,
   defaultInstallName,
-  lockLiveOrganization,
   readSettings,
   restoreOrganization,
   softDeleteOrganization,
@@ -20,43 +20,84 @@ const {
 const pooled = it.skipIf(deps().database.singleConnection);
 const RACE_ORG = 'routly-settings-lock-race';
 const PAUSE = 'routly_test_822_pause_setting';
+const PAUSE_DELETE = 'routly_test_822_pause_deletion';
 const TRIGGER = 'routly_test_822_setting';
+const DELETE_TRIGGER = 'routly_test_822_deletion';
 
-async function waitForLock(query: string, mode: 'advisory' | 'organization') {
-  await vi.waitFor(async () => {
-    const [waiting] = await asOwner(() =>
-      rowsOf<{ count: number }>(sql`
-        select count(distinct pg_stat_activity.pid)::int as count from pg_stat_activity
-        left join pg_locks on pg_locks.pid = pg_stat_activity.pid
-        left join pg_class on pg_class.oid = pg_locks.relation
-        where pg_stat_activity.wait_event_type = 'Lock' and pg_stat_activity.state = 'active'
-          and pg_stat_activity.datname = current_database() and pg_stat_activity.query ~ ${query}
-          and ${sql.raw(mode === 'advisory' ? "pg_stat_activity.wait_event = 'advisory'" : "pg_class.relname = 'organization'")}`),
+async function raceTuple() {
+  const [row] = await acrossOrgs(() =>
+    rowsOf<{ tid: string }>(
+      sql`select ctid::text as tid from "organization" where id = ${RACE_ORG}`,
+    ),
+  );
+  const fields = /^\((\d+),(\d+)\)$/.exec(row?.tid ?? '');
+  expect(fields).not.toBeNull();
+  return { page: Number(fields![1]), tuple: Number(fields![2]) };
+}
+
+/// Both sides of each wait name their exact object and known blocker. Advisory lock 822 is its
+/// own test namespace; bigint keys have classid 0 and objsubid 1. The second barrier takes 823.
+/// Once PostgreSQL grants the row's tuple lock, it waits for the holder's transaction ID instead;
+/// both targets bind the known blocker to the previously captured race-organization tuple.
+async function waitForLock(
+  query: string,
+  mode: 'advisory' | 'organization',
+  holderPid: number,
+  key: number,
+  row?: { page: number; tuple: number },
+) {
+  const target =
+    mode === 'advisory'
+      ? "waiting.locktype = 'advisory' and waiting.classid = 0 and waiting.objid = $3::int and waiting.objsubid = 1"
+      : "((waiting.locktype = 'tuple' and waiting.relation = 'organization'::regclass and waiting.page = $3 and waiting.tuple = $4)\n         or (waiting.locktype = 'transactionid' and waiting.transactionid = holder.backend_xid))";
+  return await vi.waitFor(async () => {
+    const { rows } = await asOwner(() =>
+      deps().database.raw(
+        `select waiting.pid from pg_locks waiting
+       join pg_stat_activity waiter using (pid)
+       join pg_stat_activity holder on holder.pid = $2
+       where not waiting.granted and ${target}
+         and waiter.wait_event_type = 'Lock' and waiter.state = 'active'
+         and waiter.datname = current_database() and waiter.query ~ $1
+         and $2 = any (pg_blocking_pids(waiting.pid))`,
+        mode === 'advisory'
+          ? [query, holderPid, key]
+          : [query, holderPid, row?.page ?? null, row?.tuple ?? null],
+      ),
     );
-    expect(waiting?.count).toBe(1);
+    expect(rows).toHaveLength(1);
+    return Number(rows[0]!.pid);
   });
 }
 
-/// An explicit database barrier holds the test trigger before its insert's foreign-key check. Its
-/// transaction also holds only the advisory key, not a row in another organization's settings.
-async function holdTrigger() {
+/// An explicit database barrier holds a test-only trigger, never a production hook. The key keeps
+/// the two barriers independent; this transaction holds no row in another organization's settings.
+async function holdTrigger(key: number) {
+  const client = new pg.Client({ connectionString: process.env.FS_TEST_DATABASE_URL });
+  await client.connect();
+  await client.query('begin');
+  await client.query('select pg_advisory_xact_lock($1)', [key]);
   let release = () => {};
   const parked = new Promise<void>((done) => (release = done));
-  let locked = () => {};
-  const acquired = new Promise<void>((done) => (locked = done));
-  const done = db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(822)`);
-    locked();
+  const done = (async () => {
     await parked;
-  });
-  await acquired;
-  return { release, done };
+    await client.query('commit');
+  })().finally(() => client.end());
+  const {
+    rows: [backend],
+  } = await client.query<{ pid: number }>('select pg_backend_pid()::int as pid');
+  expect(backend?.pid).toBeTypeOf('number');
+  return { release, done, pid: backend!.pid };
 }
 
 /// Drops test-only catalog objects even when an unfixed interleaving is detected as a deadlock.
 async function removePause() {
   await asOwner(() => db.execute(sql.raw(`drop trigger if exists ${TRIGGER} on "setting"`)));
   await asOwner(() => db.execute(sql.raw(`drop function if exists ${PAUSE}()`)));
+  await asOwner(() =>
+    db.execute(sql.raw(`drop trigger if exists ${DELETE_TRIGGER} on "organization"`)),
+  );
+  await asOwner(() => db.execute(sql.raw(`drop function if exists ${PAUSE_DELETE}()`)));
 }
 
 /// A test trigger, never a production hook, holds the insert just before PostgreSQL's foreign-key
@@ -88,39 +129,40 @@ async function pauseFirstFleetName() {
   );
 }
 
-/// The exact deletion statements stop after its committed marker is ready but before COMMIT. The
-/// writer can then wait on the organization's UPDATE lock and recheck liveness after it commits.
-async function holdDeletion() {
-  let release = () => {};
-  const parked = new Promise<void>((done) => (release = done));
-  let marked = () => {};
-  const acquired = new Promise<void>((done) => (marked = done));
-  const done = withOrg(RACE_ORG, () =>
-    db.transaction(async (tx) => {
-      expect(await lockLiveOrganization(tx, 'update')).toBe(true);
-      await tx
-        .select({ value: setting.value })
-        .from(setting)
-        .where(eq(setting.key, 'installName'))
-        .for('update');
-      await acrossOrgs(() =>
-        tx.update(organization).set({ deletedAt: new Date() }).where(eq(organization.id, RACE_ORG)),
-      );
-      marked();
-      await parked;
-    }),
+/// Stop the actual deletion function after its organization and settings locks but before the
+/// marker becomes visible. Releasing this barrier lets its existing transaction commit normally.
+async function pauseDeletion() {
+  await asOwner(() =>
+    db.execute(
+      sql.raw(`
+      create function ${PAUSE_DELETE}() returns trigger language plpgsql as $$
+      begin
+        perform pg_advisory_xact_lock(823);
+        return new;
+      end
+      $$;
+    `),
+    ),
   );
-  await acquired;
-  return { release, done };
+  await asOwner(() =>
+    db.execute(
+      sql.raw(`
+      create trigger ${DELETE_TRIGGER} before update of deleted_at on "organization"
+      for each row when (new.id = '${RACE_ORG}' and new.deleted_at is not null)
+      execute function ${PAUSE_DELETE}()
+    `),
+    ),
+  );
 }
 
 async function cleanRace() {
-  await acrossOrgs(() => db.delete(setting).where(eq(setting.orgId, RACE_ORG)));
-  // Creating the organization also seeds its sensor templates. Keep its rows in this dedicated
-  // organization, closed on teardown, rather than deleting shared defaults or requiring cascades.
-  await acrossOrgs(() =>
-    db.update(organization).set({ deletedAt: new Date() }).where(eq(organization.id, RACE_ORG)),
-  );
+  /// Sensor-template entries cascade to their template, but their organization does not. Delete
+  /// only the fixture's rows so no soft-deleted organization remains visible to eachOrg/all.
+  await acrossOrgs(async () => {
+    await db.delete(sensorTemplate).where(eq(sensorTemplate.orgId, RACE_ORG));
+    await db.delete(setting).where(eq(setting.orgId, RACE_ORG));
+    await db.delete(organization).where(eq(organization.id, RACE_ORG));
+  });
 }
 
 beforeEach(async () => {
@@ -147,15 +189,16 @@ pooled(
   'a first settings write and deletion take the organization lock before settings',
   async () => {
     await pauseFirstFleetName();
-    const pause = await holdTrigger();
+    const pause = await holdTrigger(822);
     let writing: ReturnType<typeof changeSettings> | undefined;
     let deleting: ReturnType<typeof softDeleteOrganization> | undefined;
     try {
       writing = withOrg(RACE_ORG, () => changeSettings({ fleetName: 'Depot' }));
       // The writer already holds live-organization KEY SHARE before any deletion starts.
-      await waitForLock('insert into "setting"', 'advisory');
+      const writerPid = await waitForLock('insert into "setting"', 'advisory', pause.pid, 822);
+      const row = await raceTuple();
       deleting = withOrg(RACE_ORG, () => softDeleteOrganization(defaultInstallName));
-      await waitForLock('for update', 'organization');
+      await waitForLock('for update', 'organization', writerPid, 822, row);
       pause.release();
       await pause.done;
       const [written, deleted] = await Promise.all([writing, deleting]);
@@ -174,22 +217,47 @@ pooled(
 );
 
 pooled('a waiting settings write sees a concurrent deletion commit without writing', async () => {
-  const deletion = await holdDeletion();
+  await pauseDeletion();
+  const pause = await holdTrigger(823);
   let writing: ReturnType<typeof changeSettings> | undefined;
+  let deleting: ReturnType<typeof softDeleteOrganization> | undefined;
   try {
+    deleting = withOrg(RACE_ORG, () => softDeleteOrganization(defaultInstallName));
+    const deletionPid = await waitForLock('update "organization"', 'advisory', pause.pid, 823);
+    expect(
+      await acrossOrgs(async () =>
+        db
+          .select({ deletedAt: organization.deletedAt })
+          .from(organization)
+          .where(eq(organization.id, RACE_ORG)),
+      ),
+    ).toEqual([{ deletedAt: null }]);
+    const row = await raceTuple();
     writing = withOrg(RACE_ORG, () => changeSettings({ fleetName: 'Too late' }));
-    await waitForLock('for key share', 'organization');
-    deletion.release();
-    await deletion.done;
+    await waitForLock('for key share', 'organization', deletionPid, 823, row);
+    pause.release();
+    await pause.done;
+    expect(await deleting).toEqual({ ok: true });
+    expect(
+      await acrossOrgs(async () =>
+        db
+          .select({ deletedAt: organization.deletedAt })
+          .from(organization)
+          .where(eq(organization.id, RACE_ORG)),
+      ),
+    ).toMatchObject([{ deletedAt: expect.any(Date) }]);
     expect(await writing).toEqual({ error: 'organization is already deleted' });
     expect(
-      await withOrg(RACE_ORG, () =>
-        db.select({ key: setting.key, value: setting.value }).from(setting),
+      await acrossOrgs(async () =>
+        db
+          .select({ key: setting.key, value: setting.value })
+          .from(setting)
+          .where(eq(setting.orgId, RACE_ORG)),
       ),
     ).toEqual([{ key: 'installName', value: defaultInstallName }]);
   } finally {
-    deletion.release();
-    await deletion.done;
-    await writing?.catch(() => undefined);
+    pause.release();
+    await pause.done;
+    await Promise.all([writing?.catch(() => undefined), deleting?.catch(() => undefined)]);
   }
 });
