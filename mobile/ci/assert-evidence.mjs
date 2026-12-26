@@ -102,7 +102,8 @@ const manifest = {
   schema: 'routly.mobile.hosted-navigation.v1',
   commit,
   transport: { mode: 'navigation', origin: 'http://routly-fixture.invalid', realApiServer: false },
-  scope: 'Fleet, Events, Find and Videos roots, plus final screen; simulator only',
+  scope:
+    'Sign-in and recovery forms, Fleet, Events, Find, Videos and account screens, plus final screen; simulator only',
   dependencies: {
     'packages/contract/openapi.json': {
       sha256: hash(readFileSync(join(root, 'packages/contract/openapi.json'))),

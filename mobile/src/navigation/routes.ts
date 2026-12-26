@@ -131,6 +131,22 @@ export const ROUTES = {
     parameters: ['id'],
   },
   account: { pathname: '/more/account', file: '(app)/(more)/more/account.tsx', parameters: [] },
+  profile: { pathname: '/more/profile', file: '(app)/(more)/more/profile.tsx', parameters: [] },
+  password: { pathname: '/more/password', file: '(app)/(more)/more/password.tsx', parameters: [] },
+  email: { pathname: '/more/email', file: '(app)/(more)/more/email.tsx', parameters: [] },
+  units: { pathname: '/more/units', file: '(app)/(more)/more/units.tsx', parameters: [] },
+  appearance: {
+    pathname: '/more/appearance',
+    file: '(app)/(more)/more/appearance.tsx',
+    parameters: [],
+  },
+  forgot: { pathname: '/forgot', file: 'forgot.tsx', parameters: [] },
+  reset: { pathname: '/reset', file: 'reset.tsx', parameters: ['token'] },
+  emailConfirm: {
+    pathname: '/confirm-email/[token]',
+    file: 'confirm-email/[token].tsx',
+    parameters: ['token'],
+  },
   fleetDrivers: { pathname: '/drivers', file: '(app)/(fleet)/drivers.tsx', parameters: [] },
   fleetTachograph: { pathname: '/tacho', file: '(app)/(fleet)/tacho.tsx', parameters: [] },
   fleetAccount: { pathname: '/account', file: '(app)/(fleet)/account.tsx', parameters: [] },
@@ -183,6 +199,14 @@ export interface RouteParams {
   dashboards: None;
   dashboard: { id: string };
   account: None;
+  profile: None;
+  password: None;
+  email: None;
+  units: None;
+  appearance: None;
+  forgot: None;
+  reset: { token?: string };
+  emailConfirm: { token: string };
   fleetDrivers: None;
   fleetTachograph: None;
   fleetAccount: None;

@@ -7,7 +7,9 @@ import { useSend } from '@/api/hooks';
 import type { Notifying } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LEVEL, LEVEL_ORDER, ROLE_LABEL } from '@/domain/meta';
+import { go } from '@/flows/go';
 import { feel } from '@/lib/feel';
+import { to } from '@/navigation/routes';
 import { SPACE } from '@/theme';
 import { ask, Group, ListRow, Page, Refusal, Segments } from '@/ui';
 
@@ -29,6 +31,8 @@ export default function Account() {
   const { me, base, signOut, amend } = useSession();
   const put = useSend('put', '/v1/auth/notifying');
   const [notifying, setNotifying] = useState<Notifying>(me?.notifying ?? UNSET);
+  const theme = me?.appearance?.theme ?? 'system';
+  const themeLabel = theme === 'system' ? 'System' : theme === 'dark' ? 'Dark' : 'Light';
 
   const change = async (next: Partial<Notifying>) => {
     const was = notifying;
@@ -63,6 +67,38 @@ export default function Account() {
           value={base.replace(/^https?:\/\//, '')}
           chevron={false}
           lines={1}
+        />
+      </Group>
+      <Group title="You">
+        <ListRow
+          title="Profile"
+          subtitle="First and last name"
+          icon="person"
+          onPress={go(to('profile'))}
+        />
+        <ListRow
+          title="Password"
+          subtitle="Change the password you sign in with"
+          icon="lock"
+          onPress={go(to('password'))}
+        />
+        <ListRow
+          title="Email address"
+          subtitle="Change the address you sign in with"
+          icon="envelope"
+          onPress={go(to('email'))}
+        />
+        <ListRow
+          title="Units"
+          subtitle="Speed, distance, volume and temperature"
+          icon="ruler"
+          onPress={go(to('units'))}
+        />
+        <ListRow
+          title="Appearance"
+          value={themeLabel}
+          icon="paintbrush"
+          onPress={go(to('appearance'))}
         />
       </Group>
       <Group

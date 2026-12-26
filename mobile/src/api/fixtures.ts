@@ -1,5 +1,8 @@
 // An opt-in transport for the unsigned evidence lane. No request leaves the process and no
-// request body or header enters the journal. Unknown paths, queries and writes fail visibly.
+// request body or header enters the journal. Unknown paths, queries and unsupported writes fail
+// visibly.
+import type { Answer, Route, Status, Verb } from './schema';
+
 export const FIXTURE_ORIGIN = 'http://routly-fixture.invalid';
 
 export interface FixtureRead {
@@ -9,6 +12,26 @@ export interface FixtureRead {
   readonly params?: Readonly<Record<string, string>>;
   readonly query?: readonly (readonly [string, string])[];
   readonly answer: unknown;
+}
+export interface FixtureWrite {
+  readonly method: string;
+  readonly path: string;
+  readonly status: number;
+  readonly answer: unknown;
+}
+
+/** A contract-typed write fixture: the journal keeps its method uppercase like fetch does. */
+export function wrote<
+  P extends Route,
+  M extends Verb<P>,
+  S extends Extract<Status<P, M>, number>,
+>(write: { method: M; path: P; status: S; answer: Answer<P, M, S> }): FixtureWrite {
+  return {
+    method: String(write.method).toUpperCase(),
+    path: write.path,
+    status: write.status,
+    answer: write.answer,
+  };
 }
 export interface FixtureRequest {
   readonly method: string;
@@ -29,15 +52,25 @@ export interface FixtureTransport {
   readonly requests: readonly FixtureRequest[];
 }
 
-/** An origin check makes an accidentally retained real or remote install a hard failure. */
-export function fixtureTransport(reply: FixtureReply, report?: FixtureReport): FixtureTransport {
+/**
+ * An origin check makes an accidentally retained real or remote install a hard failure. Reads are
+ * always answered by the fixture list; a write needs its exact method and path listed here.
+ */
+export function fixtureTransport(
+  reply: FixtureReply,
+  report?: FixtureReport,
+  writes: readonly FixtureWrite[] = [],
+): FixtureTransport {
   const requests: FixtureRequest[] = [];
   const respond = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
-    const writes = new Set(['/v1/auth/sign-in', '/v1/auth/sign-out', '/v1/users/join']);
-    const allowed = method === 'GET' || (method === 'POST' && writes.has(url.pathname));
+    const builtIn = new Set(['/v1/auth/sign-in', '/v1/auth/sign-out', '/v1/users/join']);
+    const allowed =
+      method === 'GET' ||
+      (method === 'POST' && builtIn.has(url.pathname)) ||
+      writes.some((write) => write.method === method && write.path === url.pathname);
     const answer =
       url.origin !== FIXTURE_ORIGIN
         ? {

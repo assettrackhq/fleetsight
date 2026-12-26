@@ -6,6 +6,12 @@ interface ReadFixture {
   params?: Readonly<Record<string, string>>;
   query?: readonly (readonly [string, string])[];
 }
+interface WriteFixture {
+  method: string;
+  path: string;
+  status: number;
+  answer: unknown;
+}
 interface Journal {
   method: string;
   path: string;
@@ -15,7 +21,9 @@ interface Journal {
 // The process boundary is typed here without duplicating any OpenAPI answer declaration.
 interface FixtureModule {
   navigationReads: readonly ReadFixture[];
+  navigationWrites: readonly WriteFixture[];
   screenReads: readonly ReadFixture[];
+  screenWrites: readonly WriteFixture[];
   createFixtureTransport(): {
     fetch(
       input: URL,
@@ -29,8 +37,14 @@ interface FixtureModule {
   };
   FIXTURE_ORIGIN: string;
 }
-const { navigationReads, screenReads, createFixtureTransport, FIXTURE_ORIGIN }: FixtureModule =
-  await import(source);
+const {
+  navigationReads,
+  navigationWrites,
+  screenReads,
+  screenWrites,
+  createFixtureTransport,
+  FIXTURE_ORIGIN,
+}: FixtureModule = await import(source);
 const reads = [...navigationReads, ...screenReads];
 
 import { describe, expect, test } from 'vitest';
@@ -97,6 +111,36 @@ describe('the typed offline navigation fixture', () => {
     expect(screenReads.length).toBeGreaterThan(0);
     for (const read of screenReads) {
       expect(navigationReads.some((hosted) => hosted.path === read.path)).toBe(false);
+    }
+  });
+
+  test('every listed fixture write has a contract answer and the transport returns it', async () => {
+    const fixture = blank();
+    expect(screenWrites.length).toBeGreaterThan(0);
+    for (const write of [...screenWrites, ...navigationWrites]) {
+      contract(write.method.toLowerCase(), write.path, write.status, write.answer);
+      const reply = await fixture.fetch(new URL(write.path, FIXTURE_ORIGIN), {
+        method: write.method,
+        headers: { Cookie: 'fs_session=fixture-session' },
+      });
+      expect(reply.status, `${write.method} ${write.path}`).toBe(write.status);
+      expect(await reply.json()).toEqual(write.answer);
+    }
+    const unsupported = await fixture.fetch(new URL('/v1/auth/timezone', FIXTURE_ORIGIN), {
+      method: 'PUT',
+    });
+    expect(unsupported.status).toBe(405);
+  });
+
+  test('screen-only writes never join the hosted navigation expected journal', () => {
+    expect(navigationWrites.length).toBeGreaterThan(0);
+    expect(screenWrites.length).toBeGreaterThan(0);
+    for (const write of screenWrites) {
+      expect(
+        navigationWrites.some(
+          (hosted) => hosted.method === write.method && hosted.path === write.path,
+        ),
+      ).toBe(false);
     }
   });
 

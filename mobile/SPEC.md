@@ -9,17 +9,18 @@ A phone client for one Routly Core install: where the fleet is now, what one veh
 doing, what the cameras filed, and the clip of a moment somebody is asking about. Four tabs, each
 answering a question somebody asks while walking.
 
-| Screen  | The question it answers                                                     |
-| ------- | --------------------------------------------------------------------------- |
-| Sign in | Which install, and who am I.                                                |
-| Fleet   | Where is everything, and what is moving: a grid of cameras, live, or a map. |
-| Unit    | What is this vehicle doing; its live view, its route, its settings.         |
-| Track   | Where has it been today, trip by trip.                                      |
-| Events  | What did the cameras flag, by day, and what still needs a decision.         |
-| Event   | What happened: the footage per camera, the speed, the review, the export.   |
-| Find    | Who passed this place around this time, and the clip of it.                 |
-| Videos  | What was saved, what is still coming off an SD card, what is shared.        |
-| Account | Who is signed in, the lowest level that alerts them, signing out.           |
+| Screen   | The question it answers                                                                       |
+| -------- | --------------------------------------------------------------------------------------------- |
+| Sign in  | Which install, and who am I.                                                                  |
+| Fleet    | Where is everything, and what is moving: a grid of cameras, live, or a map.                   |
+| Unit     | What is this vehicle doing; its live view, its route, its settings.                           |
+| Track    | Where has it been today, trip by trip.                                                        |
+| Events   | What did the cameras flag, by day, and what still needs a decision.                           |
+| Event    | What happened: the footage per camera, the speed, the review, the export.                     |
+| Find     | Who passed this place around this time, and the clip of it.                                   |
+| Videos   | What was saved, what is still coming off an SD card, what is shared.                          |
+| Account  | Who is signed in, your name, password, email, units, appearance, alarm level and signing out. |
+| Recovery | A forgotten password or a new sign-in address, by mailed link.                                |
 
 A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
 way a long press does everywhere on iOS.
@@ -71,8 +72,14 @@ really remove it on every platform. The install address must use HTTPS outside a
 `expo-video` likewise receives that explicit header rather than relying on AVPlayer, NSURLSession
 or Android to share a cookie store with `fetch`. Signing out first asks `POST /v1/auth/sign-out`;
 if that request cannot complete, its install and cookie stay in secure storage for a later attempt.
-A later 401 ends the local session, while other refusals do not. No `POST /v1/auth/token`, bearer
-token, API-key sign-in or CSRF mechanism is invented here.
+A later 401 on an ordinary read ends the local session, while other refusals do not. Own-account
+writes (profile, password, email, measurement and appearance) report a 401 as a form refusal and
+leave the session in place, since a wrong current password must not sign the phone out. Recovery
+and email-confirmation calls carry no cookie; their link token is the proof. Password, code and
+token fields are secure and cleared after every send, and no screen logs or stores them. The role
+shown on Account comes from `me.role`; the app never changes it. The server keeps no session list,
+so the app shows none. No `POST /v1/auth/token`, bearer token, API-key sign-in or CSRF mechanism
+is invented here.
 
 ## 6. Build order
 
