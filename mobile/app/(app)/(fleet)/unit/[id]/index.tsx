@@ -16,7 +16,7 @@ import { bytes, dayStamp, distance, duration, since, speed } from '@/lib/format'
 import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
-import { goLive, goTrack, to } from '@/navigation/routes';
+import { goLive, goRecordings, goTrack, to } from '@/navigation/routes';
 import { UnitSensorSources } from '@/provenance/UnitSensorSources';
 import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
@@ -247,6 +247,16 @@ export default function UnitScreen() {
           />
           <ListRow title="Last clip" value={since(unit.cameraLastClipAt)} chevron={false} />
           <ListRow title="This month" value={bytes(unit.dataMonthBytes)} chevron={false} />
+        </Group>
+        <Group
+          title="Recordings"
+          note="Read clips already returned by the card, or ask for one still at a channel and second."
+        >
+          <ListRow
+            title="SD card &amp; stills"
+            icon="photo.on.rectangle"
+            onPress={go(goRecordings(id, dayStamp(0, zone)))}
+          />
         </Group>
         <TownsCredit />
       </Page>

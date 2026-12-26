@@ -52,6 +52,10 @@ describe('destination registry', () => {
       pathname: '/unit/[id]/live',
       params: { id: 'unit-7', channel: '2' },
     });
+    expect(to('recordings', { id: 'unit-7', day: '2026-12-25' })).toEqual({
+      pathname: '/unit/[id]/recordings',
+      params: { id: 'unit-7', day: '2026-12-25' },
+    });
     expect(to('drivers')).toEqual({ pathname: '/more/drivers' });
     expect(to('events', {})).toEqual({ pathname: '/events' });
     expect(to('events', { units: 'unit-7,unit-8', review: 'in_review' })).toEqual({
