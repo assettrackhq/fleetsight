@@ -13,7 +13,12 @@ const { eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { batchQueue, media, organization, pendingFileDrop } = await import('../../db/schema.js');
 const { acrossOrgs, currentOrg } = await import('../../db/org.js');
-const { dropFiles, dropSetAside, retryFileDrops } = await import('./index.js');
+const { limits } = await import('../../config/limits.js');
+const { apply, dropFiles, dropSetAside, keepFileDrops, lockFiles, retryFileDrops } = await import(
+  './index.js'
+);
+
+const pooled = it.skipIf(ports.deps().database.singleConnection);
 
 const file = (key: string) => join(store, key);
 const mediaPort = () => ports.deps().media;
@@ -122,4 +127,111 @@ it('never unlinks a file a media row still names when its old removal retries', 
   } finally {
     mediaPort().remove = remove;
   }
+});
+
+it('reaches newer keys when the first bounded page stays pending', async () => {
+  writeFileSync(file('00-stuck.mp4'), 'video');
+  writeFileSync(file('99-new.mp4'), 'video');
+  const batch = limits.retention.batch;
+  const original = mediaPort().remove;
+  limits.retention.batch = 1;
+  mediaPort().remove = async (key) => {
+    if (key === '00-stuck.mp4') throw new Error('storage down');
+    await original(key);
+  };
+  try {
+    await keepFileDrops(['00-stuck.mp4', '99-new.mp4']);
+    expect(await retryFileDrops()).toBe(1);
+  } finally {
+    mediaPort().remove = original;
+    limits.retention.batch = batch;
+  }
+  expect(existsSync(file('00-stuck.mp4'))).toBe(true);
+  expect(existsSync(file('99-new.mp4'))).toBe(false);
+  expect(await db.select().from(pendingFileDrop)).toMatchObject([{ storageKey: '00-stuck.mp4' }]);
+});
+
+/// PGlite's one connection serializes the transactions without testing the advisory-lock fence.
+pooled('a media claim holds deletion until it commits', async () => {
+  writeFileSync(file('claim-race.mp4'), 'video');
+  const original = mediaPort().remove;
+  mediaPort().remove = async () => {
+    throw new Error('storage down');
+  };
+  await dropFiles(['claim-race.mp4']);
+  let release = () => {};
+  let started = () => {};
+  const ready = new Promise<void>((done) => (started = done));
+  const attempted: string[] = [];
+  mediaPort().remove = async (key) => void attempted.push(key);
+  const writer = db.transaction(async () => {
+    await apply({
+      media: [
+        {
+          ident: 'cam-claim',
+          key: 'claim-race',
+          kind: 'event_clip',
+          startedAt: new Date().toISOString(),
+          storageKey: 'claim-race.mp4',
+        },
+      ],
+    } as never);
+    started();
+    await new Promise<void>((done) => (release = done));
+  });
+  try {
+    await ready;
+    const retrying = retryFileDrops();
+    await new Promise((done) => setTimeout(done, 25));
+    expect(attempted).toEqual([]);
+    release();
+    await writer;
+    expect(await retrying).toBe(0);
+  } finally {
+    release();
+    await writer;
+    mediaPort().remove = original;
+  }
+  expect(existsSync(file('claim-race.mp4'))).toBe(true);
+  expect(attempted).toEqual([]);
+});
+
+pooled('a queued resend holds deletion until it commits', async () => {
+  writeFileSync(file('resend-race.mp4'), 'video');
+  const original = mediaPort().remove;
+  mediaPort().remove = async () => {
+    throw new Error('storage down');
+  };
+  await dropFiles(['resend-race.mp4']);
+  let release = () => {};
+  let started = () => {};
+  const ready = new Promise<void>((done) => (started = done));
+  const attempted: string[] = [];
+  const writer = db.transaction(async () => {
+    /// The public queue takes this fence before writing the same resend row.
+    await lockFiles(['resend-race.mp4']);
+    await db.insert(batchQueue).values({
+      batch: { media: [{ storageKey: 'resend-race.mp4' }] },
+      receivedAt: new Date(0),
+    });
+    started();
+    await new Promise<void>((done) => (release = done));
+  });
+  mediaPort().remove = async (key) => void attempted.push(key);
+  try {
+    await ready;
+    const retrying = retryFileDrops();
+    await new Promise((done) => setTimeout(done, 25));
+    expect(attempted).toEqual([]);
+    release();
+    await writer;
+    expect(await retrying).toBe(0);
+  } finally {
+    release();
+    await writer;
+    await db.delete(batchQueue);
+    mediaPort().remove = original;
+  }
+  expect(existsSync(file('resend-race.mp4'))).toBe(true);
+  expect(attempted).toEqual([]);
 });

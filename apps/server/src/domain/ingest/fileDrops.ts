@@ -1,14 +1,35 @@
 // Files without a live owner: the deletion survives the database commit and a process stop.
-import { asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { batchQueue, media, pendingFileDrop } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
-import { media as storage } from '../../ports/index.js';
+import { deps, media as storage } from '../../ports/index.js';
 
 const wanted = (keys: string[]): SQL =>
   sql`(select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`;
+
+/**
+ * Holds a key's writers behind this transaction, so a committed claim either precedes the deletion
+ * check or follows the removal transaction. One statement takes every lock in a stable order.
+ * PGlite neither offers advisory locks nor a second connection, so its transaction is the fence.
+ */
+export async function lockFiles(keys: string[]): Promise<void> {
+  const unique = [...new Set(keys)].sort();
+  if (unique.length === 0 || deps().database.singleConnection) return;
+  await db.execute(sql`
+    select pg_advisory_xact_lock(hashtextextended('file-drop:' || key, 0))
+    from jsonb_array_elements_text(${JSON.stringify(unique)}::jsonb) key order by key`);
+}
+
+/** Claims these files in the surrounding transaction and retires removal intents written before it. */
+export async function claimFiles(keys: string[]): Promise<void> {
+  const unique = [...new Set(keys)];
+  if (unique.length === 0) return;
+  await lockFiles(unique);
+  await db.delete(pendingFileDrop).where(inArray(pendingFileDrop.storageKey, wanted(unique)));
+}
 
 /** Remembers keys before their owner disappears. Called in that owner's transaction. */
 export async function keepFileDrops(keys: string[]): Promise<void> {
@@ -45,24 +66,62 @@ async function waiting(keys: string[]): Promise<Set<string>> {
   return new Set(rows.map((row) => row.key));
 }
 
+type Page = { at: Date; key: string };
+
+async function nextPage(after: Page | undefined, end: Page): Promise<Page[]> {
+  return db
+    .select({ at: pendingFileDrop.askedAt, key: pendingFileDrop.storageKey })
+    .from(pendingFileDrop)
+    .where(
+      and(
+        after
+          ? or(
+              gt(pendingFileDrop.askedAt, after.at),
+              and(eq(pendingFileDrop.askedAt, after.at), gt(pendingFileDrop.storageKey, after.key)),
+            )
+          : undefined,
+        or(
+          lt(pendingFileDrop.askedAt, end.at),
+          and(eq(pendingFileDrop.askedAt, end.at), lte(pendingFileDrop.storageKey, end.key)),
+        ),
+      ),
+    )
+    .orderBy(asc(pendingFileDrop.askedAt), asc(pendingFileDrop.storageKey))
+    .limit(limits.retention.batch);
+}
+
 async function removeAvailable(keys: string[]): Promise<number> {
-  const live = await kept(keys);
-  // A newly claimed key supersedes the old removal intent; every pass looks again before unlinking.
-  const claimed = keys.filter((key) => live.has(key));
-  if (claimed.length > 0)
-    await db.delete(pendingFileDrop).where(inArray(pendingFileDrop.storageKey, wanted(claimed)));
-  await keepFileDrops(keys.filter((key) => !live.has(key)));
-  const queued = await waiting(keys);
   let dropped = 0;
   for (const key of [...new Set(keys)]) {
-    if (live.has(key) || queued.has(key)) continue;
+    let removed = false;
     try {
-      // Recheck on every pass: a row or redelivery may have claimed this key since the last attempt.
-      await storage().remove(key);
-      await db.delete(pendingFileDrop).where(eq(pendingFileDrop.storageKey, key));
-      dropped += 1;
+      removed = await db.transaction(async () => {
+        await lockFiles([key]);
+        const [pending] = await db
+          .select({ key: pendingFileDrop.storageKey })
+          .from(pendingFileDrop)
+          .where(eq(pendingFileDrop.storageKey, key));
+        /// A committed claim retires the intent even if its key was already chosen for this pass.
+        if (!pending) return false;
+        if ((await kept([key])).has(key)) {
+          await db.delete(pendingFileDrop).where(eq(pendingFileDrop.storageKey, key));
+          return false;
+        }
+        if ((await waiting([key])).has(key)) return false;
+        await storage().remove(key);
+        await db.delete(pendingFileDrop).where(eq(pendingFileDrop.storageKey, key));
+        return true;
+      });
+      if (removed) dropped += 1;
     } catch (err) {
       failed('dropping a file without a live owner', err, { key });
+    } finally {
+      if (!removed)
+        // Fair rotation also covers a queued key: a failing oldest page must not hide all later keys.
+        await db
+          .update(pendingFileDrop)
+          .set({ askedAt: new Date() })
+          .where(eq(pendingFileDrop.storageKey, key));
     }
   }
   return dropped;
@@ -70,15 +129,28 @@ async function removeAvailable(keys: string[]): Promise<number> {
 
 /** Removes unused files; a refused removal remains queued for a later retention pass. */
 export async function dropFiles(keys: string[]): Promise<void> {
+  await keepFileDrops(keys);
   if (keys.length > 0) await removeAvailable(keys);
 }
 
-/** Retries committed file deletions. Reads only this organisation's pending keys. */
+/**
+ * Retries every key present when this pass begins. Attempted keys move behind the retained newer
+ * ones, so the bounded page does not starve them. New arrivals belong to the next retention pass.
+ */
 export async function retryFileDrops(): Promise<number> {
-  const due = await db
-    .select({ key: pendingFileDrop.storageKey })
+  const [last] = await db
+    .select({ at: pendingFileDrop.askedAt, key: pendingFileDrop.storageKey })
     .from(pendingFileDrop)
-    .orderBy(asc(pendingFileDrop.askedAt))
-    .limit(limits.retention.batch);
-  return await removeAvailable(due.map((row) => row.key));
+    .orderBy(desc(pendingFileDrop.askedAt), desc(pendingFileDrop.storageKey))
+    .limit(1);
+  if (!last) return 0;
+  let dropped = 0;
+  let after: Page | undefined;
+  for (;;) {
+    const due = await nextPage(after, last);
+    const next = due.at(-1);
+    if (!next) return dropped;
+    dropped += await removeAvailable(due.map((row) => row.key));
+    after = next;
+  }
 }

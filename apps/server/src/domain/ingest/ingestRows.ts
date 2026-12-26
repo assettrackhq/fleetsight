@@ -9,6 +9,7 @@ import type { Moment } from '../alerts/index.js';
 import type { Tx } from '../fleet/index.js';
 import { recordingForClip, recordingForPull } from '../media/index.js';
 import { channelOf, kindOf } from './camerafile.js';
+import { claimFiles } from './fileDrops.js';
 import type { Owed } from './ingest.js';
 import { DeletedOrganization } from './owners.js';
 
@@ -198,6 +199,7 @@ export async function writeMedia(
   retentionDays: number,
 ): Promise<MediaWritten> {
   const written: MediaWritten = { count: 0, pulled: new Map(), thrownAway: [] };
+  await claimFiles(files.filter((m) => m.status !== 'failed').map((m) => m.storageKey));
   const owners = await ownersOf(tx, files);
   const pulls = new Map<string, Promise<string | undefined>>();
   const rows: { m: Part<'media'>[number]; id: string; startedAt: Date; row: MediaRow }[] = [];

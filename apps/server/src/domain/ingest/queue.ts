@@ -9,6 +9,7 @@ import { acrossOrgs, withOrg } from '../../db/org.js';
 import { batchQueue, organization } from '../../db/schema.js';
 import { failed, log } from '../../infra/log.js';
 import { jobs } from '../../ports/index.js';
+import { lockFiles } from './fileDrops.js';
 import { ingestBatch, type Owed, settleOwed } from './ingest.js';
 import { DeletedOrganization, liveOrganizations, splitByOrg, unitsOf } from './owners.js';
 import { cancelWakeAfter, wakeAt } from './retryWake.js';
@@ -48,9 +49,14 @@ export async function queueBatch(batch: IngestBatch): Promise<{ seq: number }> {
     if (owned.length) throw new DeletedOrganization('organization is deleted');
     return { seq: 0 };
   }
-  /// One statement, so a batch is either queued for every organisation or for none.
+  /// The resend fence and every organisation's row commit together; intake starts afterwards.
   const rows = await acrossOrgs(() =>
-    db.insert(batchQueue).values(parts).returning({ seq: batchQueue.seq }),
+    db.transaction(async (tx) => {
+      await lockFiles(
+        parts.flatMap((part) => part.batch.media ?? []).map((clip) => clip.storageKey),
+      );
+      return tx.insert(batchQueue).values(parts).returning({ seq: batchQueue.seq });
+    }),
   );
   const row = rows.at(-1);
   if (!row) throw new Error('the queue took no row');
