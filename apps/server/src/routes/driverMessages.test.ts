@@ -515,6 +515,46 @@ it('presents driver-message notes only to roles holding drivers.read', async () 
   );
 });
 
+it('audits the text a driver message pushes out under its sender, without the text', async () => {
+  await db.insert(driver).values({ id: 'queue-driver', name: 'Queue Driver' });
+  await db.insert(vehicle).values({
+    id: 'vehicle-queue',
+    ident: 'message-terminal-queue',
+    name: 'Queue Van',
+    protocol: 'jt808',
+    connected: false,
+  });
+  await db.insert(driverAssignment).values({
+    id: 'assignment-queue',
+    driverId: 'queue-driver',
+    vehicleId: 'vehicle-queue',
+    beganAt: new Date(Date.now() - 60_000),
+    source: 'manual',
+  });
+  await send('/v1/drivers/queue-driver/message', 'Oldest private text', asOwner);
+  for (let index = 0; index < 10; index += 1)
+    await send('/v1/drivers/queue-driver/message', `Text ${index}`, asOperator);
+  const rows = await db
+    .select()
+    .from(unitCommand)
+    .where(eq(unitCommand.vehicleId, 'vehicle-queue'));
+  const oldest = rows.find((row) => row.properties.text === 'Oldest private text');
+  expect(oldest).toMatchObject({
+    state: 'cancelled',
+    error: 'queue full',
+    askedBy: 'message-owner',
+  });
+  expect(rows.filter((row) => row.state === 'queued')).toHaveLength(10);
+  const dropped = await db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'));
+  expect(dropped).toHaveLength(1);
+  expect(dropped[0]).toMatchObject({
+    actorId: 'message-operator',
+    target: 'vehicle-queue',
+    detail: { commandId: oldest?.id, name: 'device.message', askedBy: 'message-owner' },
+  });
+  expect(JSON.stringify(dropped)).not.toMatch(/private text|queue-driver/);
+});
+
 it('cancels a queued message after handover without touching other queued work', async () => {
   await db.insert(driver).values([
     { id: 'handover-a', name: 'Driver A' },

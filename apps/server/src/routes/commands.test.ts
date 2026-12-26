@@ -166,3 +166,33 @@ it("refuses an operator withdrawing an owner's output switch", async () => {
   const own = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOwner);
   expect(own.status).toBe(200);
 });
+
+it('takes a direct command through the same queue, with its audit under the sender', async () => {
+  await db.insert(vehicle).values({ id: 'full', ident: '356307042441021', name: 'Full truck' });
+  const send = async (cookie: string) =>
+    (await (
+      await call('POST', '/v1/vehicles/full/commands', cookie, { name: 'reboot' })
+    ).json()) as { id: string };
+  const first = await send(asOwner);
+  for (let index = 0; index < 10; index += 1) await send(asOperator);
+
+  const page = await call('GET', '/v1/vehicles/full/commands', asViewer);
+  const body = (await page.json()) as {
+    commands: { id: string; state: string; error: string | null }[];
+    waiting: unknown[];
+  };
+  expect(body.waiting).toHaveLength(10);
+  expect(body.commands.at(-1)).toMatchObject({
+    id: first.id,
+    state: 'cancelled',
+    error: 'queue full',
+  });
+  const dropped = await db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'));
+  expect(dropped).toEqual([
+    expect.objectContaining({
+      actorId: 'operator',
+      target: 'full',
+      detail: expect.objectContaining({ commandId: first.id, askedBy: 'owner' }),
+    }),
+  ]);
+});
