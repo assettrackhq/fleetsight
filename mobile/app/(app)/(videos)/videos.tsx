@@ -14,6 +14,7 @@ import { useDebounced } from '@/lib/debounced';
 import { feel } from '@/lib/feel';
 import { bytes, dateTime, duration } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
+import { Pulled } from '@/media/Pulled';
 import { type MediaVisibility, storyHeld, visibleMedia } from '@/media/retention';
 import { to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
@@ -32,7 +33,6 @@ import {
   Segments,
   Tap,
 } from '@/ui';
-import { Pulled } from './Pulled';
 
 type Shelf = 'saved' | 'pulled' | 'shared';
 const SHELVES: { value: Shelf; label: string }[] = [

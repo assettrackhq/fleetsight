@@ -4,7 +4,7 @@ import { act, create } from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
 import type { SdRequest, Units } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
-import { Pulled } from '../../app/(app)/(videos)/Pulled';
+import { Pulled } from './Pulled';
 
 vi.hoisted(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
 const probe = vi.hoisted(() => ({
