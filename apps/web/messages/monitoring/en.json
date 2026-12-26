@@ -15,6 +15,7 @@
   "monitoring_empty_channels_off": "Every channel is off",
   "monitoring_empty_hotspots": "No events with a position in this period",
   "monitoring_empty_media_quiet": "No clips or photos in the last {days} days",
+  "monitoring_empty_no_camera_online": "No unit has a camera online",
   "monitoring_empty_no_events_day": "No events that day",
   "monitoring_empty_no_events_period": "No events in this period",
   "monitoring_empty_no_frame": "Nothing on the card",

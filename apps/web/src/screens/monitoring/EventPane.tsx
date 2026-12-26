@@ -38,8 +38,9 @@ export function EventPane({
 }) {
   const { data, error, reload } = useLoad<EventDetails>(`/events/${id}`, EVENT_REFRESH_MS);
   const download = data && can(me, 'media.download') ? `/v1/events/${data.event.id}/package` : null;
-  const [sections, setSections] = useEventSections();
   const full = useSearchParams()[0].get('full') === 'card';
+  const mapBeside = narrow && !full;
+  const sections = useEventSections(data, mapBeside);
   return (
     <Panel
       title={data ? <EventTitle data={data} /> : m.common_term_event()}
@@ -61,8 +62,7 @@ export function EventPane({
       }
       menu={
         <SectionsMenu
-          sections={sections}
-          onChange={setSections}
+          {...sections}
           items={
             download && narrow
               ? [
@@ -91,8 +91,8 @@ export function EventPane({
               me={me}
               reload={reload}
               onTrip={onTrip}
-              mapBeside={narrow && !full}
-              sections={sections}
+              mapBeside={mapBeside}
+              sections={sections.sections}
             />
           </div>
         </>

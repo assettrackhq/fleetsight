@@ -1,5 +1,6 @@
 import type { Media, SdRequest, Unit } from '@/api';
 import { filesOf, storyStatus } from '@/components/domain/story-media';
+import { hasCamera } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
 import { type Config, keeps } from './model';
 
@@ -21,7 +22,7 @@ export const liveChannels = (unit: Unit, config: Config) =>
     .map((c) => c.n);
 
 export const liveConnected = (units: Unit[], most: number) => {
-  const connected = units.filter((u) => u.connected);
+  const connected = units.filter((u) => hasCamera(u) && u.connected);
   return { shown: connected.slice(0, most), hidden: Math.max(0, connected.length - most) };
 };
 

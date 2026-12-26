@@ -22,7 +22,7 @@ import { Dot } from '@/components/ui/badge';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { RetryProblem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
-import { CAMERA_META, reasonsText } from '@/domain/camera';
+import { CAMERA_META, hasCamera, reasonsText } from '@/domain/camera';
 import { SD_META, UNIT_META } from '@/domain/meta';
 import { ago, dist, hours, size, span, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -64,6 +64,8 @@ const FIELDS = [
   { key: 'sim', label: m.unit_field_sim_usage() },
 ];
 
+/** What is said of the camera: a unit without one shows none of it. */
+const OF_CAMERA = new Set(['link', 'sd']);
 const MAP_ONLY = new Set(['position', 'track', 'tasks']);
 const LIST = FIELDS.filter((f) => !MAP_ONLY.has(f.key));
 const LIST_DEFAULT = ['status', 'link', 'speed', 'ignition', 'since', 'address'];
@@ -160,7 +162,7 @@ function valuesOf(
 /** The picked list fields with this unit's values. */
 function useValues({ scope, config }: BodyProps): Item[] {
   const unit = scope.unit as Unit;
-  const shown = listed(config);
+  const shown = listed(config).filter((f) => hasCamera(unit) || !OF_CAMERA.has(f.key));
   const v = useLoad<VinInfo>(unit.vin && showsVin(shown) ? `/vehicles/${unit.id}/vin` : null).data
     ?.vehicle;
   const reach = useReach(
@@ -216,7 +218,7 @@ function TableBody({ scope, config }: BodyProps) {
           key: f.key,
           header: f.label,
           className: f.key === 'address' ? 'max-w-60 truncate' : undefined,
-          cell: (u) => valuesOf(u)[f.key],
+          cell: (u) => (OF_CAMERA.has(f.key) && !hasCamera(u) ? '—' : valuesOf(u)[f.key]),
           sort: SORTS[f.key],
         }),
       ),
@@ -276,6 +278,9 @@ export const INFO: Source = {
   defaults: { show: 'list', fields: [], only: {} },
   size: { w: 3, h: 2 },
   flush: (show) => show !== 'number',
-  useFields: () => FIELDS,
+  useFields: ({ unit }) =>
+    unit && !hasCamera(unit)
+      ? FIELDS.map((f) => (OF_CAMERA.has(f.key) ? { ...f, hidden: true } : f))
+      : FIELDS,
   Body,
 };

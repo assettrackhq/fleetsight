@@ -10,6 +10,7 @@ import {
   TYPE_ICON,
 } from '@routly/contract';
 import { SENSOR_PRESETS } from '@routly/contract/plain';
+import { isCameraSensor } from '@/domain/camera';
 import { PRESET_NAME, type PresetKey, TYPE_WORD } from './words';
 
 export type AddChoice = {
@@ -21,8 +22,8 @@ export type AddChoice = {
   disabled: boolean;
 };
 
-export function addChoices(have: readonly SensorKind[]): AddChoice[] {
-  const types = SENSOR_TYPES.map((type) => ({
+export function addChoices(have: readonly SensorKind[], camera = true): AddChoice[] {
+  const types = SENSOR_TYPES.filter((type) => camera || !isCameraSensor({ type })).map((type) => ({
     type,
     icon: TYPE_ICON[type],
     unit: '',

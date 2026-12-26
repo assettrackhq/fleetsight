@@ -75,7 +75,7 @@ it('lists a camera that dialled in unclaimed, then gives its events to the unit 
   /// One device, one unit.
   expect((await post({ name: 'Van 2', ident: '2081107352' })).status).toBe(409);
   expect((await post({ name: '', ident: 'x' })).status).toBe(400);
-  expect((await post({ name: 'Van 3', ident: 'y', cameraChannels: 0 })).status).toBe(400);
+  expect((await post({ name: 'Van 3', ident: 'y', cameraChannels: 17 })).status).toBe(400);
 });
 
 it('removes a unit and keeps what it recorded', async () => {

@@ -67,15 +67,16 @@ export function handleFleet(
       if (typeof body.plate === 'string') u.plate = body.plate;
       if (typeof body.vin === 'string') u.vin = body.vin.trim().toUpperCase();
       if (typeof body.model === 'string') u.model = body.model.trim();
-      if (isDeviceProtocol(body.protocol)) {
-        u.expectedProtocol = body.protocol;
-        if (!DEVICE_KINDS[body.protocol].camera) {
-          u.cameraChannels = null;
-          u.channels = [];
-        } else if (u.cameraChannels === null) {
-          u.cameraChannels = 2;
-          u.channels = [1, 2].map((n) => ({ name: `Channel ${n}`, on: true }));
-        }
+      const wasTracker = isTracker(u.expectedProtocol ?? u.protocol);
+      if (isDeviceProtocol(body.protocol)) u.expectedProtocol = body.protocol;
+      if (isTracker(u.expectedProtocol ?? u.protocol)) {
+        u.cameraChannels = null;
+        u.channels = [];
+      } else if (typeof body.cameraChannels === 'number' || body.cameraChannels === null) {
+        u.cameraChannels = body.cameraChannels || null;
+      } else if (wasTracker) {
+        u.cameraChannels = 2;
+        u.channels = [1, 2].map((n) => ({ name: `Channel ${n}`, on: true }));
       }
       if (typeof body.ident === 'string') {
         const read = deviceIdOf(u.expectedProtocol ?? 'jt808', body.ident);
@@ -277,6 +278,9 @@ function unitGroupsAnswer(method: string, id: string | undefined, body: Body): u
   return found;
 }
 
+const isTracker = (protocol: unknown) =>
+  isDeviceProtocol(protocol) && !DEVICE_KINDS[protocol].camera;
+
 /// A unit added from the console: its ID read for its protocol, as the server reads it.
 function newUnitAnswer(body: Body): unknown {
   const protocol = isDeviceProtocol(body.protocol) ? body.protocol : null;
@@ -291,7 +295,7 @@ function newUnitAnswer(body: Body): unknown {
     expectedProtocol: protocol,
     protocol: null,
     cameraChannels:
-      protocol && !DEVICE_KINDS[protocol].camera ? null : Number(body.cameraChannels ?? 2),
+      protocol && !DEVICE_KINDS[protocol].camera ? null : Number(body.cameraChannels ?? 2) || null,
   });
   if (made.cameraChannels === null) made.channels = [];
   units.push(made);

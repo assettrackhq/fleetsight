@@ -40,6 +40,9 @@ export type ReportsOptions<C, S extends string> = {
     ctx: C,
   ) => Promise<Raw[]>;
   units: UnitDirectory<C>;
+  /// Which units a source is about, for one that is not about every unit: the others are no row of
+  /// it, a dense report's filled-in ones included.
+  covers?: Partial<Record<S, (unit: Unit) => boolean>>;
   /// How many levels a grouping may have.
   groupLevels: number;
   /// How many time buckets one window may be cut into. The window itself is open — All time is a

@@ -5,6 +5,7 @@ import type { Me, Unit } from '@/api';
 import { UnitsField } from '@/components/domain/UnitsField';
 import { Camera, Download, MonitorPlay } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { hasCamera } from '@/domain/camera';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { m } from '@/paraglide/messages.js';
 
@@ -36,7 +37,7 @@ export function UnitActs({
   me,
   unit,
   online,
-  hasCamera,
+  channelOn,
   watching,
   onPhoto,
   onWatch,
@@ -46,14 +47,16 @@ export function UnitActs({
   unit: Unit | null;
   /** The camera answers now: stills and the card need it, a footage request is queued without. */
   online: boolean;
-  hasCamera: boolean;
+  /** One of its camera's channels is switched on. */
+  channelOn: boolean;
   /** Its card plays now: a still is a playback order of its own and would replace it. */
   watching: boolean;
   onPhoto: () => void;
   onWatch: () => void;
   onFootage: () => void;
 }) {
-  const live = unit !== null && hasCamera && online;
+  if (unit && !hasCamera(unit)) return null;
+  const live = unit !== null && channelOn && online;
   const mayAsk = can(me, 'sd.request') && can(me, 'card.write');
   return (
     <div className="flex items-center gap-1">
@@ -65,7 +68,7 @@ export function UnitActs({
         <MonitorPlay className="size-4" />
         {m.monitoring_button_watch()}
       </Button>
-      <Button disabled={unit === null || !hasCamera || !mayAsk} onClick={onFootage}>
+      <Button disabled={unit === null || !channelOn || !mayAsk} onClick={onFootage}>
         <Download className="size-4" />
         {m.unit_button_request_footage()}
       </Button>

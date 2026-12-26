@@ -6,13 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { CloseButton } from '@/components/ui/button';
 import { Card, CardHead } from '@/components/ui/card';
 import { type Column, DataTable } from '@/components/ui/table';
+import { hasCamera } from '@/domain/camera';
 import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export const isReady = (u: Unit) =>
-  u.connected &&
-  u.fix &&
-  (u.cameraChannels === null || (!u.cameraObstructed && !!u.cameraLastClipAt));
+  u.connected && u.fix && (!hasCamera(u) || (!u.cameraObstructed && !!u.cameraLastClipAt));
 
 export function Commissioning({
   units,
@@ -66,7 +65,7 @@ export function Commissioning({
       key: 'lens',
       header: m.settings_table_lens(),
       cell: (u) =>
-        u.cameraChannels === null ? (
+        !hasCamera(u) ? (
           <span className="text-muted-foreground">—</span>
         ) : u.cameraObstructed ? (
           <Badge tone="danger">{m.settings_badge_lens_covered()}</Badge>
@@ -80,7 +79,7 @@ export function Commissioning({
       key: 'clip',
       header: m.settings_table_first_clip(),
       cell: (u) =>
-        u.cameraChannels === null ? (
+        !hasCamera(u) ? (
           <span className="text-muted-foreground">—</span>
         ) : u.cameraLastClipAt ? (
           <span className="text-muted-foreground" title={at(u.cameraLastClipAt)}>

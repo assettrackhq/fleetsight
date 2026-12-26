@@ -3,7 +3,6 @@
 // Every stream costs the SIM, so the wall stops itself on a hidden tab and after ten minutes.
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { can } from '@/access';
 import {
   api,
@@ -28,28 +27,37 @@ import {
 } from '@/components/domain/recording';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/modal';
+import { hasCamera } from '@/domain/camera';
 import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
 import { LayoutBar } from './layout-bar';
-import { type Box, FIRST, fitBox, nextBox, SNAP } from './place';
+import { type Box, fitBox, nextBox } from './place';
 import { SaveLayoutDialog } from './save-layout-dialog';
-import { ASK_AFTER_MS, type Cam } from './wall';
+import { ASK_AFTER_MS, type Cam, onWallOf, tilesOf } from './wall';
 import { UnitWindow } from './window';
 
 export function LiveView({
   me,
-  units,
+  units: listed,
+  fleet,
+  asked,
   title,
   menu,
   zones,
 }: {
   me: Me;
+  /** The units of the list, by its status filter. */
   units: Unit[] | null;
+  /** Every unit: what is watched counts whether the list has it or not. */
+  fleet: Unit[] | null;
+  /** The unit with a camera the address names, once the units have loaded. */
+  asked?: string | null;
   title?: string;
   menu?: ReactNode;
   zones?: Zone[];
 }) {
+  const units = listed?.filter(hasCamera) ?? null;
   const mayRecord = can(me, 'video.record');
   const recs = useRecordings();
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
@@ -84,8 +92,6 @@ export function LiveView({
   }, []);
 
   // A unit's pane hands it over by address: it comes up on the wall.
-  const [params] = useSearchParams();
-  const asked = params.get('unit');
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the address arriving puts it up
   useEffect(() => {
     if (asked && !boxes[asked]) put(asked);
@@ -102,7 +108,7 @@ export function LiveView({
     setOrder((all) => [...all.filter((x) => x !== id), id]);
   }
 
-  const onWall = Object.keys(boxes);
+  const onWall = onWallOf(boxes, fleet);
   // A camera that is not online cannot be asked for a picture, so it is not offered; one that was
   // being watched stays in the list, marked Offline, until it is taken down.
   const live = units?.filter((u) => u.connected || boxes[u.id]) ?? null;
@@ -177,13 +183,7 @@ export function LiveView({
     setPaused(true);
   }, []);
 
-  const wallTiles = onWall.flatMap((id) =>
-    camsOf(id).map((channel) => ({
-      vehicleId: id,
-      channel,
-      span: ((boxes[id]?.w ?? FIRST.w) >= FIRST.w * 2 - SNAP ? 2 : 1) as 1 | 2,
-    })),
-  );
+  const wallTiles = onWall.flatMap((id) => tilesOf(id, camsOf(id), boxes[id]));
 
   async function saveLayout() {
     if (wallTiles.length === 0) return;
@@ -260,6 +260,7 @@ export function LiveView({
               chosen={null}
               onPick={toggle}
               picked={onWall}
+              empty={m.monitoring_empty_no_camera_online()}
               title={title}
               menu={menu}
             />

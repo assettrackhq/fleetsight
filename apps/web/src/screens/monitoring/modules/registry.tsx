@@ -54,5 +54,9 @@ export const MODULES: {
   { key: 'commands', label: m.commands_tab_commands(), icon: Send },
 ];
 
+/** The modules that show a camera's pictures, which a unit without a camera does not have. */
+const VIDEO: ModuleKey[] = ['video', 'live', 'media', 'footage'];
+export const isVideo = (key: ModuleKey | null) => key !== null && VIDEO.includes(key);
+
 export const asModule = (value: string | null): ModuleKey | null =>
   MODULES.find((mod) => mod.key === value)?.key ?? null;

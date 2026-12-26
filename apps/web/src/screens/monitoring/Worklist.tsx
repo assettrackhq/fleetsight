@@ -11,7 +11,7 @@ import { MoreMenu } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
-import { CAMERAS, healthLine } from '@/domain/camera';
+import { CAMERAS, healthLine, sensorsOf } from '@/domain/camera';
 import { UNIT_META } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import type { Chip } from './chips';
@@ -93,6 +93,7 @@ export function Worklist({
   chosen,
   onPick,
   picked,
+  empty = m.common_empty_no_units(),
   menu,
   title = m.common_term_units(),
   health = false,
@@ -108,6 +109,8 @@ export function Worklist({
   onPick: (id: string) => void;
   /** Several units marked at once, such as those on the live wall. */
   picked?: string[];
+  /** What an empty list says before anything is searched for. */
+  empty?: string;
   /** The pane's ⋯, after its search. */
   menu?: ReactNode;
   title?: string;
@@ -188,9 +191,7 @@ export function Worklist({
           ) : found.length === 0 ? (
             <EmptyState
               icon={<VehicleFront />}
-              title={
-                units.length === 0 ? m.common_empty_no_units() : m.common_empty_nothing_matches()
-              }
+              title={units.length === 0 ? empty : m.common_empty_nothing_matches()}
             />
           ) : (
             <ul>
@@ -203,7 +204,11 @@ export function Worklist({
                     place={health ? healthLine(unit) : undefined}
                     onPick={() => onPick(unit.id)}
                     chips={lines?.chips}
-                    sensors={lines?.readings ? (lines.readings.get(unit.id) ?? []) : undefined}
+                    sensors={
+                      lines?.readings
+                        ? sensorsOf(unit, lines.readings.get(unit.id) ?? [])
+                        : undefined
+                    }
                     onSensor={(key) => lines?.onSensor(unit.id, key)}
                   />
                 </li>

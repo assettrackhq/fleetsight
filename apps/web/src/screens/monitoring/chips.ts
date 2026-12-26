@@ -167,7 +167,7 @@ export const DEFAULT_CHIPS = [
 const AS_STATUS = ['speed', 'satellites', 'odometer'];
 
 /** The chip that shows a sensor. */
-const chipOfSensor = (key: string) => (AS_STATUS.includes(key) ? key : `sensor:${key}`);
+export const chipOfSensor = (key: string) => (AS_STATUS.includes(key) ? key : `sensor:${key}`);
 
 type Named = { key: string; label: string; icon?: SensorIcon };
 

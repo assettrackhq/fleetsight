@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
+import { hasCamera } from '@/domain/camera';
 import { CARD_META } from '@/domain/meta';
 import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
@@ -57,7 +58,11 @@ export function UnitCard({
   const [stored, setStored] = useCardRows();
   const mayCommand = can(me, 'unit.control');
   // One choice for every unit: a row this one has nothing behind is left out and keeps its place.
-  const rows = stored.filter((r) => r.key !== 'commands' || mayCommand);
+  const without: string[] = [
+    ...(hasCamera(unit) ? [] : ['video']),
+    ...(mayCommand ? [] : ['commands']),
+  ];
+  const rows = stored.filter((r) => !without.includes(r.key));
   const setRows = (next: Rows) => setStored(mergeShown(stored, next));
   const [grouping, setGrouping] = useState(false);
   const [editingUnit, setEditingUnit] = useState<string | null>(null);

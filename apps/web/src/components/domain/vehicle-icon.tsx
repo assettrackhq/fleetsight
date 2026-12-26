@@ -4,6 +4,7 @@ import { createContext, memo, useContext, useEffect, useReducer, useRef } from '
 import type { Unit, UnitColor, UnitStatus } from '@/api';
 import { type Icon, ParkSign, StopSign } from '@/components/icons';
 import { Dot } from '@/components/ui/badge';
+import { hasCamera } from '@/domain/camera';
 import { cameraTone, lineLabel, UNIT_META } from '@/domain/meta';
 import { cn } from '@/lib/cn';
 import { STILL_PITCH, showPixels, type VehicleKind, vehicleStill, whenVehicle } from './vehicle';
@@ -73,18 +74,21 @@ export function VehicleIcon({
 /** The fleet the frame keeps fresh, so a row that knows only a unit's id can still draw it. */
 export const FleetUnits = createContext<readonly Unit[] | null>(null);
 
-type Drawn = Pick<Unit, 'icon' | 'color' | 'connected' | 'status'>;
+type Drawn = Pick<Unit, 'icon' | 'color' | 'connected' | 'status' | 'cameraChannels'>;
 
 const SIGN: Partial<Record<UnitStatus, Icon>> = { idle: StopSign, stopped: ParkSign };
 
 /** A unit's own vehicle beside its name, from the unit or, failing that, its id. With `camera` it
  *  also says whether the camera is on the line: faded and grey while it is not, and named so; with
- *  `dot`, the same as a green or grey dot at its foot, the vehicle drawn in full. With
+ *  `dot`, the same as a green or grey dot at its foot, the vehicle drawn in full; a unit without a
+ *  camera has neither. With
  *  `status` it stands as the fleet map shows it: on its road while on a trip, with STOP while it
  *  stops there and P once parked, and named so. */
 export function UnitVehicle({
   unit: given,
   id,
+  camera,
+  dot,
   ...rest
 }: {
   unit?: Drawn | null;
@@ -97,7 +101,9 @@ export function UnitVehicle({
 }) {
   const fleet = useContext(FleetUnits);
   const unit = given ?? (id && fleet ? unitById(fleet).get(id) : undefined);
-  return unit ? <UnitVehicleView unit={unit} {...rest} /> : null;
+  if (!unit) return null;
+  const films = hasCamera(unit);
+  return <UnitVehicleView unit={unit} camera={camera && films} dot={dot && films} {...rest} />;
 }
 
 const byId = new WeakMap<readonly Unit[], Map<string, Unit>>();

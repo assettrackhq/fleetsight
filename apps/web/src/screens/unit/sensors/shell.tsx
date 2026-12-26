@@ -65,6 +65,7 @@ export function SensorShell({
   saved,
   others,
   channels,
+  camera = true,
   editable,
   formula,
   add,
@@ -81,6 +82,7 @@ export function SensorShell({
   saved: string;
   others: SensorDef[];
   channels: Channel[];
+  camera?: boolean;
   editable: boolean;
   formula: ReactNode;
   /** Given for one not made yet: nothing is kept until Add. */
@@ -183,7 +185,7 @@ export function SensorShell({
           <SectionRows>{nameField}</SectionRows>
         </PaneSection>
       ) : null}
-      <ValueSection {...props} onRetype={retype} formula={formula} />
+      <ValueSection {...props} camera={camera} onRetype={retype} formula={formula} />
       {isDigital(shown.type) ? <ReadsAsSection {...props} /> : <IntervalsSection {...props} />}
       <LimitsSection {...props} />
       <LogicSection {...props} channels={channels} />

@@ -12,6 +12,13 @@ export const CHANNELS_MAX = 16;
 export const isChannelNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= CHANNELS_MAX;
 
+export const COUNT_REFUSED = `channels must be a whole number from 0 to ${CHANNELS_MAX}`;
+
+/// The number of cameras as it is stored: 0 and null both say there is none and are kept as null,
+/// so nothing downstream meets a second way to say it. Undefined for a count no unit can have.
+export const cameraCount = (value: unknown): number | null | undefined =>
+  value === 0 || value === null ? null : isChannelNumber(value) ? value : undefined;
+
 /** Every channel the camera has, stored names first and defaults for the rest. */
 export function channelsOf(unit: {
   cameraChannels: number | null;

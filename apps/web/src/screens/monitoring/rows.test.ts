@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { mergeShown } from '@/lib/persist';
 import { placeRow, type Rows, rowsCodec, shiftRow, showRow } from './rows';
 
 const keys = (rows: Rows) => rows.map((r) => `${r.key}:${r.on ? 1 : 0}`).join(',');
@@ -34,4 +35,25 @@ it('shifts a row by one, held inside the list', () => {
   expect(keys(shiftRow(rows, 'video', 1))).toBe('info:1,timeline:1,commands:1,video:1');
   expect(keys(shiftRow(rows, 'commands', 1))).toBe(keys(rows));
   expect(keys(shiftRow(rows, 'video', -2))).toBe('video:1,info:1,timeline:1,commands:1');
+});
+
+it('keeps a row left out of a card in its place and with its check', () => {
+  for (const saved of [
+    'info:1,video:1,timeline:1,commands:1',
+    'info:1,video:0,timeline:1,commands:1',
+  ]) {
+    const all = rowsCodec.decode(saved);
+    const video = saved.split(',')[1];
+    const part = all.filter((r) => r.key !== 'video');
+    expect(keys(mergeShown(all, part))).toBe(saved);
+    expect(keys(mergeShown(all, shiftRow(part, 'timeline', -1)))).toBe(
+      `timeline:1,${video},info:1,commands:1`,
+    );
+    expect(keys(mergeShown(all, placeRow(part, 'info', 1)))).toBe(
+      `timeline:1,${video},info:1,commands:1`,
+    );
+    expect(keys(mergeShown(all, showRow(part, 'info', false)))).toBe(
+      `info:0,${video},timeline:1,commands:1`,
+    );
+  }
 });

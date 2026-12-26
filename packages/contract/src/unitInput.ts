@@ -27,7 +27,9 @@ export const newUnit = z
       .int()
       .nullable()
       .optional()
-      .describe('1 to 16; 2 by default; null for a unit with no camera.'),
+      .describe(
+        '0 to 16; 2 by default. 0 or null for a unit with no camera, stored and answered as null.',
+      ),
     protocol: z
       .enum(UNIT_PROTOCOLS)
       .meta({ 'x-routly-protocol-names': addableProtocolNames })
@@ -50,7 +52,12 @@ export const unitPatch = z
     ident: z.string().optional().describe('A new device ID; the unit keeps its history.'),
     protocol: z.enum(UNIT_PROTOCOLS).optional().describe('What the unit is now added as.'),
     model: z.string().optional(),
-    cameraChannels: z.number().int().nullable().optional(),
+    cameraChannels: z
+      .number()
+      .int()
+      .nullable()
+      .optional()
+      .describe('0 to 16; 0 or null for no camera. Its recordings stay.'),
   })
   .meta({ id: 'UnitPatch' });
 export type UnitPatch = z.infer<typeof unitPatch>;

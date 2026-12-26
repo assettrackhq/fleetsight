@@ -2,10 +2,11 @@
 // whichever of its panes are open, so a view is a link.
 import { useEffect } from 'react';
 import { can } from '@/access';
-import type { Me, Trip } from '@/api';
+import type { Me, Trip, Unit } from '@/api';
+import { hasCamera } from '@/domain/camera';
 import { overlayOpen } from '@/lib/keys';
 import { useKeptSearchParams } from '@/lib/searchParams';
-import { asModule } from './modules';
+import { asModule, isVideo } from './modules';
 
 export type UrlPatch = Record<string, string | null>;
 
@@ -74,14 +75,17 @@ export function useMonitoringUrl() {
 export type MonitoringUrl = ReturnType<typeof useMonitoringUrl>;
 
 /**
- * The address as this person may see it: the commands of a unit are the unit's card for a person
- * who may send none, and leave the address.
+ * The address as this person may see the picked unit: a video module of a unit without a camera, and
+ * the commands for a person who may send none, are the unit's card. They leave the address, so they
+ * do not open on the next unit picked.
  */
-export function useUnitUrl(url: MonitoringUrl, me: Me): MonitoringUrl {
-  const none = url.module === 'commands' && !can(me, 'unit.control');
+export function useUnitUrl(url: MonitoringUrl, unit: Unit | null, me: Me): MonitoringUrl {
+  const none =
+    (unit !== null && !hasCamera(unit) && isVideo(url.module)) ||
+    (url.module === 'commands' && !can(me, 'unit.control'));
   // biome-ignore lint/correctness/useExhaustiveDependencies: `set` is new on every render
   useEffect(() => {
-    if (none) url.set(CLOSE_MODULE, true);
+    if (none) url.set({ ...CLOSE_MODULE, video: null }, true);
   }, [none]);
   return none ? { ...url, module: null } : url;
 }

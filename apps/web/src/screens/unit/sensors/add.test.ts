@@ -39,3 +39,11 @@ describe('draftOf', () => {
     expect(lens && draftOf(lens).channel).toBe(1);
   });
 });
+
+it('offers no sensor of the card or the lens to a unit without a camera', () => {
+  const types = (camera: boolean) => addChoices([], camera).map((c) => c.type);
+  expect(types(true)).toEqual(expect.arrayContaining(['storage', 'lensCovered']));
+  expect(types(false)).not.toContain('storage');
+  expect(types(false)).not.toContain('lensCovered');
+  expect(types(false)).toContain('ignition');
+});

@@ -67,7 +67,8 @@ export const SHOW_LABEL: Record<Show, string> = {
 
 export type Config = Omit<CardConfig, 'show'> & { show: Show };
 
-export type Field = { key: string; label: string };
+/// `hidden` is kept on the card but not offered here: it says nothing of the unit on screen.
+export type Field = { key: string; label: string; hidden?: boolean };
 export type Only = {
   key: string;
   label: string;

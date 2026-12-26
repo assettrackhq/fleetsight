@@ -22,6 +22,7 @@ import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { PickRow } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
+import { sensorsOf, seriesOf } from '@/domain/camera';
 import { convertSensor, sensorText } from '@/domain/measure';
 import type { Period } from '@/domain/period';
 import { day, isoWeek, sensorUnit } from '@/format';
@@ -61,7 +62,11 @@ function useFields(scope: Scope): Field[] {
     unit ? null : `/sensors?${unitsQuery(scope)}`,
     POLL_MS.steady,
   ).data;
-  return one ? fieldsOf([one]) : many ? fieldsOf(many.units) : NO_FIELDS;
+  if (one) {
+    const shown = new Set(sensorsOf(unit, one.sensors).map((s) => s.key));
+    return fieldsOf([one]).map((f) => (shown.has(f.key) ? f : { ...f, hidden: true }));
+  }
+  return many ? fieldsOf(many.units) : NO_FIELDS;
 }
 
 const bucketOf = (at: string, time: string) => {
@@ -173,7 +178,7 @@ const useSensorRun: Run = (widget, scope, period) => {
     };
   }, [asked]);
 
-  const series = asked && done?.key === asked ? done.series : null;
+  const series = asked && done?.key === asked ? seriesOf(scope.unit, done.series) : null;
   const failed = asked && failure?.key === asked ? failure.failed : null;
   const ran =
     widget && series
@@ -184,7 +189,7 @@ const useSensorRun: Run = (widget, scope, period) => {
 
 /** Which sensor, and what of its readings. */
 function SensorRows({ scope, config, onChange }: ExtraProps) {
-  const sensors = useFields(scope);
+  const sensors = useFields(scope).filter((s) => !s.hidden);
   const widget = config.widget ?? CHART;
   const metric = widget.query?.metrics?.[0];
   const set = (patch: { field?: string; agg?: string }) => {
@@ -249,8 +254,10 @@ function ManyBody({ scope, config }: BodyProps) {
   const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.steady);
   if (!many)
     return error ? <Problem error={error} /> : <Skeletons n={3} className={ROW_SKELETON} />;
-  const name = (id: string) => fleet?.vehicles.find((u) => u.id === id)?.name ?? id;
-  const sensorOf = (row: Latest, key: string) => row.sensors.find((s) => s.key === key);
+  const unitOf = (id: string) => fleet?.vehicles.find((u) => u.id === id);
+  const name = (id: string) => unitOf(id)?.name ?? id;
+  const sensorOf = (row: Latest, key: string) =>
+    sensorsOf(unitOf(row.unitId), row.sensors).find((s) => s.key === key);
   const columns: Column<Latest & { id: string }>[] = [
     {
       key: 'unit',
@@ -292,9 +299,9 @@ function OneBody({ scope, config }: BodyProps) {
   );
   if (error) return <Problem error={error} />;
   if (!sensors) return unit ? <Skeletons n={3} className={ROW_SKELETON} /> : null;
-  if (sensors.sensors.length === 0)
-    return <EmptyState title={m.common_empty_no_sensor_readings()} />;
-  const items = picked(sensors.sensors, config.fields).map((s) => ({
+  const shown = sensorsOf(unit, sensors.sensors);
+  if (shown.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
+  const items = picked(shown, config.fields).map((s) => ({
     key: s.key,
     label: s.label,
     value: <SensorValue reading={s} />,

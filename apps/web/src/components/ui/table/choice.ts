@@ -39,3 +39,9 @@ export const chose = (before: Choice | null, shown: string[], keys: string[]): C
   shown,
   seen: [...new Set([...(before?.seen ?? []), ...(before?.shown ?? []), ...keys])],
 });
+
+/** What is chosen of the columns offered, with the chosen ones `absent` from the table kept. */
+export const withAbsent = (next: string[], chosen: string[], absent: string[]): string[] => [
+  ...next.filter((k) => !absent.includes(k)),
+  ...chosen.filter((k) => absent.includes(k)),
+];
