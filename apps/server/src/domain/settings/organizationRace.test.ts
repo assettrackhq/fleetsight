@@ -38,7 +38,7 @@ async function raceTuple() {
 /// Both sides of each wait name their exact object and known blocker. Advisory lock 822 is its
 /// own test namespace; bigint keys have classid 0 and objsubid 1. The second barrier takes 823.
 /// Once PostgreSQL grants the row's tuple lock, it waits for the holder's transaction ID instead;
-/// both targets bind the known blocker to the previously captured race-organization tuple.
+/// the tuple target binds its organization row, while the transaction target binds holder.backend_xid.
 async function waitForLock(
   query: string,
   mode: 'advisory' | 'organization',
@@ -192,12 +192,15 @@ pooled(
     const pause = await holdTrigger(822);
     let writing: ReturnType<typeof changeSettings> | undefined;
     let deleting: ReturnType<typeof softDeleteOrganization> | undefined;
+    const settled: Promise<unknown>[] = [];
     try {
       writing = withOrg(RACE_ORG, () => changeSettings({ fleetName: 'Depot' }));
+      settled.push(writing.catch(() => undefined));
       // The writer already holds live-organization KEY SHARE before any deletion starts.
       const writerPid = await waitForLock('insert into "setting"', 'advisory', pause.pid, 822);
       const row = await raceTuple();
       deleting = withOrg(RACE_ORG, () => softDeleteOrganization(defaultInstallName));
+      settled.push(deleting.catch(() => undefined));
       await waitForLock('for update', 'organization', writerPid, 822, row);
       pause.release();
       await pause.done;
@@ -207,6 +210,7 @@ pooled(
     } finally {
       pause.release();
       await pause.done;
+      await Promise.all(settled);
     }
     await restoreOrganization(RACE_ORG);
     expect(await withOrg(RACE_ORG, () => readSettings())).toMatchObject({
@@ -221,8 +225,10 @@ pooled('a waiting settings write sees a concurrent deletion commit without writi
   const pause = await holdTrigger(823);
   let writing: ReturnType<typeof changeSettings> | undefined;
   let deleting: ReturnType<typeof softDeleteOrganization> | undefined;
+  const settled: Promise<unknown>[] = [];
   try {
     deleting = withOrg(RACE_ORG, () => softDeleteOrganization(defaultInstallName));
+    settled.push(deleting.catch(() => undefined));
     const deletionPid = await waitForLock('update "organization"', 'advisory', pause.pid, 823);
     expect(
       await acrossOrgs(async () =>
@@ -234,6 +240,7 @@ pooled('a waiting settings write sees a concurrent deletion commit without writi
     ).toEqual([{ deletedAt: null }]);
     const row = await raceTuple();
     writing = withOrg(RACE_ORG, () => changeSettings({ fleetName: 'Too late' }));
+    settled.push(writing.catch(() => undefined));
     await waitForLock('for key share', 'organization', deletionPid, 823, row);
     pause.release();
     await pause.done;
@@ -258,6 +265,6 @@ pooled('a waiting settings write sees a concurrent deletion commit without writi
   } finally {
     pause.release();
     await pause.done;
-    await Promise.all([writing?.catch(() => undefined), deleting?.catch(() => undefined)]);
+    await Promise.all(settled);
   }
 });
