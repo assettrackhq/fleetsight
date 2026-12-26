@@ -2,6 +2,7 @@ import type { DeviceProtocol } from '@routly/contract';
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { telemetry, vehicle } from '../../db/schema.js';
+import { endWithoutCameras } from './cameraStops.js';
 
 /// A device says what it speaks when its session opens. A Teltonika tracker carries no camera, so its unit loses
 /// its channels the moment that is first heard; a unit already known to speak the protocol is left alone. A unit
@@ -39,6 +40,7 @@ export async function noteProtocols(
     if (changed && was.heard && !firstHeard.has(was.ident)) learned.push(vehicleId);
     const set = protocol === 'teltonika' ? { protocol, cameraChannels: null } : { protocol };
     await tx.update(vehicle).set(set).where(eq(vehicle.id, vehicleId));
+    if (protocol === 'teltonika') await endWithoutCameras(tx, vehicleId);
   }
   return learned;
 }

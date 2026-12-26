@@ -17,6 +17,7 @@ import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/sche
 import { newId } from '../../infra/id.js';
 import { lockLiveOrganization } from '../settings/index.js';
 import { regroupZones } from '../zones/index.js';
+import { endWithoutCameras } from './cameraStops.js';
 import { COUNT_REFUSED, cameraCount } from './channels.js';
 import { camerasAfter, camerasOfNew } from './rekey.js';
 import { knockingIdents } from './unclaimed.js';
@@ -219,6 +220,7 @@ async function write({ plans, groups, newGroups }: Planned): Promise<Written> {
           .update(vehicle)
           .set(plan.fields)
           .where(eq(vehicle.id, line.unitId as string));
+        if (plan.fields.cameraChannels === null) await endWithoutCameras(tx, line.unitId as string);
       }
       const unitId = line.unitId as string;
       const groupId = plan.group ? groupIds.get(plan.group.toLowerCase()) : undefined;

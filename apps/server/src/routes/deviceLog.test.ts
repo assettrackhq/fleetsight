@@ -8,11 +8,14 @@ process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs, withOrg } = await import('../db/org.js');
-const { deviceLog, organization, telemetry, user, vehicle } = await import('../db/schema.js');
+const { deviceLog, organization, recording, telemetry, user, vehicle } = await import(
+  '../db/schema.js'
+);
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { ingestBatch } = await import('../domain/ingest/index.js');
+const { startRecording } = await import('../domain/media/index.js');
 const { pendingReplays } = await import('../adapters/engine/index.js');
 const { env } = await import('../config/env.js');
 
@@ -101,6 +104,8 @@ it('learns the protocol from a session.opened and drops the channels of a Telton
       valid: true,
     })),
   );
+  const ended = (await startRecording('veh-teltonika', 'u-owner'))!;
+  const kept = (await startRecording('veh-jt808', 'u-owner'))!;
   const batch: IngestBatch = {
     gateway: 'gw-1',
     sentAt: at(30),
@@ -124,6 +129,9 @@ it('learns the protocol from a session.opened and drops the channels of a Telton
   expect(teltonika?.cameraChannels).toBeNull();
   expect(jt808?.protocol).toBe('jt808');
   expect(jt808?.cameraChannels).toBe(2);
+  const recordings = await db.select().from(recording);
+  expect(recordings.find((row) => row.id === ended.id)?.endedAt).toBeInstanceOf(Date);
+  expect(recordings.find((row) => row.id === kept.id)?.endedAt).toBeNull();
 });
 
 it('reads the log newest first, a page at a time', async () => {
