@@ -239,6 +239,7 @@ function ReportBody({
     begin,
     duplicate: () => void duplicate(),
     drop: () => setDropping(true),
+    schedule: !fresh ? openSchedule : undefined,
   });
 
   return (
@@ -266,14 +267,7 @@ function ReportBody({
               </Button>
             </>
           ) : (
-            <>
-              {!fresh ? (
-                <Button aria-pressed={scheduleOpen} onClick={openSchedule} size="sm">
-                  {m.report_schedule_title_schedule()}
-                </Button>
-              ) : null}
-              <GearMenu items={gear} />
-            </>
+            <GearMenu items={gear} />
           )}
         </div>
       </div>

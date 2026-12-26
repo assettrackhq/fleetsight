@@ -172,6 +172,7 @@ describe('Schedules', () => {
     );
     const confirmation = root.root.findByType(Confirm);
     expect(confirmation.props.open).toBe(true);
+    expect(state.del).not.toHaveBeenCalled();
     await act(async () => {
       confirmation.props.onConfirm();
       await Promise.resolve();

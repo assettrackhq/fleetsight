@@ -1,5 +1,5 @@
 import type { ReportResult } from '@/api';
-import { Download, FileText, Pencil, Plus, Printer } from '@/components/icons';
+import { CalendarDays, Download, FileText, Pencil, Plus, Printer } from '@/components/icons';
 import { deleteItem, duplicateItem, type MenuItem } from '@/components/ui/menu';
 import { m } from '@/paraglide/messages.js';
 import { csv, markdown } from './export';
@@ -13,6 +13,7 @@ export function reportGear({
   begin,
   duplicate,
   drop,
+  schedule,
 }: {
   maySave: boolean;
   file: string;
@@ -21,6 +22,7 @@ export function reportGear({
   begin: () => void;
   duplicate: () => void;
   drop: () => void;
+  schedule?: () => void;
 }): MenuItem[] {
   return [
     ...(maySave
@@ -29,6 +31,9 @@ export function reportGear({
           { label: m.reports_menu_edit(), icon: <Pencil />, onSelect: begin },
           duplicateItem(duplicate),
         ]
+      : []),
+    ...(schedule
+      ? [{ label: m.report_schedule_title_schedule(), icon: <CalendarDays />, onSelect: schedule }]
       : []),
     ...(shown
       ? [
