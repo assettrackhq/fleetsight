@@ -14,6 +14,7 @@ import { Clip, useShareLink } from '@/media';
 import { MediaComments } from '@/media/comments';
 import { FileDetails, fileLabel } from '@/media/files';
 import { MediaHold } from '@/media/holdControl';
+import { PackageSave } from '@/media/packageSave';
 import { mediaFiles } from '@/media/retention';
 import { ShareOptions } from '@/media/shareOptions';
 import { useBack } from '@/navigation/back';
@@ -143,6 +144,7 @@ function Item({
             }
           />
         ) : null}
+        {chosen && access.can('media.download') ? <PackageSave file={chosen} /> : null}
         {access.can('media.delete') ? (
           <ListRow
             title="Delete"

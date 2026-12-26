@@ -162,6 +162,7 @@ describe('capability-gated screens', () => {
     expect(markup).not.toContain('Delete');
     expect(markup).not.toContain('Say something');
     expect(markup).not.toContain('Save or share file');
+    expect(markup).not.toContain('Save evidence package');
     expect(markup).not.toContain('Hold all files');
     expect(markup).not.toContain('Release all holds');
   });
@@ -179,6 +180,7 @@ describe('capability-gated screens', () => {
     expect(markup).toContain('Share a link');
     expect(markup).toContain('Say something');
     expect(markup).toContain('Save or share file');
+    expect(markup).toContain('Save evidence package');
     expect(markup).toContain('Hold all files');
     expect(markup).toContain(denial);
   });
@@ -187,6 +189,7 @@ describe('capability-gated screens', () => {
     const markup = show(MEDIA_STORY, 'operator', ['media.share']);
     expect(markup).toContain('Share a link');
     expect(markup).not.toContain('Save or share file');
+    expect(markup).not.toContain('Save evidence package');
     expect(markup).toContain('Downloading requires media.download.');
   });
 
