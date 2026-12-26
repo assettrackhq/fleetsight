@@ -48,8 +48,8 @@ export function restorePassage(raw: string | undefined): SavedFind | null {
     if (
       !RADIUS_INPUTS.includes(Number(draft.radius) as (typeof RADIUS_INPUTS)[number]) ||
       !/^[0-9]{0,4}(?:-[0-9]{0,2}(?:-[0-9]{0,2})?)?$/.test(draft.day) ||
-      !/^\d{0,2}$/.test(draft.hour) ||
-      Number(draft.hour) > 23
+      // Restoration keeps the editable hour; makeQuestion checks its range on submission.
+      !/^\d{0,2}$/.test(draft.hour)
     )
       return null;
     if (
