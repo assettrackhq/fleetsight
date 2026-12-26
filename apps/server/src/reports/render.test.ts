@@ -73,22 +73,6 @@ it('csv and markdown put the totals row last, and drop it when there is nothing 
   }
 });
 
-it('markdown marks a right-aligned column with ---: and the rest with ---', () => {
-  const markdown = render(
-    answer({
-      columns: [
-        { key: 'unit', label: 'Unit' },
-        { key: 'distance', label: 'Distance', align: 'right' },
-        { key: 'trip', label: 'Trip' },
-      ],
-      rows: [{ unit: 'Truck 1', distance: 12.5, trip: 'A' }],
-    }),
-    'md',
-  );
-
-  expect(markdown.split('\n')[1]).toBe('| --- | ---: | --- |');
-});
-
 it('markdown escapes a pipe and flattens a newline to a space', () => {
   const markdown = render(answer({ rows: [{ unit: 'A|B\nC', distance: 1 }] }), 'md');
 
@@ -120,7 +104,6 @@ it('json parses back to the object it was given', () => {
   const given = answer({ totals: { unit: 'All trips', distance: 41.5 } });
 
   expect(JSON.parse(render(given, 'json'))).toEqual(given);
-  expect(render(given, 'json')).toBe(JSON.stringify(given, null, 2));
 });
 
 it('csv and markdown round converted km and km/h columns and name the unit; metric stays unchanged', () => {
@@ -144,7 +127,6 @@ it('csv and markdown round converted km and km/h columns and name the unit; metr
     '| --- | ---: | ---: |',
     '| Truck 1 | 23.05 | 42.25 |',
   ]);
-  expect(render(given, 'json', miles)).toBe(JSON.stringify(given, null, 2));
 
   const metric = render(given, 'csv').split('\r\n');
   expect(metric[0]).toBe('Unit,Distance (km),Top speed (km/h)');

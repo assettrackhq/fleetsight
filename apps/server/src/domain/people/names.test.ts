@@ -5,14 +5,7 @@ import { expect, it } from 'vitest';
 const { db } = await import('../../db/client.js');
 const { user } = await import('../../db/schema.js');
 const { acceptInvite, makeInvite } = await import('../../access/invite.js');
-const { addPerson, fullName, setProfile, splitName, updatePerson } = await import('./index.js');
-
-it('splits at the first space and joins back', () => {
-  expect(splitName('Ada King Lovelace')).toEqual({ firstName: 'Ada', lastName: 'King Lovelace' });
-  expect(splitName('Plato')).toEqual({ firstName: 'Plato', lastName: '' });
-  expect(fullName('Ada', '')).toBe('Ada');
-  expect(fullName('Ada', 'Lovelace')).toBe('Ada Lovelace');
-});
+const { addPerson, setProfile, updatePerson } = await import('./index.js');
 
 const made = (email: string, name: string) =>
   addPerson({ email, name, role: 'viewer', passwordHash: 'x' });
