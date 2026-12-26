@@ -84,7 +84,17 @@ appId: app.routly.mobile
 - tapOn:
     text: Find
 - extendedWaitUntil:
-    visible: "Find who passed"
+    visible: "Place entry"
+    timeout: 30000
+# The full Find form is taller than this iPhone's first viewport. Bring its real submit control
+# on screen, then retain the native visibility check instead of stopping at a generic tab label.
+- scrollUntilVisible:
+    element:
+      text: "Find passages"
+    direction: DOWN
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Find passages"
     timeout: 30000
 - takeScreenshot: 04-find
 - extendedWaitUntil:

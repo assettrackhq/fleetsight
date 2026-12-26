@@ -308,6 +308,18 @@ test('hosted navigation restores its persisted session before opening the tabs',
   assert.ok(fleet >= 0 && events > fleet + 4);
 });
 
+test('hosted navigation finds the current passage action below the first viewport', () => {
+  const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
+  const scroll = flow.findIndex(
+    (step) => step.scrollUntilVisible?.element?.text === 'Find passages',
+  );
+  assert.ok(scroll > 0, 'the current passage action is reached by a native scroll gesture');
+  assert.equal(flow[scroll - 1].extendedWaitUntil.visible, 'Place entry');
+  assert.equal(flow[scroll].scrollUntilVisible.direction, 'DOWN');
+  assert.ok(flow[scroll].scrollUntilVisible.timeout > 0);
+  assert.equal(flow[scroll + 1].extendedWaitUntil.visible, 'Find passages');
+});
+
 test('hosted navigation cannot fetch a basemap', () => {
   assert.equal(jobs['mobile-ios'].env.EXPO_PUBLIC_HOSTED_MAP_OFFLINE, 'true');
 });
