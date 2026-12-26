@@ -11,6 +11,7 @@ export * from './schema/fleet.js';
 export * from './schema/media.js';
 export * from './schema/ops.js';
 export * from './schema/reports.js';
+export * from './schema/sensorChanges.js';
 export * from './schema/sensors.js';
 export * from './schema/sensorTemplates.js';
 export * from './schema/shared.js';

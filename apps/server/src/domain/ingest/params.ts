@@ -1,5 +1,5 @@
 // The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
-import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import type { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
@@ -29,6 +29,7 @@ const NOT_KEPT = new Set<string>([
 interface Change {
   at: number;
   value: Value | null;
+  reported: boolean;
 }
 
 /// The newest change of each key of each ident, up to a moment if one is given.
@@ -45,12 +46,15 @@ async function latestPerKey(
       key: sensorChange.key,
       value: sensorChange.value,
       at: sensorChange.at,
+      reported: sensorChange.reported,
     })
     .from(sensorChange)
     .where(and(inArray(sensorChange.ident, idents), upTo ? lte(sensorChange.at, upTo) : undefined))
     .orderBy(sensorChange.ident, sensorChange.key, desc(sensorChange.at));
   for (const r of rows)
-    out.get(r.ident)?.set(r.key, { at: r.at.getTime(), value: r.value ?? null });
+    out
+      .get(r.ident)
+      ?.set(r.key, { at: r.at.getTime(), value: r.value ?? null, reported: r.reported });
   return out;
 }
 
@@ -84,47 +88,89 @@ export function paramWriter(tx: Tx) {
     visible.set(ident, times);
   }
 
-  /// Changes decided and not yet written. `latest` answers for them, and only a lookup of the
-  /// neighbours of a late message reads the table, so only that one flushes first.
-  let pending: (typeof sensorChange.$inferInsert)[] = [];
-
-  async function flush(): Promise<void> {
-    const rows = pending;
-    pending = [];
+  /// Changes decided and not yet written. `latest` and `around` answer from pending history too,
+  /// so a late row needs no extra flush for restorations made earlier in the batch.
+  const pending = new Map<string, Map<string, Change[]>>();
+  const changesFor = (ident: string) => {
+    const found = pending.get(ident);
+    if (found) return found;
+    const made = new Map<string, Change[]>();
+    pending.set(ident, made);
+    return made;
+  };
+  function add(ident: string, key: string, change: Change): void {
+    const keys = changesFor(ident);
+    keys.set(
+      key,
+      [...(keys.get(key) ?? []), change].sort((a, b) => a.at - b.at),
+    );
+  }
+  async function flush(next?: (changes?: SQL) => Promise<void>): Promise<void> {
+    const rows = [...pending].flatMap(([ident, keys]) =>
+      [...keys].flatMap(([key, changes]) =>
+        changes.map((change) => ({ ...change, ident, key, at: new Date(change.at) })),
+      ),
+    );
+    pending.clear();
+    let spare = next;
     for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
-      await tx
+      const changes = tx
         .insert(sensorChange)
         .values(rows.slice(from, from + limits.ingest.rowsPerInsert))
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .getSQL();
+      // The independent next write can carry this insert as a CTE, not another round trip.
+      if (spare) {
+        await spare(changes);
+        spare = undefined;
+      } else await tx.execute(changes);
     }
+    await spare?.();
   }
 
   /// The stored changes either side of `at`, for each of `keys`: two queries however many keys.
   async function around(ident: string, keys: string[], at: number): Promise<Neighbours> {
-    const side = async (cmp: typeof lte, order: typeof asc) =>
-      tx
-        .selectDistinctOn([sensorChange.key], {
-          key: sensorChange.key,
-          at: sensorChange.at,
-          value: sensorChange.value,
-        })
-        .from(sensorChange)
-        .where(
-          and(
-            eq(sensorChange.ident, ident),
-            inArray(sensorChange.key, keys),
-            cmp(sensorChange.at, new Date(at)),
-          ),
-        )
-        .orderBy(sensorChange.key, order(sensorChange.at));
+    const side = async (cmp: typeof lte, order: typeof asc, keys: string[]) =>
+      keys.length === 0
+        ? []
+        : tx
+            .selectDistinctOn([sensorChange.key], {
+              key: sensorChange.key,
+              at: sensorChange.at,
+              value: sensorChange.value,
+              reported: sensorChange.reported,
+            })
+            .from(sensorChange)
+            .where(
+              and(
+                eq(sensorChange.ident, ident),
+                inArray(sensorChange.key, keys),
+                cmp(sensorChange.at, new Date(at)),
+              ),
+            )
+            .orderBy(sensorChange.key, order(sensorChange.at));
     const out: Neighbours = new Map(keys.map((key) => [key, {}]));
-    for (const r of await side(lte, desc))
+    for (const key of keys) {
+      const near = out.get(key) as { before?: Change; after?: Change };
+      for (const change of changesFor(ident).get(key) ?? []) {
+        if (change.at <= at) near.before = change;
+        else if (change.at < (near.after?.at ?? Number.POSITIVE_INFINITY)) near.after = change;
+      }
+    }
+    const beforeKeys = keys.filter((key) => out.get(key)?.before === undefined);
+    const afterKeys = keys.filter((key) => out.get(key)?.after === undefined);
+    for (const r of await side(lte, desc, beforeKeys))
       (out.get(r.key) as { before?: Change }).before = {
         at: r.at.getTime(),
         value: r.value ?? null,
+        reported: r.reported,
       };
-    for (const r of await side(gt, asc))
-      (out.get(r.key) as { after?: Change }).after = { at: r.at.getTime(), value: r.value ?? null };
+    for (const r of await side(gt, asc, afterKeys))
+      (out.get(r.key) as { after?: Change }).after = {
+        at: r.at.getTime(),
+        value: r.value ?? null,
+        reported: r.reported,
+      };
     return out;
   }
 
@@ -177,24 +223,36 @@ export function paramWriter(tx: Tx) {
         return newest && newest.at >= at;
       })
       .map(([key]) => key);
-    if (late.length) await flush();
     const near = late.length ? await around(ident, late, at) : new Map();
     const nextAfter = new Map<number | undefined, Promise<number | undefined>>();
     for (const [key, value] of entries) {
       const newest = last.get(key);
       const { before, after } =
         !newest || newest.at < at ? { before: newest, after: undefined } : near.get(key);
-      if (before?.at === at || (before && before.value === value)) continue;
-      pending.push({ ident, key, at: when, value });
-      if (!newest || newest.at < at) last.set(key, { at, value });
+      if (before?.at === at && before.value === value) {
+        // The unique row may be an unmarked restoration. It stays so, but this actual report is
+        // what later same-batch messages follow; do not let the restoration spawn another change.
+        if (!newest || newest.at <= at) last.set(key, { at, value, reported: true });
+        continue;
+      }
+      if (before && before.value === value) {
+        // Every genuine report is durable evidence at its own time, even when late or equal to a
+        // restoration. The restoration itself remains unreported.
+        add(ident, key, { at, value, reported: true });
+        if (!newest || newest.at < at) last.set(key, { at, value, reported: true });
+        continue;
+      }
+      add(ident, key, { at, value, reported: true });
+      if (!newest || newest.at <= at) last.set(key, { at, value, reported: true });
       const bound = after?.at;
       const found = nextAfter.get(bound) ?? messageAfter(ident, when, bound);
       nextAfter.set(bound, found);
       const next = await found;
       if (next !== undefined) {
-        pending.push({ ident, key, at: new Date(next), value: before?.value ?? null });
+        add(ident, key, { at: next, value: before?.value ?? null, reported: false });
         const seen = last.get(key);
-        if (!seen || seen.at < next) last.set(key, { at: next, value: before?.value ?? null });
+        if (!seen || seen.at < next)
+          last.set(key, { at: next, value: before?.value ?? null, reported: false });
       }
     }
   }

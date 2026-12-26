@@ -90,7 +90,8 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
     if (missing.size > 0) {
       // An event's own fields win, but each field it did not carry reads the last message that did
       // carry it for this unit. Re-evaluate with both so a composite cannot mistake missing for zero.
-      const reported = await lastReported(ident, set, at, missing, true, true);
+      // Telemetry at the event's own millisecond precedes the event in the replay order.
+      const reported = await lastReported(ident, set, at, missing, true, true, true);
       const filled = inputs.map((one) => {
         if (one.keys === null) return one;
         const params = { ...one.params };

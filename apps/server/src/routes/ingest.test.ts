@@ -124,12 +124,13 @@ it("keeps a message's alarms and parameters as the gateway sent them", async () 
     [START, 'fuelPct', 61.5],
     [START, 'jt808.status', 1],
     [START, 'pto', true],
+    [START + MINUTE, 'jt808.status', 1],
   ]);
   expect(rows.map((row) => row.kind)).toEqual(['stored', null]);
   expect(rows[0]?.receivedAt?.getTime()).toBe(START + 90 * MINUTE);
 });
 
-it('keeps a parameter only when it changes, and a late message changes only its own stretch', async () => {
+it('keeps chronological report evidence, and a late message changes only its own stretch', async () => {
   const fuel = (minute: number, fuelPct: number) =>
     position(minute, {
       ident: 'cam-fuel',
@@ -150,16 +151,22 @@ it('keeps a parameter only when it changes, and a late message changes only its 
   const kept = (await db.select().from(sensorChange))
     .filter((row) => row.ident === 'cam-fuel')
     .sort((one, two) => one.at.getTime() - two.at.getTime() || one.key.localeCompare(two.key))
-    .map((row) => [(row.at.getTime() - START) / MINUTE, row.key, row.value]);
-  /// The status word and the signal are kept once and never change here; the fix's validity and
-  /// the hardware ids are not kept at all.
+    .map((row) => [(row.at.getTime() - START) / MINUTE, row.key, row.value, row.reported]);
+  /// Actual repeated reports remain available to resolve omitted-event fields. The late fuel
+  /// reading restores the omitted signal and status only over its own stretch, without reporting them.
   expect(kept).toEqual([
-    [0, 'fuelPct', 50],
-    [0, 'jt808.status', 1],
-    [0, 'teltonika.21', 4],
-    [5, 'fuelPct', 30],
-    [10, 'fuelPct', 50],
-    [20, 'fuelPct', 40],
+    [0, 'fuelPct', 50, true],
+    [0, 'jt808.status', 1, true],
+    [0, 'teltonika.21', 4, true],
+    [5, 'fuelPct', 30, true],
+    [5, 'jt808.status', 1, true],
+    [5, 'teltonika.21', 4, true],
+    [10, 'fuelPct', 50, true],
+    [10, 'jt808.status', 1, true],
+    [10, 'teltonika.21', 4, true],
+    [20, 'fuelPct', 40, true],
+    [20, 'jt808.status', 1, true],
+    [20, 'teltonika.21', 4, true],
   ]);
   const times = [0, 5, 10, 20].map((minute) => new Date(START + minute * MINUTE));
   expect((await paramsAlong('cam-fuel', times)).map((one) => one.fuelPct)).toEqual([

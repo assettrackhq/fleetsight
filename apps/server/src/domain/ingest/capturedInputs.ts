@@ -59,11 +59,12 @@ interface CapturedValue {
   value: Input['params'][string];
 }
 
-/** The latest event value not superseded by a telemetry change, before `before`. */
+/** The latest event value not superseded by a telemetry report, before `before`. */
 export async function lastCaptured(
   ident: string,
   keys: string[],
   before: Date,
+  includeAt = false,
 ): Promise<Map<string, Input['params'][string]>> {
   if (keys.length === 0) return new Map();
   const rows = await rowsOf<CapturedValue>(sql`
@@ -78,7 +79,16 @@ export async function lastCaptured(
         and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
         and not exists (
           select from sensor_change s
-          where s.ident = e.ident and s.key = k.key and s.at >= e.occurred_at and s.at < ${before}
+          where s.ident = e.ident and s.org_id = e.org_id and s.key = k.key
+            and s.reported and s.at > e.occurred_at
+              and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
+        )
+        and not exists (
+          select from telemetry t
+          left join param_keys p on p.id = t.keys_id
+          where t.ident = e.ident and t.at > e.occurred_at
+            and ${includeAt ? sql`t.at <= ${before}` : sql`t.at < ${before}`}
+            and (t.keys_id is null or k.key = any(p.keys))
         )
       order by e.occurred_at desc, e.id collate "C" desc
       limit 1
@@ -96,6 +106,7 @@ export async function lastNamedCarried(
   ident: string,
   keys: string[],
   before: Date,
+  includeAt = false,
 ): Promise<Map<string, Input['params'][string]>> {
   const asked = keys;
   if (asked.length === 0) return new Map();
@@ -120,10 +131,17 @@ export async function lastNamedCarried(
           end as value
         from telemetry t
         left join param_keys p on p.id = t.keys_id
-        where t.ident = ${ident} and t.at < ${before}
+        where t.ident = ${ident}
+          and ${includeAt ? sql`t.at <= ${before}` : sql`t.at < ${before}`}
           and (t.valid or k.key not in (select jsonb_array_elements_text(${JSON.stringify(FIX_FIELDS)}::jsonb)))
           and (t.keys_id is null or k.key = any(p.keys)
             or k.key in (select jsonb_array_elements_text(${JSON.stringify(ALWAYS)}::jsonb)))
+        union all
+        select s.at, 0 as source, '' as id, to_jsonb(s.value) as value
+        from sensor_change s
+        where s.ident = ${ident} and s.org_id = ${currentOrg()}
+          and k.key = s.key and s.reported
+          and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
         union all
         select e.occurred_at, 1, e.id, e.detail -> k.key
         from event e
@@ -132,6 +150,12 @@ export async function lastNamedCarried(
           and k.key = ${NAMED.ignition}
           and (case when jsonb_typeof(e.detail) = 'object' then e.detail else '{}'::jsonb end) ? k.key
           and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
+          and not exists (
+            select from sensor_change s
+            where s.ident = e.ident and s.org_id = e.org_id and s.key = k.key
+              and s.reported and s.at > e.occurred_at
+                and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
+          )
       ) c
       where c.value is not null
       order by c.at desc, c.source desc, c.id collate "C" desc

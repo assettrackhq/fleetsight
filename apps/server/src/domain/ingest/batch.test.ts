@@ -153,6 +153,8 @@ it('keeps a parameter change to the messages stored ahead of it, inside one batc
     [10, 'fuelPct', 50],
     [20, 'fuelPct', 40],
     [30, 'fuelPct', 20],
+    // The unchanged 40 is genuine evidence too: retention may remove its telemetry.
+    [40, 'fuelPct', 20],
   ]);
 
   /// Newest first, then the older ones: each older change is bounded by the one stored after it.
@@ -165,6 +167,8 @@ it('keeps a parameter change to the messages stored ahead of it, inside one batc
   });
   expect(await changesOf('b-late')).toEqual([
     [10, 'door', 'shut'],
+    // The late 20 reports the same value as 10, at its own genuine-report timestamp.
+    [20, 'door', 'shut'],
     [30, 'door', 'open'],
   ]);
 });
@@ -279,7 +283,11 @@ it('keeps the parameters of the first of two fixes with one ident and time', asy
       fix('b-twin', 5, { params: { fuelPct: 10 } }),
     ],
   });
-  expect(await changesOf('b-twin')).toEqual([[0, 'fuelPct', 10]]);
+  expect(await changesOf('b-twin')).toEqual([
+    [0, 'fuelPct', 10],
+    // The discarded twin cannot report 99, but this stored unchanged report is evidence.
+    [5, 'fuelPct', 10],
+  ]);
 });
 
 const mixed = (tag: string): IngestPosition[] => {

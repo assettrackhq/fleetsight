@@ -477,6 +477,20 @@
       "when": 1798211091527,
       "tag": "0067_wealthy_crusher_hogan",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798265220467,
+      "tag": "0068_fluffy_xorn",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798268172835,
+      "tag": "0069_youthful_landau",
+      "breakpoints": true
     }
   ]
 }

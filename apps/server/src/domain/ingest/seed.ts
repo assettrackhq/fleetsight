@@ -114,7 +114,8 @@ function storedParameters(set: CompiledSet, def: SensorDef, captured = false): s
  * one parameter reads what it was last sent, and one whose parameter was never sent is known to be
  * null. For a captured composite every parameter is recovered: an absent input can otherwise
  * short-circuit it to zero rather than leave it null. A value a `bounded` read cannot tell leaves
- * the need to the pages.
+ * the need to the pages. `includeAt` follows the captured event order, where telemetry at `before`
+ * comes first.
  */
 export async function lastReported(
   ident: string,
@@ -123,6 +124,7 @@ export async function lastReported(
   needs: Set<string>,
   bounded: boolean,
   captured = false,
+  includeAt = false,
 ): Promise<EvalState & { reported: EvalState['lastParam'] }> {
   const seed = midHistory();
   const asked = [...needs].flatMap((key) => {
@@ -138,16 +140,19 @@ export async function lastReported(
           parameters.filter((key) => !TELEMETRY_PARAMS.includes(key)),
           before,
           false,
+          includeAt,
         )),
         ...(await lastCaptured(
           ident,
           parameters.filter((key) => !TELEMETRY_PARAMS.includes(key)),
           before,
+          includeAt,
         )),
         ...(await lastNamedCarried(
           ident,
           parameters.filter((key) => TELEMETRY_PARAMS.includes(key)),
           before,
+          includeAt,
         )),
       ])
     : await lastCarried(ident, parameters, before, bounded);

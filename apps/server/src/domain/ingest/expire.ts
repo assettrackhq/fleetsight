@@ -26,19 +26,20 @@ export async function dropPositionsBefore(cut: Date): Promise<number> {
         limit ${bite}
       ))`,
   );
-  // The last change before the cut stays: it is the value the first kept message reads. Only rows
-  // before the cut can be older than that last change, so the walk never leaves them.
+  // Every genuine report is retained: a bounded historical read may need any of its timestamps.
+  // Unreported restorations expire behind the last change before the cut, which carries the value
+  // forward for ordinary replay but never proves that an omitted parameter was reported.
   await deleteInBites(
     (bite) => sql`
+      with old as (
+        select c.org_id, c.ident, c.key, c.at, c.reported,
+          row_number() over (partition by c.org_id, c.ident, c.key order by c.at desc) as boundary
+        from ${sensorChange} c where c.at < ${cut}
+      )
       delete from ${sensorChange}
-      where (${sensorChange.ident}, ${sensorChange.key}, ${sensorChange.at}) in (
-        select c.ident, c.key, c.at from ${sensorChange} c
-        where c.at < ${cut}
-          and c.at < (
-            select max(s.at) from ${sensorChange} s
-            where s.ident = c.ident and s.key = c.key and s.at < ${cut}
-          )
-        limit ${bite}
+      where (${sensorChange.orgId}, ${sensorChange.ident}, ${sensorChange.key}, ${sensorChange.at}) in (
+        select c.org_id, c.ident, c.key, c.at from old c
+        where c.boundary > 1 and not c.reported limit ${bite}
       )`,
   );
   return positions;

@@ -184,25 +184,6 @@ export const paramKeys = pgTable(
 );
 
 /**
- * The device's own parameters, under the names docs/devices.md lists, kept only when one changes: a value
- * holds from its `at` until the next row for the same key. Most of them sit still for hours, and
- * a copy on every message was most of what telemetry weighed.
- */
-export const sensorChange = pgTable(
-  'sensor_change',
-  {
-    orgId: orgId(),
-    ident: text('ident').notNull(),
-    key: text('key').notNull(),
-    at: stamp('at').notNull(),
-    /// Null says the key had no value from here on: written where a late message's change has to
-    /// end before the messages already stored after it, which never carried the key.
-    value: jsonb('value').$type<number | string | boolean>(),
-  },
-  (t) => [primaryKey({ columns: [t.ident, t.key, t.at, t.orgId] }), byOrg('sensor_change', t)],
-);
-
-/**
  * What a person said one trip was for: business or private. Keyed by the unit and the moment the
  * trip began, not by the trip's row, because a recalculation writes the trips again under new ids
  * and the purpose has to find its trip afterwards. Its notes are lines of `trip_comment`.
