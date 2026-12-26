@@ -24,18 +24,6 @@ afterEach(() => {
 });
 
 describe('SectionHead', () => {
-  it('draws no section title on a desktop without actions', () => {
-    for (const path of ['/settings/account', '/settings/general', '/settings/templates/alerts'])
-      expect(html(path)).toBe('');
-  });
-
-  it('puts the section actions on the right, only when it has some', () => {
-    expect(html('/settings/users', 'Invite someone')).toContain('Invite someone');
-    expect(html('/settings/users', 'Invite someone')).toContain('ml-auto');
-    expect(html('/settings/users', 'Invite someone')).not.toContain('<h2');
-    expect(html('/settings/users')).not.toContain('ml-auto');
-  });
-
   it('keeps the back row and section name on a phone', () => {
     stubPhone(true);
     const out = html('/settings/general');

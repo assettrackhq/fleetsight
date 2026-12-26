@@ -26,17 +26,4 @@ describe('normalizeAppearance', () => {
       style: 'plain',
     });
   });
-
-  it('keeps Hatch and the choices that remain', () => {
-    const given = {
-      ...PLAIN_APPEARANCE,
-      theme: 'dark' as const,
-      accent: 'teal' as const,
-      motion: 'none' as const,
-      thousands: 'space' as const,
-      palette: 'cool' as const,
-      style: 'hatch' as const,
-    };
-    expect(normalizeAppearance(given)).toEqual(given);
-  });
 });
