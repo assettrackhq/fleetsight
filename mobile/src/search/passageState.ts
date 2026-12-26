@@ -287,8 +287,7 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
     },
     retry: read.reload,
     editQuestion: () => {
-      ++townRequest.current;
-      townController.current?.abort();
+      cancelTown();
       setQuestion(null);
       setAnswer(null);
       setCancelled(true);

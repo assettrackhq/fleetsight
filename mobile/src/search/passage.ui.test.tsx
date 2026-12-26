@@ -275,13 +275,35 @@ describe('Find interaction state', () => {
       find.submit();
     });
     expect(find.current?.passes).toEqual([]);
+    let respond: ((value: Response) => void) | undefined;
+    const lookup = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Promise((resolve) => {
+        respond = resolve;
+      });
+    });
+    await act(async () => {
+      find.edit('place', 'Málaga');
+    });
+    await act(async () => {
+      void find.locateTown();
+    });
+    expect(find.townBusy).toBe(true);
     await act(async () => {
       find.editQuestion();
     });
     expect(find.cancelled).toBe(true);
+    expect(find.townBusy).toBe(false);
+    expect(find.canSubmit).toBe(true);
+    await act(async () => {
+      respond?.(new Response(JSON.stringify([{ lat: '36', lon: '-4' }]), { status: 200 }));
+    });
+    expect(find.place.lat).toBe(null);
+    expect(find.townError).toBeNull();
+    lookup.mockRestore();
     expect(find.question).toBeNull();
     expect(find.current).toBeNull();
     await act(async () => {
+      find.choosePlace(false);
       find.edit('day', '2026-01-02');
     });
     await act(async () => {
