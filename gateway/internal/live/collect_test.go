@@ -82,4 +82,7 @@ func TestAPulledClipIsNotMarkedUTC(t *testing.T) {
 	if rows[0].RequestID != "pull-1" || rows[0].UTC || rows[0].Kind != "clip" {
 		t.Fatalf("a pulled clip carried utc or the wrong shape: %+v", rows[0])
 	}
+	if !rows[0].StartedAt.Equal(at) || rows[0].FilmedAt == nil || !rows[0].FilmedAt.Equal(at) {
+		t.Fatalf("the first part did not share its raw footage origin: %+v", rows[0])
+	}
 }

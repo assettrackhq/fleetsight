@@ -97,7 +97,8 @@ export function offsetFrom(occurredAt: string, receivedAt: string): number | nul
  * read as they always were, including rows from an older gateway's spool or the queue. A live clip
  * the gateway stamped itself is UTC already; a pulled
  * one starts where its request does, which this install holds in UTC (the gateway echoes the
- * window it was sent, in the camera's time).
+ * window it was sent, in the camera's time). A split pull carries that raw camera origin in
+ * startedAt and its own footage instant in filmedAt, so the difference is retained.
  */
 export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   const idents = new Set<string>();
@@ -261,7 +262,15 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
     ),
     media: batch.media?.map((m) => {
       if (m.utc) return m;
-      if (m.requestId) return { ...m, startedAt: asked.get(m.requestId) ?? m.startedAt };
+      if (m.requestId) {
+        const from = asked.get(m.requestId);
+        if (!from) return m;
+        if (!m.filmedAt) return { ...m, startedAt: from };
+        const startedAt = new Date(
+          Date.parse(from) + Date.parse(m.filmedAt) - Date.parse(m.startedAt),
+        ).toISOString();
+        return { ...m, startedAt, filmedAt: startedAt };
+      }
       if (m.kind !== 'live_record') return { ...m, startedAt: utc(m.ident, m.startedAt) };
       return m.filmedAt ? { ...m, filmedAt: utc(m.ident, m.filmedAt) } : m;
     }),
