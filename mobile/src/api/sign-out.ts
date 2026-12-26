@@ -33,6 +33,10 @@ export const retryPending = async (): Promise<void> => {
   await Store.deleteItemAsync(PENDING).catch(() => {});
 };
 
+export const clearPending = async (): Promise<void> => {
+  await Store.deleteItemAsync(PENDING).catch(() => {});
+};
+
 export const closeSession = async (
   at: string,
   cookie: string | null,

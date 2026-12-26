@@ -11,11 +11,12 @@ import {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
+import { clearHandoffFiles } from '../media/handoff';
 import { ApiError, call, cancelRequests, holdCookie, receive } from './client';
 import { addressOf, cookieOf, lastInstall } from './install';
 import { same } from './same';
-import type { Me, Measurement } from './schema';
-import { closeSession, cookieHeader, retryPending } from './sign-out';
+import type { AccountDeletion, Me, Measurement } from './schema';
+import { clearPending, closeSession, cookieHeader, retryPending } from './sign-out';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
 
@@ -44,6 +45,8 @@ export interface Session {
   /** Resolves to 'code' when the account wants its second step, leaving the form standing. */
   signIn: (base: string, email: string, password: string, code?: string) => Promise<'in' | 'code'>;
   signOut: () => Promise<void>;
+  /** The account and its local session disappear only once the install accepts the deletion. */
+  deleteAccount: (body: AccountDeletion) => Promise<void>;
   /** Folds a change the install has accepted into `me`, so a screen opened later reads it. */
   amend: (change: Partial<Me>) => void;
   /** What a 401 on any later read means: the session ended somewhere else. */
@@ -217,6 +220,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [base, cookie, forget, invalidate]);
 
+  const deleteAccount = useCallback(
+    async (body: AccountDeletion) => {
+      await call(base, 'delete', '/v1/auth/me', { body });
+      // A refused password or code never reaches this point. Account deletion also makes any
+      // revocation owed by the old cookie meaningless, and reclaims only our app's handoff files.
+      // Both stored and in-memory identity are gone before the router can offer sign-in.
+      await commitStore(async () => {
+        await Store.deleteItemAsync(COOKIE).catch(() => {});
+        await clearPending();
+        clearHandoffFiles();
+        invalidate();
+      });
+    },
+    [base, commitStore, invalidate],
+  );
+
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;
     setMe((held) => (held ? { ...held, ...change } : held));
@@ -285,6 +304,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       headers,
       signIn,
       signOut,
+      deleteAccount,
       amend,
       lost,
     }),
@@ -300,6 +320,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       headers,
       signIn,
       signOut,
+      deleteAccount,
       amend,
       lost,
     ],

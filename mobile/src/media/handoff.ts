@@ -2,7 +2,7 @@
 // completion, so a granted URI keeps its backing file until the bounded retention expires.
 import { Directory, File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
-import { ApiError } from '@/api/client';
+import { ApiError, cancelRequests } from '@/api/client';
 import { LIMITS } from '@/config/limits';
 
 const namespace = 'routly-shared';
@@ -207,6 +207,25 @@ export function pruneHandoffFiles(now = Date.now()): void {
     if (createdAt > 0 && createdAt + LIMITS.shareFileRetentionMs <= now) {
       removeHandoffFile(entry);
     }
+  }
+}
+
+/** Account deletion leaves no handoff source or granted URI behind; saved external copies are untouched. */
+export function clearHandoffFiles(): void {
+  cancelRequests();
+  for (const timer of disposals.values()) clearTimeout(timer);
+  disposals.clear();
+  activeFiles.clear();
+  pendingFiles.clear();
+  memoryExpiries.clear();
+  try {
+    // A previous deletion can have removed the namespace altogether; an older client can have
+    // left the shared-cache parent missing too. This remains a best-effort identity cleanup.
+    const directory = cacheDirectory();
+    directory.create({ intermediates: true, idempotent: true });
+    directory.delete();
+  } catch {
+    // Credential cleanup still completes when a platform holds a file open.
   }
 }
 

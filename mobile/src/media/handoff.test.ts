@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
-import { createHandoffFile, handoffFile, pruneHandoffFiles } from './handoff';
+import { clearHandoffFiles, createHandoffFile, handoffFile, pruneHandoffFiles } from './handoff';
 
 const native = vi.hoisted(() => ({
   available: vi.fn<() => Promise<boolean>>(),
@@ -9,6 +9,7 @@ const native = vi.hoisted(() => ({
   files: new Map<string, Uint8Array>(),
   writeSync: vi.fn<(uri: string, content: string) => void>(),
   rename: vi.fn<(uri: string, name: string) => void>(),
+  directoryDelete: vi.fn<(uri: string) => void>(),
   share: vi.fn<(uri: string, options: object) => Promise<void>>(),
 }));
 
@@ -35,6 +36,14 @@ vi.mock('expo-file-system', () => {
       if (this.exists && !options.idempotent) throw new Error('already exists');
       native.directoryCreate(options);
       native.directories.add(this.uri);
+    }
+
+    delete() {
+      native.directoryDelete(this.uri);
+      native.directories.delete(this.uri);
+      for (const uri of native.files.keys()) {
+        if (uri.startsWith(`${this.uri}/`)) native.files.delete(uri);
+      }
     }
 
     list() {
@@ -407,6 +416,19 @@ it('normalizes configured deadline arithmetic for cold recovery', async () => {
   pruneHandoffFiles(Number.MAX_SAFE_INTEGER);
   expect(huge.exists).toBe(false);
   vi.doUnmock('@/config/limits');
+});
+
+it('clears only the handoff namespace on account deletion, including a cold directory', () => {
+  const first = createHandoffFile('.txt');
+  const second = createHandoffFile('.csv');
+  const outside = 'file:///another-cache/private.csv';
+  native.files.set(outside, new Uint8Array([1]));
+  clearHandoffFiles();
+  expect(native.directoryDelete).toHaveBeenCalledWith('file:///cache/routly-shared');
+  expect(native.files.has(first.uri)).toBe(false);
+  expect(native.files.has(second.uri)).toBe(false);
+  expect(native.files.has(outside)).toBe(true);
+  expect(() => clearHandoffFiles()).not.toThrow();
 });
 
 it('prunes generic and legacy timestamps by age while protecting unrelated files', () => {

@@ -1,6 +1,8 @@
 // Who is signed in, where their alarms reach them, and the way out. The install keeps the rest of
 // the preferences; the body sent back is the whole set with the one field a phone changes.
+
 import { useState } from 'react';
+import { AccountSecurity } from '@/account/AccountSecurity';
 import { useSend } from '@/api/hooks';
 import type { Notifying } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -78,6 +80,7 @@ export default function Account() {
         />
       </Group>
       <Refusal inset>{put.error}</Refusal>
+      <AccountSecurity />
       <Group>
         <ListRow title="Sign out" tone="danger" onPress={leave} chevron={false} />
       </Group>

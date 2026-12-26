@@ -26,6 +26,9 @@ vi.mock('./client', async (importOriginal) => {
   };
 });
 
+const handoffCleanup = vi.hoisted(() => vi.fn());
+vi.mock('../media/handoff', () => ({ clearHandoffFiles: handoffCleanup }));
+
 const BASE = 'https://fleet.example.com';
 const NEXT = 'https://next.example.com';
 const fetched = vi.fn<typeof fetch>();
@@ -427,5 +430,57 @@ describe('native session transport', () => {
       { keychainAccessible: 'when-unlocked' },
     );
     expect(forget).toHaveBeenCalledOnce();
+  });
+});
+
+describe('account deletion', () => {
+  const open = async () => {
+    fetched.mockResolvedValueOnce(
+      Response.json(
+        {
+          id: 'person',
+          twoFactor: true,
+          measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
+        },
+        { headers: { 'Set-Cookie': 'fs_session=fixture-cookie; HttpOnly; Secure' } },
+      ),
+    );
+    const held = session();
+    await held.signIn(BASE, 'fixture@example.test', 'fixture-password');
+    vi.clearAllMocks();
+    return held;
+  };
+
+  it.each([401, 409])(
+    'refusal %i preserves the account, stored cookie and session',
+    async (status) => {
+      const held = await open();
+      fetched.mockResolvedValueOnce(Response.json({ error: 'Wrong credential' }, { status }));
+      await expect(
+        held.deleteAccount({ password: 'fixture-password', code: '123456' }),
+      ).rejects.toMatchObject({ status });
+      expect(store.remove).not.toHaveBeenCalled();
+      expect(handoffCleanup).not.toHaveBeenCalled();
+      expect(cookieMirror).not.toHaveBeenCalledWith(null);
+    },
+  );
+
+  it('only 200 clears both credential keys and files before ending the session', async () => {
+    const held = await open();
+    fetched.mockResolvedValueOnce(Response.json({ ok: true }));
+    await held.deleteAccount({ password: 'fixture-password', code: '123456' });
+    expect(fetched.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ password: 'fixture-password', code: '123456' }),
+    );
+    expect(store.remove).toHaveBeenCalledWith('routly.cookie');
+    expect(store.remove).toHaveBeenCalledWith('routly.signout');
+    expect(handoffCleanup).toHaveBeenCalledTimes(1);
+    expect(cookieMirror).toHaveBeenCalledWith(null);
+    expect(store.remove.mock.invocationCallOrder[0]!).toBeLessThan(
+      handoffCleanup.mock.invocationCallOrder[0]!,
+    );
+    expect(handoffCleanup.mock.invocationCallOrder[0]!).toBeLessThan(
+      cookieMirror.mock.invocationCallOrder.at(-1)!,
+    );
   });
 });
