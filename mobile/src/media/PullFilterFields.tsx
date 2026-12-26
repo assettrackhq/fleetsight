@@ -74,9 +74,7 @@ export function PullFilterFields({
       <Choices
         title="Unit groups"
         note="Choose one or more groups; their members join the selected units."
-        choices={
-          groups?.groups.map((group) => ({ id: group.id, title: group.name })) ?? []
-        }
+        choices={groups?.groups.map((group) => ({ id: group.id, title: group.name })) ?? []}
         selected={filters.groups ?? []}
         toggle={(id) => toggle('groups', id)}
       />

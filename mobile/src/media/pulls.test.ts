@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  firstPullMedia,
-  pullFilterKey,
-  pullRequestQuery,
-  type PullRequestFilters,
-} from './pulls';
+import { firstPullMedia, type PullRequestFilters, pullFilterKey, pullRequestQuery } from './pulls';
 
 const chosen: PullRequestFilters = {
   units: ['unit-2', 'unit-1', 'unit-2'],

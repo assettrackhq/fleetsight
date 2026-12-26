@@ -5,14 +5,14 @@ import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { useAccess } from '@/api/access';
 import { usePoll, useSend } from '@/api/hooks';
-import type { SdRequest, ShareLink } from '@/api/schema';
+import type { ShareLink } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
-import { MEDIA_SOURCE, mediaTitle, PULL_STATUS } from '@/domain/meta';
+import { MEDIA_SOURCE, mediaTitle } from '@/domain/meta';
 import { go } from '@/flows/go';
 import { useDebounced } from '@/lib/debounced';
 import { feel } from '@/lib/feel';
-import { bytes, dateTime, duration, time } from '@/lib/format';
+import { bytes, dateTime, duration } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
 import { type MediaVisibility, storyHeld, visibleMedia } from '@/media/retention';
 import { to } from '@/navigation/routes';
@@ -32,6 +32,7 @@ import {
   Segments,
   Tap,
 } from '@/ui';
+import { Pulled } from './Pulled';
 
 type Shelf = 'saved' | 'pulled' | 'shared';
 const SHELVES: { value: Shelf; label: string }[] = [
@@ -138,88 +139,6 @@ function Saved({ header }: { header: React.ReactElement }) {
         );
       }}
     />
-  );
-}
-
-function Pulled() {
-  const { readerTimezone } = useSession();
-  const zone = readerTimezone ?? undefined;
-  const paging = usePaging('pulled');
-  const load = usePoll('/v1/sd/requests', {
-    query: { page: String(paging.page), pageSize: String(LIMITS.pageSize) },
-  });
-  const retry = useSend('post', '/v1/sd/requests/{id}/retry');
-  const drop = useSend('delete', '/v1/sd/requests/{id}');
-  const {
-    rows: requests,
-    more,
-    reload,
-    next,
-  } = usePaged(
-    paging,
-    load,
-    (answer) => answer.requests,
-    (request) => request.id,
-  );
-  const act = async (went: Promise<unknown>) => {
-    if ((await went) === null) return feel.refused();
-    feel.done();
-    reload();
-  };
-
-  const choose = (request: SdRequest) => {
-    const first = request.mediaIds[0];
-    const picks = [
-      ...(first
-        ? [
-            {
-              label: 'Watch',
-              run: go({ pathname: '/media/[id]', params: { id: first } }),
-            },
-          ]
-        : []),
-      ...(request.status === 'failed'
-        ? [{ label: 'Try again', run: () => void act(retry.send({ params: { id: request.id } })) }]
-        : []),
-      {
-        label: request.status === 'done' ? 'Remove from the list' : 'Cancel the pull',
-        destructive: true,
-        run: () => void act(drop.send({ params: { id: request.id } })),
-      },
-    ];
-    ask(
-      request.vehicleName,
-      picks,
-      (at) => (at === null ? undefined : picks[at]?.run()),
-      request.error ?? undefined,
-    );
-  };
-
-  if (load.loading) return <Busy />;
-  const refusal = load.error ?? retry.error ?? drop.error;
-  return (
-    <Group note="A camera that is offline is asked again as soon as it dials in.">
-      <Refusal>{refusal}</Refusal>
-      {refusal || requests.length > 0 ? null : <Empty icon="sdcard">No pulls asked for.</Empty>}
-      {requests.map((request) => {
-        const state = PULL_STATUS[request.status];
-        return (
-          <ListRow
-            key={request.id}
-            title={request.vehicleName}
-            subtitle={`${dateTime(request.from, zone)}–${time(request.to, zone)} · ch ${request.channels.join(', ')}`}
-            icon={state.icon}
-            iconTone={state.tone}
-            value={
-              request.status === 'running' ? `${Math.round(request.progress * 100)}%` : state.label
-            }
-            progress={request.status === 'running' ? request.progress : undefined}
-            onPress={() => choose(request)}
-          />
-        );
-      })}
-      {more ? <Button label="Load more" kind="plain" onPress={next} /> : null}
-    </Group>
   );
 }
 
