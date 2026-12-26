@@ -109,6 +109,11 @@ describe('native navigation ownership', () => {
     expect(layout).toContain('NativeTabs.Trigger.Badge');
   });
 
+  test('Pulled is a composed shelf, not a route destination', () => {
+    expect(existsSync(`${app}(app)/(videos)/Pulled.tsx`)).toBe(false);
+    expect(existsSync(fileURLToPath(new URL('../media/Pulled.tsx', import.meta.url)))).toBe(true);
+  });
+
   test('an unknown link has an explanation and a working way home', () => {
     expect(existsSync(`${app}+not-found.tsx`)).toBe(true);
     const missing = source('+not-found.tsx');
