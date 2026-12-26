@@ -38,9 +38,15 @@ export function diskMedia(folder: string): Media {
     },
     async remove(key) {
       const abs = inside(key);
-      /// A key may name a folder (`a/` or an empty one); only a file is the gateway's to delete.
-      const info = abs ? await lstat(abs).catch(() => null) : null;
-      if (abs && info?.isFile()) await rm(abs, { force: true });
+      if (!abs) return;
+      try {
+        /// A missing file is already removed. A key may name a folder (`a/` or empty); the gateway
+        /// deletes files only. Permission or I/O failures must stay retryable instead.
+        const info = await lstat(abs);
+        if (info.isFile()) await rm(abs, { force: true });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
     },
   };
 }

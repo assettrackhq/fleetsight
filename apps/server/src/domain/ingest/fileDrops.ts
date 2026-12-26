@@ -90,8 +90,11 @@ async function nextPage(after: Page | undefined, end: Page): Promise<Page[]> {
     .limit(limits.retention.batch);
 }
 
-async function removeAvailable(keys: string[]): Promise<number> {
+async function removeAvailable(
+  keys: string[],
+): Promise<{ dropped: number; failures: Map<string, Date> }> {
   let dropped = 0;
+  const failures = new Map<string, Date>();
   for (const key of [...new Set(keys)]) {
     let removed = false;
     try {
@@ -114,17 +117,25 @@ async function removeAvailable(keys: string[]): Promise<number> {
       });
       if (removed) dropped += 1;
     } catch (err) {
+      /// The database updates successful, queued and refused removals to the same value, so this
+      /// pass cannot keep reselecting an old range moved beyond its captured upper boundary.
+      const [rotated] = await db
+        .update(pendingFileDrop)
+        .set({ askedAt: sql`now()` })
+        .where(eq(pendingFileDrop.storageKey, key))
+        .returning({ at: pendingFileDrop.askedAt });
+      if (rotated) failures.set(key, rotated.at);
       failed('dropping a file without a live owner', err, { key });
     } finally {
-      if (!removed)
-        // Fair rotation also covers a queued key: a failing oldest page must not hide all later keys.
+      if (!removed && !failures.has(key))
+        // Queued keys return after the retained newer keys without spending the retry budget.
         await db
           .update(pendingFileDrop)
-          .set({ askedAt: new Date() })
+          .set({ askedAt: sql`now()` })
           .where(eq(pendingFileDrop.storageKey, key));
     }
   }
-  return dropped;
+  return { dropped, failures };
 }
 
 /** Removes unused files; a refused removal remains queued for a later retention pass. */
@@ -146,11 +157,21 @@ export async function retryFileDrops(): Promise<number> {
   if (!last) return 0;
   let dropped = 0;
   let after: Page | undefined;
+  const failures = new Map<string, Date>();
   for (;;) {
     const due = await nextPage(after, last);
     const next = due.at(-1);
     if (!next) return dropped;
-    dropped += await removeAvailable(due.map((row) => row.key));
+    const attempted = await removeAvailable(due.map((row) => row.key));
+    dropped += attempted.dropped;
+    for (const [key, at] of attempted.failures) {
+      const previous = failures.get(key);
+      // Positive database-clock skew puts a failed key just beyond the captured boundary. Still
+      // charge the attempt, then let the next pass retry it instead of spinning until real time.
+      if (previous && previous.getTime() < at.getTime()) failures.delete(key);
+      else failures.set(key, at);
+    }
+    if (failures.size > limits.retention.batch) return dropped;
     after = next;
   }
 }

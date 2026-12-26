@@ -8,7 +8,7 @@ import { changed, db } from '../../db/client.js';
 import { acrossOrgs, withOrg } from '../../db/org.js';
 import { batchQueue, organization } from '../../db/schema.js';
 import { failed, log } from '../../infra/log.js';
-import { jobs } from '../../ports/index.js';
+import { deps, jobs } from '../../ports/index.js';
 import { lockFiles } from './fileDrops.js';
 import { ingestBatch, type Owed, settleOwed } from './ingest.js';
 import { DeletedOrganization, liveOrganizations, splitByOrg, unitsOf } from './owners.js';
@@ -52,9 +52,12 @@ export async function queueBatch(batch: IngestBatch): Promise<{ seq: number }> {
   /// The resend fence and every organisation's row commit together; intake starts afterwards.
   const rows = await acrossOrgs(() =>
     db.transaction(async (tx) => {
-      await lockFiles(
-        parts.flatMap((part) => part.batch.media ?? []).map((clip) => clip.storageKey),
-      );
+      const keys = parts.flatMap((part) => part.batch.media ?? []).map((clip) => clip.storageKey);
+      await lockFiles(keys);
+      for (const key of new Set(keys)) {
+        if ((await deps().media.size(key)) === null)
+          throw new Error(`queued media is missing from storage: ${key}`);
+      }
       return tx.insert(batchQueue).values(parts).returning({ seq: batchQueue.seq });
     }),
   );
