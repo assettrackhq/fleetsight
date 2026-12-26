@@ -524,6 +524,50 @@ it.each([
   expect(await seen(alertId)).toEqual(one.firing);
 });
 
+it.each([
+  { slug: 'false-true-false', telemetry: false, captured: true, expected: 0 },
+  { slug: 'true-false-true', telemetry: true, captured: false, expected: 1 },
+])(
+  'uses unchanged same-millisecond din.1 telemetry over an older captured value, $slug',
+  async (one) => {
+    const ident = `n9m-state-same-ms-unchanged-${one.slug}`;
+    await n9m(ident);
+    await sensors.createSensor(ident, {
+      name: 'Digital one',
+      type: 'customDigital',
+      formula: 'din.1',
+    });
+    await send({ positions: [position(ident, 10, { 'din.1': one.telemetry })] }, 10);
+    await send({ events: [alarm(ident, 15, { 'din.1': one.captured }, 'older')] }, 15);
+    await send(
+      {
+        positions: [position(ident, 20, { 'din.1': one.telemetry })],
+        events: [alarm(ident, 20, {}, 'current')],
+      },
+      20,
+    );
+    expect(await stateAt(ident, at(20), [{ ref: 'Digital one', changed: false }], false)).toEqual({
+      'sensor:Digital one': one.expected,
+    });
+  },
+);
+
+it('uses immediate and prior captured values when the current event omits din.1 without telemetry', async () => {
+  const ident = 'n9m-state-captured-fallback';
+  await n9m(ident);
+  await sensors.createSensor(ident, {
+    name: 'Digital one',
+    type: 'customDigital',
+    formula: 'din.1',
+  });
+  const refs = [{ ref: 'Digital one', changed: false }];
+  await send({ events: [alarm(ident, 10, { 'din.1': false }, 'first')] }, 10);
+  await send({ events: [alarm(ident, 15, { 'din.1': true }, 'immediate')] }, 15);
+  expect(await stateAt(ident, at(15), refs, false)).toEqual({ 'sensor:Digital one': 1 });
+  await send({ events: [alarm(ident, 20, {}, 'omitted')] }, 20);
+  expect(await stateAt(ident, at(20), refs, false)).toEqual({ 'sensor:Digital one': 1 });
+});
+
 it('does not take a captured filter from either a later position or another unit', async () => {
   await n9m('n9m-filter-cutoff');
   await n9m('n9m-filter-other');

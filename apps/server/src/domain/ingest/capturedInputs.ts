@@ -59,7 +59,7 @@ interface CapturedValue {
   value: Input['params'][string];
 }
 
-/** The latest event value not superseded by a telemetry change, before `before`. */
+/** The latest event value not superseded by a telemetry report, before `before`. */
 export async function lastCaptured(
   ident: string,
   keys: string[],
@@ -81,6 +81,13 @@ export async function lastCaptured(
           select from sensor_change s
           where s.ident = e.ident and s.key = k.key and s.at >= e.occurred_at
             and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
+        )
+        and not exists (
+          select from telemetry t
+          left join param_keys p on p.id = t.keys_id
+          where t.ident = e.ident and t.at >= e.occurred_at
+            and ${includeAt ? sql`t.at <= ${before}` : sql`t.at < ${before}`}
+            and (t.keys_id is null or k.key = any(p.keys))
         )
       order by e.occurred_at desc, e.id collate "C" desc
       limit 1
