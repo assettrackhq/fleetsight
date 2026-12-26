@@ -14,6 +14,8 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: vi.fn() }) },
 }));
+const handoffCleanup = vi.hoisted(() => vi.fn());
+vi.mock('../media/handoff', () => ({ clearHandoffFiles: handoffCleanup }));
 
 let held: Session | null = null;
 const Capture = () => {
@@ -71,6 +73,102 @@ it('does not let a cancelled restore clear a newer cookie', async () => {
   }
 });
 
+it('does not let a failed original boot clear a newer sign-in', async () => {
+  process.env.EXPO_PUBLIC_ROUTLY_URL = 'https://fleet.example.com';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        {
+          id: 'person',
+          measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
+        },
+        { headers: { 'Set-Cookie': 'fs_session=fixture-cookie; HttpOnly; Secure' } },
+      ),
+    ),
+  );
+  const delayed = Promise.withResolvers<string | null>();
+  store.get.mockImplementation((key: string) => {
+    if (key === 'routly.install') return delayed.promise;
+    return Promise.resolve(null);
+  });
+  store.set.mockResolvedValue(undefined);
+  store.remove.mockResolvedValue(undefined);
+  let mounted: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      mounted = create(
+        <SessionProvider>
+          <Capture />
+        </SessionProvider>,
+      );
+    });
+    await act(async () => {
+      // The original effect has photographed its generation and awaited the blocked marker.
+      await held?.signIn('https://fleet.example.com', 'person@example.com', 'fixture-password');
+      // There is no render, effect cleanup or replacement callback between these two events.
+      delayed.reject(new Error('Fixture locked store'));
+      await tick();
+    });
+    expect(held?.phase).toBe('in');
+    expect(held?.me?.id).toBe('person');
+    expect(held?.headers).toEqual({ Cookie: 'fs_session=fixture-cookie' });
+    expect(held?.trouble).toBeNull();
+  } finally {
+    await act(async () => {
+      mounted?.unmount();
+    });
+  }
+});
+
+it('makes an unreadable accepted marker block sign-in and preserves retry failures', async () => {
+  process.env.EXPO_PUBLIC_ROUTLY_URL = 'https://fleet.example.com';
+  const fetched = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetched);
+  store.get.mockImplementation((key: string) =>
+    key === 'routly.deletion'
+      ? Promise.reject(new Error('Fixture locked store'))
+      : Promise.resolve(null),
+  );
+  let mounted: ReactTestRenderer | undefined;
+  try {
+    await act(async () => {
+      mounted = create(
+        <SessionProvider>
+          <Capture />
+        </SessionProvider>,
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => expect(store.get).toHaveBeenCalledWith('routly.deletion'));
+      await vi.waitFor(() =>
+        expect(held).toMatchObject({
+          phase: 'out',
+          trouble: 'Fixture locked store',
+          cleanupPending: true,
+        }),
+      );
+    });
+    expect(held?.phase).toBe('out');
+    expect(held?.trouble).toContain('Fixture locked store');
+    await act(async () => {
+      await expect(
+        held?.signIn('https://fleet.example.com', 'person@example.com', 'fixture-password'),
+      ).rejects.toThrow('Fixture locked store');
+    });
+    expect(fetched).not.toHaveBeenCalled();
+    await act(async () => {
+      held?.retry();
+      await tick();
+    });
+    expect(held?.trouble).toContain('Fixture locked store');
+  } finally {
+    await act(async () => {
+      mounted?.unmount();
+    });
+  }
+});
+
 it('keeps a failed session read visible and retries it before asking the install', async () => {
   process.env.EXPO_PUBLIC_ROUTLY_URL = 'https://fleet.example.com';
   const fetched = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'person' }));
@@ -96,7 +194,7 @@ it('keeps a failed session read visible and retries it before asking the install
       );
       await tick();
     });
-    expect(held?.phase).toBe('starting');
+    expect(held?.phase).toBe('out');
     expect(held?.trouble).toContain('Keychain read failed');
     expect(held?.headers).toEqual({});
     expect(fetched).not.toHaveBeenCalled();

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSession } from '@/api/session';
 import { SPACE } from '@/theme';
@@ -6,13 +7,20 @@ import { ask, Button, Txt } from '@/ui';
 import { ActionError, CredentialFields, credentialFailure } from './credentials';
 
 export function DeleteAccount() {
-  const { me, deleteAccount } = useSession();
+  const { me, deleteAccount, cleanupPending, retryDeletion } = useSession();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const active = useRef(false);
   const [error, setError] = useState('');
   const asksCode = me?.twoFactor ?? false;
+  // Accepted deletion must remain navigable so local cleanup can be retried.
+  usePreventRemove(busy && !cleanupPending, () => {
+    setError(
+      'Wait for account deletion and local cleanup to finish before leaving Account security.',
+    );
+  });
   const cancel = () => {
     if (busy) return;
     setOpen(false);
@@ -21,20 +29,39 @@ export function DeleteAccount() {
     setError('');
   };
 
+  const recover = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await retryDeletion();
+    } catch (reason) {
+      setError(
+        `Local cleanup is still unfinished. Keep the app unlocked and retry before signing in. ${String(reason)}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async () => {
-    if (!password || (asksCode && !/^\d{6}$/.test(code))) return;
+    if (active.current || !password || (asksCode && !/^\d{6}$/.test(code))) return;
+    active.current = true;
     setBusy(true);
     setError('');
     try {
       await deleteAccount({ password, ...(asksCode ? { code } : {}) });
       // The accepted response has cleared this account's identity; its parent switches to sign-in.
     } catch (reason) {
-      // In particular a wrong credential 401 is not a session-expired 401: this account remains.
       setError(
-        credentialFailure(reason, 'The account was not deleted. Check your password and code.') ??
-          '',
+        credentialFailure(
+          reason,
+          'The account was not deleted. Check your password and code.',
+          'The install did not delete the account. If you are the organisation’s last owner, appoint another owner first.',
+        ) ?? '',
       );
     } finally {
+      active.current = false;
       setBusy(false);
       setPassword('');
       setCode('');
@@ -50,7 +77,15 @@ export function DeleteAccount() {
         Deleting your account permanently removes your sign-in, personal settings, and every
         session. You lose access to the install. This cannot be undone.
       </Txt>
-      {!open ? (
+      {cleanupPending ? (
+        <View style={styles.form}>
+          <Txt>
+            Your account was deleted. Finish clearing its saved session and local files before
+            another sign-in. No password or code is needed to retry cleanup.
+          </Txt>
+          <Button label="Retry local cleanup" busy={busy} onPress={() => void recover()} />
+        </View>
+      ) : !open ? (
         <Button label="Delete account" kind="danger" onPress={() => setOpen(true)} />
       ) : (
         <View style={styles.form}>

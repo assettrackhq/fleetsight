@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { usePreventRemove } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { useSession } from '@/api/session';
@@ -20,16 +20,26 @@ export function TwoFactor() {
   const [setup, setSetup] = useState<SetupSecret | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const active = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const enabled = me?.twoFactor ?? false;
 
-  usePreventRemove(codes !== null, () => {
+  usePreventRemove(busy || codes !== null, ({ repeat }) => {
+    if (busy) {
+      setError(
+        'Two-step confirmation is still being completed. Wait for the result before leaving.',
+      );
+      return;
+    }
     ask(
       'Keep your backup codes first',
       [{ label: 'I kept my backup codes' }],
       (at) => {
-        if (at === 0) setCodes(null);
+        if (at !== 0) return;
+        setCodes(null);
+        // Expo Router retains the blocked action: clearing the guard alone would discard Back.
+        repeat();
       },
       'Copy or save them, then confirm that you kept them. They will not be shown again.',
     );
@@ -44,6 +54,8 @@ export function TwoFactor() {
   };
 
   const start = async () => {
+    if (active.current) return;
+    active.current = true;
     setBusy(true);
     setError('');
     try {
@@ -57,15 +69,19 @@ export function TwoFactor() {
         credentialFailure(
           reason,
           'Two-step setup could not start. Check your password and try again.',
+          'Two-step is already enabled on the install. Reopen Account security to refresh its state.',
         ) ?? '',
       );
     } finally {
+      active.current = false;
       setBusy(false);
       setPassword('');
     }
   };
 
   const confirm = async () => {
+    if (active.current) return;
+    active.current = true;
     setBusy(true);
     setError('');
     try {
@@ -90,12 +106,15 @@ export function TwoFactor() {
         );
       }
     } finally {
+      active.current = false;
       setBusy(false);
       setCode('');
     }
   };
 
   const turnOff = async () => {
+    if (active.current) return;
+    active.current = true;
     setBusy(true);
     setError('');
     try {
@@ -109,9 +128,11 @@ export function TwoFactor() {
         credentialFailure(
           reason,
           'Two-step verification is still on. Check your password and code.',
+          'The install refused this change. Two-step is still on. Refresh and try again.',
         ) ?? '',
       );
     } finally {
+      active.current = false;
       setBusy(false);
       setPassword('');
       setCode('');
@@ -126,7 +147,8 @@ export function TwoFactor() {
       await saveBackupCodes(codes, base);
     } catch (reason) {
       setError(
-        credentialFailure(reason, 'The save sheet did not complete. Copy the codes instead.') ?? '',
+        credentialFailure(reason, 'The save sheet did not complete. Copy the codes instead.') ??
+          'The save sheet did not complete. Your codes remain visible: copy them or try again.',
       );
     } finally {
       setSaving(false);

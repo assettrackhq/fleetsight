@@ -210,7 +210,10 @@ export function pruneHandoffFiles(now = Date.now()): void {
   }
 }
 
-/** Account deletion leaves no handoff source or granted URI behind; saved external copies are untouched. */
+/**
+ * Account deletion leaves no handoff source or granted URI behind; saved external copies stay.
+ * Unlike retention, this throws on failure so deletion cannot falsely claim local cleanup.
+ */
 export function clearHandoffFiles(): void {
   cancelRequests();
   for (const timer of disposals.values()) clearTimeout(timer);
@@ -218,15 +221,11 @@ export function clearHandoffFiles(): void {
   activeFiles.clear();
   pendingFiles.clear();
   memoryExpiries.clear();
-  try {
-    // A previous deletion can have removed the namespace altogether; an older client can have
-    // left the shared-cache parent missing too. This remains a best-effort identity cleanup.
-    const directory = cacheDirectory();
-    directory.create({ intermediates: true, idempotent: true });
-    directory.delete();
-  } catch {
-    // Credential cleanup still completes when a platform holds a file open.
-  }
+  // A previous deletion can have removed the namespace altogether; an older client can have
+  // left the shared-cache parent missing too. A lock or permission error reaches the session.
+  const directory = cacheDirectory();
+  directory.create({ intermediates: true, idempotent: true });
+  directory.delete();
 }
 
 /** Creates an empty destination in a namespace that may be cold or concurrently recreated. */

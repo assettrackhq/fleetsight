@@ -21,7 +21,13 @@ const probe = vi.hoisted(() => ({
   remove: vi.fn(),
   open: vi.fn(),
   reload: vi.fn(),
-  prevent: null as null | { enabled: boolean; callback: () => void },
+  retry: vi.fn(),
+  cleanupPending: false,
+  prevent: null as null | {
+    enabled: boolean;
+    callback: (options: { repeat: () => void }) => void;
+  },
+  repeat: vi.fn(),
   twoFactor: false,
   passkeys: [] as Array<{ id: string; name: string; createdAt: string; lastUsedAt: string | null }>,
   loadError: null as string | null,
@@ -39,6 +45,8 @@ vi.mock('@/api/session', () => ({
     amend: probe.amend,
     lost: probe.lost,
     deleteAccount: probe.remove,
+    retryDeletion: probe.retry,
+    cleanupPending: probe.cleanupPending,
   }),
 }));
 vi.mock('@/api/hooks', () => ({
@@ -50,7 +58,7 @@ vi.mock('@/api/hooks', () => ({
   }),
 }));
 vi.mock('expo-router', () => ({
-  usePreventRemove: (enabled: boolean, callback: () => void) => {
+  usePreventRemove: (enabled: boolean, callback: (options: { repeat: () => void }) => void) => {
     probe.prevent = { enabled, callback };
   },
 }));
@@ -141,6 +149,7 @@ beforeEach(() => {
   probe.passkeys = [];
   probe.loadError = null;
   probe.prevent = null;
+  probe.cleanupPending = false;
   probe.remove.mockResolvedValue(undefined);
   probe.open.mockResolvedValue(undefined);
 });
@@ -189,13 +198,70 @@ describe('native two-step verification', () => {
     await press('I kept my backup codes');
     await sheet(null);
     expect(shown(widget)).toContain('FIXTURE-BACKUP-1');
-    await press('I kept my backup codes');
+    expect(probe.prevent?.enabled).toBe(true);
+    await act(async () => probe.prevent?.callback({ repeat: probe.repeat }));
     await sheet(0);
     expect(shown(widget)).not.toContain('FIXTURE-BACKUP-1');
+    expect(probe.prevent?.enabled).toBe(false);
+    expect(probe.repeat).toHaveBeenCalledTimes(1);
+    widget.unmount();
+  });
+
+  it('blocks route removal during confirmation and replays Back only after codes are kept', async () => {
+    let accepted!: (value: { backupCodes: string[] }) => void;
+    const confirmation = new Promise<{ backupCodes: string[] }>((resolve) => {
+      accepted = resolve;
+    });
+    probe.call
+      .mockResolvedValueOnce({ secret: 'FIXTURE-SECRET', uri: 'otpauth://fixture' })
+      .mockReturnValueOnce(confirmation);
+    const widget = await mount(<TwoFactor />);
+    await press('Turn on two-step verification');
+    await enter('Password', 'fixture-password');
+    await press('Start setup');
+    await enter('Two-step', '123456');
+    await press('Confirm and turn on');
+    expect(probe.prevent?.enabled).toBe(true);
+    await act(async () => probe.prevent?.callback({ repeat: probe.repeat }));
+    expect(shown(widget)).toContain('still being completed');
+    expect(probe.repeat).not.toHaveBeenCalled();
+
+    await act(async () => {
+      accepted({ backupCodes: ['FIXTURE-BACKUP'] });
+      await confirmation;
+    });
+    expect(probe.amend).toHaveBeenCalledWith({ twoFactor: true });
+    expect(shown(widget)).toContain('FIXTURE-BACKUP');
+    expect(probe.prevent?.enabled).toBe(true);
+    await act(async () => probe.prevent?.callback({ repeat: probe.repeat }));
+    expect(probe.repeat).not.toHaveBeenCalled();
+    await sheet(0);
+    expect(probe.repeat).toHaveBeenCalledTimes(1);
     expect(probe.prevent?.enabled).toBe(false);
     widget.unmount();
   });
 
+  it('keeps one-time backup codes visible when a native handoff fails', async () => {
+    const file = { delete: vi.fn(), writeSync: vi.fn() };
+    const { createHandoffFile, handoffFile } = await import('@/media/handoff');
+    vi.mocked(createHandoffFile).mockReturnValueOnce(file as never);
+    vi.mocked(handoffFile).mockRejectedValueOnce(new Error('Fixture app could not open'));
+    probe.call
+      .mockResolvedValueOnce({ secret: 'FIXTURE-SECRET', uri: 'otpauth://fixture' })
+      .mockResolvedValueOnce({ backupCodes: ['FIXTURE-BACKUP'] });
+    const widget = await mount(<TwoFactor />);
+    await press('Turn on two-step verification');
+    await enter('Password', 'fixture-password');
+    await press('Start setup');
+    await enter('Two-step', '123456');
+    await press('Confirm and turn on');
+    await press('Save backup codes');
+    expect(shown(widget)).toContain('FIXTURE-BACKUP');
+    expect(shown(widget)).toContain('save sheet did not complete');
+    expect(file.delete).toHaveBeenCalledTimes(1);
+    expect(probe.prevent?.enabled).toBe(true);
+    widget.unmount();
+  });
   it.each([401, 409, 429])(
     'preserves the session when start is refused with %i',
     async (status) => {
@@ -205,10 +271,15 @@ describe('native two-step verification', () => {
       await enter('Password', 'fixture-password');
       await press('Start setup');
       expect(shown(widget)).toContain(
-        status === 429 ? 'Too many attempts' : 'Two-step setup could not start',
+        status === 409
+          ? 'already enabled'
+          : status === 429
+            ? 'Too many attempts'
+            : 'Two-step setup could not start',
       );
       expect(probe.lost).not.toHaveBeenCalled();
       expect(probe.amend).not.toHaveBeenCalled();
+      if (status === 409) expect(shown(widget)).toContain('already enabled');
       // The password is cleared after failure; a blank credential cannot be submitted again.
       expect(button('Start setup').disabled).toBe(true);
       widget.unmount();
@@ -324,30 +395,59 @@ describe('native passkeys', () => {
     widget.unmount();
   });
 
-  it('retains a listed passkey and the session when removal is refused', async () => {
-    probe.passkeys = [
-      {
-        id: 'key 1',
-        name: 'Fixture phone',
-        createdAt: '2026-01-01T12:00:00.000Z',
-        lastUsedAt: null,
-      },
-    ];
-    probe.call.mockRejectedValueOnce(new ApiError(401, 'Wrong credential'));
-    const widget = await mount(<Passkeys />);
-    await press('Remove Fixture phone');
-    await enter('Password', 'fixture-password');
-    await press('Remove passkey');
-    await sheet(0);
-    expect(shown(widget)).toContain('Fixture phone');
-    expect(shown(widget)).toContain('The passkey was not removed');
-    expect(probe.reload).not.toHaveBeenCalled();
-    expect(probe.lost).not.toHaveBeenCalled();
-    widget.unmount();
-  });
+  it.each([401, 409, 429])(
+    'retains a passkey and session when removal fails with %i',
+    async (status) => {
+      probe.passkeys = [
+        {
+          id: 'key 1',
+          name: 'Fixture phone',
+          createdAt: '2026-01-01T12:00:00.000Z',
+          lastUsedAt: null,
+        },
+      ];
+      probe.call.mockRejectedValueOnce(new ApiError(status, 'Fixture refusal'));
+      const widget = await mount(<Passkeys />);
+      await press('Remove Fixture phone');
+      await enter('Password', 'fixture-password');
+      await press('Remove passkey');
+      await sheet(0);
+      expect(shown(widget)).toContain('Fixture phone');
+      expect(shown(widget)).toContain(
+        status === 429 ? 'Too many attempts' : status === 409 ? 'Refresh its list' : 'not removed',
+      );
+      if (status === 409) expect(shown(widget)).not.toContain('Check your password');
+      expect(probe.reload).not.toHaveBeenCalled();
+      expect(probe.lost).not.toHaveBeenCalled();
+      widget.unmount();
+    },
+  );
 });
 
 describe('native account deletion', () => {
+  it('offers credential-free local recovery only after accepted deletion', async () => {
+    probe.cleanupPending = true;
+    const widget = await mount(<DeleteAccount />);
+    expect(probe.fields).toHaveLength(0);
+    expect(shown(widget)).toContain('No password or code is needed');
+    await press('Retry local cleanup');
+    expect(probe.retry).toHaveBeenCalledTimes(1);
+    expect(probe.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps failed local recovery visible, retryable and navigable', async () => {
+    probe.cleanupPending = true;
+    probe.retry.mockRejectedValueOnce(new Error('Fixture locked store'));
+    const widget = await mount(<DeleteAccount />);
+    await press('Retry local cleanup');
+    expect(shown(widget)).toContain('Local cleanup is still unfinished');
+    expect(probe.prevent?.enabled).toBe(false);
+    probe.retry.mockResolvedValueOnce(undefined);
+    await press('Retry local cleanup');
+    expect(probe.retry).toHaveBeenCalledTimes(2);
+    widget.unmount();
+  });
+
   it('requires password and a six-digit code for a protected account and cancels cleanly', async () => {
     probe.twoFactor = true;
     const widget = await mount(<DeleteAccount />);
@@ -372,7 +472,7 @@ describe('native account deletion', () => {
     await press('Delete my account');
     await sheet(0);
     expect(probe.remove).toHaveBeenCalledWith({ password: 'fixture-password', code: '123456' });
-    expect(shown(widget)).toContain('The account was not deleted');
+    expect(shown(widget)).toContain(status === 409 ? 'last owner' : 'The account was not deleted');
     expect(probe.lost).not.toHaveBeenCalled();
     widget.unmount();
   });

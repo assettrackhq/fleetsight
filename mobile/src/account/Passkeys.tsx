@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLoad } from '@/api/hooks';
 import type { Passkey } from '@/api/schema';
@@ -18,6 +18,7 @@ export function Passkeys() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const active = useRef(false);
   const [error, setError] = useState('');
   const cancel = () => {
     if (busy) return;
@@ -27,7 +28,8 @@ export function Passkeys() {
   };
 
   const remove = async () => {
-    if (!removing || (!password && !code)) return;
+    if (active.current || !removing || (!password && !code)) return;
+    active.current = true;
     setBusy(true);
     setError('');
     try {
@@ -39,10 +41,14 @@ export function Passkeys() {
       result.reload();
     } catch (reason) {
       setError(
-        credentialFailure(reason, 'The passkey was not removed. Check your password or code.') ??
-          '',
+        credentialFailure(
+          reason,
+          'The passkey was not removed. Check your password or code.',
+          'The passkey was not removed. Refresh its list and try again.',
+        ) ?? '',
       );
     } finally {
+      active.current = false;
       setBusy(false);
       setPassword('');
       setCode('');

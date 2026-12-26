@@ -45,10 +45,11 @@ export function CredentialFields({
 }
 
 /** Credential failures keep the session: ordinary reads, not these writes, own expiry handling. */
-export function credentialFailure(reason: unknown, fallback: string) {
+export function credentialFailure(reason: unknown, fallback: string, conflict = fallback) {
   if (!(reason instanceof ApiError) || reason.cancelled) return null;
   if (reason.status === 429) return 'Too many attempts. Wait before trying again.';
-  if (reason.status === 401 || reason.status === 409) return fallback;
+  if (reason.status === 409) return conflict;
+  if (reason.status === 401) return fallback;
   return readFailure(reason, fallback);
 }
 

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIMITS } from '@/config/limits';
 import { call, holdCookie } from './client';
 import { closeSession, type Session, SessionProvider, useSession } from './session';
 
@@ -465,22 +466,156 @@ describe('account deletion', () => {
     },
   );
 
-  it('only 200 clears both credential keys and files before ending the session', async () => {
+  it('only 200 durably accepts and clears both credential keys and files before ending', async () => {
     const held = await open();
+    const disk = memoryStore();
     fetched.mockResolvedValueOnce(Response.json({ ok: true }));
     await held.deleteAccount({ password: 'fixture-password', code: '123456' });
     expect(fetched.mock.calls[0]?.[1]?.body).toBe(
       JSON.stringify({ password: 'fixture-password', code: '123456' }),
     );
+    expect(store.remove).toHaveBeenCalledWith('routly.deletion');
     expect(store.remove).toHaveBeenCalledWith('routly.cookie');
-    expect(store.remove).toHaveBeenCalledWith('routly.signout');
     expect(handoffCleanup).toHaveBeenCalledTimes(1);
-    expect(cookieMirror).toHaveBeenCalledWith(null);
-    expect(store.remove.mock.invocationCallOrder[0]!).toBeLessThan(
-      handoffCleanup.mock.invocationCallOrder[0]!,
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(disk.has('routly.deletion')).toBe(false);
+    expect(cookieMirror).toHaveBeenLastCalledWith(null);
+  });
+
+  it('finishes an accepted late 200 despite competing session expiry', async () => {
+    const held = await open();
+    const disk = memoryStore();
+    let resolve!: (response: Response) => void;
+    fetched.mockReturnValueOnce(
+      new Promise((accept) => {
+        resolve = accept;
+      }),
     );
-    expect(handoffCleanup.mock.invocationCallOrder[0]!).toBeLessThan(
-      cookieMirror.mock.invocationCallOrder.at(-1)!,
+    fetched.mockResolvedValueOnce(new Response('{}', { status: 401 }));
+    const removed = held.deleteAccount({ password: 'fixture-password', code: '123456' });
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+    const request = fetched.mock.calls[0]?.[1];
+    expect(request?.headers).toMatchObject({ Cookie: 'fixture-cookie' });
+    expect(request?.signal?.aborted).toBe(false);
+    const expired = call(BASE, 'get', '/v1/auth/me').catch(async (reason: unknown) => {
+      if (reason instanceof Error) await held.signOut();
+    });
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+    resolve(Response.json({ ok: true }));
+    await removed;
+    await expired;
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(handoffCleanup).toHaveBeenCalledOnce();
+  });
+
+  it('retries failed local cleanup durably without a second DELETE', async () => {
+    const held = await open();
+    const disk = memoryStore();
+    handoffCleanup.mockImplementationOnce(() => {
+      throw new Error('fixture cleanup');
+    });
+    fetched.mockResolvedValueOnce(Response.json({ ok: true }));
+    await expect(
+      held.deleteAccount({ password: 'fixture-password', code: '123456' }),
+    ).rejects.toThrow('fixture cleanup');
+    expect(disk.has('routly.deletion')).toBe(true);
+    await expect(held.signIn(BASE, 'another@example.test', 'fixture-password')).rejects.toThrow(
+      'cleanup',
     );
+    await held.retryDeletion();
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(disk.has('routly.deletion')).toBe(false);
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
+  it.each([201, 204])(
+    'refuses non-200 status %i and clears neither cache nor auth',
+    async (status) => {
+      const held = await open();
+      memoryStore();
+      fetched.mockResolvedValueOnce(
+        status === 204 ? new Response(null, { status }) : Response.json({}, { status }),
+      );
+      await expect(
+        held.deleteAccount({ password: 'fixture-password', code: '123456' }),
+      ).rejects.toMatchObject({ status });
+      expect(store.remove).not.toHaveBeenCalled();
+      expect(handoffCleanup).not.toHaveBeenCalled();
+    },
+  );
+
+  it('retries a fresh provider using only the durable accepted marker', async () => {
+    const disk = memoryStore();
+    disk.set(
+      'routly.deletion',
+      JSON.stringify({
+        base: BASE,
+        cookie: 'fixture-cookie',
+        owner: 'person',
+        deleted: true,
+      }),
+    );
+    await session().retryDeletion();
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(disk.has('routly.deletion')).toBe(false);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(handoffCleanup).toHaveBeenCalledOnce();
+  });
+
+  it('keeps another account revocation when deleting this account', async () => {
+    const held = await open();
+    const disk = memoryStore();
+    disk.set('routly.signout', JSON.stringify({ base: NEXT, cookie: 'other' }));
+    fetched.mockResolvedValueOnce(Response.json({ ok: true }));
+    await held.deleteAccount({ password: 'fixture-password', code: '123456' });
+    expect(disk.has('routly.signout')).toBe(true);
+    expect(store.remove).not.toHaveBeenCalledWith('routly.signout');
+  });
+
+  it('surfaces storage failure instead of accepting a marker-free deletion', async () => {
+    const held = await open();
+    store.get.mockRejectedValueOnce(new Error('fixture locked store'));
+    fetched.mockResolvedValueOnce(Response.json({ ok: true }));
+    await expect(
+      held.deleteAccount({ password: 'fixture-password', code: '123456' }),
+    ).rejects.toThrow('fixture locked store');
+    expect(store.remove).not.toHaveBeenCalled();
+    expect(handoffCleanup).not.toHaveBeenCalled();
+  });
+
+  it('shares an in-flight destructive request and writes acceptance only once', async () => {
+    const held = await open();
+    const accepted = Promise.withResolvers<Response>();
+    fetched.mockReturnValueOnce(accepted.promise);
+    const body = { password: 'fixture-password', code: '123456' };
+    const first = held.deleteAccount(body);
+    const second = held.deleteAccount(body);
+    expect(fetched).toHaveBeenCalledOnce();
+    accepted.resolve(Response.json({ ok: true }));
+    await Promise.all([first, second]);
+    expect(store.set).toHaveBeenCalledTimes(1);
+    expect(store.set.mock.calls[0]?.[0]).toBe('routly.deletion');
+  });
+
+  it('times out an independent DELETE without cancelling the saved session', async () => {
+    const held = await open();
+    vi.useFakeTimers();
+    try {
+      fetched.mockImplementationOnce(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('fixture abort')));
+          }),
+      );
+      const removing = held.deleteAccount({ password: 'fixture-password', code: '123456' });
+      const outcome = expect(removing).rejects.toThrow('did not answer in time');
+      await vi.advanceTimersByTimeAsync(LIMITS.timeoutMs);
+      await outcome;
+      expect(store.remove).not.toHaveBeenCalled();
+      expect(handoffCleanup).not.toHaveBeenCalled();
+      expect(cookieMirror).not.toHaveBeenCalledWith(null);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
