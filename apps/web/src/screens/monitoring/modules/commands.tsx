@@ -17,7 +17,7 @@ const allTemplates = allPages<CommandTemplates>('templates');
 
 export function CommandsModule({ unit, me }: { unit: Unit; me: Me }) {
   // Read whole, so a command saved past the first page is there too.
-  const { data, error } = useLoad<CommandTemplates>(
+  const { data, error, reload } = useLoad<CommandTemplates>(
     `/commands/templates?pageSize=${PAGE_SIZE.strip}`,
     undefined,
     undefined,
@@ -25,6 +25,11 @@ export function CommandsModule({ unit, me }: { unit: Unit; me: Me }) {
   );
   const { history, refresh } = useCommandLog(unit, me, true);
   const [asked, setAsked] = useState<{ template: CommandTemplate; from: HTMLElement } | null>(null);
+  // One refused because it was changed meanwhile is read again, so the next try sends it as it is.
+  const ran = () => {
+    refresh();
+    reload();
+  };
   return (
     <FlatHost.Provider value>
       <div className="grid gap-5 px-4 py-3">
@@ -40,7 +45,7 @@ export function CommandsModule({ unit, me }: { unit: Unit; me: Me }) {
         <div className="min-w-0">{history}</div>
       </div>
       {asked ? (
-        <SavedCommand {...asked} unit={unit} onRun={refresh} onClose={() => setAsked(null)} />
+        <SavedCommand {...asked} unit={unit} onRun={ran} onClose={() => setAsked(null)} />
       ) : null}
     </FlatHost.Provider>
   );

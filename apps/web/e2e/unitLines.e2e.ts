@@ -167,7 +167,7 @@ test('badges are picked over the list: three at most, Events among them, in an o
   await page.keyboard.press('Escape');
   await expect(editor.getByRole('status')).toHaveText('3 of 3');
   await expect(add).toBeDisabled();
-  await expect(editor.getByText('3 is the most a line holds')).toBeVisible();
+  await expect(editor.getByText('3 at most')).toBeVisible();
 
   await editor.getByRole('button', { name: 'Remove Events' }).click();
   await expect(add).toBeFocused();
@@ -194,6 +194,10 @@ test('badges are picked over the list: three at most, Events among them, in an o
   await page.reload();
   await expect(badges).toHaveCount(3);
   await expect(badges.first()).toHaveAttribute('title', /^Cargo/);
+  // Add is off on a full list, so the editor opens with the focus on its first badge.
+  await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Badges in the list' }).click();
+  await expect(editor.getByRole('button', { name: 'Cargo, 1 of 3' })).toBeFocused();
 });
 
 test("a unit's sensor still opens when other units' sensors fill the picks", async ({ page }) => {
@@ -207,6 +211,20 @@ test("a unit's sensor still opens when other units' sensors fill the picks", asy
     .first()
     .click();
   await expect(page).toHaveURL(/sensor=gone1.*ignition/);
+});
+
+test('Back brings the charts back to the sensors its address names', async ({ page }) => {
+  const { vehicles } = await read<Units>(page, '/v1/vehicles');
+  const picks = () => page.evaluate(() => localStorage.getItem('fs.event.chart'));
+  await page.goto(`/?unit=${vehicles[0]!.id}&module=sensors&sensor=speed`);
+  await page
+    .getByRole('button', { name: /^Ignition/ })
+    .first()
+    .click();
+  await expect.poll(picks).toMatch(/ignition/);
+  await page.goBack();
+  await expect(page).toHaveURL(/sensor=speed$/);
+  await expect.poll(picks).toMatch(/^speed:\d$/);
 });
 
 test('the picker says why there is nothing to choose from', async ({ page }) => {

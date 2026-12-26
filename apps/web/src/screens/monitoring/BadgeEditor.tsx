@@ -54,8 +54,12 @@ export function BadgeEditor({
   const dragged = drag && chips[drag.from];
   const full = keys.length >= BADGES_MOST;
   useLeaveOnEscape(!picking, onDone);
-  // The menu that opened this is gone, and focus with it.
-  useEffect(() => add.current?.focus(), []);
+  // The menu that opened this is gone, and focus with it. A full list's Add is off and takes none.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
+  useEffect(() => {
+    const first = wrap.current?.querySelector<HTMLElement>('[data-chip]');
+    (full ? first : add.current)?.focus();
+  }, []);
 
   const remove = (key: string) => {
     onKeys(dropChip(keys, key));

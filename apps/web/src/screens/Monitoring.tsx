@@ -114,8 +114,9 @@ export function Monitoring({ me }: { me: Me }) {
     clock.setHover(null);
   }
 
-  // A link names its sensors: they become the picked ones, as if picked here.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, as the page opens
+  // The address names its sensors, from a link or a step Back: they become the picked ones, as if
+  // picked here.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a pick alone changes no address
   useEffect(() => {
     if (sensorKeys.length === 0 || sensorKeys.join() === picked.map((p) => p.key).join()) return;
     const kept = picked.filter((p) => sensorKeys.includes(p.key));
@@ -125,7 +126,7 @@ export function Monitoring({ me }: { me: Me }) {
         kept,
       ),
     );
-  }, []);
+  }, [sensorKeys.join()]);
 
   // Back on the map: the way back has been used, so pages stop offering it.
   useEffect(forgetReturn, []);

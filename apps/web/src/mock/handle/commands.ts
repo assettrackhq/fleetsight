@@ -79,6 +79,11 @@ export function handleCommands(
       const commands = all.slice((page - 1) * pageSize, page * pageSize);
       return { commands, total: all.length, page, pageSize };
     }
+    if (seg[4] === 'cancel') {
+      const command = SENT.find((c) => c.id === seg[3]);
+      if (command?.state === 'queued') command.state = 'cancelled';
+      return command;
+    }
     return sent(one ?? '', String(body.name), body.properties);
   }
   if (root !== 'commands' || one !== 'templates') return undefined;

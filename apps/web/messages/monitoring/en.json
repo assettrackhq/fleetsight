@@ -64,7 +64,7 @@
   "monitoring_term_year": "Year",
   "monitoring_text_avg_speed": "Avg {speed}",
   "monitoring_text_badges_count": "{count} of {most}",
-  "monitoring_text_badges_most": "{most} is the most a line holds",
+  "monitoring_text_badges_most": "{most} at most",
   "monitoring_text_camera_offline": "Camera offline",
   "monitoring_text_camera_online": "Camera online",
   "monitoring_text_camera_unknown": "Camera state unknown",

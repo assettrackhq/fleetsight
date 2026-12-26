@@ -145,13 +145,20 @@ test('a refusal is shown in the question, and Escape closes that before the pane
   page,
 }) => {
   const { runs, ask, pane } = await stand(page);
+  let lists = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/commands/templates?')) lists += 1;
+  });
   await page.goto(pane);
   const check = await ask('First');
   await check.getByRole('button', { name: go }).click();
   await expect.poll(() => runs.length).toBe(1);
+  const before = lists;
   // Another order took its place: it never reached the device, so nobody is told that it did.
   await runs.pop()!.fulfill({ json: { targets: [{ compatible: true, state: 'cancelled' }] } });
   await expect(check.getByText('The command did not go through. Try again.')).toBeVisible();
+  // It may have been changed meanwhile: the next question is about the command as it is now.
+  await expect.poll(() => lists).toBeGreaterThan(before);
   await page.keyboard.press('Escape');
   await expect(check).toHaveCount(0);
   await expect(page).toHaveURL(/module=commands/);
