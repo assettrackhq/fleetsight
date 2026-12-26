@@ -57,6 +57,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -72,6 +82,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProtectedResource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3485,6 +3505,16 @@
         "responses": {
           "200": {
             "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key"
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
             "description": "A refusal.",

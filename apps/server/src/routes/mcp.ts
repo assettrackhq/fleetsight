@@ -11,15 +11,12 @@ import { type RestrictionRefusal, restrictionRefusal } from '../access/restricti
 import { limits } from '../config/limits.js';
 import { callerAddress } from '../infra/audit.js';
 import { countryOf } from '../infra/geoip.js';
+import { HOST, publicOrigin } from '../infra/publicOrigin.js';
 import { clientName } from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
 import { logRequest, outcomesOf, refusal, whole } from './apiLog.js';
 import type { Vars } from './kit.js';
-
-/// A host is letters, digits, dots and dashes, with a port or an IPv6 address in brackets. Anything
-/// else is not a name a client could dial anyway, so it is not worth repeating back to the console.
-const HOST = /^(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i;
 
 /**
  * Where this install is reached, as the browser reached it: the Host it asked for, and nothing a
@@ -167,7 +164,10 @@ mcp.get('/', async (c) => {
   if (c.get('key')) return await speakMcp(c);
   /// The challenge RFC 9728 asks for, so a client that arrived with nothing is pointed at the
   /// metadata rather than left to guess which header this endpoint wants.
-  const origin = new URL(c.req.url).origin;
+  const origin = publicOrigin(c.req.raw.headers, c.req.url);
+  if (!origin) {
+    return c.json({ error: 'this install cannot name its public address: set FS_PUBLIC_URL' }, 400);
+  }
   return c.json({ error: 'sign in' }, 401, {
     'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/v1/mcp"`,
   });
