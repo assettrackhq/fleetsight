@@ -37,7 +37,7 @@ const read = async (key: string): Promise<Pending[]> => {
       key === PENDING &&
       !records.every((one) => {
         if (typeof one?.base !== 'string' || typeof one.cookie !== 'string') return false;
-        if (!one.base || !one.cookie) return false;
+        if (!one.base || !one.cookie.trim()) return false;
         try {
           return addressOf(one.base) === one.base;
         } catch {
@@ -165,7 +165,10 @@ const retire = (retired: (one: Pending) => boolean, abandon = false): Promise<vo
     if (!abandon && cookie && owed.length > 0 && !base) {
       throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
     }
-    if (base && cookie && owed.some((one) => retired(one) && matches(one, { base, cookie }))) {
+    if (
+      cookie &&
+      (abandon || (base && owed.some((one) => retired(one) && matches(one, { base, cookie }))))
+    ) {
       await Store.deleteItemAsync(COOKIE);
     }
     await dropPending(retired);
@@ -203,6 +206,7 @@ export const savedCookie = async (): Promise<string | null> => {
   if (!cookie) return null;
   const base = await Store.getItemAsync(INSTALL);
   if (owed.length > 0 && !base) {
+    publish(true);
     throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
   }
   if (!base || !owed.some((one) => matches(one, { base, cookie }))) return cookie;

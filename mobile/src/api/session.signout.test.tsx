@@ -189,7 +189,7 @@ it('does not restore a cookie whose sign-out was recorded before the app stopped
 it.each([
   '{',
   JSON.stringify({ base: BASE, cookie: 7 }),
-  JSON.stringify({ base: BASE, cookie: '' }),
+  JSON.stringify({ base: BASE, cookie: '  \n' }),
   JSON.stringify({ base: '', cookie: 'old' }),
   JSON.stringify({ base: 'not-an-install', cookie: 'old' }),
 ])('fails closed when the pending sign-out record is unreadable: %s', async (invalid) => {
@@ -247,6 +247,12 @@ it('fails closed when a pending session has no shared install identity', async (
       'stored install is missing',
     ),
   );
+  expect(abandonButton()).toBeDefined();
+  await act(async () => abandonButton()?.props.onPress());
+  expect(disk.has('routly.cookie')).toBe(false);
+  expect(disk.has('routly.signout')).toBe(false);
+  await restart();
+  expect(held).toMatchObject({ phase: 'out', headers: {} });
 });
 
 it('keeps a marker whose install is missing when its answer arrives', async () => {
