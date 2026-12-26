@@ -36,31 +36,35 @@ describe('the navigation evidence installer', () => {
     expect(globalThis.fetch).toBe(originalFetch);
   });
 
-  test('reports only the already-sanitized request to the pinned local collector', async () => {
-    const reports = vi.fn(
-      async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 204 }),
-    );
-    vi.stubGlobal('fetch', reports);
-    const fixture = installFixtureTransport(createFixtureTransport);
-    expect(fixture.requests).toEqual([]);
-    const form = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
-      method: 'POST',
-      body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
-    });
-    expect(form.status).toBe(200);
-    expect(reports).toHaveBeenCalledOnce();
-    expect(reports.mock.calls[0]?.[0]).toBe('http://127.0.0.1:8090/request');
-    expect(reports.mock.calls[0]?.[1]?.body).not.toMatch(
-      /password|fs_session|fixture-session|@fixture\.invalid/,
-    );
-    expect(JSON.parse(String(reports.mock.calls[0]?.[1]?.body))).toEqual({
-      method: 'POST',
-      path: '/v1/auth/sign-in',
-      query: [],
-      status: 200,
-    });
-    expect(globalThis.__routlyFixture?.requests()).toEqual(fixture.requests);
-  });
+  test.each([true, false])(
+    'reports only the already-sanitized request to the pinned local collector (development: %s)',
+    async (development) => {
+      vi.stubGlobal('__DEV__', development);
+      const reports = vi.fn(
+        async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 204 }),
+      );
+      vi.stubGlobal('fetch', reports);
+      const fixture = installFixtureTransport(createFixtureTransport);
+      expect(fixture.requests).toEqual([]);
+      const form = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/sign-in`, {
+        method: 'POST',
+        body: JSON.stringify({ email: 'evidence@fixture.invalid', password: 'fixture-password' }),
+      });
+      expect(form.status).toBe(200);
+      expect(reports).toHaveBeenCalledOnce();
+      expect(reports.mock.calls[0]?.[0]).toBe('http://127.0.0.1:8090/request');
+      expect(reports.mock.calls[0]?.[1]?.body).not.toMatch(
+        /password|fs_session|fixture-session|@fixture\.invalid/,
+      );
+      expect(JSON.parse(String(reports.mock.calls[0]?.[1]?.body))).toEqual({
+        method: 'POST',
+        path: '/v1/auth/sign-in',
+        query: [],
+        status: 200,
+      });
+      expect(globalThis.__routlyFixture?.requests()).toEqual(fixture.requests);
+    },
+  );
 });
 
 describe('the transport refusal and provenance rules', () => {

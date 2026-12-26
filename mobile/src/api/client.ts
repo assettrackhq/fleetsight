@@ -3,14 +3,10 @@ import { LIMITS } from '@/config/limits';
 import type { Answer, Body, Params, Query, Route, Verb } from './schema';
 import { TIME_ZONE_HEADER } from './schema';
 
-// Only the explicitly named unsigned evidence mode overrides ordinary transport.
-if (
-  typeof __DEV__ !== 'undefined' &&
-  __DEV__ &&
-  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation'
-) {
-  // Static Metro dependencies stay entirely inside the named development evidence branch, so a
-  // release does not even hold their temporary origin, credentials or observation hook.
+// Only the explicitly named evidence mode overrides ordinary transport.
+if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
+  // The production packager removes this branch when that public build-time name is absent,
+  // so an ordinary release does not hold the fixture implementation, credentials or observation hook.
   require('./fixtures').installFixtureTransport(
     require('./navigation.fixture').createFixtureTransport,
   );
