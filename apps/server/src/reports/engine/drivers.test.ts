@@ -389,6 +389,42 @@ const STAMPED_SOURCES = [
 ];
 
 it.each(STAMPED_SOURCES)(
+  'groups $source by report-clipped rather than public occurrence bounds',
+  ({ source, start, end }) => {
+    const midnight = Date.parse('2026-05-05T00:00:00Z');
+    const clipped = {
+      ...handoverCase(start, end).row,
+      begin: midnight,
+      end: Date.parse('2026-05-05T01:00:00Z'),
+      [start]: Date.parse('2026-05-04T23:00:00Z'),
+      [end]: Date.parse('2026-05-05T01:00:00Z'),
+    } as Raw;
+    const parts = (field: string) =>
+      splitDriverIntervals(
+        [clipped],
+        { ...spec([{ field, granularity: 'hour' }] as never), source } as never,
+        [{ field, granularity: 'hour' }] as never,
+        FLEET_CATALOG,
+      );
+    expect(parts(start).map((one) => one[start])).toEqual([midnight]);
+    expect(parts(end).map((one) => one[end])).toEqual([clipped.end]);
+    const rightClipped = {
+      ...clipped,
+      begin: Date.parse('2026-05-04T23:00:00Z'),
+      end: midnight,
+    };
+    expect(
+      splitDriverIntervals(
+        [rightClipped],
+        { ...spec([{ field: end, granularity: 'hour' }] as never), source } as never,
+        [{ field: end, granularity: 'hour' }] as never,
+        FLEET_CATALOG,
+      ).map((one) => one[end]),
+    ).toEqual([midnight]);
+  },
+);
+
+it.each(STAMPED_SOURCES)(
   'preserves $source timestamps across a driver handover',
   ({ source, start, end }) => {
     const test = handoverCase(start, end);

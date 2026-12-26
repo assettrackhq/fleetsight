@@ -147,13 +147,15 @@ export function splitDriverIntervals(
         out.driverGroupId = [];
         out.driverGroup = [];
       }
-      /// A loader-stamped day stays as the loader filed it; only stamp levels move to the split
-      /// boundary, so driver attribution cannot refile a row in another day (or zone).
-      if (timeLevel && fields.get(timeLevel.field)?.shape === 'stamp') {
+      /// Public occurrence stamps can lie outside the report's clipped period. Group only this
+      /// stamp field at its fragment boundary; the ungrouped occurrence keeps its public stamps.
+      if (
+        timeLevel &&
+        fields.get(timeLevel.field)?.shape === 'stamp' &&
+        out[timeLevel.field] !== undefined
+      ) {
         const boundary = ['began', 'entered'].includes(timeLevel.field) ? start : end;
-        if (out[timeLevel.field] === from || out[timeLevel.field] === to) {
-          out[timeLevel.field] = boundary;
-        }
+        out[timeLevel.field] = boundary;
       }
       if (spec[DRIVER_SELECTION]) {
         // The symbol itself never serializes: this only narrows the interval allocation above.

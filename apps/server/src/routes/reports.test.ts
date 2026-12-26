@@ -624,6 +624,64 @@ it('attributes only the clipped overnight interval to the driver inside the wind
       '2026-05-05',
     ),
   ).toEqual([{ driverId: 'overnight-incoming', visits: 1, dwellMin: 60 }]);
+
+  const boundaries: readonly ['trips' | 'stops' | 'zoneVisits', string, string, string][] = [
+    ['trips', 'began', 'ended', 'durationMin'],
+    ['stops', 'began', 'ended', 'durationMin'],
+    ['zoneVisits', 'entered', 'left', 'dwellMin'],
+  ];
+  for (const [source, started, finished, duration] of boundaries) {
+    const grouped = async (field: string, from: string) =>
+      (
+        await run({
+          spec: {
+            source,
+            groupBy: [{ field, granularity: 'hour' }, 'driverId'],
+            metrics: [{ field: duration, agg: 'sum' }],
+            ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          },
+          from,
+          to: from,
+          unitIds: ['overnight-unit'],
+        })
+      ).rows;
+    await expect(grouped(started, '2026-05-05')).resolves.toEqual([
+      { [started]: '2026-05-05 00', driverId: 'overnight-incoming', [duration]: 60 },
+    ]);
+    await expect(grouped(started, '2026-05-04')).resolves.toEqual([
+      { [started]: '2026-05-04 23', driverId: 'overnight-outgoing', [duration]: 60 },
+    ]);
+    await expect(grouped(finished, '2026-05-04')).resolves.toEqual([
+      { [finished]: '2026-05-05 00', driverId: 'overnight-outgoing', [duration]: 60 },
+    ]);
+    /// Clipping is an internal grouping and attribution fact, never a rewrite of public stamps.
+    expect(
+      (
+        await run({
+          spec: {
+            source,
+            groupBy: ['driverId'],
+            metrics: [
+              { field: duration, agg: 'sum' },
+              { field: started, agg: 'min' },
+              { field: finished, agg: 'min' },
+            ],
+            ...(source === 'trips' ? { filter: [{ field: 'kind', op: '=', value: 'trip' }] } : {}),
+          },
+          from: '2026-05-05',
+          to: '2026-05-05',
+          unitIds: ['overnight-unit'],
+        })
+      ).rows,
+    ).toEqual([
+      {
+        driverId: 'overnight-incoming',
+        [started]: '2026-05-04 23:00',
+        [finished]: '2026-05-05 01:00',
+        [duration]: 60,
+      },
+    ]);
+  }
 });
 
 it('reads rows kept before templates as the templates they ask, and leaves the rows as they were', async () => {
