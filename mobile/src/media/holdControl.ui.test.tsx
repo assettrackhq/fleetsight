@@ -93,7 +93,7 @@ describe('media hold control', () => {
     expect(native.release).toHaveBeenCalledWith({ body: { ids: ['media-1'] } });
     expect(native.hold).not.toHaveBeenCalled();
     expect(onItem).toHaveBeenCalledWith(held);
-    expect(JSON.stringify(screen.toJSON())).toContain('1 were not confirmed');
+    expect(JSON.stringify(screen.toJSON())).toContain('1 was not confirmed');
   });
 
   it('does not fake a write or a read after a direct 403', async () => {
