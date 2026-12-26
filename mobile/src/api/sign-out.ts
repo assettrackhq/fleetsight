@@ -199,8 +199,12 @@ export const retryRevocations = async (): Promise<void> => {
       return [];
     }
   });
-  // Without an install identity, recovery is already actionable even if revocation never settles.
-  if (owed.length > 0 && !(await Store.getItemAsync(INSTALL))) publish(true);
+  // An optional identity read cannot reject startup or stop the independent retries.
+  const installed = owed.length
+    ? await commitStore(() => Store.getItemAsync(INSTALL)).catch(() => null)
+    : null;
+  // Without a readable install identity, recovery is actionable even when revocation never settles.
+  if (owed.length > 0 && !installed) publish(true);
   await Promise.all(owed.map((one) => settle(one, revoke(one.base, one.cookie))));
 };
 

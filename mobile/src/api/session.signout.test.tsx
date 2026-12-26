@@ -5,7 +5,7 @@ import { PendingSignOut } from '@/account/PendingSignOut';
 import { LIMITS } from '@/config/limits';
 import { holdCookie } from './client';
 import { type Session, SessionProvider, useSession } from './session';
-import { abandonSignOut } from './sign-out';
+import { abandonSignOut, retryRevocations } from './sign-out';
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRONMENT: true }));
 const store = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn() }));
@@ -95,6 +95,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await stop();
+  store.get.mockImplementation(async (key: string) => disk.get(key) ?? null);
   store.remove.mockImplementation(async (key: string) => void disk.delete(key));
   await act(() => abandonSignOut());
   holdCookie(null);
@@ -272,6 +273,22 @@ it('offers explicit abandonment on a cold start without an install fallback', as
   expect(disk.has('routly.signout')).toBe(false);
   await restart();
   expect(abandonButton()).toBeUndefined();
+});
+
+it('continues every revocation when the optional install lookup fails', async () => {
+  disk.delete('routly.cookie');
+  disk.set('routly.signout', JSON.stringify([owed('old'), owed('older')]));
+  store.get.mockImplementation(async (key: string) => {
+    if (key === 'routly.install') throw new Error('Fixture unavailable identity');
+    return disk.get(key) ?? null;
+  });
+  revoke = async () => Response.json({ ok: true });
+
+  await expect(retryRevocations()).resolves.toBeUndefined();
+
+  expect(revoked).toEqual(['old', 'older']);
+  // The rejected identity read must also preserve retirement's fail-closed guard.
+  expect(pending()).toEqual([owed('old'), owed('older')]);
 });
 
 it('offers explicit abandonment after an accepted answer loses its install identity', async () => {
