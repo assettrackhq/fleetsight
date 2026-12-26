@@ -154,7 +154,11 @@ export default function Find() {
       </Group>
       <Group
         title="Selected units"
-        note="If none are selected, every unit is searched. Selection does not start a search."
+        note={
+          find.only
+            ? 'This route searches only this unit. Use Find without a chosen unit to search the whole fleet.'
+            : 'If none are selected, every unit is searched. Selection does not start a search.'
+        }
       >
         {find.units.loading ? <Busy label="Loading units…" /> : null}
         {find.units.error ? (
@@ -171,7 +175,7 @@ export default function Find() {
               label={`${find.selected.includes(unit.id) ? 'Deselect' : 'Select'} ${unit.name}`}
               kind={find.selected.includes(unit.id) ? 'tinted' : 'plain'}
               onPress={() => find.toggle(unit.id)}
-              disabled={Boolean(find.units.error)}
+              disabled={Boolean(find.only || find.units.error)}
             />
           </View>
         ))}
@@ -186,11 +190,6 @@ export default function Find() {
           onPress={find.submit}
         />
         {find.validation ? <Refusal>{find.validation}</Refusal> : null}
-        {!find.validation && find.cancelled ? (
-          <Txt align="center" tone="muted">
-            Search cancelled. Your question is still here.
-          </Txt>
-        ) : null}
         {!find.question && !find.cancelled && !find.validation ? (
           <Txt align="center" tone="muted">
             No search has run. The form is ready.

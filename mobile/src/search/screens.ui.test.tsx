@@ -10,6 +10,7 @@ import { fixtureUnit } from '@/api/navigation.fixture';
 import type { MediaItem, SavedReport, Unit } from '@/api/schema';
 import { placed } from '@/domain/meta';
 import { dateTime } from '@/lib/format';
+import Find from '../../app/(app)/(find)/find';
 import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
 import About from '../../app/(app)/(more)/more/about';
 import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
@@ -28,13 +29,14 @@ vi.mock('@/theme', () => ({
 }));
 const probe = vi.hoisted(() => ({
   rows: [] as { title?: string; subtitle?: ReactNode; onPress?: () => void }[],
-  buttons: [] as { label: string; onPress?: () => void }[],
+  buttons: [] as { label: string; onPress?: () => void; disabled?: boolean }[],
   open: vi.fn(),
   replace: vi.fn(),
   back: vi.fn(),
   load: vi.fn(),
   poll: vi.fn(),
   readerTimezone: null as string | null,
+  find: null as ReturnType<typeof import('@/search/passageState').usePassage> | null,
   params: {} as Record<string, string>,
   shelves: [] as string[],
 }));
@@ -42,6 +44,9 @@ type Children = { children?: ReactNode };
 type ListRowProps = ComponentProps<typeof import('@/ui')['ListRow']>;
 type ButtonProps = ComponentProps<typeof import('@/ui')['Button']>;
 
+vi.mock('@/search/passageState', () => ({
+  usePassage: () => probe.find,
+}));
 vi.mock('@/api/hooks', () => ({
   useLoad: probe.load,
   usePoll: probe.poll,
@@ -101,7 +106,7 @@ vi.mock('expo-haptics', () => ({
 }));
 vi.mock('expo-file-system', () => ({ File: vi.fn(), Paths: { cache: {} } }));
 vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
-vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null }));
+vi.mock('@/map', () => ({ FleetMap: () => null, TrackMap: () => null, PlaceMap: () => null }));
 vi.mock('@/media', () => ({
   Clip: () => null,
   LiveView: () => null,
@@ -182,6 +187,54 @@ beforeEach(() => {
   vi.clearAllMocks();
   probe.load.mockReturnValue(reading());
   probe.poll.mockReturnValue(reading());
+});
+
+describe('passage Find controls', () => {
+  async function renderFind(only: string | undefined, cancelled = false) {
+    probe.find = {
+      only,
+      cancelled,
+      draft: {
+        place: 'Office',
+        coordinates: '36.7, -4.4',
+        radius: '250',
+        day: '',
+        hour: '12',
+        before: 30,
+        after: 30,
+      },
+      place: { isTown: true, lat: 36.7, lon: -4.4 },
+      units: { ...reading(), data: { vehicles: [fixtureUnit(1)] } },
+      read: reading(),
+      selected: only ? [only] : [],
+      question: null,
+      current: null,
+      onScroll: vi.fn(),
+      rememberScroll: vi.fn(),
+    } as unknown as NonNullable<typeof probe.find>;
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(<Find />);
+    });
+    return tree;
+  }
+
+  it('explains a fixed-unit route and disables selectors that cannot change it', async () => {
+    const unit = fixtureUnit(1);
+    const tree = await renderFind(unit.id);
+    expect(probe.buttons.find(({ label }) => label === `Deselect ${unit.name}`)?.disabled).toBe(
+      true,
+    );
+    expect(JSON.stringify(tree.toJSON())).toContain('This route searches only this unit');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('If none are selected');
+    await act(async () => tree.unmount());
+  });
+
+  it('renders a cancelled search message only once in the composed screen', async () => {
+    const tree = await renderFind(undefined, true);
+    expect(JSON.stringify(tree.toJSON()).match(/Search cancelled/g)).toHaveLength(1);
+    await act(async () => tree.unmount());
+  });
 });
 
 describe('grouped results', () => {

@@ -197,6 +197,7 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
     if (state !== params.state) router.setParams({ state });
   }, [draft, place, selected, question, savedAnswer, params.state]);
   return {
+    only,
     draft,
     place,
     selected,
