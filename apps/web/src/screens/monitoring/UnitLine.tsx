@@ -159,6 +159,8 @@ function Reading({
     <button
       type="button"
       data-badge
+      // Until the readings are in, which chart it opens is not known.
+      disabled={!sensors}
       onClick={() => onOpen(reading?.key ?? null)}
       aria-label={label}
       title={label}

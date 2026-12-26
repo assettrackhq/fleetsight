@@ -73,6 +73,8 @@ it('writes a value as it is, and a dash where there is none or no such sensor', 
   expect(line(['b'], [sensor('A')])).toContain('aria-label="b: –"');
   // Not known yet is not "none".
   expect(line(['a'], undefined)).not.toContain('–');
+  expect(line(['a'], undefined)).toMatch(/<button[^>]*data-badge[^>]*disabled/);
+  expect(line(['a'], [])).not.toContain('disabled');
 });
 
 it('colours a red reading as danger, and green or blue as quiet', () => {

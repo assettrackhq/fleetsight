@@ -6,6 +6,7 @@ import { Card, CardHead } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, carried, replyOf, STATE_META } from './meta';
 
@@ -89,11 +90,11 @@ export function CommandHistory({
         const said = replyOf(c);
         return said ? (
           <pre
-            className={
-              said.failed
-                ? 'whitespace-pre-wrap wrap-anywhere font-mono text-label text-danger'
-                : 'whitespace-pre-wrap wrap-anywhere font-mono text-label'
-            }
+            className={cn(
+              'whitespace-pre-wrap font-mono text-label',
+              narrow ? 'wrap-anywhere' : 'break-all',
+              said.failed && 'text-danger',
+            )}
           >
             {said.text}
           </pre>
@@ -131,15 +132,15 @@ export function CommandHistory({
           cell: (c: UnitCommand) => (
             <div className="grid gap-0.5 py-1">
               {command.cell(c)}
-              <span className="truncate text-label text-muted-foreground tabular-nums">
+              <span className="wrap-anywhere text-label text-muted-foreground tabular-nums">
                 {dayAt(c.createdAt)}{' '}
                 {c.askedBy ? m.commands_text_by({ name: c.askedBy }) : m.commands_text_system()}
               </span>
               {reply.cell(c)}
             </div>
           ),
-          // No wider than what the other column leaves, so a long value is cut and an answer wraps.
-          className: 'w-full max-w-0 align-top!',
+          // No wider than what the other column leaves, so all of it wraps rather than widen the pane.
+          className: 'w-full max-w-0 whitespace-normal align-top!',
         },
         {
           ...state,
@@ -149,7 +150,8 @@ export function CommandHistory({
               {act.cell(c)}
             </div>
           ),
-          className: 'align-top!',
+          // As narrow as its longest word: the times under the state wrap.
+          className: 'w-0 whitespace-normal align-top!',
         },
       ]
     : wide;
