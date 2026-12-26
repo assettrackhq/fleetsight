@@ -496,3 +496,55 @@ describe('N9M default sensor migration', () => {
     }
   }, 60_000);
 });
+
+describe('sensor-change report provenance migration', () => {
+  it('marks only keyed-report restorations, with keys and telemetry joined inside their organisation', async () => {
+    const client = new PGlite();
+    const db = drizzle(client);
+    try {
+      await migrate(db, { migrationsFolder: upTo(67) });
+      await client.exec(`
+        insert into organization (id, name) values ('report-a', 'A'), ('report-b', 'B');
+        insert into param_keys (org_id, ident, digest, keys) values
+          ('report-a', 'shared', 'a-carried', array['din.1']),
+          ('report-a', 'shared', 'a-omitted', array[]::text[]),
+          ('report-b', 'shared', 'b-other', array['other.key']);
+        insert into telemetry (org_id, ident, at, keys_id)
+          select 'report-a', 'shared', timestamptz '2026-05-04 08:00:00+00', id
+          from param_keys where org_id = 'report-a' and digest = 'a-carried';
+        insert into telemetry (org_id, ident, at, keys_id)
+          select 'report-a', 'shared', timestamptz '2026-05-04 08:10:00+00', id
+          from param_keys where org_id = 'report-a' and digest = 'a-omitted';
+        insert into telemetry (org_id, ident, at, keys_id)
+          select 'report-b', 'shared', timestamptz '2026-05-04 08:00:00+00', id
+          from param_keys where org_id = 'report-b' and digest = 'b-other';
+        insert into telemetry (org_id, ident, at) values
+          ('report-a', 'shared', timestamptz '2026-05-04 08:20:00+00');
+        insert into sensor_change (org_id, ident, key, at, value) values
+          ('report-a', 'shared', 'din.1', timestamptz '2026-05-04 08:00:00+00', 'false'),
+          ('report-a', 'shared', 'din.1', timestamptz '2026-05-04 08:10:00+00', 'false'),
+          ('report-a', 'shared', 'din.1', timestamptz '2026-05-04 08:20:00+00', 'true'),
+          ('report-a', 'shared', 'din.1', timestamptz '2026-05-04 08:30:00+00', 'true'),
+          ('report-b', 'shared', 'din.1', timestamptz '2026-05-04 08:00:00+00', 'true'),
+          ('report-b', 'shared', 'other.key', timestamptz '2026-05-04 08:00:00+00', 'true');
+      `);
+
+      await migrate(db, { migrationsFolder: folder });
+
+      const rows = await client.query<{ org: string; at: string; key: string; reported: boolean }>(
+        `select org_id as org, to_char(at at time zone 'UTC', 'HH24:MI') as at, key, reported
+         from sensor_change order by org_id, at, key`,
+      );
+      expect(rows.rows).toEqual([
+        { org: 'report-a', at: '08:00', key: 'din.1', reported: true },
+        { org: 'report-a', at: '08:10', key: 'din.1', reported: false },
+        { org: 'report-a', at: '08:20', key: 'din.1', reported: true },
+        { org: 'report-a', at: '08:30', key: 'din.1', reported: true },
+        { org: 'report-b', at: '08:00', key: 'din.1', reported: false },
+        { org: 'report-b', at: '08:00', key: 'other.key', reported: true },
+      ]);
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
+});

@@ -79,14 +79,8 @@ export async function lastCaptured(
         and jsonb_typeof(e.detail -> k.key) in ('number', 'string', 'boolean')
         and not exists (
           select from sensor_change s
-          where s.ident = e.ident and s.key = k.key and s.at > e.occurred_at
+          where s.ident = e.ident and s.key = k.key and s.at > e.occurred_at and s.reported
             and ${includeAt ? sql`s.at <= ${before}` : sql`s.at < ${before}`}
-            and exists (
-              select from telemetry t
-              left join param_keys p on p.id = t.keys_id
-              where t.ident = s.ident and t.at = s.at
-                and (t.keys_id is null or k.key = any(p.keys))
-            )
         )
         and not exists (
           select from telemetry t

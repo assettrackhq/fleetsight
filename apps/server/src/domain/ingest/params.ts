@@ -185,14 +185,20 @@ export function paramWriter(tx: Tx) {
       const { before, after } =
         !newest || newest.at < at ? { before: newest, after: undefined } : near.get(key);
       if (before?.at === at || (before && before.value === value)) continue;
-      pending.push({ ident, key, at: when, value });
+      pending.push({ ident, key, at: when, value, reported: true });
       if (!newest || newest.at < at) last.set(key, { at, value });
       const bound = after?.at;
       const found = nextAfter.get(bound) ?? messageAfter(ident, when, bound);
       nextAfter.set(bound, found);
       const next = await found;
       if (next !== undefined) {
-        pending.push({ ident, key, at: new Date(next), value: before?.value ?? null });
+        pending.push({
+          ident,
+          key,
+          at: new Date(next),
+          value: before?.value ?? null,
+          reported: false,
+        });
         const seen = last.get(key);
         if (!seen || seen.at < next) last.set(key, { at: next, value: before?.value ?? null });
       }

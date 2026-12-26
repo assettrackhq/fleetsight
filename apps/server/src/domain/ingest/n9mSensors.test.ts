@@ -12,7 +12,8 @@ const { alert, alertFiring, event, organization, paramKeys, telemetry, vehicle, 
   await import('../../db/schema.js');
 const { apply, ingestBatch, settleOwed } = await import('./ingest.js');
 const { stateAt } = await import('./momentState.js');
-const { latestReadings, messagesBetween, readingsOf, sensorSeries } = await import('./index.js');
+const { latestReadings, messagesBetween, readingsOf, sensorSeries, dropPositionsBefore } =
+  await import('./index.js');
 const { saveAlert } = await import('../alerts/index.js');
 const sensors = await import('../sensors/index.js');
 const { limits } = await import('../../config/limits.js');
@@ -610,8 +611,8 @@ it.each([
     expect(
       (await db.select().from(sensorChange).where(eq(sensorChange.ident, ident))).find(
         (row) => row.at.getTime() === at(20).getTime(),
-      )?.value,
-    ).toEqual(one.restored);
+      ),
+    ).toMatchObject({ value: one.restored, reported: false });
     expect(await stateAt(ident, at(20), [{ ref: 'Digital one', changed: false }], false)).toEqual({
       'sensor:Digital one': 1,
     });
@@ -620,6 +621,37 @@ it.each([
     });
   },
 );
+
+it('does not reactivate a captured value after its superseding report reaches retention', async () => {
+  const ident = 'n9m-state-captured-retained-supersession';
+  await n9m(ident);
+  await sensors.createSensor(ident, {
+    name: 'Digital one',
+    type: 'customDigital',
+    formula: 'din.1',
+  });
+  const refs = [{ ref: 'Digital one', changed: false }];
+  await send({ events: [alarm(ident, 10, { 'din.1': true }, 'captured')] }, 10);
+  await send({ positions: [position(ident, 20, { 'din.1': false })] }, 20);
+  await send({ positions: [position(ident, 30)] }, 30);
+  await send({ events: [alarm(ident, 40, {}, 'omitted')] }, 40);
+  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': 0 });
+
+  expect(await dropPositionsBefore(at(35))).toBeGreaterThanOrEqual(1);
+  expect(
+    (await db.select().from(telemetry).where(eq(telemetry.ident, ident))).map((row) =>
+      row.at.toISOString(),
+    ),
+  ).toEqual([iso(30)]);
+  expect(
+    (await db.select().from(sensorChange).where(eq(sensorChange.ident, ident))).map((row) => ({
+      at: row.at.toISOString(),
+      value: row.value,
+      reported: row.reported,
+    })),
+  ).toEqual([{ at: iso(20), value: false, reported: true }]);
+  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': null });
+});
 
 it('uses immediate and prior captured values when the current event omits din.1 without telemetry', async () => {
   const ident = 'n9m-state-captured-fallback';
