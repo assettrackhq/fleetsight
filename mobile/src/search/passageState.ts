@@ -111,12 +111,11 @@ export function restorePassage(raw: string | undefined): SavedFind | null {
     // A held question belongs to the draft at search time. Later edits must not invalidate the answer.
     if (saved.answer && saved.answer.key === JSON.stringify(question))
       return snapshot(draft, place, saved.selected, question, saved.answer, saved.scroll);
-    if (question === null)
-      return saved.answer ? null : snapshot(draft, place, saved.selected, null, null, saved.scroll);
-    const expected = makeQuestion(draft, place, saved.selected);
-    if (typeof expected === 'string') return null;
-    if (JSON.stringify(expected) !== JSON.stringify(question) || saved.answer) return null;
-    return snapshot(draft, place, saved.selected, expected, null, saved.scroll);
+    // A question submitted before a return already holds its exact reader-zone bounds, including
+    // when the draft named that day's date implicitly. Resume it rather than rebuilding on the phone.
+    return saved.answer
+      ? null
+      : snapshot(draft, place, saved.selected, question, null, saved.scroll);
   } catch {
     return null;
   }
@@ -157,6 +156,11 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
   const scroll = useRef(initial?.scroll ?? 0);
   const townRequest = useRef(0);
   const townController = useRef<AbortController | null>(null);
+  const cancelTown = () => {
+    ++townRequest.current;
+    townController.current?.abort();
+    setTownBusy(false);
+  };
   useEffect(() => () => townController.current?.abort(), []);
   const input = passageQuery(question);
   const key = input ? JSON.stringify(question) : null;
@@ -202,8 +206,7 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
     edit: <K extends keyof FindDraft>(name: K, value: FindDraft[K]) => {
       // Coordinates resolve the written town, not the left or right label of a previous pair.
       if (name === 'place') {
-        ++townRequest.current;
-        townController.current?.abort();
+        cancelTown();
         setPlace({ isTown: true, lat: null, lon: null });
       }
       setDraft((old) => ({ ...old, [name]: value }));
@@ -211,8 +214,7 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
       setValidation(null);
     },
     choosePlace: (isTown: boolean) => {
-      ++townRequest.current;
-      townController.current?.abort();
+      cancelTown();
       setPlace({ isTown, lat: null, lon: null });
       setTownError(null);
       setValidation(null);
@@ -260,8 +262,7 @@ export function usePassage(params: { unit?: string; state?: string } = {}) {
       }
     },
     setPlace: (next: Place) => {
-      ++townRequest.current;
-      townController.current?.abort();
+      cancelTown();
       setPlace(next);
       if (!next.isTown)
         setDraft((old) => ({

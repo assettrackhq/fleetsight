@@ -16,12 +16,14 @@ const probe = vi.hoisted(() => ({
   >(),
   errors: new Map<string, { error: string; cause: Error }>(),
   params: {} as { state?: string },
+  zone: 'Europe/Berlin',
   reset() {
     this.log = [];
     this.keys = new Set();
     this.answers = new Map();
     this.errors = new Map();
     this.params = {};
+    this.zone = 'Europe/Berlin';
   },
 }));
 vi.mock('expo-router', () => ({
@@ -32,7 +34,7 @@ vi.mock('expo-router', () => ({
     },
   },
 }));
-vi.mock('@/api/session', () => ({ useSession: () => ({ readerTimezone: 'Europe/Berlin' }) }));
+vi.mock('@/api/session', () => ({ useSession: () => ({ readerTimezone: probe.zone }) }));
 vi.mock('@/api/hooks', () => ({
   useLoad: (path: string, options?: { query?: Record<string, string>; skip?: boolean }) => {
     const empty = {
@@ -178,6 +180,71 @@ describe('Find interaction state', () => {
     expect(find.scroll).toBe(275);
     expect(probe.log).toHaveLength(1);
   });
+
+  it('restores an unanswered non-UTC question and resumes its exact window', async () => {
+    probe.zone = 'America/New_York';
+    probe.params.state = JSON.stringify({
+      draft: { ...DEFAULT_DRAFT, coordinates: '1, 2', day: '2026-01-01', hour: '7' },
+      place: { isTown: false, lat: 1, lon: 2 },
+      selected: [],
+      question: {
+        lat: 1,
+        lon: 2,
+        radiusM: 500,
+        from: '2026-01-01T11:30:00.000Z',
+        to: '2026-01-01T12:30:00.000Z',
+      },
+      answer: null,
+      scroll: 123,
+    });
+    await open();
+    expect(find.question).toMatchObject({
+      from: '2026-01-01T11:30:00.000Z',
+      to: '2026-01-01T12:30:00.000Z',
+    });
+    expect(find.scroll).toBe(123);
+    expect(find.draft.hour).toBe('7');
+    expect(probe.log).toHaveLength(1);
+    expect(probe.log[0]).toEqual({
+      lat: '1',
+      lon: '2',
+      radiusM: '500',
+      from: '2026-01-01T11:30:00.000Z',
+      to: '2026-01-01T12:30:00.000Z',
+    });
+  });
+
+  it.each(['edit', 'choice', 'map'])(
+    'releases a town lookup when the reader changes the place by %s',
+    async (change) => {
+      let respond: ((value: Response) => void) | undefined;
+      const lookup = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        return new Promise((resolve) => {
+          respond = resolve;
+        });
+      });
+      await open();
+      await act(async () => {
+        find.edit('place', 'Málaga');
+      });
+      await act(async () => {
+        void find.locateTown();
+      });
+      expect(find.townBusy).toBe(true);
+      await act(async () => {
+        if (change === 'edit') find.edit('place', 'Bidar');
+        if (change === 'choice') find.choosePlace(false);
+        if (change === 'map') find.setPlace({ isTown: false, lat: 1, lon: 2 });
+      });
+      expect(find.townBusy).toBe(false);
+      expect(find.canSubmit).toBe(true);
+      await act(async () => {
+        respond?.(new Response(JSON.stringify([{ lat: '36', lon: '-4' }]), { status: 200 }));
+      });
+      expect(find.place.lat).toBe(change === 'map' ? 1 : null);
+      lookup.mockRestore();
+    },
+  );
 
   it.each(['0', '7', '23'])('restores the valid hour draft %s', (hour) => {
     const draft = { ...DEFAULT_DRAFT, hour, coordinates: '1, 2' };
