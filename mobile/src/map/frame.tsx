@@ -61,7 +61,7 @@ function ModeFrame({
   const [failed, setFailed] = useState(false);
   const [fitGate] = useState(createFitGate);
 
-  const fit = (duration = 0) => {
+  const requestFit = (duration = 0) => {
     const box = mapBounds(seats);
     if (!box) return;
     const [west, south, east, north] = box;
@@ -82,10 +82,10 @@ function ModeFrame({
   };
 
   // Fit once. After that the camera belongs to whoever last moved it, which a poll must not undo.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fit() reads the seats it is given
+  // biome-ignore lint/correctness/useExhaustiveDependencies: requestFit() reads the seats it is given
   useEffect(() => {
     const command = fitGate.claim({ ready, seatCount: seats.length, refit });
-    if (command) fit(command === 'refit' ? 400 : 0);
+    if (command) requestFit(command === 'refit' ? 400 : 0);
   }, [seats, refit, ready]);
 
   if (failed && fallback) {
@@ -116,7 +116,7 @@ function ModeFrame({
         {children}
       </MapLibre>
       <Tap
-        onPress={() => fit(400)}
+        onPress={() => requestFit(400)}
         label={fitLabel}
         style={{ position: 'absolute', right: SPACE.md, bottom: SPACE.md, ...LIFT }}
       >

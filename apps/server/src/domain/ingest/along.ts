@@ -39,8 +39,7 @@ export type DerivedInput = Input & { origin: Moment };
 
 /// Telemetry has one row per (ident, at); events also need their id to separate a millisecond's siblings.
 export type MomentCursor =
-  | { at: Date; captured: null }
-  | { at: Date; id: string; captured: CapturedInput['captured'] };
+  { at: Date; captured: null } | { at: Date; id: string; captured: CapturedInput['captured'] };
 export type MomentBound = Date | MomentCursor;
 export const momentAt = (bound: MomentBound | null): Date | null =>
   bound instanceof Date ? bound : (bound?.at ?? null);
