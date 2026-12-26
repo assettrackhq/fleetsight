@@ -710,6 +710,90 @@ it('attributes only the clipped overnight interval to the driver inside the wind
   }
 });
 
+it('reports whole handed-over occurrences for average and minimum through the public route', async () => {
+  await addVehicle('whole-trip-unit', 'Whole trip unit');
+  await db.insert(driver).values([
+    { id: 'whole-trip-outgoing', name: 'Outgoing' },
+    { id: 'whole-trip-incoming', name: 'Incoming' },
+  ]);
+  await db.insert(driverAssignment).values([
+    {
+      id: 'whole-trip-outgoing-assignment',
+      vehicleId: 'whole-trip-unit',
+      driverId: 'whole-trip-outgoing',
+      source: 'app',
+      beganAt: new Date('2026-06-01T10:00:00Z'),
+      endedAt: new Date('2026-06-01T11:00:00Z'),
+    },
+    {
+      id: 'whole-trip-incoming-assignment',
+      vehicleId: 'whole-trip-unit',
+      driverId: 'whole-trip-incoming',
+      source: 'app',
+      beganAt: new Date('2026-06-01T11:00:00Z'),
+      endedAt: new Date('2026-06-01T12:00:00Z'),
+    },
+  ]);
+  await addInterval(
+    'whole-trip-unit',
+    'trip',
+    '2026-06-01T10:00:00Z',
+    '2026-06-01T11:05:00Z',
+    130,
+    80,
+  );
+
+  const metrics = [
+    { field: 'began', agg: 'count', as: 'trips' },
+    { field: 'durationMin', agg: 'sum', as: 'drivingMin' },
+    { field: 'durationMin', agg: 'avg', as: 'averageMin' },
+    { field: 'durationMin', agg: 'min', as: 'shortestMin' },
+    { field: 'distanceKm', agg: 'sum', as: 'distanceKm' },
+    { field: 'distanceKm', agg: 'avg', as: 'averageKm' },
+    { field: 'distanceKm', agg: 'min', as: 'shortestKm' },
+    { field: 'maxSpeedKmh', agg: 'avg', as: 'averageSpeed' },
+  ];
+  const both = ['whole-trip-outgoing', 'whole-trip-incoming'];
+  const ask = (groupBy: unknown[], driverIds?: string[], asked = metrics) =>
+    run({
+      spec: { source: 'trips', groupBy, metrics: asked, ...(driverIds ? { driverIds } : {}) },
+      from: '2026-06-01',
+      to: '2026-06-01',
+      unitIds: ['whole-trip-unit'],
+    });
+  const whole = {
+    unit: 'Whole trip unit',
+    trips: 1,
+    drivingMin: 65,
+    averageMin: 65,
+    shortestMin: 65,
+    distanceKm: 130,
+    averageKm: 130,
+    shortestKm: 130,
+    averageSpeed: 80,
+  };
+  const attributed = await ask(['unit'], both);
+  expect(attributed.rows).toEqual([whole]);
+  expect((await ask(['unit'])).rows).toEqual([whole]);
+  expect((await ask(['unit'], ['whole-trip-incoming'])).rows).toEqual([
+    { ...whole, drivingMin: 5, distanceKm: 10 },
+  ]);
+  expect((await ask(['driverId'], both, metrics.slice(0, 2))).rows).toEqual([
+    { driverId: 'whole-trip-outgoing', trips: 1, drivingMin: 60 },
+    { driverId: 'whole-trip-incoming', trips: 1, drivingMin: 5 },
+  ]);
+
+  const hourly = [
+    { field: 'durationMin', agg: 'sum', as: 'drivingMin' },
+    { field: 'durationMin', agg: 'avg', as: 'averageMin' },
+    { field: 'durationMin', agg: 'min', as: 'shortestMin' },
+  ];
+  expect((await ask([{ field: 'began', granularity: 'hour' }], both, hourly)).rows).toEqual([
+    { began: '2026-06-01 10', drivingMin: 60, averageMin: 65, shortestMin: 65 },
+    { began: '2026-06-01 11', drivingMin: 5, averageMin: 65, shortestMin: 65 },
+  ]);
+});
+
 it('reads rows kept before templates as the templates they ask, and leaves the rows as they were', async () => {
   const canned = {
     template: 'utilization',
