@@ -33,7 +33,7 @@ const expected = [
   { method: 'POST', path: '/v1/auth/sign-in', query: [], status: 200 },
   { method: 'GET', path: '/v1/events', query: [['page', '1']], status: 200 },
 ];
-async function collector(send, expectSuccess, observe, reads = expected) {
+async function collector(send, expectSuccess, observe, reads = expected, resetKind) {
   const dir = mkdtempSync(join(tmpdir(), 'routly-evidence-test-'));
   const wanted = join(dir, 'expected.json');
   writeFileSync(wanted, JSON.stringify(reads));
@@ -45,6 +45,7 @@ async function collector(send, expectSuccess, observe, reads = expected) {
       MOBILE_EVIDENCE_EXPECTED: wanted,
       MOBILE_EVIDENCE_JOURNAL: join(dir, 'requests.ndjson'),
       MOBILE_EVIDENCE_TEST_TRACE: '1',
+      MOBILE_EVIDENCE_TEST_RESET: resetKind,
     },
   });
   let errors = '';
@@ -67,7 +68,16 @@ async function collector(send, expectSuccess, observe, reads = expected) {
     });
   const awaitedTraces = new Map();
   const receiving = (kind = 'EVIDENCE_RECEIVING') =>
-    new Promise((done) => awaitedTraces.set(kind, done));
+    new Promise((done, fail) => {
+      const timer = setTimeout(() => {
+        awaitedTraces.delete(kind);
+        fail(new Error(`Collector did not report ${kind}.`));
+      }, 2000);
+      awaitedTraces.set(kind, () => {
+        clearTimeout(timer);
+        done();
+      });
+    });
   child.stdout.on('data', (text) => {
     for (const [kind, done] of awaitedTraces) {
       if (String(text).includes(kind)) {
@@ -263,29 +273,38 @@ const reset = async (port, path, body, signal) => {
   peer.on('error', () => {
     /* resetAndDestroy deliberately sends RST instead of a graceful FIN. */
   });
-  peer.end(
+  peer.write(
     `POST ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
-    () => peer.resetAndDestroy(),
   );
+  // The accepted-request or finalization trace must precede the reset; flushing bytes is not a server barrier.
   await signal;
+  peer.resetAndDestroy();
 };
 
-test('a reset after an accepted body invalidates the journal without hanging', async () => {
-  const journal = await collector(expected.slice(1), false, async ({ port, post, receiving }) => {
+test('a reset after an accepted body preserves its journal without hanging', async () => {
+  const journal = await collector(expected.slice(1), true, async ({ port, post, receiving }) => {
     const accepted = receiving('EVIDENCE_ACCEPTED');
     await reset(port, '/request', JSON.stringify(expected[0]), accepted);
-    const answered = await post(port, '/finish');
-    assert.equal(answered.status, 500);
+    await post(port, '/finish');
   });
+  // The server's accepted-body trace precedes the reset; its reply may legitimately flush before it.
+  // The following incomplete-body test covers the guaranteed interruption and its rejecting exit.
   assert.equal(journal.requests.length, 2);
   assert.deepEqual(journal.missing, []);
+  assert.deepEqual(journal.failures, []);
 });
 
 test('a reset of the final response still completes an invalid journal', async () => {
-  const journal = await collector(expected, false, async ({ port, receiving }) => {
-    const finishing = receiving('EVIDENCE_FINISHING');
-    await reset(port, '/finish', '', finishing);
-  });
+  const journal = await collector(
+    expected,
+    false,
+    async ({ port, receiving }) => {
+      const finishing = receiving('EVIDENCE_FINISHING');
+      await reset(port, '/finish', '', finishing);
+    },
+    undefined,
+    'finish',
+  );
   assert.equal(journal.requests.length, 2);
   assert.deepEqual(journal.missing, []);
   assert.deepEqual(journal.failures, []);

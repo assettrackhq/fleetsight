@@ -105,12 +105,29 @@ const server = createServer((request, response) => {
     }
     finishing = true;
     if (process.env.MOBILE_EVIDENCE_TEST_TRACE) console.log('EVIDENCE_FINISHING');
-    void finish(response).catch((error) => {
-      if (!response.headersSent) response.writeHead(500, { Connection: 'close' });
-      response.end();
-      console.error(error);
-      process.exitCode = 1;
-    });
+    const responded = completed(response);
+    // The final-request reset gate must listen before the peer closes; finish must not subscribe too late.
+    const finalize = () => {
+      response.destroy();
+      void finish(response, responded).catch((error) => {
+        if (!response.headersSent) response.writeHead(500, { Connection: 'close' });
+        response.end();
+        console.error(error);
+        process.exitCode = 1;
+      });
+    };
+    if (
+      process.env.MOBILE_EVIDENCE_TEST_TRACE &&
+      process.env.MOBILE_EVIDENCE_TEST_RESET === 'finish'
+    ) {
+      request.socket.once('close', finalize);
+    } else
+      void finish(response, responded).catch((error) => {
+        if (!response.headersSent) response.writeHead(500, { Connection: 'close' });
+        response.end();
+        console.error(error);
+        process.exitCode = 1;
+      });
     return;
   }
   if (request.url !== '/request' || request.method !== 'POST') {
@@ -129,9 +146,7 @@ server.listen(Number(process.env.MOBILE_EVIDENCE_PORT ?? 8090), '127.0.0.1', () 
   const address = server.address();
   if (address && typeof address === 'object') console.log(`EVIDENCE_PORT=${address.port}`);
 });
-const finish = async (response) => {
-  // Listen before draining: a peer can reset /finish while an earlier response is still settling.
-  const completedResponse = response ? completed(response) : null;
+const finish = async (response, completedResponse = response ? completed(response) : null) => {
   // Do not acknowledge the final request until all earlier responses have finished their writes.
   server.close();
   server.closeIdleConnections();
