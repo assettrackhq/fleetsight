@@ -36,7 +36,8 @@ export function fixtureTransport(reply: FixtureReply, report?: FixtureReport): F
     const request = new Request(input, init);
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
-    const allowed = method === 'GET' || (method === 'POST' && url.pathname === '/v1/auth/sign-in');
+    const writes = new Set(['/v1/auth/sign-in', '/v1/auth/sign-out', '/v1/users/join']);
+    const allowed = method === 'GET' || (method === 'POST' && writes.has(url.pathname));
     const answer =
       url.origin !== FIXTURE_ORIGIN
         ? {
@@ -46,7 +47,7 @@ export function fixtureTransport(reply: FixtureReply, report?: FixtureReport): F
         : !allowed
           ? {
               status: 405,
-              answer: { error: 'The hosted fixture is read-only.' },
+              answer: { error: 'The hosted fixture accepts only its explicit writes.' },
             }
           : (reply(url, { ...init, method: request.method }) ?? {
               status: 503,

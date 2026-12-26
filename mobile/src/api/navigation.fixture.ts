@@ -17,6 +17,12 @@ const COOKIE = 'fs_session=fixture-session; Path=/; HttpOnly; Secure; SameSite=L
 
 export { FIXTURE_ORIGIN, requestPath } from './fixtures';
 
+// Synthetic invitation material is compared in memory and never included in the evidence journal.
+export const INVITATION_FIXTURE = {
+  token: 'fixture-secret-invitation-token',
+  password: 'fixture-secret-password',
+} as const;
+
 const PERSON: Me = {
   id: 'fixture-user',
   email: 'evidence@fixture.invalid',
@@ -222,6 +228,33 @@ const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
 
 export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
   return fixtureTransport((url, init): FixtureResponse | null => {
+    if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/users/join') {
+      const cookie = init.headers ? new Headers(init.headers).get('Cookie') : null;
+      try {
+        const value: unknown = JSON.parse(String(init.body));
+        if (
+          !cookie &&
+          typeof value === 'object' &&
+          value !== null &&
+          'token' in value &&
+          value.token === INVITATION_FIXTURE.token &&
+          'name' in value &&
+          typeof value.name === 'string' &&
+          value.name.trim() &&
+          'password' in value &&
+          typeof value.password === 'string' &&
+          value.password.length >= 12
+        ) {
+          return { status: 201, answer: { ok: true } };
+        }
+      } catch {
+        /* Malformed invitation JSON gets the same refusal as an invalid token. */
+      }
+      return { status: 400, answer: { error: 'This invitation no longer works.' } };
+    }
+    if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-out') {
+      return { status: 200, answer: { ok: true } };
+    }
     if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-in') {
       try {
         const value: unknown = JSON.parse(String(init.body));

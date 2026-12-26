@@ -1,17 +1,20 @@
 // Three things to type and sometimes a fourth: this app is not tied to one install, so the
 // address is asked for first and kept for next time.
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, type TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { lastInstall, useSession } from '@/api/session';
+import { installOrigin } from '@/invitation/handoff';
 import { feel } from '@/lib/feel';
 import { GUTTER, SPACE } from '@/theme';
 import { Button, Field, Icon, Refusal, Txt } from '@/ui';
 
 export default function SignIn() {
   const { phase, signIn } = useSession();
-  const [base, setBase] = useState('');
+  const { base: handedOff } = useLocalSearchParams<{ base?: string }>();
+  const linked = installOrigin(handedOff);
+  const [base, setBase] = useState(linked ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -23,10 +26,14 @@ export default function SignIn() {
   const passwordField = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
+    if (linked) {
+      setBase(linked);
+      return;
+    }
     void lastInstall().then((saved) => {
       if (saved) setBase((typed) => typed || saved);
     });
-  }, []);
+  }, [linked]);
 
   if (phase === 'in') return <Redirect href="/" />;
 
