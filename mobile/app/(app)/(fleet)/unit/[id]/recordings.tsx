@@ -49,13 +49,20 @@ export default function Recordings() {
     query: window,
     resetOnKeyChange: true,
   });
-  const [channel, setChannel] = useState(1);
+  const [selection, setSelection] = useState({ unit: id, channel: 1 });
+  useEffect(() => {
+    setSelection({ unit: id, channel: 1 });
+  }, [id]);
+  const channel = selection.unit === id ? selection.channel : 1;
   const [clock, setClock] = useState(() => wallClock(new Date().toISOString(), zone));
   const [requested, setRequested] = useState<Request | null>(null);
   const [still, setStill] = useState<Still | null>(null);
   const [busy, setBusy] = useState(false);
   const [cause, setCause] = useState<unknown>(null);
-  const owner = `${id}/${zone ?? ''}/${day}/${channel}`;
+  const actual = unit.data;
+  const selectedChannel =
+    actual?.channels[channel - 1] === undefined && actual?.channels.length ? 1 : channel;
+  const owner = `${id}/${zone ?? ''}/${day}/${selectedChannel}`;
 
   // A changed unit, zone, day or channel withdraws its read and every returned byte immediately.
   // biome-ignore lint/correctness/useExhaustiveDependencies: selection identity cancels the old still even though it is not read inside
@@ -64,9 +71,9 @@ export default function Recordings() {
     setStill(null);
     setCause(null);
     setBusy(false);
-  }, [id, day, channel, zone]);
+  }, [id, day, selectedChannel, zone]);
   useEffect(() => {
-    if (requested === null) return;
+    if (requested === null || requested.owner !== owner) return;
     const mine = new AbortController();
     // A replacement's cleanup aborts the old request, not the new one's visible pending state.
     setBusy(true);
@@ -87,7 +94,7 @@ export default function Recordings() {
     return () => {
       mine.abort();
     };
-  }, [base, id, lost, requested]);
+  }, [base, id, lost, owner, requested]);
 
   const resetFrame = () => {
     setRequested(null);
@@ -96,7 +103,7 @@ export default function Recordings() {
     setBusy(false);
   };
   const read = () => {
-    if (busy) return;
+    if (busy || !actual?.channels[selectedChannel - 1]) return;
     setStill(null);
     const at = secondAt(day, clock, zone);
     if (at === null) {
@@ -108,7 +115,7 @@ export default function Recordings() {
     setCause(null);
     setBusy(true);
     setRequested((previous) => ({
-      channel,
+      channel: selectedChannel,
       at,
       attempt: (previous?.attempt ?? 0) + 1,
       owner,
@@ -172,7 +179,7 @@ export default function Recordings() {
           clips={card.data.clips}
           timezone={zone}
           onChoose={(nextChannel, nextClock) => {
-            setChannel(nextChannel);
+            setSelection({ unit: id, channel: nextChannel });
             setClock(nextClock);
             resetFrame();
           }}
@@ -185,7 +192,9 @@ export default function Recordings() {
         <ListRow title="Unit" value={current.name} chevron={false} />
         <ListRow
           title="Channel"
-          value={current.channels.length === 0 ? 'None available' : nameOf(current, channel)}
+          value={
+            current.channels.length === 0 ? 'None available' : nameOf(current, selectedChannel)
+          }
           chevron={false}
         />
       </Group>
@@ -198,10 +207,10 @@ export default function Recordings() {
               value: String(index + 1),
               label: actual.on ? actual.name : `${actual.name} · Off`,
             }))}
-            chosen={String(channel)}
+            chosen={String(selectedChannel)}
             label="Still channel"
             onChoose={(picked) => {
-              if (picked !== null) setChannel(Number(picked));
+              if (picked !== null) setSelection({ unit: id, channel: Number(picked) });
             }}
           />
           <Inset gap={SPACE.md}>

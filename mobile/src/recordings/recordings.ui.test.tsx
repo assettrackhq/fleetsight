@@ -297,6 +297,51 @@ describe('recordings route', () => {
     expect(JSON.stringify(screen.toJSON())).toContain('This unit has no camera channels');
   });
 
+  it('resets and reconciles a selected channel when the active unit changes', async () => {
+    const late = Promise.withResolvers<{ uri: string; byteCount: number }>();
+    probe.frame.mockReturnValueOnce(late.promise);
+    probe.frame.mockResolvedValueOnce({ uri: 'data:image/jpeg;base64,current', byteCount: 10 });
+    const screen = await show();
+    await act(async () =>
+      probe.chips.findLast(({ label }) => label === 'Still channel')?.onChoose('2'),
+    );
+    await tapRead();
+    const signal = onlySignal();
+    probe.id = 'unit-2';
+    probe.reads['/v1/vehicles/{id}'] = reading({
+      id: 'unit-2',
+      name: 'Smaller vehicle',
+      channels: [{ name: 'Only camera', on: true }],
+    });
+    await act(async () => screen.update(<Recordings />));
+    expect(signal.aborted).toBe(true);
+    expect(probe.chips.findLast(({ label }) => label === 'Still channel')).toMatchObject({
+      chosen: '1',
+    });
+    await tapRead();
+    expect(probe.frame).toHaveBeenLastCalledWith(
+      'https://fleet.example.com',
+      'get',
+      '/v1/vehicles/{vehicleId}/frame',
+      {
+        params: { vehicleId: 'unit-2' },
+        query: { channel: 1, at: expect.any(String) },
+        signal: expect.any(AbortSignal),
+      },
+      expect.any(Function),
+    );
+    await act(async () => late.resolve({ uri: 'data:image/jpeg;base64,old', byteCount: 3 }));
+    expect(screen.root.findByProps({ testID: 'returned-frame' }).props.source.uri).toContain(
+      'current',
+    );
+    const start = probe.buttons.length;
+    probe.reads['/v1/vehicles/{id}'] = reading({ ...unit, id: 'unit-2', channels: [] });
+    await act(async () => screen.update(<Recordings />));
+    expect(probe.buttons.slice(start).some(({ label }) => label === 'Read still')).toBe(false);
+    expect(probe.frame).toHaveBeenCalledTimes(2);
+    expect(screen.root.findAllByProps({ testID: 'returned-frame' })).toHaveLength(0);
+  });
+
   it('keeps a second frame attempt busy and rejects a third tap until that read settles', async () => {
     probe.frame.mockResolvedValue({ uri: 'data:image/jpeg;base64,initial', byteCount: 10 });
     probe.frame.mockResolvedValueOnce({ uri: 'data:image/jpeg;base64,first', byteCount: 10 });
