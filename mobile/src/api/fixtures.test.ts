@@ -7,8 +7,15 @@ import {
   installFixtureTransport,
   read,
   requestPath,
+  wrote,
 } from './fixtures';
-import { createFixtureTransport, navigationReads, screenReads } from './navigation.fixture';
+import {
+  createFixtureTransport,
+  navigationReads,
+  navigationWrites,
+  screenReads,
+  screenWrites,
+} from './navigation.fixture';
 
 const originalFetch = globalThis.fetch;
 beforeEach(() => {
@@ -121,8 +128,8 @@ describe('the transport refusal and provenance rules', () => {
   });
 
   test('screen-only reads answer in fixture mode without joining the hosted expected list', async () => {
-    // The hosted navigation flow only opens Fleet, Events, Find and Videos; its journal must
-    // not require zone detail, group or visit answers no screen there requests.
+    // The hosted navigation flow opens Fleet, Events, Find, Videos and the account forms; its
+    // journal must not require zone detail, group or visit answers no screen there requests.
     for (const read of screenReads) {
       expect(navigationReads.some((hosted) => hosted.path === read.path)).toBe(false);
     }
@@ -153,6 +160,73 @@ describe('the transport refusal and provenance rules', () => {
         })
       ).status,
     ).toBe(200);
+  });
+
+  test('a listed write answers with its exact status and journals no secret body', async () => {
+    const send = vi.fn<(request: FixtureRequest) => void>();
+    const fixture = fixtureTransport(
+      (url, init) =>
+        init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/password'
+          ? { status: 401, answer: { error: 'wrong password' } }
+          : null,
+      send,
+      [
+        wrote({
+          method: 'post',
+          path: '/v1/auth/password',
+          status: 401,
+          answer: { error: 'wrong password' },
+        }),
+      ],
+    );
+    const reply = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/password`, {
+      method: 'POST',
+      body: JSON.stringify({ current: 'old-secret', next: 'a-long-new-secret' }),
+    });
+    expect(reply.status).toBe(401);
+    expect(await reply.json()).toEqual({ error: 'wrong password' });
+    expect(send).toHaveBeenCalledWith({
+      method: 'POST',
+      path: '/v1/auth/password',
+      query: [],
+      status: 401,
+    });
+    expect(JSON.stringify(send.mock.calls)).not.toMatch(/old-secret|a-long-new-secret/);
+  });
+
+  test('account fixtures answer every listed screen write and refuse unlisted ones', async () => {
+    const fixture = createFixtureTransport();
+    expect(screenWrites.length).toBeGreaterThan(0);
+    for (const write of screenWrites) {
+      const reply = await fixture.fetch(`${FIXTURE_ORIGIN}${write.path}`, {
+        method: write.method,
+        headers: { Cookie: 'fs_session=fixture-session' },
+      });
+      expect(reply.status, `${write.method} ${write.path}`).toBe(write.status);
+      if (write.status === 200 && write.path === '/v1/auth/profile') {
+        expect(await reply.json()).toMatchObject({ id: 'fixture-user' });
+      }
+    }
+    expect(screenWrites.some((write) => write.method === 'PUT')).toBe(true);
+    expect(
+      (await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/timezone`, { method: 'PUT' })).status,
+    ).toBe(405);
+    expect(
+      (await fixture.fetch(`${FIXTURE_ORIGIN}/v1/auth/profile?unexpected=1`, { method: 'PUT' }))
+        .status,
+    ).toBe(400);
+  });
+
+  test('screen-only writes stay out of the hosted navigation expected journal', () => {
+    expect(navigationWrites.length).toBeGreaterThan(0);
+    expect(screenWrites.length).toBeGreaterThan(0);
+    for (const write of screenWrites) {
+      expect(
+        navigationWrites.some(
+          (hosted) => hosted.method === write.method && hosted.path === write.path,
+        ),
+      ).toBe(false);
+    }
   });
 
   test('wrong origin, unexpected query, missing path and write are distinct visible refusals', async () => {

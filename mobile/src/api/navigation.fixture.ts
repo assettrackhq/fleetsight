@@ -2,16 +2,21 @@
 import { PASSWORD_MINIMUM } from '@/invitation/join';
 import { LIMITS } from '../config/limits';
 import { accessFixture } from './access.fixtures';
+import { PERSON, screenWrites } from './account.fixture';
 import {
   type FixtureRead,
   type FixtureRequest,
   type FixtureResponse,
+  type FixtureWrite,
   fixtureTransport,
   read,
   requestPath,
+  wrote,
 } from './fixtures';
-import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
+import type { Answer, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
+
+export { screenWrites } from './account.fixture';
 
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
 const COOKIE = 'fs_session=fixture-session; Path=/; HttpOnly; Secure; SameSite=Lax';
@@ -24,32 +29,6 @@ export const INVITATION_FIXTURE = {
   password: 'fixture-secret-password',
 } as const;
 
-const PERSON: Me = {
-  id: 'fixture-user',
-  email: 'evidence@fixture.invalid',
-  name: 'Evidence Reader',
-  firstName: 'Evidence',
-  lastName: 'Reader',
-  role: 'viewer',
-  twoFactor: false,
-  appearance: null,
-  measurement: { distance: 'km', speed: 'kmh', volume: 'l', temperature: 'c' },
-  notifying: null,
-  readerTimezone: 'UTC',
-  organizationTimezone: null,
-  timezone: null,
-  limits: {
-    shareDefaultDays: 7,
-    shareMostDays: 90,
-    pullLongestMinutes: 120,
-    recordingLongestMinutes: 60,
-    cardWatchMinutes: 60,
-    liveTilesMost: 1,
-    unitSpanDays: 31,
-    mediaPageMost: 100,
-    mailsLinks: false,
-  },
-};
 const EVENTS = { events: [], total: 0, page: 1, pageSize: LIMITS.pageSize };
 export function fixtureUnit(index: number): Units['vehicles'][number] {
   const when = new Date(NOW).toISOString();
@@ -140,8 +119,34 @@ function bound<P extends Readable>(fixture: {
     answer: fixture.answer,
   };
 }
+
+// Only writes the hosted navigation flow itself performs belong in its expected journal: the
+// wrong password, the reset letter ask with no mail, and its used reset link.
+export const navigationWrites: readonly FixtureWrite[] = [
+  wrote({
+    method: 'post',
+    path: '/v1/auth/password',
+    status: 401,
+    answer: { error: 'wrong password' },
+  }),
+  wrote({
+    method: 'post',
+    path: '/v1/auth/forgot',
+    status: 503,
+    answer: { error: 'this install sends no mail — ask an owner to set a new password' },
+  }),
+  wrote({
+    method: 'post',
+    path: '/v1/auth/reset',
+    status: 400,
+    answer: { error: 'this link has been used already, or never existed' },
+  }),
+];
+
 export const navigationReads: readonly FixtureRead[] = [
   listed({ path: '/v1/auth/me', answer: PERSON }),
+  // The Account screen carries Account security, whose passkey list loads on mount.
+  listed({ path: '/v1/auth/passkeys', answer: { passkeys: [] } }),
   // Fleet reads its controls from the server; this is the viewer's ALLOW answer for PERSON.
   listed({
     path: '/v1/users/allowed',
@@ -226,78 +231,96 @@ export const screenReads: readonly FixtureRead[] = [
 ];
 
 const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
+const allWrites: readonly FixtureWrite[] = [...navigationWrites, ...screenWrites];
 
 export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
-  return fixtureTransport((url, init): FixtureResponse | null => {
-    if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/users/join') {
-      const cookie = init.headers ? new Headers(init.headers).get('Cookie') : null;
-      try {
-        const value: unknown = JSON.parse(String(init.body));
-        if (
-          !cookie &&
-          typeof value === 'object' &&
-          value !== null &&
-          'token' in value &&
-          value.token === INVITATION_FIXTURE.token &&
-          'name' in value &&
-          typeof value.name === 'string' &&
-          value.name.trim() &&
-          'password' in value &&
-          typeof value.password === 'string' &&
-          value.password.length >= PASSWORD_MINIMUM
-        ) {
-          return { status: 201, answer: { ok: true } };
+  return fixtureTransport(
+    (url, init): FixtureResponse | null => {
+      const method = init?.method?.toUpperCase() ?? 'GET';
+      if (method === 'POST' && url.pathname === '/v1/users/join') {
+        const cookie = init?.headers ? new Headers(init?.headers).get('Cookie') : null;
+        try {
+          const value: unknown = JSON.parse(String(init?.body));
+          if (
+            !cookie &&
+            typeof value === 'object' &&
+            value !== null &&
+            'token' in value &&
+            value.token === INVITATION_FIXTURE.token &&
+            'name' in value &&
+            typeof value.name === 'string' &&
+            value.name.trim() &&
+            'password' in value &&
+            typeof value.password === 'string' &&
+            value.password.length >= PASSWORD_MINIMUM
+          ) {
+            return { status: 201, answer: { ok: true } };
+          }
+        } catch {
+          /* Malformed invitation JSON gets the same refusal as an invalid token. */
         }
-      } catch {
-        /* Malformed invitation JSON gets the same refusal as an invalid token. */
+        return { status: 400, answer: { error: 'This invitation no longer works.' } };
       }
-      return { status: 400, answer: { error: 'This invitation no longer works.' } };
-    }
-    if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-out') {
-      return { status: 200, answer: { ok: true } };
-    }
-    if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-in') {
-      try {
-        const value: unknown = JSON.parse(String(init.body));
-        if (
-          typeof value === 'object' &&
-          value !== null &&
-          'email' in value &&
-          value.email === PERSON.email &&
-          'password' in value &&
-          value.password === 'fixture-password'
-        ) {
-          return { status: 200, answer: PERSON, headers: { 'Set-Cookie': COOKIE } };
+      if (method === 'POST' && url.pathname === '/v1/auth/sign-out') {
+        return { status: 200, answer: { ok: true } };
+      }
+      if (method === 'POST' && url.pathname === '/v1/auth/sign-in') {
+        try {
+          const value: unknown = JSON.parse(String(init?.body));
+          if (
+            typeof value === 'object' &&
+            value !== null &&
+            'email' in value &&
+            value.email === PERSON.email &&
+            'password' in value &&
+            value.password === 'fixture-password'
+          ) {
+            return { status: 200, answer: PERSON, headers: { 'Set-Cookie': COOKIE } };
+          }
+        } catch {
+          /* Invalid form JSON has the ordinary sign-in refusal. */
         }
-      } catch {
-        /* Invalid form JSON has the ordinary sign-in refusal. */
+        return { status: 401, answer: { error: 'Could not sign in with those details.' } };
       }
-      return { status: 401, answer: { error: 'Could not sign in with those details.' } };
-    }
-    if (init?.method && init.method.toUpperCase() !== 'GET') return null; // Shared transport refuses writes.
-    if (
-      allReads.some((fixture) => requestPath(fixture) === url.pathname) &&
-      !allReads.some((fixture) => read(url, fixture))
-    ) {
-      return {
-        status: 400,
-        answer: { error: 'This exact fixture query is not listed for evidence.' },
-      };
-    }
-    for (const fixture of allReads) {
-      if (fixture.path === '/v1/auth/me' && read(url, fixture)) {
-        const cookie = init?.headers ? new Headers(init.headers).get('Cookie') : null;
-        // The process has no session flag after a native restart; SecureStore supplies this
-        // fixture's persisted cookie, just as it would for an ordinary install's session.
-        return cookie === 'fs_session=fixture-session'
-          ? { status: 200, answer: PERSON }
-          : { status: 401, answer: { error: 'Not signed in' } };
+      if (method !== 'GET') {
+        const write = allWrites.find(
+          (item) => item.method === method && item.path === url.pathname,
+        );
+        if (!write) return null; // Shared transport refuses unsupported writes.
+        if (url.searchParams.size > 0) {
+          return {
+            status: 400,
+            answer: { error: 'This exact fixture query is not listed for evidence.' },
+          };
+        }
+        return { status: write.status, answer: write.answer };
       }
-      const found = read(url, fixture);
-      if (found) return found;
-    }
-    return null; // The shared transport answers a visible 503, never a fabricated empty screen.
-  }, report);
+      if (
+        allReads.some((fixture) => requestPath(fixture) === url.pathname) &&
+        !allReads.some((fixture) => read(url, fixture))
+      ) {
+        return {
+          status: 400,
+          answer: { error: 'This exact fixture query is not listed for evidence.' },
+        };
+      }
+      for (const fixture of allReads) {
+        if (fixture.path === '/v1/auth/me' && read(url, fixture)) {
+          const cookie = init?.headers ? new Headers(init.headers).get('Cookie') : null;
+          // The process has no session flag after a native restart; SecureStore supplies this
+          // fixture's persisted cookie, just as it would for an ordinary install's session.
+          return cookie === 'fs_session=fixture-session'
+            ? { status: 200, answer: PERSON }
+            : { status: 401, answer: { error: 'Not signed in' } };
+        }
+        const found = read(url, fixture);
+        if (found) return found;
+      }
+      return null; // The shared transport answers a visible 503, never a fabricated empty screen.
+    },
+    report,
+    allWrites,
+  );
 };
 
 // Only the named development installer reaches this shared in-memory instance.

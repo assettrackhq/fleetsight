@@ -1,4 +1,3 @@
----
 # Hosted navigation with named in-memory fixtures. Debug simulator only, without signing, a
 # demo server or device. The saved request journal deliberately excludes all body/cookie values.
 appId: app.routly.mobile
@@ -13,11 +12,50 @@ appId: app.routly.mobile
       id: Install address
     timeout: 180000
 - takeScreenshot: 00-sign-in
+# Recovery forms are reachable from sign-in before any session exists. The fixture answers the
+# forgot ask without mail and the reset ask with a used link; secrets are cleared before a frame.
+- tapOn:
+    text: "Forgot password?"
+- extendedWaitUntil:
+    visible:
+      id: Send reset letter
+    timeout: 30000
+- takeScreenshot: 01-forgot
+- tapOn:
+    id: Email
+- inputText: evidence@fixture.invalid
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This install sends no mail.*"
+    timeout: 30000
+- takeScreenshot: 02-forgot-no-mail
+- tapOn:
+    text: "I have a reset code"
+- extendedWaitUntil:
+    visible:
+      id: Reset token
+    timeout: 30000
+- takeScreenshot: 03-reset
+- tapOn:
+    id: Reset token
+- inputText: fixture-reset-token
+- tapOn:
+    id: New password
+- inputText: fixture-new-password
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This link has been used already.*"
+    timeout: 30000
+- takeScreenshot: 04-reset-refusal
+- tapOn:
+    text: "Back to sign in"
 # The app recovers its install address from the build's configured initial session.
 # Only the credentials need typing; inputText would append to this already-populated field.
-- assertVisible:
-    id: Install address
-    text: http://routly-fixture.invalid
+- extendedWaitUntil:
+    visible:
+      id: Install address
+      text: http://routly-fixture.invalid
+    timeout: 30000
 - tapOn:
     id: Email
 - inputText: evidence@fixture.invalid
@@ -32,7 +70,7 @@ appId: app.routly.mobile
     id: Sign in
     enabled: true
 # Password's Go action submits and replaces this form. The new screen must follow next.
-- takeScreenshot: 01-filled-sign-in
+- takeScreenshot: 05-filled-sign-in
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
@@ -41,7 +79,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     notVisible: "Asking the install for the fleet…"
     timeout: 90000
-- takeScreenshot: 02-fleet
+- takeScreenshot: 06-fleet
 # Sign-in sets the in-memory session. Only a launch with its persisted cookie exercises the
 # authenticated session-restoration request, so the installed app is stopped before relaunch.
 - stopApp
@@ -68,7 +106,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     notVisible: "Asking the install for the queue…"
     timeout: 30000
-- takeScreenshot: 03-events
+- takeScreenshot: 07-events
 - extendedWaitUntil:
     visible:
       text: Find
@@ -78,7 +116,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: "Find who passed"
     timeout: 30000
-- takeScreenshot: 04-find
+- takeScreenshot: 08-find
 - extendedWaitUntil:
     visible:
       text: Videos
@@ -90,4 +128,92 @@ appId: app.routly.mobile
       text: "Name of a story"
       index: 0
     timeout: 30000
-- takeScreenshot: 05-videos
+- takeScreenshot: 09-videos
+# The account forms open from More on the same fixture session; each frame shows its form, and
+# the password frame is taken after the wrong-password refusal cleared both secret fields.
+- extendedWaitUntil:
+    visible:
+      text: More
+    timeout: 10000
+- tapOn:
+    text: More
+- extendedWaitUntil:
+    visible:
+      text: Account
+    timeout: 30000
+- tapOn:
+    text: Account
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- takeScreenshot: 10-account
+- tapOn:
+    text: Profile
+- extendedWaitUntil:
+    visible:
+      id: Save name
+    timeout: 30000
+- takeScreenshot: 11-profile
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Password
+- extendedWaitUntil:
+    visible:
+      id: Current password
+    timeout: 30000
+- takeScreenshot: 12-password
+- tapOn:
+    id: Current password
+- inputText: wrong-fixture-password
+- tapOn:
+    id: New password
+- inputText: fixture-new-password
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Wrong password"
+    timeout: 30000
+- takeScreenshot: 13-password-refusal
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Email address
+- extendedWaitUntil:
+    visible: "This install sends no mail.*"
+    timeout: 30000
+- takeScreenshot: 14-email-no-mail
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Units
+- extendedWaitUntil:
+    visible:
+      text: Temperature
+    timeout: 30000
+- takeScreenshot: 15-units
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Appearance
+- extendedWaitUntil:
+    visible:
+      text: Theme
+    timeout: 30000
+- takeScreenshot: 16-appearance

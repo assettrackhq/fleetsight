@@ -29,7 +29,7 @@ await build({
   platform: 'node',
   logLevel: 'warning',
 });
-const { navigationReads, requestPath } = await import(pathToFileURL(outfile));
+const { navigationReads, navigationWrites, requestPath } = await import(pathToFileURL(outfile));
 const request = (method, path, query = [], status = 200) => ({
   method,
   path,
@@ -43,6 +43,7 @@ const expected = [
   // Only the reads the hosted navigation flow performs. Screen-only reads answer in fixture mode
   // but stay out of this journal, or the evidence run fails on reads it never makes.
   ...navigationReads.map((read) => request('GET', requestPath(read), read.query)),
+  ...navigationWrites.map((write) => request(write.method, write.path, [], write.status)),
 ];
 writeFileSync(
   resolve(process.argv[2] ?? join(out, 'expected.json')),

@@ -28,7 +28,7 @@ for (const kind of ['missing-fixture', 'blank-image']) {
     journal.requests.splice(removed, 1);
     writeFileSync(journalFile, JSON.stringify(journal));
   } else {
-    writeFileSync(screenshot(path, '05-videos.png'), testPng());
+    writeFileSync(screenshot(path, '09-videos.png'), testPng());
   }
   const attempt = spawnSync(
     process.execPath,
