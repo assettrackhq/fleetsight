@@ -4,9 +4,17 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 import type { StateAt } from '../alerts/index.js';
-import { compileSet, feeding, type SensorDefs, sensorsOf } from '../sensors/index.js';
+import {
+  compileSet,
+  evaluateFrom,
+  feeding,
+  historyStart,
+  type SensorDefs,
+  sensorsOf,
+} from '../sensors/index.js';
+import { ALWAYS } from './along.js';
 import { usesCaptured } from './capturedInputs.js';
-import { inputsFor, readRows } from './lookBack.js';
+import { inputsFor, needs as parametersOf, readRows, readsNoPrev } from './lookBack.js';
 import { readMoments } from './momentPages.js';
 import { lastReported, runSpan } from './seed.js';
 import { alertReadings, askedOf, derivedOf } from './sensorReadings.js';
@@ -63,17 +71,39 @@ export function stateAtWith(defs?: SensorDefs): StateAt {
       return { ...out, ...alertReadings(asked, undefined) };
     const [inputs = []] = await inputsFor([{ ident, set, rows, captured, merged: captured }]);
     const { values } = await runSpan(ident, set, inputs, { bounded: true, captured });
+    const inputKeys = inputs[0]?.keys;
     const missing = captured
-      ? new Set(asked.flatMap(({ def }) => (values[0]?.get(def.id) == null ? [`s:${def.id}`] : [])))
+      ? new Set(
+          asked.flatMap(({ def }) =>
+            inputKeys !== undefined &&
+            inputKeys !== null &&
+            parametersOf(set, def).some(
+              (key) =>
+                !inputKeys.has(key) ||
+                (ALWAYS.includes(key as (typeof ALWAYS)[number]) && inputs[0]?.params[key] == null),
+            )
+              ? [`s:${def.id}`]
+              : [],
+          ),
+        )
       : new Set<string>();
     if (missing.size > 0) {
-      // A captured event holds only its alarm's fields. Fill a simple filter whose value it did not
-      // carry from the last telemetry or captured message that did, never beyond this unit and time.
+      // An event's own fields win, but each field it did not carry reads the last message that did
+      // carry it for this unit. Re-evaluate with both so a composite cannot mistake missing for zero.
       const reported = await lastReported(ident, set, at, missing, true, true);
-      for (const key of missing) {
-        const id = key.slice(2);
-        if (reported.lastSensor.has(id)) values[0]?.set(id, reported.lastSensor.get(id) ?? null);
-      }
+      const filled = inputs.map((one) => {
+        if (one.keys === null) return one;
+        const params = { ...one.params };
+        for (const key of set.parameters)
+          if (!one.keys.has(key) && reported.reported.has(key))
+            params[key] = reported.reported.get(key) as string | number | boolean;
+        return { ...one, params, keys: new Set([...one.keys, ...reported.reported.keys()]) };
+      });
+      const [read] = evaluateFrom(set, filled, historyStart()).values;
+      const completed = new Map(values[0]);
+      for (const def of set.order)
+        if (readsNoPrev(set, def)) completed.set(def.id, read?.get(def.id) ?? null);
+      return { ...out, ...alertReadings(asked, completed) };
     }
     return { ...out, ...alertReadings(asked, values[0]) };
   };
