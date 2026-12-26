@@ -23,9 +23,10 @@ import { type SensorDefs, sensorsOf } from '../sensors/index.js';
 import { organizationIsLive, type RunSettings, readRunSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
 import { feedEngine, forgetLateHeld, replayOwed } from './feedEngine.js';
+import { dropFiles, keepFileDrops } from './fileDrops.js';
 import { writeHealth, writeUsage } from './health.js';
 import { batchLanes, ownersNow, requestsOn, sameOwners } from './ingestLanes.js';
-import { dropFiles, keepOwed, writeEvents, writeMedia } from './ingestRows.js';
+import { keepOwed, writeEvents, writeMedia } from './ingestRows.js';
 import { stateAtWith } from './momentState.js';
 import { DeletedOrganization } from './owners.js';
 import { type Written, writePositions } from './positions.js';
@@ -224,6 +225,9 @@ export async function apply(
       learned,
     };
     if (seq !== undefined) await keepOwed(tx, seq, owed);
+    // The discard decision and deletion intent commit together: a stop before the eager
+    // post-commit attempt must not leave an ownerless file beyond the retention window.
+    await keepFileDrops(clips.thrownAway);
     const forgotten = forgetLateHeld(written.added, known);
     return { written, alarms, clips, owed, covering, forgotten };
   });

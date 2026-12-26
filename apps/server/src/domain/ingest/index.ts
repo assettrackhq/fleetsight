@@ -2,6 +2,7 @@ export * from './days.js';
 export * from './decisionInputs.js';
 export * from './engineInputs.js';
 export * from './expire.js';
+export * from './fileDrops.js';
 export * from './ingest.js';
 export * from './momentState.js';
 export * from './passes.js';

@@ -5,7 +5,7 @@ import { DAY_MS, HOUR_MS } from '../config/time.js';
 import { dropFiringsBefore } from '../domain/alerts/index.js';
 import { dropToolCallsBefore } from '../domain/core/index.js';
 import { dropDeletedUnitViews, dropDeviceLogBefore } from '../domain/fleet/index.js';
-import { dropPositionsBefore, dropSetAside } from '../domain/ingest/index.js';
+import { dropPositionsBefore, dropSetAside, retryFileDrops } from '../domain/ingest/index.js';
 import { expireClips } from '../domain/media/index.js';
 import { dropAuditBefore, dropRequestsBefore, readSettings } from '../domain/settings/index.js';
 import { purgeTrash } from '../domain/trash/index.js';
@@ -35,7 +35,7 @@ export async function sweep(now = new Date()): Promise<Swept> {
   const kept = days >= 1 ? before(now, days * DAY_MS) : null;
   const past = async (drop: (cut: Date) => Promise<number>) => (kept ? drop(kept) : 0);
   return {
-    files: await expireClips(now),
+    files: (await expireClips(now)) + (await retryFileDrops()),
     positions: await past(dropPositionsBefore),
     sessions: await dropExpiredSessions(),
     // Kept longer than the clips they talk about, and by their own dial: who looked at a clip is

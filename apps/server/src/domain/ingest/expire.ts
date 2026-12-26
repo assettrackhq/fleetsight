@@ -6,7 +6,7 @@ import { deleteInBites } from '../../db/bites.js';
 import { db } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { batchQueue, organization, sensorChange, telemetry } from '../../db/schema.js';
-import { dropFiles } from './ingestRows.js';
+import { dropFiles, keepFileDrops } from './fileDrops.js';
 
 export async function dropPositionsBefore(cut: Date): Promise<number> {
   // By ctid: the bite is found through the BRIN on `at`, and joining it back on (ident, at) left
@@ -45,19 +45,6 @@ export async function dropPositionsBefore(cut: Date): Promise<number> {
   return positions;
 }
 
-/// The keys a batch still in the queue names: a camera that sends a clip again lands on the same one.
-/// Asked before the media rows are, because a batch leaves the queue only once its rows are in.
-async function stillQueued(keys: string[]): Promise<Set<string>> {
-  if (!keys.length) return new Set();
-  const { rows } = (await acrossOrgs(() =>
-    db.execute(sql`
-      select distinct clip ->> 'storageKey' as key
-      from ${batchQueue}, jsonb_array_elements(${batchQueue.batch} -> 'media') clip
-      where clip ->> 'storageKey' in (select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`),
-  )) as unknown as { rows: { key: string }[] };
-  return new Set(rows.map((row) => row.key));
-}
-
 /**
  * Deletes the batches set aside before `cut` and those received before it that wait for the restore
  * of a deleted organisation, with the files of their clips, and says how many.
@@ -79,7 +66,7 @@ export async function dropSetAside(cut: Date): Promise<number> {
         lt(batchQueue.failedAt, cut),
         deleted && and(eq(batchQueue.orgId, deleted.id), lt(batchQueue.receivedAt, cut)),
       );
-      return await tx
+      const removed = await tx
         .delete(batchQueue)
         .where(
           inArray(
@@ -88,10 +75,13 @@ export async function dropSetAside(cut: Date): Promise<number> {
           ),
         )
         .returning({ media: sql<IngestBatch['media'] | null>`${batchQueue.batch} -> 'media'` });
+      await keepFileDrops(
+        removed.flatMap((row) => (row.media ?? []).map((clip) => clip.storageKey)),
+      );
+      return removed;
     });
     const keys = rows.flatMap((row) => (row.media ?? []).map((clip) => clip.storageKey));
-    const waiting = await stillQueued(keys);
-    await dropFiles(keys.filter((key) => !waiting.has(key)));
+    await dropFiles(keys);
     dropped += rows.length;
     if (rows.length < bite) return dropped;
   }

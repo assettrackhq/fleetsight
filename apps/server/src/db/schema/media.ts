@@ -14,12 +14,24 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { event } from './events.js';
 import { vehicle } from './fleet.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
+
+/// A file whose owning row is gone, remembered before commit until the store confirms its removal.
+export const pendingFileDrop = pgTable(
+  'pending_file_drop',
+  {
+    orgId: orgId(),
+    storageKey: text('storage_key').notNull(),
+    askedAt: stamp('asked_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.storageKey] }), byOrg('pending_file_drop', t)],
+);
 
 /// One live recording: every camera watched together, from the first one on to the last one off.
 /// The gateway files each camera as its own clip; this is what holds them together as one item.

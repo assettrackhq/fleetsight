@@ -491,6 +491,13 @@
       "when": 1798268172835,
       "tag": "0069_youthful_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1798275095724,
+      "tag": "0070_lively_solo",
+      "breakpoints": true
     }
   ]
 }
