@@ -20,9 +20,7 @@ export interface Stream {
 }
 
 export type LivePhase =
-  | { state: 'starting' }
-  | { state: 'playing'; uri: string }
-  | { state: 'refused'; error: string };
+  { state: 'starting' } | { state: 'playing'; uri: string } | { state: 'refused'; error: string };
 
 /** A wait that ends early, without an error, when `signal` aborts. */
 const pause = (ms: number, signal?: AbortSignal) =>

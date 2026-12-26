@@ -14,15 +14,7 @@ export type Source = string;
  * number. None of them needed a new concept.
  */
 export type Agg =
-  | 'sum'
-  | 'avg'
-  | 'min'
-  | 'max'
-  | 'count'
-  | 'countDistinct'
-  | 'p95'
-  | 'first'
-  | 'last';
+  'sum' | 'avg' | 'min' | 'max' | 'count' | 'countDistinct' | 'p95' | 'first' | 'last';
 export const AGGS: readonly Agg[] = [
   'sum',
   'avg',

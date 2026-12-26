@@ -1,8 +1,6 @@
 /** What a `Range` header asks of a file of `size` bytes, as RFC 9110 §14 reads it. */
 export type ByteRange =
-  | { kind: 'whole' }
-  | { kind: 'part'; start: number; end: number }
-  | { kind: 'unsatisfiable' };
+  { kind: 'whole' } | { kind: 'part'; start: number; end: number } | { kind: 'unsatisfiable' };
 
 /**
  * One range only: a player asks for one, and multipart answers are a format no client here reads.

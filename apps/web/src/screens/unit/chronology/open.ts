@@ -2,9 +2,7 @@
 // recalculation keeps, or a stop by its key.
 
 export type Opened =
-  | { kind: 'task'; id: string }
-  | { kind: 'trip'; id: string }
-  | { kind: 'stop'; at: string };
+  { kind: 'task'; id: string } | { kind: 'trip'; id: string } | { kind: 'stop'; at: string };
 
 export function readOpen(value: string | null): Opened | null {
   if (!value) return null;

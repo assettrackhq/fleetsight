@@ -3,13 +3,7 @@
 // or deflated; anything else, and ZIP64, is refused.
 
 export type FileProblem =
-  | 'not_xml'
-  | 'not_zip'
-  | 'no_kml'
-  | 'zip_method'
-  | 'no_polygons'
-  | 'bad_ring'
-  | 'bad_line';
+  'not_xml' | 'not_zip' | 'no_kml' | 'zip_method' | 'no_polygons' | 'bad_ring' | 'bad_line';
 
 /** Why a file could not be read, by a code the screen words, and the zone it was reading if any. */
 export class ImportProblem extends Error {

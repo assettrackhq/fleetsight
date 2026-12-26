@@ -177,11 +177,7 @@ export async function lastNamedCarried(
 }
 
 type PageKind =
-  | 'backward'
-  | 'backwardCursor'
-  | 'forwardCursor'
-  | 'forwardExclusive'
-  | 'forwardInclusive';
+  'backward' | 'backwardCursor' | 'forwardCursor' | 'forwardExclusive' | 'forwardInclusive';
 
 interface Asked {
   i: number;

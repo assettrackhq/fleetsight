@@ -49,9 +49,7 @@ function inOrder(views: UnitView[], order: string[]): UnitView[] {
 }
 
 export type UnitViewsResult =
-  | { views: UnitView[]; deleted: DeletedUnitView[] }
-  | { error: string }
-  | { conflict: string };
+  { views: UnitView[]; deleted: DeletedUnitView[] } | { error: string } | { conflict: string };
 
 /**
  * Applies one save: views it adds or changes by id, views it deletes at the version it read,
