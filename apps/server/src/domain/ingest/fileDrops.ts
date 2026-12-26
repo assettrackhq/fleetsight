@@ -92,10 +92,13 @@ async function nextPage(after: Page | undefined, end: Page): Promise<Page[]> {
 
 async function removeAvailable(
   keys: string[],
-): Promise<{ dropped: number; failures: Map<string, Date> }> {
+  failedDeleteBudget = Number.POSITIVE_INFINITY,
+): Promise<{ dropped: number; failedMs: number }> {
   let dropped = 0;
-  const failures = new Map<string, Date>();
+  let failedMs = 0;
   for (const key of [...new Set(keys)]) {
+    if (failedMs >= failedDeleteBudget) break;
+    const started = performance.now();
     let removed = false;
     try {
       removed = await db.transaction(async () => {
@@ -119,23 +122,24 @@ async function removeAvailable(
     } catch (err) {
       /// The database updates successful, queued and refused removals to the same value, so this
       /// pass cannot keep reselecting an old range moved beyond its captured upper boundary.
-      const [rotated] = await db
+      await db
         .update(pendingFileDrop)
         .set({ askedAt: sql`now()` })
-        .where(eq(pendingFileDrop.storageKey, key))
-        .returning({ at: pendingFileDrop.askedAt });
-      if (rotated) failures.set(key, rotated.at);
+        .where(eq(pendingFileDrop.storageKey, key));
+      failedMs += performance.now() - started;
       failed('dropping a file without a live owner', err, { key });
     } finally {
-      if (!removed && !failures.has(key))
-        // Queued keys return after the retained newer keys without spending the retry budget.
+      if (!removed) {
+        // Queued keys return after retained newer keys. A database clock ahead of this one leaves
+        // the captured range finite, so the next pass resumes instead of spinning on one clock gap.
         await db
           .update(pendingFileDrop)
           .set({ askedAt: sql`now()` })
           .where(eq(pendingFileDrop.storageKey, key));
+      }
     }
   }
-  return { dropped, failures };
+  return { dropped, failedMs };
 }
 
 /** Removes unused files; a refused removal remains queued for a later retention pass. */
@@ -157,21 +161,18 @@ export async function retryFileDrops(): Promise<number> {
   if (!last) return 0;
   let dropped = 0;
   let after: Page | undefined;
-  const failures = new Map<string, Date>();
+  let failedMs = 0;
   for (;;) {
     const due = await nextPage(after, last);
     const next = due.at(-1);
     if (!next) return dropped;
-    const attempted = await removeAvailable(due.map((row) => row.key));
+    const attempted = await removeAvailable(
+      due.map((row) => row.key),
+      limits.retention.failedDeleteBudget - failedMs,
+    );
     dropped += attempted.dropped;
-    for (const [key, at] of attempted.failures) {
-      const previous = failures.get(key);
-      // Positive database-clock skew puts a failed key just beyond the captured boundary. Still
-      // charge the attempt, then let the next pass retry it instead of spinning until real time.
-      if (previous && previous.getTime() < at.getTime()) failures.delete(key);
-      else failures.set(key, at);
-    }
-    if (failures.size > limits.retention.batch) return dropped;
+    failedMs += attempted.failedMs;
+    if (failedMs >= limits.retention.failedDeleteBudget) return dropped;
     after = next;
   }
 }

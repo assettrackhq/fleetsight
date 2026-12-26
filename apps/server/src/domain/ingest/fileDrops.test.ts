@@ -180,6 +180,30 @@ it('reaches newer keys when the first bounded page stays pending', async () => {
   expect(await db.select().from(pendingFileDrop)).toMatchObject([{ storageKey: '00-stuck.mp4' }]);
 });
 
+it('stops failed removals when their elapsed-time budget is spent', async () => {
+  const original = mediaPort().remove;
+  const batch = limits.retention.failedDeleteBudget;
+  limits.retention.failedDeleteBudget = 100;
+  const ticks = [0, 60, 60, 120];
+  let at = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => ticks[at++] ?? 1_000);
+  const attempted: string[] = [];
+  mediaPort().remove = async (key) => {
+    attempted.push(key);
+    throw new Error('storage refused the removal');
+  };
+  try {
+    await keepFileDrops(['budget-1.mp4', 'budget-2.mp4', 'budget-3.mp4']);
+    expect(await retryFileDrops()).toBe(0);
+    expect(attempted).toEqual(['budget-1.mp4', 'budget-2.mp4']);
+    expect(await db.select().from(pendingFileDrop)).toHaveLength(3);
+  } finally {
+    limits.retention.failedDeleteBudget = batch;
+    mediaPort().remove = original;
+    clock.mockRestore();
+  }
+});
+
 /// PGlite's one connection serializes the transactions without testing the advisory-lock fence.
 pooled('a media claim holds deletion until it commits', async () => {
   writeFileSync(file('claim-race.mp4'), 'video');
