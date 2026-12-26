@@ -1,6 +1,8 @@
-// An opt-in transport for the unsigned evidence lane. No request leaves the process and no
+// An opt-in transport for the signed hosted evidence lane. No request leaves the process and no
 // request body or header enters the journal. Unknown paths, queries and writes fail visibly.
-export const FIXTURE_ORIGIN = 'http://routly-fixture.invalid';
+export { FIXTURE_ORIGIN } from './fixture-origin';
+
+import { FIXTURE_ORIGIN } from './fixture-origin';
 
 export interface FixtureRead {
   /** The contract's route template, kept so the contract test can narrow the real route row. */
@@ -92,13 +94,10 @@ export function installFixtureTransport(
   create: (report?: FixtureReport) => FixtureTransport,
 ): FixtureTransport {
   if (
-    !__DEV__ ||
     process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'navigation' ||
     process.env.EXPO_PUBLIC_ROUTLY_URL !== FIXTURE_ORIGIN
   ) {
-    throw new Error(
-      'Fixture evidence requires the named development mode and its exact local origin.',
-    );
+    throw new Error('Fixture evidence requires the named fixture mode and its exact local origin.');
   }
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const fixture = create(async (request) => {

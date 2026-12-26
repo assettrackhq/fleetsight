@@ -299,9 +299,13 @@ jobs:
         run: npm run type-check
       - if: steps.scope.outputs.mobile == 'true'
         working-directory: .
+        # The contract generator imports the same definitions as the signed Release bundle.
+        env:
+          EXPO_PUBLIC_MOBILE_FIXTURE: navigation
+          EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
         run: pnpm --filter @routly/contract mobile-navigation
       - if: steps.scope.outputs.mobile == 'true'
-        run: node --test ci/evidence.test.mjs
+        run: node --test ci/evidence.test.mjs ci/ios-entitlements.test.mjs ci/bundle.test.mjs
       - if: steps.scope.outputs.mobile == 'true'
         run: npm run lint
       # Vitest fails when it finds no test file; the count also catches files whose tests all skip.
@@ -316,7 +320,8 @@ jobs:
     name: Mobile / iOS
     if: github.event.pull_request.draft != true
     runs-on: macos-26
-    timeout-minutes: 45
+    # A cold native Release has no derived-data cache; retain enough time for its actual UI checks.
+    timeout-minutes: 90
     env:
       NODE_VERSION: 26.15.1
       NPM_VERSION: 11.21.3
@@ -327,7 +332,7 @@ jobs:
       MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
       # No remote tiles in the hosted evidence lane; the real GeoJSON and camera are still exercised.
       EXPO_PUBLIC_HOSTED_MAP_OFFLINE: "true"
-      # In-memory contract-checked JSON only; this development lane cannot start a demo server.
+      # In-memory SDK-contract pages for the explicit offline native navigation stand.
       EXPO_PUBLIC_MOBILE_FIXTURE: navigation
       # The full four-tab scope is explicit even when an unrelated change excludes this stand.
       EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
@@ -393,9 +398,14 @@ jobs:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
-          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
-          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
+          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
+          # A packaged Release omits development gestures and accepts the cold first launch without Metro.
+          test -s "$app/main.jsbundle"
+          codesign --verify --strict --verbose=2 "$app" >> "$RUNNER_TEMP/ios-evidence/build.log" 2>&1
+          otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.otool.txt"
+          node mobile/ci/ios-entitlements.mjs "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.plist"
           xcrun simctl install "$SIMULATOR" "$app"
       - if: steps.scope.outputs.mobile == 'true'
         name: Install the pinned UI driver
@@ -420,20 +430,10 @@ jobs:
           MOBILE_EVIDENCE_JOURNAL: ${{ runner.temp }}/ios-evidence/requests.ndjson
         run: |
           set -euo pipefail
-          trap 'kill ${evidence:-} ${metro:-} 2>/dev/null || true' EXIT
+          trap 'kill ${evidence:-} 2>/dev/null || true' EXIT
           node mobile/ci/evidence-server.mjs > "$RUNNER_TEMP/ios-evidence/collector.log" 2>&1 &
           evidence=$!
           kill -0 "$evidence"
-          (cd mobile && CI=1 npx expo start --localhost --port 8081 > "$RUNNER_TEMP/ios-evidence/metro.log" 2>&1) &
-          metro=$!
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://localhost:8081/status; then break; fi
-            kill -0 "$metro"
-            sleep 2
-          done
-          curl --fail --silent http://localhost:8081/status
-          # A cold package launch cannot display sign-in before Metro's first (minutes-long) bundle.
-          curl --fail --silent --show-error --max-time 600 'http://localhost:8081/node_modules/expo-router/entry.bundle?platform=ios&dev=true&minify=false' -o "$RUNNER_TEMP/entry.bundle"
           driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
           set +e
           "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/navigation.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"

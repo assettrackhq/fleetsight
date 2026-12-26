@@ -269,6 +269,30 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   assert.equal(job.defaults.run['working-directory'], 'mobile');
   const fixtures = job.steps.find((step) => step.run?.includes('mobile-navigation'));
   assert.equal(fixtures['working-directory'], '.');
+  assert.equal(fixtures.env.EXPO_PUBLIC_MOBILE_FIXTURE, 'navigation');
+  assert.equal(fixtures.env.EXPO_PUBLIC_ROUTLY_URL, 'http://routly-fixture.invalid');
+  for (const file of ['evidence', 'ios-entitlements', 'bundle']) {
+    assert.match(commands, new RegExp(`node --test .*ci/${file}\\.test\\.mjs`));
+  }
+});
+
+test('the signed native fixture ships production JavaScript without development support', () => {
+  const build = jobs['mobile-ios'].steps.find((step) =>
+    step.run?.includes('xcodebuild -workspace'),
+  ).run;
+  assert.match(build, /-configuration Release/);
+  assert.match(build, /Release-iphonesimulator/);
+  assert.match(build, /test -s "\$app\/main.jsbundle"/);
+  assert.match(build, /codesign --verify --strict/);
+  assert.match(build, /node mobile\/ci\/ios-entitlements.mjs/);
+  const flow = jobs['mobile-ios'].steps.find((step) =>
+    step.run?.includes('node mobile/ci/assert-evidence.mjs'),
+  ).run;
+  assert.doesNotMatch(flow, /expo start|entry.bundle|dev=true/);
+});
+
+test('a cold Release cannot time out before the native navigation evidence', () => {
+  assert.equal(jobs['mobile-ios']['timeout-minutes'], 90);
 });
 
 test('hosted navigation restores its persisted session before opening the tabs', () => {
@@ -282,6 +306,18 @@ test('hosted navigation restores its persisted session before opening the tabs',
   ]);
   const events = flow.findIndex((step) => step.takeScreenshot === '03-events');
   assert.ok(fleet >= 0 && events > fleet + 4);
+});
+
+test('hosted navigation finds the current passage action below the first viewport', () => {
+  const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
+  const scroll = flow.findIndex(
+    (step) => step.scrollUntilVisible?.element?.text === 'Find passages',
+  );
+  assert.ok(scroll > 0, 'the current passage action is reached by a native scroll gesture');
+  assert.equal(flow[scroll - 1].extendedWaitUntil.visible, 'Place entry');
+  assert.equal(flow[scroll].scrollUntilVisible.direction, 'DOWN');
+  assert.ok(flow[scroll].scrollUntilVisible.timeout > 0);
+  assert.equal(flow[scroll + 1].extendedWaitUntil.visible, 'Find passages');
 });
 
 test('hosted navigation cannot fetch a basemap', () => {

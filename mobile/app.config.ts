@@ -21,6 +21,11 @@ const config: ExpoConfig = {
     bundleIdentifier: 'app.routly.mobile',
     supportsTablet: true,
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? 'V86687CW7Z',
+    // SecureStore must have a real, owned access group: this app's default group keeps install
+    // and session values private even when a simulator cannot sign with a development identity.
+    entitlements: {
+      'keychain-access-groups': ['$(AppIdentifierPrefix)app.routly.mobile'],
+    },
     // The app only speaks HTTPS and keeps the session in the keychain: standard encryption.
     // MapLibre links CoreLocation, so App Store Connect asks for a location purpose string even
     // though the app never requests the location.

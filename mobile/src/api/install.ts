@@ -17,6 +17,7 @@ export const cookieOf = (answer: Response): string | null => {
 /**
  * The password, the cookie and every clip travel over this address, so anything but TLS is
  * refused outright. A development build may still point at a plain-http install on a desk.
+ * Only the named hosted fixture may use its own reserved address in the signed Release build.
  */
 export const addressOf = (typed: string): string => {
   const trimmed = typed.trim().replace(/\/+$/, '');
@@ -30,7 +31,22 @@ export const addressOf = (typed: string): string => {
     );
   }
   if (url.protocol === 'https:') return trimmed;
-  if (__DEV__ && url.protocol === 'http:') return trimmed;
+  // This opt-in reserved origin never reaches a real service; any other plain-http release
+  // address remains prohibited even when the fixture flag was accidentally supplied.
+  if (
+    __DEV__ &&
+    url.protocol === 'http:' &&
+    process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'navigation'
+  )
+    return trimmed;
+  if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
+    // Keep this require inside the exact opt-in: ordinary production must not reference even the
+    // reserved origin, let alone the fixture payload or transport.
+    const { FIXTURE_ORIGIN } = require('./fixture-origin.ts');
+    if (process.env.EXPO_PUBLIC_ROUTLY_URL === FIXTURE_ORIGIN && url.origin === FIXTURE_ORIGIN) {
+      return trimmed;
+    }
+  }
   throw new ApiError(
     0,
     'An install address must start with https:// — a password sent over http is readable on the way.',

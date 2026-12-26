@@ -1,6 +1,6 @@
 ---
-# Hosted navigation with named in-memory fixtures. Debug simulator only, without signing, a
-# demo server or device. The saved request journal deliberately excludes all body/cookie values.
+# Hosted navigation with named in-memory fixtures. The simulator is signed ad hoc, without a
+# development identity or device. The saved request journal excludes all body/cookie values.
 appId: app.routly.mobile
 ---
 - launchApp:
@@ -34,6 +34,14 @@ appId: app.routly.mobile
 # Password's Go action submits and replaces this form. The new screen must follow next.
 - takeScreenshot: 01-filled-sign-in
 - pressKey: Enter
+# iOS can offer to store the submitted password above the Fleet screen. Its arrival is asynchronous;
+# require and dismiss that native sheet, never skip the wait and leave the original assertions behind it.
+- extendedWaitUntil:
+    visible:
+      text: Not Now
+    timeout: 30000
+- tapOn:
+    text: Not Now
 - extendedWaitUntil:
     visible:
       id: Fleet
@@ -76,7 +84,17 @@ appId: app.routly.mobile
 - tapOn:
     text: Find
 - extendedWaitUntil:
-    visible: "Find who passed"
+    visible: "Place entry"
+    timeout: 30000
+# The full Find form is taller than this iPhone's first viewport. Bring its real submit control
+# on screen, then retain the native visibility check instead of stopping at a generic tab label.
+- scrollUntilVisible:
+    element:
+      text: "Find passages"
+    direction: DOWN
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Find passages"
     timeout: 30000
 - takeScreenshot: 04-find
 - extendedWaitUntil:
