@@ -176,8 +176,10 @@ these ids:
 | 253      | `harsh_accel`, `harsh_brake` or `harsh_corner` for 1, 2 or 3 |
 | 255      | `overspeed`, the speed in `detail`                           |
 
-Commands are queued by the server and sent over Codec 12 when the unit is connected. A queued
-command can be withdrawn (`cancelled`), and API keys cannot send commands.
+Commands are queued by the server and sent over Codec 12 when the unit is connected, oldest first
+and one at a time. A queued command waits as long as the unit stays away. At most 10 wait for one
+unit (`FS_COMMAND_WAITING`): one more removes the oldest waiting, with the reason `queue full`. A
+queued command can be withdrawn (`cancelled`), and API keys cannot send commands.
 
 | Command                  | What it does                               | Who may send       |
 | ------------------------ | ------------------------------------------ | ------------------ |

@@ -36,7 +36,7 @@
     }
   ],
   "commands_text_online": "Online: a command goes out at once.",
-  "commands_text_offline": "Offline since {ago}: a command waits in the queue until the device connects, and expires if it does not.",
+  "commands_text_offline": "Offline since {ago}: a command waits in the queue until the device connects.",
   "commands_text_never": "Not connected yet: a command waits in the queue until the device first dials in.",
   "commands_text_queued_count": [
     {
@@ -84,7 +84,6 @@
   "commands_table_reply": "Reply",
   "commands_text_output_on": "Output {index} on",
   "commands_text_output_off": "Output {index} off",
-  "commands_text_expires": "Expires {at}",
   "commands_empty_none": "No commands yet",
   "commands_empty_none_text": "What you send to this unit and what it answers is kept here.",
   "commands_tip_unsupported": "This unit's device does not take this command.",

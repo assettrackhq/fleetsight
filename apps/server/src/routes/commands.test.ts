@@ -119,7 +119,12 @@ it('withdraws a queued command once, and pages the history for any role', async 
   );
   const cancelled = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOperator);
   expect(cancelled.status).toBe(200);
-  expect(await cancelled.json()).toMatchObject({ id: made.id, state: 'cancelled' });
+  expect(await cancelled.json()).toMatchObject({
+    id: made.id,
+    state: 'cancelled',
+    removedBy: 'operator',
+    error: null,
+  });
   const again = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOperator);
   expect(again.status).toBe(409);
   expect((await call('POST', '/v1/vehicles/trk/commands/nope/cancel', asOperator)).status).toBe(
@@ -133,9 +138,21 @@ it('withdraws a queued command once, and pages the history for any role', async 
 
   const page = await call('GET', '/v1/vehicles/trk/commands?pageSize=2', asViewer);
   expect(page.status).toBe(200);
-  const body = (await page.json()) as { commands: { id: string }[]; total: number; page: number };
-  expect(body.commands.map((one) => one.id)[0]).toBe(made.id);
+  const body = (await page.json()) as {
+    commands: { state: string; createdAt: string }[];
+    waiting: { id: string; createdAt: string }[];
+    waitingLimit: number;
+    total: number;
+  };
   expect(body.commands).toHaveLength(2);
+  expect(body.commands.map((one) => one.state)).toEqual(['queued', 'queued']);
+  expect(body.commands[0]!.createdAt > body.commands[1]!.createdAt).toBe(true);
+  expect(body.waiting.length).toBeGreaterThan(2);
+  expect(body.waiting.map((one) => one.createdAt)).toEqual(
+    body.waiting.map((one) => one.createdAt).sort(),
+  );
+  expect(body.waiting.some((one) => one.id === made.id)).toBe(false);
+  expect(body.waitingLimit).toBe(10);
   expect(body.total).toBeGreaterThan(2);
 });
 
@@ -148,4 +165,59 @@ it("refuses an operator withdrawing an owner's output switch", async () => {
   expect(await errorOf(refused)).toBe('not allowed: unit.output');
   const own = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOwner);
   expect(own.status).toBe(200);
+});
+
+it('takes a direct command through the same queue, with its audit under the sender', async () => {
+  await db.insert(vehicle).values({ id: 'full', ident: '356307042441021', name: 'Full truck' });
+  const send = async (cookie: string) =>
+    (await (
+      await call('POST', '/v1/vehicles/full/commands', cookie, { name: 'reboot' })
+    ).json()) as { id: string };
+  const first = await send(asOwner);
+  for (let index = 0; index < 10; index += 1) await send(asOperator);
+
+  const page = await call('GET', '/v1/vehicles/full/commands', asViewer);
+  const body = (await page.json()) as {
+    commands: { id: string; state: string; error: string | null }[];
+    waiting: unknown[];
+  };
+  expect(body.waiting).toHaveLength(10);
+  expect(body.commands.at(-1)).toMatchObject({
+    id: first.id,
+    state: 'cancelled',
+    error: 'queue full',
+  });
+  const dropped = await db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'));
+  expect(dropped).toEqual([
+    expect.objectContaining({
+      actorId: 'operator',
+      target: 'full',
+      detail: expect.objectContaining({ commandId: first.id, askedBy: 'owner' }),
+    }),
+  ]);
+});
+
+it('fails at once what the unit never takes, and leaves a full queue as it was', async () => {
+  await db
+    .insert(vehicle)
+    .values({ id: 'camera', ident: '356307042441039', name: 'Camera truck', protocol: 'jt808' });
+  await db.delete(audit).where(eq(audit.action, 'unit.command.dropped'));
+  for (let index = 0; index < 10; index += 1)
+    await call('POST', '/v1/vehicles/camera/commands', asOwner, { name: 'reboot' });
+  const waiting = async () => {
+    const page = await call('GET', '/v1/vehicles/camera/commands', asOwner);
+    return ((await page.json()) as { waiting: { id: string }[] }).waiting.map((one) => one.id);
+  };
+  const before = await waiting();
+  expect(before).toHaveLength(10);
+
+  const sent = await call('POST', '/v1/vehicles/camera/commands', asOwner, output(1, true));
+  expect(sent.status).toBe(201);
+  expect(await sent.json()).toMatchObject({
+    state: 'failed',
+    attempts: 0,
+    error: 'the unit speaks jt808, which does not take output.set',
+  });
+  expect(await waiting()).toEqual(before);
+  expect(await db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'))).toEqual([]);
 });

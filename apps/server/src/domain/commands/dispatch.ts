@@ -1,20 +1,13 @@
-import { and, asc, eq, lt, lte } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitCommand, vehicle } from '../../db/schema.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
-import { deliver, retryOrFail } from './deliver.js';
+import { deliver, nextInLine, retryOrFail } from './deliver.js';
 
 export async function dispatchCommands(
   now = new Date(),
-): Promise<{ sent: number; expired: number; failed: number }> {
-  const gone = await db
-    .update(unitCommand)
-    .set({ state: 'expired' })
-    .where(and(eq(unitCommand.state, 'queued'), lte(unitCommand.expiresAt, now)))
-    .returning({ id: unitCommand.id });
-  const expired = gone.length;
-
+): Promise<{ sent: number; failed: number }> {
   const stuck = await db
     .select(columns(unitCommand))
     .from(unitCommand)
@@ -42,26 +35,27 @@ export async function dispatchCommands(
     if (taken.length > 0 && change.state === 'failed') failed += 1;
   }
 
-  if (!gatewayConfigured()) return { sent: 0, expired, failed };
+  if (!gatewayConfigured()) return { sent: 0, failed };
 
-  const queue = await db
-    .select({ ...columns(unitCommand), ident: vehicle.ident })
+  /// Only the head of each unit's queue counts towards `perRun`, so a unit that never takes its
+  /// commands holds one place of a sweep and not all of them. The units take turns by chance: a unit
+  /// marked connected that the gateway cannot reach keeps its command and spends no try, and in a
+  /// fixed order enough of those would hold every place for good.
+  const heads = await db
+    .select({ ...columns(unitCommand), ident: vehicle.ident, protocol: vehicle.protocol })
     .from(unitCommand)
     .innerJoin(vehicle, eq(vehicle.id, unitCommand.vehicleId))
-    .where(and(eq(unitCommand.state, 'queued'), eq(vehicle.connected, true)))
-    .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id))
+    .where(and(eq(unitCommand.state, 'queued'), eq(vehicle.connected, true), nextInLine()))
+    .orderBy(sql`random()`)
     .limit(limits.commands.perRun);
 
   let sent = 0;
-  const seen = new Set<string>();
-  for (const { ident, ...row } of queue) {
-    if (seen.has(row.vehicleId)) continue;
-    const after = await deliver(row, ident, now);
+  for (const { ident, protocol, ...row } of heads) {
+    const after = await deliver(row, { ident, protocol }, now);
     if (after.state === 'cancelled') continue;
-    seen.add(row.vehicleId);
     sent += 1;
     if (after.state === 'failed') failed += 1;
   }
 
-  return { sent, expired, failed };
+  return { sent, failed };
 }

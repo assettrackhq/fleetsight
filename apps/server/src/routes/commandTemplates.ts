@@ -25,7 +25,7 @@ import {
   templateRun,
   updateTemplate,
 } from '../domain/commands/index.js';
-import { audited, bodyOf, may, pageOf, signedIn, type Vars } from './kit.js';
+import { audited, bodyOf, may, pageOf, senderOf, signedIn, type Vars } from './kit.js';
 
 export const commandTemplates = new Hono<Vars>();
 
@@ -149,9 +149,13 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const parsed = commandTemplateRunBody.safeParse(await bodyOf<object>(c));
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
-  const me = c.get('user')!;
   try {
-    const submitted = await runTemplate(c.req.param('id'), parsed.data, parsed.data.revision, me);
+    const submitted = await runTemplate(
+      c.req.param('id'),
+      parsed.data,
+      parsed.data.revision,
+      senderOf(c),
+    );
     if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
     const { run, audit, template } = submitted;
     await audited(c, 'commands.template.run', run.id, {

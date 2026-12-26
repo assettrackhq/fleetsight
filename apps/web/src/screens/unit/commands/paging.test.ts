@@ -4,6 +4,8 @@ import { pageView } from './paging';
 
 const list = (page: number, total = 120, pageSize = 50): UnitCommands => ({
   commands: [],
+  waiting: [],
+  waitingLimit: 10,
   total,
   page,
   pageSize,

@@ -197,12 +197,14 @@ it('presents driver-message notes by role in command history', async () => {
   const asReader = unitCommands.parse(
     await check('get', path, 200, await get('/v1/vehicles/veh-1/commands', asViewer)),
   );
-  const noteOf = (body: typeof asReporter) =>
-    (body.commands as Array<{ id: string; properties: Record<string, unknown> }>).find(
-      (one) => one.id === 'command-note-contract',
-    )?.properties;
-  expect(noteOf(asReporter)).toEqual({ text: 'Role-checked dispatch note' });
-  expect(noteOf(asReader)).toEqual({});
+  for (const list of ['commands', 'waiting'] as const) {
+    const noteOf = (body: typeof asReporter) =>
+      (body[list] as Array<{ id: string; properties: Record<string, unknown> }>).find(
+        (one) => one.id === 'command-note-contract',
+      )?.properties;
+    expect(noteOf(asReporter), list).toEqual({ text: 'Role-checked dispatch note' });
+    expect(noteOf(asReader), list).toEqual({});
+  }
 });
 
 it('answers a page of cards and the column counts', async () => {

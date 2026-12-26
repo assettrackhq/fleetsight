@@ -74,11 +74,6 @@ export function CommandHistory({
               {m.commands_text_rtt({ ms: c.rttMs })}
             </span>
           ) : null}
-          {c.state === 'queued' ? (
-            <span className="text-label text-muted-foreground">
-              {m.commands_text_expires({ at: dayAt(c.expiresAt) })}
-            </span>
-          ) : null}
         </div>
       ),
       className: 'w-40',

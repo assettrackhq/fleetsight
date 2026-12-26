@@ -66,6 +66,16 @@ it('reads a gateway that answers its liveness check to the token as up', async (
 });
 
 it.each([
+  ['{"text":"","rttMs":80}', 'answered'],
+  ['{"rttMs":80,"terminalResponse":"answered"}', 'answered'],
+  ['{}', 'refused'],
+  ['null', 'refused'],
+  ['<html>Sign in</html>', 'refused'],
+])('reads a 200 saying %s as %s', async (body, kind) => {
+  expect((await commandOutcome(new Response(body))).kind).toBe(kind);
+});
+
+it.each([
   [409, 'not_connected', 'offline'],
   [409, 'refused', 'refused'],
   [400, 'invalid', 'refused'],

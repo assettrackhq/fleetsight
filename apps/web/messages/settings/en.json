@@ -688,6 +688,7 @@
   "settings_text_audit_push_unsubscribe": "Push notifications turned off",
   "settings_text_audit_unit_command": "Device command sent",
   "settings_text_audit_unit_command_cancel": "Device command cancelled",
+  "settings_text_audit_unit_command_dropped": "Device command removed, queue full",
   "settings_text_audit_users_invite_withdraw": "Invitation withdrawn",
   "settings_text_audit_users_remove": "Person removed",
   "settings_text_audit_users_update": "Person changed",
