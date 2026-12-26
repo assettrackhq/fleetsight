@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { Agent, request as httpRequest } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -36,6 +37,10 @@ async function collector(send, expectSuccess, observe) {
       MOBILE_EVIDENCE_TEST_TRACE: '1',
     },
   });
+  let errors = '';
+  child.stderr.on('data', (data) => {
+    errors += String(data);
+  });
   const port = await new Promise((done, fail) => {
     child.stdout.on('data', (text) => {
       const match = String(text).match(/EVIDENCE_PORT=(\d+)/);
@@ -44,19 +49,22 @@ async function collector(send, expectSuccess, observe) {
     child.once('error', fail);
     child.once('exit', (code) => fail(new Error(`Collector exited before listening (${code}).`)));
   });
-  let received;
   const post = (port, path, options = {}) =>
     fetch(`http://localhost:${port}${path}`, {
       ...options,
       method: 'POST',
       signal: AbortSignal.timeout(2000),
     });
-  const receiving = () =>
-    new Promise((done) => {
-      received = done;
-    });
+  const awaitedTraces = new Map();
+  const receiving = (kind = 'EVIDENCE_RECEIVING') =>
+    new Promise((done) => awaitedTraces.set(kind, done));
   child.stdout.on('data', (text) => {
-    if (String(text).includes('EVIDENCE_RECEIVING')) received?.();
+    for (const [kind, done] of awaitedTraces) {
+      if (String(text).includes(kind)) {
+        awaitedTraces.delete(kind);
+        done();
+      }
+    }
   });
   const isExpected = (row) =>
     expected.some(
@@ -81,10 +89,7 @@ async function collector(send, expectSuccess, observe) {
     if (observe) await observe({ port, post, receiving });
     else await post(port, '/finish');
     const { status, output } = await new Promise((done) => {
-      let output = '';
-      child.stderr.on('data', (data) => {
-        output += String(data);
-      });
+      const output = errors;
       child.once('exit', (code, signal) => done({ status: code ?? (signal ? 1 : 0), output }));
     });
     assert.equal(status, expectSuccess ? 0 : 1, JSON.stringify({ expectSuccess, status, output }));
@@ -192,6 +197,43 @@ test('finalization drains response writes and idle connections without cancellin
     });
   });
   assert.equal(journal.requests.length, 22);
+});
+
+const reset = async (port, path, body, signal) => {
+  const peer = connect(port, '127.0.0.1');
+  await new Promise((done, fail) => {
+    peer.once('connect', done);
+    peer.once('error', fail);
+  });
+  peer.on('error', () => {
+    /* resetAndDestroy deliberately sends RST instead of a graceful FIN. */
+  });
+  peer.end(
+    `POST ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+    () => peer.resetAndDestroy(),
+  );
+  await signal;
+};
+
+test('a reset after an accepted body invalidates the journal without hanging', async () => {
+  const journal = await collector(expected.slice(1), false, async ({ port, post, receiving }) => {
+    const accepted = receiving('EVIDENCE_ACCEPTED');
+    await reset(port, '/request', JSON.stringify(expected[0]), accepted);
+    const answered = await post(port, '/finish');
+    assert.equal(answered.status, 500);
+  });
+  assert.equal(journal.requests.length, 2);
+  assert.deepEqual(journal.missing, []);
+});
+
+test('a reset of the final response still completes an invalid journal', async () => {
+  const journal = await collector(expected, false, async ({ port, receiving }) => {
+    const finishing = receiving('EVIDENCE_FINISHING');
+    await reset(port, '/finish', '', finishing);
+  });
+  assert.equal(journal.requests.length, 2);
+  assert.deepEqual(journal.missing, []);
+  assert.deepEqual(journal.failures, []);
 });
 
 test('an incomplete request body still invalidates the journal', async () => {

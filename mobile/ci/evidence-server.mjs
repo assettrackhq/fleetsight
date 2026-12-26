@@ -2,7 +2,6 @@
 // journal itself, never a request body or a header. It is a collector, never an API stand or proxy.
 
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
@@ -37,14 +36,24 @@ let failed = false;
 let finishing = false;
 mkdirSync(dirname(OUTPUT), { recursive: true });
 
-const receive = (request, response) =>
+const completed = (response) =>
   new Promise((done) => {
-    let text = '';
-    response.once('finish', done);
-    response.once('error', () => {
-      failed = true;
+    let settled = false;
+    const settle = (interrupted) => {
+      // Premature close may be the only event; finish must win over the normal trailing close.
+      if (settled) return;
+      settled = true;
+      if (interrupted) failed = true;
       done();
-    });
+    };
+    response.once('finish', () => settle(false));
+    response.once('error', () => settle(true));
+    response.once('close', () => settle(!response.writableFinished));
+  });
+const receive = async (request, response) => {
+  const responded = completed(response);
+  const received = new Promise((done) => {
+    let text = '';
     request.setEncoding('utf8');
     request.on('data', (part) => {
       text += part;
@@ -72,13 +81,18 @@ const receive = (request, response) =>
         }
         served.push(row);
         appendFileSync(OUTPUT, `${JSON.stringify(row)}\n`);
+        if (process.env.MOBILE_EVIDENCE_TEST_TRACE) console.log('EVIDENCE_ACCEPTED');
         response.writeHead(204).end();
+        done();
       } catch (error) {
         failed = true;
         response.writeHead(400, { 'Content-Type': 'text/plain' }).end(String(error));
+        done();
       }
     });
   });
+  await Promise.all([received, responded]);
+};
 const track = (task) => {
   active.add(task);
   void task.finally(() => active.delete(task));
@@ -90,6 +104,7 @@ const server = createServer((request, response) => {
       return;
     }
     finishing = true;
+    if (process.env.MOBILE_EVIDENCE_TEST_TRACE) console.log('EVIDENCE_FINISHING');
     void finish(response).catch((error) => {
       if (!response.headersSent) response.writeHead(500, { Connection: 'close' });
       response.end();
@@ -115,6 +130,8 @@ server.listen(Number(process.env.MOBILE_EVIDENCE_PORT ?? 8090), '127.0.0.1', () 
   if (address && typeof address === 'object') console.log(`EVIDENCE_PORT=${address.port}`);
 });
 const finish = async (response) => {
+  // Listen before draining: a peer can reset /finish while an earlier response is still settling.
+  const completedResponse = response ? completed(response) : null;
   // Do not acknowledge the final request until all earlier responses have finished their writes.
   server.close();
   server.closeIdleConnections();
@@ -139,7 +156,8 @@ const finish = async (response) => {
   }
   if (response) {
     response.writeHead(204, { Connection: 'close' }).end();
-    await once(response, 'finish');
+    await completedResponse;
+    if (failed) throw new Error('The final evidence response was interrupted.');
   }
   server.close();
   server.closeIdleConnections();
