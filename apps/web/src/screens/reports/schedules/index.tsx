@@ -87,8 +87,8 @@ export function Schedules({ reportId, me }: { reportId: string; me: Me }) {
     return api.put(path, {
       cadence: schedule.cadence,
       atTime: schedule.atTime,
-      dayOfWeek: schedule.dayOfWeek,
-      dayOfMonth: schedule.dayOfMonth,
+      ...(schedule.cadence === 'weekly' ? { dayOfWeek: schedule.dayOfWeek ?? 1 } : {}),
+      ...(schedule.cadence === 'monthly' ? { dayOfMonth: schedule.dayOfMonth ?? 1 } : {}),
       zone,
       recipientIds: recipients,
       enabled: !schedule.enabled,

@@ -194,7 +194,9 @@ for (const width of [1280, 375] as const) {
       await expect(page.getByRole('button', { name: /^Recipients:/ })).toContainText(
         'No recipients selected',
       );
-      await page.getByLabel('Schedule enabled', { exact: true }).uncheck();
+      const enabled = page.getByLabel('Schedule enabled', { exact: true });
+      await page.getByText('Schedule enabled', { exact: true }).click();
+      await expect(enabled).not.toBeChecked();
       await page.getByRole('button', { name: 'Save schedule', exact: true }).click();
       await expect(page.getByTestId('schedule-summary')).toBeVisible();
       await expect(page.getByTestId('schedule-summary')).toContainText(
@@ -204,7 +206,8 @@ for (const width of [1280, 375] as const) {
         .getByTestId('schedule-summary')
         .getByRole('button', { name: 'Edit', exact: true })
         .click();
-      await page.getByLabel('Schedule enabled', { exact: true }).check();
+      await page.getByText('Schedule enabled', { exact: true }).click();
+      await expect(enabled).toBeChecked();
       await expect(page.getByRole('button', { name: 'Save schedule', exact: true })).toBeDisabled();
       const owner = await answer<People>(page.request.get(`${noMail}/v1/users`));
       const refusal = await page.request.put(`${noMail}/v1/reports/saved/${report}/schedule`, {

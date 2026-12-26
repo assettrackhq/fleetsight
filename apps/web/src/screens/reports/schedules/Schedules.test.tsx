@@ -130,20 +130,28 @@ describe('Schedules', () => {
     const pause = root.root.findByProps({ children: m.report_schedule_button_pause() });
     expect(JSON.stringify(root.toJSON())).toContain(m.report_schedule_term_not_active());
     await act(async () => pause.props.onClick());
-    expect(state.put).toHaveBeenLastCalledWith(
-      '/reports/saved/report/schedule',
-      expect.objectContaining({ enabled: false }),
-    );
+    expect(state.put).toHaveBeenLastCalledWith('/reports/saved/report/schedule', {
+      cadence: 'weekly',
+      atTime: '09:05',
+      dayOfWeek: 3,
+      zone: 'UTC',
+      recipientIds: ['owner'],
+      enabled: false,
+    });
     await act(async () => root.unmount());
     state.schedule = { schedule: { ...schedule, enabled: false, nextRunAt: null, nextWall: null } };
     const resumed = await render(createElement(Schedules, { reportId: 'report', me }));
     await act(async () =>
       resumed.root.findByProps({ children: m.report_schedule_button_resume() }).props.onClick(),
     );
-    expect(state.put).toHaveBeenLastCalledWith(
-      '/reports/saved/report/schedule',
-      expect.objectContaining({ enabled: true }),
-    );
+    expect(state.put).toHaveBeenLastCalledWith('/reports/saved/report/schedule', {
+      cadence: 'weekly',
+      atTime: '09:05',
+      dayOfWeek: 3,
+      zone: 'UTC',
+      recipientIds: ['owner'],
+      enabled: true,
+    });
     await act(async () => resumed.unmount());
   });
 
