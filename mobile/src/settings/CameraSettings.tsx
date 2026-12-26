@@ -1,5 +1,5 @@
 // Camera preferences are one write: the ordered channel list and how many channels the unit has.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Switch } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
@@ -29,9 +29,20 @@ export function CameraHealth({ unit }: { unit: Unit }) {
   );
 }
 
-export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boolean }) {
+export function CameraSettings({
+  unit,
+  canWrite,
+  draftMounted = false,
+}: {
+  unit: Unit;
+  canWrite: boolean;
+  draftMounted?: boolean;
+}) {
   const { c } = useTheme();
   const save = useSend('patch', '/v1/vehicles/{id}');
+  const writable = useRef(canWrite);
+  // The current answer is authoritative even for a deferred choice or a removed Save button.
+  writable.current = canWrite;
   const [draft, setDraft] = useState(() => cameraDraft(unit));
   const { count, channels } = draft;
   const [answeredChannels, setAnsweredChannels] = useState<Channel[] | null>(null);
@@ -39,15 +50,18 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
   // The PATCH answers no derived cameraHealth; its channel names still explain the retained health.
   const shown: Unit = { ...unit, channels: answeredChannels ?? unit.channels };
 
-  const change = (at: number, next: Partial<Channel>) =>
-    setDraft((held) => editCamera(held, at, next));
+  const change = (at: number, next: Partial<Channel>) => {
+    if (writable.current) setDraft((held) => editCamera(held, at, next));
+  };
 
   const selectCount = (next: number | null) => {
+    if (!writable.current) return;
     setDraft((held) => chooseCamera(held, next));
     setPickingCount(false);
   };
 
   const chooseCount = () => {
+    if (!writable.current) return;
     if (Platform.OS !== 'ios') {
       feel.tap();
       setPickingCount(true);
@@ -64,6 +78,7 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
   };
 
   const done = async () => {
+    if (!writable.current) return;
     const answer = await saveCamera(unit.id, draft, save.send);
     if (answer === null) return feel.refused();
     setAnsweredChannels(answer.channels);
@@ -92,7 +107,7 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
       {count !== null && channels.length > 0 ? (
         <Group note="A channel switched off is private: it is neither watched live nor pulled from the card.">
           {channels.map((channel, at) =>
-            canWrite ? (
+            canWrite || draftMounted ? (
               <RowField
                 // biome-ignore lint/suspicious/noArrayIndexKey: a channel's number is its position
                 key={at}
@@ -105,6 +120,7 @@ export function CameraSettings({ unit, canWrite }: { unit: Unit; canWrite: boole
                   <Switch
                     value={channel.on}
                     onValueChange={(on) => change(at, { on })}
+                    disabled={!canWrite}
                     trackColor={{ true: c.success }}
                     accessibilityLabel={`Watch ${channel.name}`}
                   />

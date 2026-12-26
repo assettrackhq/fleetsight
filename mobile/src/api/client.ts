@@ -204,10 +204,14 @@ const AGAIN = new Set([408, 429, 500, 502, 503, 504]);
 
 const retryAfter = (answer: Response, attempt: number): number => {
   const said = answer.headers.get('retry-after');
-  if (said && /^\d+$/.test(said)) return Number(said) * 1000;
+  if (said && /^\d+$/.test(said)) {
+    return Math.min(Number(said) * 1000, LIMITS.retryAfterMaxMs);
+  }
   if (said) {
     const at = Date.parse(said);
-    if (Number.isFinite(at)) return Math.max(0, at - Date.now());
+    if (Number.isFinite(at)) {
+      return Math.min(Math.max(0, at - Date.now()), LIMITS.retryAfterMaxMs);
+    }
   }
   return LIMITS.retryPauseMs * attempt;
 };

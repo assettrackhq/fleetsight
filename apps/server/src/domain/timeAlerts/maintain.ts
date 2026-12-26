@@ -1,10 +1,10 @@
-import { wallAt } from '@routly/contract/plain';
+import { instantsOf, wallAt } from '@routly/contract/plain';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne } from 'drizzle-orm';
 import { notifyLimits as limits } from '../../config/notifyLimits.js';
 import { db } from '../../db/client.js';
 import { timeAlert, timeOccurrence } from '../../db/schema.js';
 import { installZone } from '../settings/index.js';
-import { nextSlot, slotsBetween } from './calendar.js';
+import { isScheduledWall, nextSlot, type Slot, slotsBetween } from './calendar.js';
 import { insertCurrentBoundary } from './config.js';
 import { attemptTimeOccurrence } from './deliver.js';
 import { RECIPIENTS_CHANGED_RESULT } from './forget.js';
@@ -40,9 +40,60 @@ async function recoverClaims(now: Date) {
     });
 }
 
+function slotInZone(wall: string, zone: string): Slot {
+  const [instant] = instantsOf(Date.parse(`${wall}:00.000Z`), zone);
+  return { wall, instants: instant === undefined ? [] : [instant] };
+}
+
+/**
+ * A pending boundary stored under the previous organisation zone moves to the current zone's instant
+ * for its saved wall. The ordinary overdue, gap and eligible passes then decide whether that instant
+ * is still sendable, missed, or future; in-flight rows and finished history stay untouched.
+ */
+async function reconcilePendingZones(now: Date, zone: string) {
+  const pending = await db
+    .select({ id: timeOccurrence.id, wall: timeOccurrence.wall })
+    .from(timeOccurrence)
+    .where(
+      and(
+        eq(timeOccurrence.status, 'pending'),
+        isNull(timeOccurrence.processingAt),
+        ne(timeOccurrence.zone, zone),
+      ),
+    );
+  for (const row of pending) {
+    const [instant] = slotInZone(row.wall, zone).instants;
+    const [moved] = await db
+      .update(timeOccurrence)
+      .set({
+        zone,
+        scheduledAt: instant === undefined ? null : new Date(instant),
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(timeOccurrence.id, row.id),
+          eq(timeOccurrence.status, 'pending'),
+          ne(timeOccurrence.zone, zone),
+          isNull(timeOccurrence.processingAt),
+        ),
+      )
+      .returning();
+    if (!moved) continue;
+    await writeOccurrenceAudit(moved.alertId, moved.id, {
+      wall: moved.wall,
+      zone: moved.zone,
+      status: moved.status,
+      result: moved.result,
+      recipients: moved.recipients,
+    });
+  }
+}
+
 /** Reconstruction writes missed rows only, even on the first start after a long provider outage. */
 async function restoreMissedWalls(now: Date) {
   const zone = await installZone();
+  await reconcilePendingZones(now, zone);
   const alerts = await db.select().from(timeAlert).orderBy(asc(timeAlert.id));
   for (const alert of alerts) {
     // A pause prevents automatic delivery but does not make an elapsed unclaimed letter pending
@@ -75,11 +126,7 @@ async function restoreMissedWalls(now: Date) {
       continue;
     }
     const changed = await db
-      .select({
-        wall: timeOccurrence.wall,
-        at: timeOccurrence.scheduledAt,
-        zone: timeOccurrence.zone,
-      })
+      .select({ wall: timeOccurrence.wall })
       .from(timeOccurrence)
       .where(
         and(
@@ -89,15 +136,16 @@ async function restoreMissedWalls(now: Date) {
         ),
       );
     for (const row of changed) {
-      const localNow = new Date(wallAt(now.getTime(), row.zone)).toISOString().slice(0, 16);
-      if (row.at ? row.at > now : row.wall > localNow) continue;
-      await insertCurrentBoundary(
-        alert,
-        { wall: row.wall, instants: row.at ? [row.at.getTime()] : [] },
-        'missed',
-        now,
-        true,
-      );
+      // A recipient cancellation is reconstructable only while the saved wall still matches the
+      // alert's current clock and weekdays; a later schedule edit keeps that old wall cancelled.
+      if (!isScheduledWall(alert, row.wall)) continue;
+      // Re-evaluate the saved wall in the current zone: a zone edit can move an old elapsed wall
+      // into the future or a former future wall into the past before recipients were restored.
+      const slot = slotInZone(row.wall, zone);
+      const localNow = new Date(wallAt(now.getTime(), zone)).toISOString().slice(0, 16);
+      const instant = slot.instants[0];
+      const elapsed = instant === undefined ? row.wall <= localNow : instant <= now.getTime();
+      await insertCurrentBoundary(alert, slot, elapsed ? 'missed' : 'pending', now, true);
     }
     const [last] = await db
       .select({ wall: timeOccurrence.wall, at: timeOccurrence.scheduledAt })

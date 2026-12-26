@@ -24,11 +24,15 @@ type Recording struct {
 	// RequestID and FootageAt are set on a card pull played back into a recording: the
 	// platform's request it answers, and when the footage itself was filmed.
 	RequestID string
-	FootageAt time.Time
-	Path      string
-	StartedAt time.Time
-	EndedAt   time.Time
-	SizeBytes int64
+	// FootageAt is the part's own camera-clock time on a card pull; FootageFrom is
+	// the request's original camera-clock origin. The difference survives the
+	// server's lookup of the request's UTC origin.
+	FootageAt   time.Time
+	FootageFrom time.Time
+	Path        string
+	StartedAt   time.Time
+	EndedAt     time.Time
+	SizeBytes   int64
 	// FilmedMs is the footage's own length by the camera's clock. Playback off a card
 	// arrives faster or slower than it was filmed, so the wall clock says how long the
 	// transfer took, not how long the clip is.
@@ -62,6 +66,11 @@ func (s *Server) ArmRecord(ident string, channel int) {
 type Arm struct {
 	RequestID string
 	FootageAt time.Time
+	// first is the failed recording's first camera timestamp. It belongs only to a continuation.
+	// A queued key may publish after the live failure; the next recording completes it.
+	previous  *recorder
+	first     uint64
+	continued bool
 }
 
 // ArmPull arms a recording that answers a card pull played back over the media server.
@@ -265,9 +274,16 @@ type recorder struct {
 	// grey blocks in every player there is.
 	waiting bool
 	arm     Arm
-	// first and last are the camera's timestamps of the first and last frame written.
-	first, last uint64
-	fps         int
+	// first and its availability cross from the recorder to the live-failure path.
+	// origin is the current recording's cumulative camera-clock baseline. The
+	// recorder owns last.
+	first  atomic.Uint64
+	origin atomic.Uint64
+	keyed  atomic.Bool
+	last   uint64
+	fps    int
+	// The scheduling tests hold the first key without holding a live or writer lock.
+	beforeFirstKey func()
 	// result and err are what became of the recording, readable once finished is closed:
 	// the file handed over, ErrNothingToRecord when no key frame came, or why there is no file.
 	result   *Recording
@@ -314,6 +330,7 @@ func (w *writer) beginRecording(dir, ident string, channel int, arm Arm) (*recor
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405.000000000Z")))
 	log := w.log.With(slog.String("camera", ident), slog.Int("channel", channel), slog.String("sink", "recording"))
 	rec := &recorder{sink: newSink(log), path: path, ident: ident, channel: channel, utc: w.utc, started: started, problems: &tail{}, waiting: true, arm: arm, finished: make(chan struct{})}
+	rec.origin.Store(arm.first)
 	w.rec = rec
 	w.latest.Store(rec)
 	w.log.Info("recording a live session", slog.String("camera", ident), slog.Int("channel", channel), slog.String("file", path))
@@ -451,11 +468,19 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) (*Recording,
 		return nil, errors.New("the recording failed: ffmpeg wrote no file")
 	}
 
+	first := rec.first.Load()
+	footageAt := rec.arm.FootageAt
+	// The first part's baseline is its own first key, while a continuation's
+	// belongs to the request's first part. Older non-continuous recordings carry
+	// no offset, including ordinary live replacements.
+	if rec.arm.RequestID != "" && first >= rec.origin.Load() {
+		footageAt = footageAt.Add(time.Duration(first-rec.origin.Load()) * time.Millisecond)
+	}
 	out := Recording{Ident: rec.ident, Channel: rec.channel, UTC: rec.utc, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),
-		SizeBytes: info.Size(), RequestID: rec.arm.RequestID, FootageAt: rec.arm.FootageAt}
-	if rec.fps > 0 && rec.last >= rec.first {
+		SizeBytes: info.Size(), RequestID: rec.arm.RequestID, FootageAt: footageAt, FootageFrom: rec.arm.FootageAt}
+	if rec.fps > 0 && rec.last >= first {
 		// The last frame lasts one frame's time, as the file plays it.
-		out.FilmedMs = int64(rec.last-rec.first) + msPerSecond/int64(rec.fps)
+		out.FilmedMs = int64(rec.last-first) + msPerSecond/int64(rec.fps)
 	}
 	if done != nil {
 		done(out)
@@ -469,8 +494,28 @@ func (rec *recorder) write(in io.Writer, f heldFrame) error {
 		if !f.key {
 			return nil
 		}
+		if rec.beforeFirstKey != nil {
+			rec.beforeFirstKey()
+		}
+		if rec.arm.RequestID != "" {
+			if previous := rec.arm.previous; previous != nil {
+				<-previous.finished
+				if previous.keyed.Load() {
+					rec.origin.Store(previous.origin.Load())
+				} else if !rec.arm.continued {
+					// Only an empty initial part lets its successor establish a
+					// baseline. An empty continuation still inherits the first origin.
+					rec.origin.Store(f.at)
+				}
+			} else if !rec.arm.continued {
+				// A first part starts at the requested footage position; its first
+				// camera stamp belongs to the next continuation's offset calculation.
+				rec.origin.Store(f.at)
+			}
+		}
 		rec.waiting = false
-		rec.first = f.at
+		rec.first.Store(f.at)
+		rec.keyed.Store(true)
 	}
 	if f.at > rec.last {
 		rec.last = f.at

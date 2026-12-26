@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { event, vehicle } = await import('../../db/schema.js');
+const { driver, driverAssignment, event, media, vehicle } = await import('../../db/schema.js');
 const { reportTemplate } = await import('@routly/contract');
-const { newMemo, parseSpec, runSpec } = await import('./report.js');
+const { newMemo, parseSpec, runReport, runSpec } = await import('./report.js');
 
 await db.insert(vehicle).values([
   { id: 'a', ident: 'cam-a', name: 'Van A' },
@@ -43,6 +43,52 @@ const answer = async (spec: unknown, memo?: ReturnType<typeof newMemo>) => {
   if ('error' in parsed) throw new Error(parsed.error);
   return await runSpec(parsed.spec, 'UTC', memo);
 };
+
+it('attributes the final event and clip to the assigned and selected driver', async () => {
+  await db.insert(vehicle).values({
+    id: 'last-unit',
+    ident: 'cam-last-unit',
+    name: 'Last unit',
+  });
+  await db.insert(driver).values([{ id: 'last-driver', name: 'Last driver' }]);
+  await db.insert(driverAssignment).values({
+    id: 'last-assignment',
+    vehicleId: 'last-unit',
+    driverId: 'last-driver',
+    source: 'app',
+    beganAt: new Date('2026-05-01T00:00:00Z'),
+    endedAt: new Date('2026-05-05T12:00:00Z'),
+  });
+  const hours = [8, 9, 10, 11].map((hour) => `2026-05-05T${String(hour).padStart(2, '0')}:00:00Z`);
+  for (const occurredAt of hours) await addEvent('last-unit', 'harsh_brake', occurredAt);
+  await db.insert(media).values(
+    hours.map((startedAt, index) => ({
+      id: `last-media-${index}`,
+      key: `media/last-media-${index}`,
+      ident: 'cam-last-unit',
+      vehicleId: 'last-unit',
+      kind: 'clip' as const,
+      status: 'ready' as const,
+      startedAt: new Date(startedAt),
+      storageKey: `media/last-media-${index}`,
+    })),
+  );
+  for (const source of ['events', 'media'] as const) {
+    const field = source === 'events' ? 'events' : 'clips';
+    const asked = {
+      source,
+      window: { from: '2026-05-05', to: '2026-05-05' },
+      groupBy: ['driverId'],
+      metrics: [{ field, agg: 'sum', as: field }],
+    };
+    const grouped = await runReport(asked, 'UTC', 'owner');
+    if ('error' in grouped) throw new Error(grouped.error);
+    expect(grouped.rows, source).toEqual([{ driverId: 'last-driver', [field]: 4 }]);
+    const selected = await runReport({ ...asked, driverIds: ['last-driver'] }, 'UTC', 'owner');
+    if ('error' in selected) throw new Error(selected.error);
+    expect(selected.rows, source).toEqual(grouped.rows);
+  }
+});
 
 it('answers two widgets over one source from one dataset, and a different window from its own', async () => {
   const memo = newMemo();

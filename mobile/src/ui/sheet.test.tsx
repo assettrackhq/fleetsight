@@ -11,6 +11,7 @@ const elements = vi.hoisted(() => ({
   Modal: ({ children }: { children?: ReactNode }) => children,
   ScrollView: ({ children }: { children?: ReactNode }) => children,
 }));
+const safeArea = vi.hoisted(() => ({ bottom: 0 }));
 
 vi.hoisted(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
 vi.mock('react-native', () => ({
@@ -27,6 +28,9 @@ vi.mock('react-native', () => ({
   View: 'view',
 }));
 vi.mock('@/lib/feel', () => ({ feel: { tap: vi.fn() } }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: safeArea.bottom, left: 0 }),
+}));
 vi.mock('@/theme', () => ({
   GUTTER: 16,
   RADIUS: { lg: 16 },
@@ -55,9 +59,14 @@ const show = (title: string, picks: Pick[], then: (at: number | null) => void, m
 const modals = () => host?.root.findAllByType(elements.Modal) ?? [];
 const rows = () => host?.root.findAllByType(ListRow) ?? [];
 const cancel = () => host?.root.findByType(Button);
+const sheetStyle = () =>
+  host?.root
+    .findAllByType('view')
+    .find((view) => view.props.style?.backgroundColor === 'background')?.props.style;
 
 beforeEach(() => {
   native.platform = 'android';
+  safeArea.bottom = 0;
   vi.clearAllMocks();
   mount();
 });
@@ -67,6 +76,26 @@ afterEach(() => {
 });
 
 describe('hosted Android choices', () => {
+  it.each([
+    ['no system inset', 0, 12],
+    ['gesture navigation', 20, 32],
+    ['three-button navigation', 48, 60],
+  ])('keeps Cancel reachable with %s', (_navigation, bottom, paddingBottom) => {
+    safeArea.bottom = bottom;
+    show('Assignee', [{ label: 'Ada' }], vi.fn());
+    expect(sheetStyle()).toMatchObject({ paddingTop: 12, paddingBottom });
+  });
+
+  it('responds to bottom inset changes while the sheet stays open', () => {
+    show('Assignee', [{ label: 'Ada' }], vi.fn());
+    expect(sheetStyle()).toMatchObject({ paddingTop: 12, paddingBottom: 12 });
+    act(() => {
+      safeArea.bottom = 48;
+      host?.update(<SheetHost />);
+    });
+    expect(sheetStyle()).toMatchObject({ paddingTop: 12, paddingBottom: 60 });
+  });
+
   it('scrolls every choice, answers with the last index once, and never claims an Alert', () => {
     const then = vi.fn();
     const picks = Array.from({ length: 20 }, (_, at) => ({ label: `Choice ${at + 1}` }));

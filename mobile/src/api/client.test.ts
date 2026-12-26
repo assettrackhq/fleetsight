@@ -3,6 +3,7 @@ import { LIMITS } from '@/config/limits';
 import { ApiError, call, cancelRequests, endpoint, holdCookie, refusal, send } from './client';
 import { TIME_ZONE_HEADER } from './schema';
 
+const RETRY_AFTER_MAX_MS = 5_000;
 const BASE = 'https://fleet.example.com/';
 const fetched = vi.fn<typeof fetch>();
 
@@ -277,6 +278,65 @@ describe('call', () => {
     }
   });
 
+  it('honours an ordinary HTTP-date Retry-After before a successful retry', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+    fetched
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: 'try later' },
+          {
+            status: 503,
+            headers: { 'Retry-After': 'Fri, 25 Dec 2026 12:00:02 GMT' },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ user: null }));
+    const pending = call(BASE, 'get', '/v1/auth/me');
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(fetched).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toEqual({ user: null });
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it('caps a long Retry-After and returns the final refusal after three attempts', async () => {
+    vi.useFakeTimers();
+    fetched.mockResolvedValue(
+      Response.json({ error: 'try later' }, { status: 503, headers: { 'Retry-After': '3600' } }),
+    );
+    const reading = call(BASE, 'get', '/v1/auth/me');
+    const failure = reading.catch((reason: unknown) => reason);
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MAX_MS);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MAX_MS);
+    expect(await failure).toMatchObject({
+      status: 503,
+      message: 'Try later',
+      cancelled: false,
+    });
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a capped Retry-After wait for either the caller or the session', async () => {
+    vi.useFakeTimers();
+    for (const cancel of ['caller', 'session'] as const) {
+      fetched.mockResolvedValueOnce(
+        Response.json({ error: 'try later' }, { status: 503, headers: { 'Retry-After': '3600' } }),
+      );
+      const mine = new AbortController();
+      const reading = call(BASE, 'get', '/v1/auth/me', { signal: mine.signal });
+      await vi.advanceTimersByTimeAsync(0);
+      if (cancel === 'caller') mine.abort();
+      else cancelRequests();
+      await expect(reading).rejects.toMatchObject({ status: 0, cancelled: true });
+      expect(fetched).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+      fetched.mockClear();
+    }
+  });
+
   it('bounds failed read attempts but sends a failed write once', async () => {
     vi.useFakeTimers();
     fetched.mockResolvedValue(Response.json({ error: 'unavailable' }, { status: 503 }));
@@ -287,6 +347,9 @@ describe('call', () => {
     expect(fetched).toHaveBeenCalledTimes(LIMITS.readAttempts);
 
     fetched.mockClear();
+    fetched.mockResolvedValue(
+      Response.json({ error: 'unavailable' }, { status: 503, headers: { 'Retry-After': '3600' } }),
+    );
     await expect(
       call(BASE, 'post', '/v1/events/{id}/review', {
         params: { id: 'event-1' },

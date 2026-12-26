@@ -30,6 +30,11 @@ export const LIMITS = {
   /** The pause before a read is tried again when the install gave no Retry-After. */
   retryPauseMs: num(process.env.EXPO_PUBLIC_FS_RETRY_PAUSE_MS, 250),
 
+  /** Longest Retry-After pause between read attempts. Five seconds keeps both pauses of a
+   *  three-attempt read inside the default polling interval, so a refusal can reach the screen
+   *  before the next poll; ordinary server-directed pauses stay unchanged. */
+  retryAfterMaxMs: num(process.env.EXPO_PUBLIC_FS_RETRY_AFTER_MAX_MS, 5_000),
+
   /** A search waits for a pause in typing before it asks the install, so a name is one request
    *  and not one per letter. */
   searchPauseMs: num(process.env.EXPO_PUBLIC_FS_SEARCH_PAUSE_MS, 300),

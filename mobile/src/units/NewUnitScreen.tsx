@@ -3,14 +3,14 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { accessDecision, useAccess } from '@/api/access';
 import { useSend } from '@/api/hooks';
-import { RequireAction } from '@/flows/access';
 import { feel } from '@/lib/feel';
 import { useBack } from '@/navigation/back';
 import { to } from '@/navigation/routes';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { CAMERA_COUNTS, CameraCountPicker } from '@/settings/CameraCountPicker';
-import { ask, Button, Group, Inset, ListRow, Page, Refusal, RowField } from '@/ui';
+import { ask, Busy, Button, Group, Inset, ListRow, Missing, Page, Refusal, RowField } from '@/ui';
 import {
   blankNewUnit,
   newUnitBody,
@@ -20,7 +20,15 @@ import {
   UNIT_PROTOCOLS,
 } from './drafts';
 
-function NewUnitForm() {
+function NewUnitForm({
+  canWrite,
+  accessError,
+  retryAccess,
+}: {
+  canWrite: boolean;
+  accessError: string | null;
+  retryAccess: () => void;
+}) {
   const save = useSend('post', '/v1/vehicles');
   const [draft, setDraft] = useState(blankNewUnit);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -28,6 +36,9 @@ function NewUnitForm() {
   const [created, setCreated] = useState<string | null>(null);
   // State feedback lands after a render; this reference stops a second tap in the same frame.
   const sending = useRef(false);
+  const writable = useRef(canWrite);
+  // Publish the current right before any old event can run, not from a later passive effect.
+  writable.current = canWrite;
   const back = useBack(to('fleet'));
   const leave = useUnsavedChanges(created === null && newUnitDirty(draft));
 
@@ -36,12 +47,18 @@ function NewUnitForm() {
     if (created !== null) router.replace(to('unit', { id: created }));
   }, [created]);
 
+  const change = (next: (held: typeof draft) => typeof draft) => {
+    if (writable.current) setDraft(next);
+  };
+
   const chooseChannels = (next: number | null) => {
+    if (!writable.current) return;
     setDraft((held) => ({ ...held, cameraChannels: next }));
     setPicking(false);
   };
 
   const pickChannels = () => {
+    if (!writable.current) return;
     if (Platform.OS !== 'ios') {
       feel.tap();
       setPicking(true);
@@ -58,7 +75,7 @@ function NewUnitForm() {
   };
 
   const done = async () => {
-    if (sending.current) return;
+    if (!writable.current || sending.current) return;
     const checked = newUnitBody(draft);
     if (!checked.body) {
       setLocalError(checked.error);
@@ -92,25 +109,25 @@ function NewUnitForm() {
         <RowField
           label="Name"
           value={draft.name}
-          onChangeText={(name) => setDraft((held) => ({ ...held, name }))}
+          onChangeText={(name) => change((held) => ({ ...held, name }))}
           autoCapitalize="words"
         />
         <RowField
           label="Device ID"
           value={draft.ident}
-          onChangeText={(ident) => setDraft((held) => ({ ...held, ident }))}
+          onChangeText={(ident) => change((held) => ({ ...held, ident }))}
           autoCapitalize="characters"
         />
         <RowField
           label="Plate"
           value={draft.plate}
-          onChangeText={(plate) => setDraft((held) => ({ ...held, plate }))}
+          onChangeText={(plate) => change((held) => ({ ...held, plate }))}
           autoCapitalize="characters"
         />
         <RowField
           label="Model"
           value={draft.model}
-          onChangeText={(model) => setDraft((held) => ({ ...held, model }))}
+          onChangeText={(model) => change((held) => ({ ...held, model }))}
           autoCapitalize="words"
         />
       </Group>
@@ -118,7 +135,7 @@ function NewUnitForm() {
         <ListRow
           title="Not specified"
           value={draft.protocol === undefined ? 'Current' : undefined}
-          onPress={() => setDraft((held) => ({ ...held, protocol: undefined }))}
+          onPress={() => change((held) => ({ ...held, protocol: undefined }))}
           chevron={false}
         />
         {UNIT_PROTOCOLS.map((protocol) => (
@@ -126,7 +143,7 @@ function NewUnitForm() {
             key={protocol}
             title={PROTOCOL_NAMES[protocol]}
             value={draft.protocol === protocol ? 'Current' : undefined}
-            onPress={() => setDraft((held) => ({ ...held, protocol }))}
+            onPress={() => change((held) => ({ ...held, protocol }))}
             chevron={false}
           />
         ))}
@@ -141,12 +158,13 @@ function NewUnitForm() {
           onCancel={() => setPicking(false)}
         />
       ) : null}
-      <Refusal inset>{localError ?? save.error}</Refusal>
+      <Refusal inset>{accessError ?? localError ?? save.error}</Refusal>
+      {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}
       <Inset gap={8}>
         <Button
           label="Add unit"
           busy={save.busy}
-          disabled={Boolean(newUnitError(draft))}
+          disabled={!canWrite || Boolean(newUnitError(draft))}
           onPress={() => void done()}
         />
         <Button label="Cancel" kind="plain" onPress={() => leave(back)} />
@@ -156,9 +174,27 @@ function NewUnitForm() {
 }
 
 export default function NewUnitScreen() {
+  const access = useAccess();
+  const decision = accessDecision(access, 'settings.write');
+  const [opened, setOpened] = useState(decision.state === 'ready');
+  if (!opened) {
+    if (decision.state === 'loading') return <Busy label="Reading your access…" />;
+    if (decision.state === 'unavailable') {
+      return (
+        <Page>
+          <Missing>{decision.message}</Missing>
+          <Button label="Try again" kind="plain" onPress={access.reload} />
+        </Page>
+      );
+    }
+    if (decision.state !== 'ready') return <Missing>{decision.message}</Missing>;
+    setOpened(true);
+  }
   return (
-    <RequireAction action="settings.write">
-      <NewUnitForm />
-    </RequireAction>
+    <NewUnitForm
+      canWrite={decision.state === 'ready'}
+      accessError={decision.state === 'unavailable' ? decision.message : null}
+      retryAccess={access.reload}
+    />
   );
 }

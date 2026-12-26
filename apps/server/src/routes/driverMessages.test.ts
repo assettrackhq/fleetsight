@@ -613,6 +613,93 @@ it('cancels a queued message after handover without touching other queued work',
   });
 });
 
+it('cancels tacho text after a manual handover and preserves current delivery', async () => {
+  await db.insert(driver).values([
+    { id: 'tacho-handover-a', name: 'Tacho Driver A' },
+    { id: 'tacho-handover-b', name: 'Tacho Driver B' },
+    { id: 'tacho-current-a', name: 'Current Tacho Driver A' },
+  ]);
+  await db.insert(vehicle).values([
+    {
+      id: 'vehicle-tacho-handover',
+      ident: 'message-terminal-tacho-handover',
+      name: 'Tacho Handover Van',
+      protocol: 'jt808',
+      connected: false,
+    },
+    {
+      id: 'vehicle-tacho-current',
+      ident: 'message-terminal-tacho-current',
+      name: 'Current Tacho Van',
+      protocol: 'jt808',
+      connected: false,
+    },
+  ]);
+  await db.insert(driverAssignment).values([
+    {
+      id: 'assignment-tacho-handover-a',
+      driverId: 'tacho-handover-a',
+      vehicleId: 'vehicle-tacho-handover',
+      beganAt: new Date(Date.now() - 60_000),
+      source: 'tacho',
+    },
+    {
+      id: 'assignment-tacho-current-a',
+      driverId: 'tacho-current-a',
+      vehicleId: 'vehicle-tacho-current',
+      beganAt: new Date(Date.now() - 60_000),
+      source: 'tacho',
+    },
+  ]);
+
+  const stale = await send('/v1/drivers/tacho-handover-a/message', 'Tacho text for old A');
+  const staleDelivery = 'results' in stale.body ? stale.body.results[0]?.delivery : null;
+  expect(staleDelivery).toMatchObject({ state: 'queued', evidence: 'command_registry' });
+  const current = await send('/v1/drivers/tacho-current-a/message', 'Tacho text for current A');
+  const currentDelivery = 'results' in current.body ? current.body.results[0]?.delivery : null;
+  expect(currentDelivery).toMatchObject({ state: 'queued', evidence: 'command_registry' });
+
+  const assignedB = await app.request('/v1/drivers/tacho-handover-b/assignments', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: asOperator },
+    body: JSON.stringify({
+      vehicleId: 'vehicle-tacho-handover',
+      beganAt: new Date().toISOString(),
+    }),
+  });
+  expect(assignedB.status).toBe(201);
+  await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'vehicle-tacho-handover'));
+  await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'vehicle-tacho-current'));
+  const before = calls.length;
+  for (let sweep = 0; sweep < 2; sweep += 1) await dispatchCommands();
+
+  const rows = await db.select().from(unitCommand);
+  expect(rows.find((row) => row.id === staleDelivery?.commandId)).toMatchObject({
+    state: 'cancelled',
+    attempts: 0,
+    sentAt: null,
+    properties: { text: 'Tacho text for old A', driverId: 'tacho-handover-a' },
+  });
+  expect(rows.find((row) => row.id === currentDelivery?.commandId)).toMatchObject({
+    state: 'answered',
+    properties: { text: 'Tacho text for current A', driverId: 'tacho-current-a' },
+  });
+  const sent = calls.slice(before);
+  expect(
+    sent.some(
+      (call) =>
+        (call.body.properties as { text?: string } | undefined)?.text === 'Tacho text for old A',
+    ),
+  ).toBe(false);
+  expect(
+    sent.filter(
+      (call) =>
+        (call.body.properties as { text?: string } | undefined)?.text ===
+        'Tacho text for current A',
+    ),
+  ).toHaveLength(1);
+});
+
 it('keeps the full non-ASCII exact JT body and refuses one byte more before dispatch', async () => {
   const exact = `${'é'.repeat(510)}a`;
   expect(Buffer.byteLength(exact)).toBe(1021);

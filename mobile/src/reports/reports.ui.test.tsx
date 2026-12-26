@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { ReportResult, SavedReport, Unit, UnitGroup } from '@/api/schema';
 import More from '../../app/(app)/(more)/more/index';
+import { reportsHref } from './nav';
 import { ReportDetail } from './Report';
 import Reports from './Reports';
 
@@ -23,6 +24,7 @@ const probe = vi.hoisted(() => ({
   pushes: [] as unknown[],
   refusals: [] as ReactNode[],
   load: vi.fn(),
+  realSaved: false,
   lost: vi.fn(),
   handoff: vi.fn(),
   write: vi.fn(),
@@ -56,7 +58,15 @@ vi.mock('@/theme', () => ({
 }));
 vi.mock('@/api/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/hooks')>();
-  return { ...actual, useLoad: (path: string) => probe.load(path) };
+  return {
+    ...actual,
+    useLoad: (path: string) =>
+      probe.realSaved && path === '/v1/reports/saved'
+        ? // The integration case chooses its transport before mounting; it never changes in place.
+          // biome-ignore lint/correctness/useHookAtTopLevel: mocked reads have no hooks to preserve
+          actual.useLoad('/v1/reports/saved')
+        : probe.load(path),
+  };
 });
 vi.mock('@/api/access', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/access')>();
@@ -82,14 +92,15 @@ vi.mock('@/api/session', () => ({
 vi.mock('@/flows/go', () => ({
   go: (href: unknown) => () => probe.pushes.push(href),
 }));
-vi.mock('@/navigation/RecordMissing', () => ({
-  RecordMissing: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-}));
 vi.mock('@/lib/feel', () => ({ feel: { select: vi.fn(), done: vi.fn(), refused: vi.fn() } }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useFocusEffect: vi.fn(),
-  router: { push: (href: unknown) => probe.pushes.push(href) },
+  useCanGoBack: () => false,
+  router: {
+    push: (href: unknown) => probe.pushes.push(href),
+    replace: (href: unknown) => probe.pushes.push(href),
+  },
 }));
 vi.mock('@/ui', () => {
   const box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -182,6 +193,7 @@ beforeEach(() => {
   probe.buttons.length = 0;
   probe.pushes.length = 0;
   probe.refusals.length = 0;
+  probe.realSaved = false;
   vi.clearAllMocks();
   probe.handoff.mockResolvedValue(undefined);
   probe.write.mockResolvedValue(undefined);
@@ -410,6 +422,88 @@ describe('report detail controls and refusals', () => {
     expect(afterRun).toContain('Van 2');
     expect(afterRun.slice(afterRun.indexOf('Results for'))).not.toContain('Van 1');
     expect(afterRun).toContain(`Results for ${first.to} to ${first.to}`);
+  });
+
+  it('keeps a completed result through a saved-list refresh failure and allows a retry', async () => {
+    probe.realSaved = true;
+    const secret = 'driver /srv/private/report.sql';
+    let savedReads = 0;
+    fetched.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === 'https://fleet.test/v1/reports/saved') {
+        savedReads += 1;
+        return savedReads === 2
+          ? Response.json({ error: secret }, { status: 400 })
+          : Response.json({ reports: [REPORT, RAN_REPORT] });
+      }
+      if (url === 'https://fleet.test/v1/reports/run?format=json') {
+        return Response.json(savedReads === 1 ? RESULT : { ...RESULT, rows: [{ unit: 'Van 2' }] });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(<ReportDetail id="r1" />);
+    });
+
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Van 1')?.onPress?.();
+    });
+    await act(async () => {
+      probe.segments.at(-1)?.onChoose('today');
+    });
+    await pressWhen('Run report');
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(fetched.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://fleet.test/v1/reports/saved',
+      'https://fleet.test/v1/reports/run?format=json',
+      'https://fleet.test/v1/reports/saved',
+    ]);
+    const sent = JSON.parse(String(fetched.mock.calls[1]?.[1]?.body)) as {
+      from: string;
+      to: string;
+      unitIds: string[];
+    };
+    const failedRefresh = JSON.stringify(tree.toJSON());
+    expect(failedRefresh).toContain(REPORT.name);
+    expect(failedRefresh).toContain(`Results for ${sent.from} to ${sent.to}`);
+    expect(failedRefresh).toContain('Van 1');
+    expect(failedRefresh).toContain('The install could not be reached. Try again.');
+    expect(failedRefresh).not.toContain(secret);
+    expect(failedRefresh).not.toContain('The saved report could not be read.');
+    expect(sent.unitIds).toEqual(['u1']);
+    expect(probe.rows.findLast((row) => row.title === 'Van 1')?.selected).toBe(true);
+    expect(probe.segments.at(-1)?.chosen).toBe('today');
+
+    await pressWhen('Run report');
+    expect(fetched).toHaveBeenCalledTimes(5);
+    const retried = JSON.stringify(tree.toJSON());
+    expect(retried).toContain('Van 2');
+    expect(retried.slice(retried.indexOf('Results for'))).not.toContain('Van 1');
+    expect(retried).not.toContain('The install could not be reached. Try again.');
+    expect(probe.rows.findLast((row) => row.title === 'Van 1')?.selected).toBe(true);
+    expect(probe.segments.at(-1)?.chosen).toBe('today');
+    await act(async () => tree.unmount());
+  });
+
+  it('keeps a cold saved-read failure as a refusal with a working way back', async () => {
+    const secret = 'driver /srv/private/report.sql';
+    probe.load.mockImplementation((path: string) => {
+      if (path === '/v1/reports/saved') {
+        return { ...read(null), error: secret, cause: new ApiError(500, secret) };
+      }
+      if (path === '/v1/vehicles') return read({ vehicles: [UNIT] });
+      if (path === '/v1/unit-groups') return read({ groups: [GROUP] });
+      return read(null);
+    });
+    const markup = renderToStaticMarkup(<ReportDetail id="r1" />);
+    expect(markup).toContain('The saved report could not be read.');
+    expect(markup).toContain('Back');
+    expect(markup).not.toContain(secret);
+    expect(markup).not.toContain('Run report');
+    expect(markup).not.toContain('No rows in this period.');
+    await pressWhen('Back');
+    expect(probe.pushes).toEqual([reportsHref]);
   });
 
   it('runs without an editor and never creates or changes a saved report', async () => {

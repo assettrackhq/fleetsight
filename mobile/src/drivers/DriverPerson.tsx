@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useState } from 'react';
 import { useSend } from '@/api/hooks';
 import type { Driver, DriverPatch } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
@@ -19,6 +20,8 @@ export function DriverPerson({
   canWrite: boolean;
   onChanged: (driver: Driver) => void;
 }) {
+  const { readerTimezone } = useSession();
+  const zone = readerTimezone ?? undefined;
   const save = useSend('patch', '/v1/drivers/{id}');
   const [{ base, draft }, change] = useReducer(driverPersonReducer, {
     base: driver,
@@ -107,7 +110,7 @@ export function DriverPerson({
         )}
         <ListRow title="Status" value={STATUS_LABELS[driver.status]} chevron={false} />
         {driver.erasedAt ? (
-          <ListRow title="Erased" value={dateTime(driver.erasedAt)} chevron={false} />
+          <ListRow title="Erased" value={dateTime(driver.erasedAt, zone)} chevron={false} />
         ) : null}
       </Group>
       <Refusal inset>{localError ?? save.error}</Refusal>

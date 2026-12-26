@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { Driver, DriverAssignment, DriverDetail, DriverIdent, DriverRow } from '@/api/schema';
+import { dateTime } from '@/lib/format';
 import { ThemeProvider } from '@/theme';
 import Drivers from '../../app/(app)/(fleet)/drivers';
 import DriverScreen from '../../app/(app)/(more)/more/driver/[id]';
@@ -67,6 +68,9 @@ vi.mock('@/api/hooks', () => ({
     busy: false,
     error: probe.errors[`${method}:${path}`] ?? null,
   }),
+}));
+vi.mock('@/api/session', () => ({
+  useSession: () => ({ readerTimezone: 'America/New_York' }),
 }));
 vi.mock('@/lib/pages', () => ({
   usePaging: (filter: string) => ({ filter, page: 1, restart: vi.fn(), advance: vi.fn() }),
@@ -621,6 +625,52 @@ describe('driver detail reads and writes', () => {
     );
     expect(probe.rows.find((entry) => entry.value === 'Manual')?.onPress).toBeDefined();
     expect(probe.buttons.some((button) => button.label === 'Add manual assignment')).toBe(true);
+  });
+
+  it('shows erased, identifier and assignment times in the reader zone across midnight', () => {
+    const instant = '2026-12-25T23:30:00.000Z';
+    const reader = dateTime(instant, 'America/New_York');
+    const phone = dateTime(instant);
+    expect(reader).not.toBe(phone);
+    const erased = show(
+      <DriverPerson
+        driver={{ ...driver, status: 'left', erasedAt: instant }}
+        canWrite={false}
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(erased).toContain(reader);
+    expect(erased).not.toContain(phone);
+
+    const identifiers = show(
+      <DriverIdentifiers
+        driverId="d1"
+        idents={[
+          { ...activeIdent, validFrom: instant },
+          { ...endedIdent, validTo: instant },
+        ]}
+        canWrite={false}
+        onIdents={vi.fn()}
+      />,
+    );
+    expect(identifiers).toContain(`Current since ${reader}`);
+    expect(identifiers).toContain(`Ended ${reader}`);
+    expect(identifiers).not.toContain(phone);
+
+    probe.poll.mockReturnValue(
+      reading({
+        assignments: [
+          { ...manual, endedAt: instant },
+          { ...tacho, beganAt: instant, endedAt: instant },
+        ],
+        total: 2,
+        page: 1,
+        pageSize: 25,
+      }),
+    );
+    const assignments = show(<DriverAssignments driverId="d1" canWrite={false} />);
+    expect(assignments).toContain(`${reader} – ${reader}`);
+    expect(assignments).not.toContain(phone);
   });
 
   it('confirms erasure before one POST and adopts the returned erasedAt', async () => {
