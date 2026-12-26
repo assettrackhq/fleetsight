@@ -583,6 +583,44 @@ it.each([
   });
 });
 
+it.each([
+  { slug: 'null', initial: null, late: false, restored: null },
+  { slug: 'non-null', initial: false, late: true, restored: false },
+])(
+  'keeps captured din.1 over a $slug restoration at later telemetry that omitted it',
+  async (one) => {
+    const ident = `n9m-state-captured-restoration-${one.slug}`;
+    await n9m(ident);
+    await sensors.createSensor(ident, {
+      name: 'Digital one',
+      type: 'customDigital',
+      formula: 'din.1',
+    });
+    if (one.initial !== null)
+      await send({ positions: [position(ident, 5, { 'din.1': one.initial })] }, 5);
+    await send({ events: [alarm(ident, 15, { 'din.1': true })] }, 15);
+    await send(
+      {
+        positions: [position(ident, 20)],
+        events: [alarm(ident, 20, {}, 'omitted')],
+      },
+      20,
+    );
+    await delayed(ident, 10, 30, { 'din.1': one.late });
+    expect(
+      (await db.select().from(sensorChange).where(eq(sensorChange.ident, ident))).find(
+        (row) => row.at.getTime() === at(20).getTime(),
+      )?.value,
+    ).toEqual(one.restored);
+    expect(await stateAt(ident, at(20), [{ ref: 'Digital one', changed: false }], false)).toEqual({
+      'sensor:Digital one': 1,
+    });
+    expect(Object.fromEntries(await lastCaptured(ident, ['din.1'], at(20), true))).toEqual({
+      'din.1': true,
+    });
+  },
+);
+
 it('uses immediate and prior captured values when the current event omits din.1 without telemetry', async () => {
   const ident = 'n9m-state-captured-fallback';
   await n9m(ident);
@@ -1903,6 +1941,7 @@ it('keeps late alarms, falsy values and unknown details identical in latest and 
   );
   await stored('last', 50, { 'alarm.type': '105', 'din.1': 1, 'ain.1': 1 }, 50);
   await stored('late', 30, { 'alarm.type': '105', 'din.1': 0, 'ain.1': 0, probe: 'late' }, 70);
+  await db.insert(telemetry).values({ ident, at: at(35), lat: 59.33, lon: 18.06 });
   await db.insert(sensorChange).values({
     orgId: 'routly-core',
     ident,
