@@ -1,5 +1,7 @@
 // Driver-scoped speed and sensor alerts hear the same messages as their unscoped equivalents. The
 // assignment at each message gates the trigger in live ingest, a stored-history recompute and a test.
+
+import { randomUUID } from 'node:crypto';
 import type { AlertBody, IngestPosition } from '@routly/contract';
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -13,6 +15,7 @@ import {
   driver,
   driverAssignment,
   vehicle,
+  zone,
 } from '../../db/schema.js';
 import { runSweeps } from '../../jobs/intervals.js';
 import { ingestBatch } from '../ingest/ingest.js';
@@ -510,6 +513,103 @@ it.each(
     ),
   ),
 )('$mode $kind dry-run membership with incoming=$incoming matches live and replay', realMessages);
+
+it.each(
+  MODES.flatMap((mode) =>
+    [false, true].map((incoming) => ({
+      mode,
+      incomingToCheck: incoming,
+      extra: mode === 'live' ? '' : ' with replay chunks of two',
+    })),
+  ),
+)(
+  '$mode sensor membership keeps its zone filter with incoming=$incomingToCheck$extra',
+  async ({ mode, incomingToCheck: incoming }) => {
+    const id = `driver-sensor-zone-${mode}-${incoming}`;
+    const { alertId: outgoingId } = await setup(id, 'sensor', true);
+    await db.update(alert).set({ timing: IMMEDIATE }).where(eq(alert.id, outgoingId));
+    let body = handoverBody(id, 'sensor', { driverIds: [`${id}-driver`] });
+    await db.insert(driver).values({ id: `${id}-next`, name: 'Next driver', status: 'active' });
+    if (incoming) body = handoverBody(id, 'sensor', { driverIds: [`${id}-next`] });
+    await db
+      .update(driverAssignment)
+      .set({ endedAt: at(71) })
+      .where(eq(driverAssignment.id, `${id}-assignment`));
+    await db.insert(driverAssignment).values({
+      id: `${id}-handover`,
+      vehicleId: id,
+      driverId: `${id}-next`,
+      source: 'app',
+      beganAt: at(71),
+      endedAt: at(300),
+    });
+    const zoneId = randomUUID();
+    await db.insert(zone).values({
+      id: zoneId,
+      name: id,
+      kind: 'circle',
+      centerLat: 59.33,
+      centerLon: 18.06,
+      radiusM: 200,
+      colour: '#336699',
+    });
+    body = {
+      ...body,
+      filters: [{ kind: 'zone', zoneIds: [zoneId], groupIds: [], inside: true }],
+    };
+    await db.update(alert).set({ filters: body.filters }).where(eq(alert.id, outgoingId));
+    const alertId = incoming && mode !== 'test' ? await saveImmediate(body) : outgoingId;
+    const rows = positions(id, 'sensor', incoming ? [1, 70, 72, 100, 140] : [1, 70, 72, 140]);
+    rows.push(...positions(id, 'sensor', incoming ? [60, 110] : [60, 73]));
+    const ingested = rows.map((position) => {
+      const second = (Date.parse(position.timestamp) - START) / S;
+      // The 110 and extra low messages are above threshold but outside the actual zone.
+      const outside = second === 60 || (incoming ? second === 110 : second === 73);
+      const above = second === 70 || second === 100 || second === 110;
+      return {
+        ...position,
+        ...(outside
+          ? { 'position.latitude': 59.34, params: { ...position.params, 'io.temperature': 9 } }
+          : { params: { ...position.params, 'io.temperature': above ? 9 : 5 } }),
+      };
+    });
+    vi.setSystemTime(at(300));
+    await ingestBatch({ gateway: 't', sentAt: at(300).toISOString(), positions: ingested });
+    const expected = incoming
+      ? [
+          ['start', 100],
+          ['end', 100],
+        ]
+      : [
+          ['start', 70],
+          ['end', 70],
+        ];
+    if (mode !== 'test') expect(await storedFirings(alertId)).toEqual(expected);
+    if (mode === 'recompute') {
+      await db.delete(alertFiring).where(eq(alertFiring.alertId, alertId));
+      const chunk = limits.units.replayChunk;
+      try {
+        (limits.units as { replayChunk: number }).replayChunk = 2;
+        await recompute(id);
+      } finally {
+        (limits.units as { replayChunk: number }).replayChunk = chunk;
+      }
+      expect(await storedFirings(alertId)).toEqual(expected);
+    } else if (mode === 'test') {
+      const chunk = limits.units.replayChunk;
+      try {
+        (limits.units as { replayChunk: number }).replayChunk = 2;
+        const tested = await testAlert(body, id, 1, at(300));
+        if (!tested || 'error' in tested) throw new Error(JSON.stringify(tested));
+        expect(tested.firings.map((one) => [one.edge, (Date.parse(one.at) - START) / S])).toEqual(
+          expected,
+        );
+      } finally {
+        (limits.units as { replayChunk: number }).replayChunk = chunk;
+      }
+    }
+  },
+);
 
 it.each(
   (['live', 'recompute'] as const).flatMap((mode) =>
