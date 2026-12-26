@@ -144,7 +144,6 @@ function Item({
             }
           />
         ) : null}
-        {chosen && access.can('media.download') ? <PackageSave file={chosen} /> : null}
         {access.can('media.delete') ? (
           <ListRow
             title="Delete"
@@ -156,6 +155,7 @@ function Item({
           />
         ) : null}
       </Group>
+      {chosen && access.can('media.download') ? <PackageSave file={chosen} /> : null}
       {access.can('media.hold') ? (
         <MediaHold id={id} item={item} zone={zone} onItem={onItem} />
       ) : null}

@@ -81,7 +81,9 @@ vi.mock('@/ui', () => {
   return {
     Page: box,
     Inset: box,
-    Group: box,
+    Group: ({ children, title }: { children?: ReactNode; title?: string }) => (
+      <section aria-label={title}>{children}</section>
+    ),
     Missing: box,
     Refusal: box,
     Empty: box,
@@ -183,6 +185,17 @@ describe('capability-gated screens', () => {
     expect(markup).toContain('Save evidence package');
     expect(markup).toContain('Hold all files');
     expect(markup).toContain(denial);
+  });
+
+  it('places the package section as a direct sibling of the facts and retention sections', () => {
+    const markup = show(MEDIA_STORY, 'operator', ['media.download', 'media.hold']);
+    const sections = markup.match(/<section[^>]*>.*?<\/section>/g) ?? [];
+    const [facts, packageSection, holds] = sections;
+    expect(facts).toContain('Recorded');
+    expect(facts).not.toContain('Evidence package');
+    expect(packageSection).toContain('Evidence package');
+    expect(packageSection).toContain('Save evidence package');
+    expect(holds).toContain('Retention');
   });
 
   it('allows sharing without granting file downloads', () => {

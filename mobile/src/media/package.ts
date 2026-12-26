@@ -2,7 +2,7 @@
 // handoff, never evidence that another application saved or shared that archive.
 import { ApiError } from '@/api/client';
 import { download } from '@/api/download';
-import { downloadFailure } from './file';
+import { createHandoffWriter, downloadFailure } from './file';
 import { createHandoffFile, handoffFile, removeHandoffFile } from './handoff';
 
 const empty = () => new Error('The evidence package was empty. Nothing was saved or shared.');
@@ -26,23 +26,14 @@ export async function preparePackage(
   handoff?: () => void,
 ): Promise<number> {
   const destination = await local(() => createHandoffFile('.zip'));
-  let pendingWrites = Promise.resolve();
+  const writer = createHandoffWriter(destination, local);
   let handedOff = false;
-  let acceptingBody = true;
   try {
     const result = await download(base, '/v1/media/{id}/package', {
       params: { id },
       signal,
       progress,
-      write: (bytes) => {
-        if (!acceptingBody) return;
-        const next = pendingWrites.then(() => {
-          if (!acceptingBody) return;
-          return local(() => destination.write(bytes, { append: true }));
-        });
-        pendingWrites = next.catch(() => {});
-        return next;
-      },
+      write: writer.write,
     });
     if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
     if (result.received === 0) throw empty();
@@ -55,10 +46,9 @@ export async function preparePackage(
     handedOff = true;
     return result.received;
   } finally {
-    acceptingBody = false;
     // A body read can reject while its native append is still pending. Join it before removing a
     // partial archive; a settled handoff instead retains the granted URI for its normal retention.
-    await pendingWrites;
+    await writer.close();
     if (!handedOff) removeHandoffFile(destination);
   }
 }
