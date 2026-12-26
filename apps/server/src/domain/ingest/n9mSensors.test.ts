@@ -552,6 +552,37 @@ it.each([
   },
 );
 
+it.each([
+  { slug: 'changed', previous: true },
+  { slug: 'unchanged', previous: false },
+])('keeps captured din.1 over $slug same-millisecond telemetry', async (one) => {
+  const ident = `n9m-state-captured-same-ms-${one.slug}`;
+  await n9m(ident);
+  await sensors.createSensor(ident, {
+    name: 'Digital one',
+    type: 'customDigital',
+    formula: 'din.1',
+  });
+  await send({ positions: [position(ident, 10, { 'din.1': one.previous })] }, 10);
+  await send(
+    {
+      positions: [position(ident, 15, { 'din.1': false })],
+      events: [alarm(ident, 15, { 'din.1': true }, 'immediate')],
+    },
+    15,
+  );
+  if (one.slug === 'unchanged')
+    expect(
+      (await db.select().from(sensorChange).where(eq(sensorChange.ident, ident))).map((row) =>
+        row.at.toISOString(),
+      ),
+    ).toEqual([iso(10)]);
+  await send({ events: [alarm(ident, 20, {}, 'omitted')] }, 20);
+  expect(await stateAt(ident, at(20), [{ ref: 'Digital one', changed: false }], false)).toEqual({
+    'sensor:Digital one': 1,
+  });
+});
+
 it('uses immediate and prior captured values when the current event omits din.1 without telemetry', async () => {
   const ident = 'n9m-state-captured-fallback';
   await n9m(ident);
