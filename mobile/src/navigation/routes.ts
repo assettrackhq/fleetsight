@@ -12,9 +12,9 @@ export const ROUTES = {
   find: {
     pathname: '/find',
     file: '(app)/(find)/find.tsx',
-    parameters: ['unit'],
+    parameters: ['unit', 'state'],
   },
-  videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: [] },
+  videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: ['shelf'] },
   more: { pathname: '/more', file: '(app)/(more)/more/index.tsx', parameters: [] },
   unit: {
     pathname: '/unit/[id]',
@@ -148,8 +148,8 @@ export interface RouteParams {
   signIn: None;
   fleet: None;
   events: Partial<Record<EventFilterName, string>>;
-  find: { unit?: string };
-  videos: None;
+  find: { unit?: string; state?: string };
+  videos: { shelf?: 'saved' | 'pulled' | 'shared' };
   more: None;
   unit: { id: string };
   track: { id: string; day: string };
@@ -194,7 +194,7 @@ export type RouteHref<K extends RouteName> = {
 /** Builds the object form of an expo-router href while retaining this destination's exact path. */
 export function to<K extends RouteName>(
   name: K,
-  ...args: keyof RouteParams[K] extends never ? [] : [params: RouteParams[K]]
+  ...args: (keyof RouteParams[K] extends never ? [] : [params?: RouteParams[K]])
 ): RouteHref<K> {
   const params = args[0];
   return (
