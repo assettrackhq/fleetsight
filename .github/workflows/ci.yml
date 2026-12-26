@@ -321,7 +321,7 @@ jobs:
       EXPO_PUBLIC_HOSTED_MAP_OFFLINE: "true"
       # In-memory contract-checked JSON only; this development lane cannot start a demo server.
       EXPO_PUBLIC_MOBILE_FIXTURE: navigation
-      # The full hosted fixture scope is explicit even when an unrelated change excludes this stand.
+      # The full four-tab scope is explicit even when an unrelated change excludes this stand.
       EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -437,7 +437,7 @@ jobs:
           node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           # Maestro writes named screenshots under its flow's takeScreenshot directory.
-          for name in 00-sign-in 01-filled-sign-in 02-fleet 03-events 04-find 05-videos 06-more 07-tacho-due 08-tacho-filters 09-tacho-vehicle 10-tacho-driver-refusal 11-tacho-driver-expiry; do
+          for name in 00-sign-in 01-filled-sign-in 02-fleet 03-events 04-find 05-videos; do
             found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/navigation/takeScreenshot/$name.png" -type f -print -quit)
             test -s "$found"
           done

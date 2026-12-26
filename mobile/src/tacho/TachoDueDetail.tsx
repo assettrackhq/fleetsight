@@ -1,6 +1,7 @@
 // One due date explained: when tracking began, what the last download covered, the estimate and
 // the card's expiry, then every foreign lock gap on a vehicle unit.
 import { Stack } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { usePoll } from '@/api/hooks';
@@ -12,7 +13,7 @@ import { go } from '@/flows/go';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
 import { Busy, Group, ListRow, Page, Pill, Refusal } from '@/ui';
-import { calendarDay, isSubject, lockGapText } from './labels';
+import { calendarDay, isSubject, lockGapText, type TachoSubject } from './labels';
 
 function Opened({ due, error }: { due: TachoDue; error: string | null }) {
   const { readerTimezone } = useSession();
@@ -91,34 +92,51 @@ function Opened({ due, error }: { due: TachoDue; error: string | null }) {
   );
 }
 
-export function TachoDueDetail({ subject, id }: { subject: string; id: string }) {
+// The contract has no single-due read: narrow by subject and walk the pages until this row lands
+// or the install says there are no more. A page still in flight is never reported as absent.
+function Lookup({ subject, id }: { subject: TachoSubject; id: string }) {
+  const [page, setPage] = useState(1);
   const reading = usePoll('/v1/tacho/due', {
-    query: { page: '1', pageSize: String(LIMITS.pageSize) },
+    query: { subject, page: String(page), pageSize: String(LIMITS.pageSize) },
     resetOnKeyChange: true,
   });
-  const wanted = isSubject(subject) ? subject : null;
-  const due =
-    wanted === null
-      ? undefined
-      : reading.data?.due.find((entry) => entry.id === id && entry.subject === wanted);
+  const answer = reading.pending ? null : reading.data;
+  const due = answer?.due.find((entry) => entry.id === id && entry.subject === subject);
+  const pages = answer ? Math.max(1, Math.ceil(answer.total / Math.max(1, answer.pageSize))) : null;
+  const more = answer !== null && pages !== null && answer.page < pages;
+
+  useEffect(() => {
+    if (!answer || due || !more) return;
+    const next = answer.page + 1;
+    setPage((was) => Math.max(was, next));
+  }, [answer, due, more]);
+
+  if (due) {
+    return (
+      <Opened
+        key={`${due.subject}:${due.id}`}
+        due={due}
+        error={reading.error ? readFailure(reading.error, reading.cause) : null}
+      />
+    );
+  }
   if (reading.pending) return <Busy label="Asking the install when this download is due…" />;
-  if (!due) {
-    if (reading.error && !reading.data) {
-      return (
-        <RecordMissing fallback={to('tachograph')}>
-          {readFailure(reading.error, reading.cause)}
-        </RecordMissing>
-      );
-    }
-    if (!reading.data) return <Busy label="Asking the install when this download is due…" />;
+  if (reading.error) {
+    return (
+      <RecordMissing fallback={to('tachograph')}>
+        {readFailure(reading.error, reading.cause)}
+      </RecordMissing>
+    );
+  }
+  if (!answer || more) return <Busy label="Asking the install when this download is due…" />;
+  const notTracked = 'This download is not tracked on this install.';
+  return <RecordMissing fallback={to('tachograph')}>{notTracked}</RecordMissing>;
+}
+
+export function TachoDueDetail({ subject, id }: { subject: string; id: string }) {
+  if (!isSubject(subject)) {
     const notTracked = 'This download is not tracked on this install.';
     return <RecordMissing fallback={to('tachograph')}>{notTracked}</RecordMissing>;
   }
-  return (
-    <Opened
-      key={`${due.subject}:${due.id}`}
-      due={due}
-      error={reading.error ? readFailure(reading.error, reading.cause) : null}
-    />
-  );
+  return <Lookup key={`${subject}:${id}`} subject={subject} id={id} />;
 }

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFixtureTransport, FIXTURE_ORIGIN } from '@/api/navigation.fixture';
 import type { TachoDue } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
 import { ThemeProvider } from '@/theme';
 import FleetTacho from '../../app/(app)/(fleet)/tacho';
 import More from '../../app/(app)/(more)/more/index';
@@ -33,6 +35,7 @@ const probe = vi.hoisted(() => ({
     key?: string;
     data?: unknown[];
   } | null,
+  flatMounts: 0,
   allowed: [] as string[],
   subject: 'vehicle',
   id: 'v1',
@@ -48,13 +51,17 @@ const probe = vi.hoisted(() => ({
   back: vi.fn(),
 }));
 
-const reading = (data: unknown = null) => ({
+const reading = (
+  data: unknown = null,
+  extra: Partial<{ pending: boolean; loading: boolean; error: string | null; cause: unknown }> = {},
+) => ({
   data,
   error: probe.failure?.message ?? null,
   cause: probe.failure?.cause ?? null,
   loading: false,
   pending: false,
   reload: vi.fn(),
+  ...extra,
 });
 
 type Children = { children?: ReactNode };
@@ -108,39 +115,48 @@ vi.mock('expo-router', () => ({
 vi.mock('@/lib/feel', () => ({
   feel: { select: vi.fn(), tap: vi.fn(), done: vi.fn(), refused: vi.fn() },
 }));
-vi.mock('react-native', () => ({
-  View: ({ children }: Children) => <div>{children}</div>,
-  Text: ({ children }: Children) => <span>{children}</span>,
-  ScrollView: ({ children }: Children) => <div>{children}</div>,
-  Pressable: ({ children }: Children) => <div>{children}</div>,
-  ActivityIndicator: () => <progress />,
-  StyleSheet: { hairlineWidth: 0.5 },
-  Platform: { OS: 'ios', select: ({ ios }: { ios: unknown }) => ios },
-  useColorScheme: () => 'light',
-  FlatList: (props: {
-    data?: unknown[];
-    renderItem?: (input: { item: unknown; index: number }) => ReactNode;
-    ListHeaderComponent?: ReactNode;
-    ListEmptyComponent?: ReactNode;
-    ListFooterComponent?: ReactNode;
-    onEndReached?: () => void;
-    key?: string;
-  }) => {
-    probe.flat = props;
-    return (
-      <div>
-        {props.ListHeaderComponent}
-        {props.data && props.data.length > 0
-          ? props.data.map((item, index) => (
-              <div key={JSON.stringify(item)}>{props.renderItem?.({ item, index })}</div>
-            ))
-          : props.ListEmptyComponent}
-        {props.ListFooterComponent}
-      </div>
-    );
-  },
-  RefreshControl: () => null,
-}));
+vi.mock('react-native', async () => {
+  const { useEffect } = await import('react');
+  return {
+    View: ({ children }: Children) => <div>{children}</div>,
+    Text: ({ children }: Children) => <span>{children}</span>,
+    ScrollView: ({ children }: Children) => <div>{children}</div>,
+    Pressable: ({ children }: Children) => <div>{children}</div>,
+    ActivityIndicator: () => <progress />,
+    StyleSheet: { hairlineWidth: 0.5 },
+    Platform: { OS: 'ios', select: ({ ios }: { ios: unknown }) => ios },
+    useColorScheme: () => 'light',
+    FlatList: (props: {
+      data?: unknown[];
+      renderItem?: (input: { item: unknown; index: number }) => ReactNode;
+      ListHeaderComponent?: ReactNode;
+      ListEmptyComponent?: ReactNode;
+      ListFooterComponent?: ReactNode;
+      onEndReached?: () => void;
+      key?: string;
+    }) => {
+      useEffect(() => {
+        probe.flatMounts += 1;
+        return () => {
+          probe.flatMounts -= 1;
+        };
+      }, []);
+      probe.flat = props;
+      return (
+        <div>
+          {props.ListHeaderComponent}
+          {props.data && props.data.length > 0
+            ? props.data.map((item, index) => (
+                <div key={JSON.stringify(item)}>{props.renderItem?.({ item, index })}</div>
+              ))
+            : props.ListEmptyComponent}
+          {props.ListFooterComponent}
+        </div>
+      );
+    },
+    RefreshControl: () => null,
+  };
+});
 vi.mock('@/ui', () => {
   const box = ({ children }: Children) => <div>{children}</div>;
   return {
@@ -151,6 +167,7 @@ vi.mock('@/ui', () => {
       return (
         <section>
           {title}
+          {note}
           {children}
         </section>
       );
@@ -256,6 +273,7 @@ beforeEach(() => {
   probe.screenOptions.length = 0;
   probe.buttons.length = 0;
   probe.flat = null;
+  probe.flatMounts = 0;
   probe.allowed = ['tacho.read'];
   probe.subject = 'vehicle';
   probe.id = 'v1';
@@ -283,7 +301,7 @@ beforeEach(() => {
 
 describe('Tachograph list and filters', () => {
   it('refuses a direct link without tacho.read and never polls', () => {
-    probe.allowed = [];
+    probe.allowed = ['drivers.read'];
     const markup = show(<TachoListScreen />);
     expect(markup).toContain('This screen needs tacho.read');
     expect(markup).toContain('does not allow');
@@ -294,6 +312,7 @@ describe('Tachograph list and filters', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     probe.allowed = [];
     expect(show(<FleetTacho />)).toContain('This screen needs tacho.read');
+    expect(probe.poll).not.toHaveBeenCalled();
     probe.allowed = ['tacho.read'];
     let widget: ReactTestRenderer | undefined;
     try {
@@ -382,6 +401,38 @@ describe('Tachograph list and filters', () => {
     expect(unfiltered).not.toContain('No downloads match these filters.');
   });
 
+  it('opens both list subjects on the shared due detail route', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <TachoListScreen />
+          </ThemeProvider>,
+        );
+      });
+      const vehicleRow = probe.rows.find((entry) => entry.title === 'Van 7');
+      expect(vehicleRow?.onPress).toBeDefined();
+      await act(async () => vehicleRow?.onPress?.());
+      expect(probe.push).toHaveBeenCalledWith({
+        pathname: '/more/tacho-due/[subject]/[id]',
+        params: { subject: 'vehicle', id: 'v1' },
+      });
+      probe.push.mockClear();
+      const driverRow = probe.rows.find((entry) => entry.title === 'Ada Driver');
+      expect(driverRow?.onPress).toBeDefined();
+      await act(async () => driverRow?.onPress?.());
+      expect(probe.push).toHaveBeenCalledWith({
+        pathname: '/more/tacho-due/[subject]/[id]',
+        params: { subject: 'driver', id: 'd1' },
+      });
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('advances pages and keeps filters when opening a row and returning', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     probe.total = 30;
@@ -394,12 +445,15 @@ describe('Tachograph list and filters', () => {
           </ThemeProvider>,
         );
       });
+      expect(probe.flatMounts).toBe(1);
       await act(async () => probe.flat?.onEndReached?.());
+      expect(probe.flatMounts).toBe(1);
       expect(probe.poll).toHaveBeenLastCalledWith('/v1/tacho/due', {
         query: { subject: undefined, state: undefined, page: '2', pageSize: '25' },
       });
       const subject = probe.chips.findLast((chip) => chip.label === 'Subject');
       await act(async () => subject?.onChoose('driver'));
+      expect(probe.flatMounts).toBe(1);
       expect(probe.poll).toHaveBeenLastCalledWith('/v1/tacho/due', {
         query: { subject: 'driver', state: undefined, page: '1', pageSize: '25' },
       });
@@ -411,7 +465,14 @@ describe('Tachograph list and filters', () => {
         pathname: '/more/tacho-due/[subject]/[id]',
         params: { subject: 'driver', id: 'd1' },
       });
-      // A same-screen poll keeps the mounted list, its filter and its held rows.
+      // A same-screen poll refreshes the rows without unmounting the native list; native scroll
+      // state stays with that mounted list, and this test does not synthesize restoration.
+      probe.pollData = reading({
+        due: [driver],
+        total: 1,
+        page: 1,
+        pageSize: LIMITS.pageSize,
+      });
       await act(async () => {
         widget?.update(
           <ThemeProvider>
@@ -419,6 +480,7 @@ describe('Tachograph list and filters', () => {
           </ThemeProvider>,
         );
       });
+      expect(probe.flatMounts).toBe(1);
       expect(probe.chips.findLast((chip) => chip.label === 'Subject')?.chosen).toBe('driver');
       expect(probe.rows.some((entry) => entry.title === 'Ada Driver')).toBe(true);
     } finally {
@@ -428,7 +490,7 @@ describe('Tachograph list and filters', () => {
   });
 
   it('offers Tachograph in More only with tacho.read', () => {
-    probe.allowed = [];
+    probe.allowed = ['drivers.read'];
     let markup = show(<More />);
     expect(markup).not.toContain('Tachograph');
     probe.allowed = ['tacho.read'];
@@ -447,6 +509,11 @@ describe('Tachograph due detail', () => {
       reading({ due: [vehicle, driver, ok], total: 3, page: 1, pageSize: 25 }),
     );
     const markup = show(<TachoDueScreen />);
+    expect(probe.poll).toHaveBeenCalledWith('/v1/tacho/due', {
+      query: { subject: 'driver', page: '1', pageSize: String(LIMITS.pageSize) },
+      resetOnKeyChange: true,
+    });
+    expect(markup).toContain('Opening the driver screen needs drivers.read.');
     expect(markup).toContain('Tracked from');
     expect(markup).toContain(calendarDay(driver.trackedFrom));
     expect(markup).toContain('Covered through');
@@ -462,20 +529,25 @@ describe('Tachograph due detail', () => {
     probe.subject = 'vehicle';
     probe.id = 'v1';
     const markup = show(<TachoDueScreen />);
+    expect(probe.poll).toHaveBeenCalledWith('/v1/tacho/due', {
+      query: { subject: 'vehicle', page: '1', pageSize: String(LIMITS.pageSize) },
+      resetOnKeyChange: true,
+    });
     expect(markup).toContain('Nordic Freight');
     expect(markup).toContain('Baltic Haulage');
     expect(probe.rows.filter((row) => row.title?.includes('Haulage'))).toHaveLength(1);
     expect(probe.groups.some((group) => group.title === 'Lock gaps')).toBe(true);
   });
 
-  it('opens a vehicle unit without drivers.read', () => {
-    probe.allowed = ['tacho.read'];
+  it('opens a vehicle unit even when drivers.read is also held', () => {
+    probe.allowed = ['tacho.read', 'drivers.read'];
     probe.subject = 'vehicle';
     probe.id = 'v1';
     show(<TachoDueScreen />);
     const row = probe.rows.find((entry) => entry.title === 'Van 7');
     expect(row?.onPress).toBeDefined();
     row?.onPress?.();
+    expect(probe.push).toHaveBeenCalledTimes(1);
     expect(probe.push).toHaveBeenCalledWith({ pathname: '/unit/[id]', params: { id: 'v1' } });
   });
 
@@ -493,10 +565,14 @@ describe('Tachograph due detail', () => {
     const row = probe.rows.find((entry) => entry.title === 'Ada Driver');
     expect(row?.onPress).toBeDefined();
     row?.onPress?.();
+    expect(probe.push).toHaveBeenCalledTimes(1);
     expect(probe.push).toHaveBeenCalledWith({
       pathname: '/more/driver/[id]',
       params: { id: 'd1' },
     });
+    expect(probe.push).not.toHaveBeenCalledWith(
+      expect.objectContaining({ pathname: '/unit/[id]' }),
+    );
   });
 
   it('refuses a direct detail link without tacho.read even when drivers.read is held', () => {
@@ -506,19 +582,182 @@ describe('Tachograph due detail', () => {
     expect(probe.poll).not.toHaveBeenCalled();
   });
 
-  it('does not match a record when the subject or id is unknown', () => {
+  it('rejects an invalid subject before requesting any due page', () => {
     probe.subject = 'bogus';
     probe.id = 'v1';
     expect(show(<TachoDueScreen />)).toContain('This download is not tracked on this install.');
-    probe.subject = 'vehicle';
+    expect(probe.poll).not.toHaveBeenCalled();
+  });
+
+  it('finds a target row beyond the first page of its subject', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    probe.subject = 'driver';
+    probe.id = 'd2';
+    probe.poll.mockImplementation((_path: string, options?: { query?: Record<string, string> }) => {
+      const page = Number(options?.query?.page ?? '1');
+      return page === 2
+        ? reading({ due: [ok], total: 30, page: 2, pageSize: LIMITS.pageSize })
+        : reading({ due: [driver], total: 30, page: 1, pageSize: LIMITS.pageSize });
+    });
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <TachoDueScreen />
+          </ThemeProvider>,
+        );
+      });
+      expect(probe.poll.mock.calls.map(([, options]) => options?.query)).toEqual([
+        { subject: 'driver', page: '1', pageSize: String(LIMITS.pageSize) },
+        { subject: 'driver', page: '2', pageSize: String(LIMITS.pageSize) },
+      ]);
+      expect(JSON.stringify(widget?.toJSON())).toContain('Ben Driver');
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps waiting instead of claiming missing while the next page is delayed', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    probe.subject = 'driver';
+    probe.id = 'd2';
+    probe.poll.mockImplementation((_path: string, options?: { query?: Record<string, string> }) => {
+      const page = Number(options?.query?.page ?? '1');
+      return page === 2
+        ? reading(null, { pending: true })
+        : reading({ due: [driver], total: 30, page: 1, pageSize: LIMITS.pageSize });
+    });
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <TachoDueScreen />
+          </ThemeProvider>,
+        );
+      });
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/due',
+        expect.objectContaining({
+          query: { subject: 'driver', page: '2', pageSize: String(LIMITS.pageSize) },
+        }),
+      );
+      const markup = JSON.stringify(widget?.toJSON());
+      expect(markup).toContain('Asking the install when this download is due…');
+      expect(markup).not.toContain('This download is not tracked on this install.');
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reports a record missing only after exhausting its subject pages', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    probe.subject = 'driver';
     probe.id = 'missing';
-    expect(show(<TachoDueScreen />)).toContain('This download is not tracked on this install.');
+    probe.poll.mockImplementation((_path: string, options?: { query?: Record<string, string> }) => {
+      const page = Number(options?.query?.page ?? '1');
+      return reading({
+        due: page === 2 ? [ok] : [driver],
+        total: 30,
+        page,
+        pageSize: LIMITS.pageSize,
+      });
+    });
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <TachoDueScreen />
+          </ThemeProvider>,
+        );
+      });
+      expect(probe.poll.mock.calls.map(([, options]) => options?.query?.page)).toEqual(['1', '2']);
+      expect(JSON.stringify(widget?.toJSON())).toContain(
+        'This download is not tracked on this install.',
+      );
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows a read refusal when the due list has no answer', () => {
     probe.failure = { message: 'Network down' };
     const markup = show(<TachoDueScreen />);
     expect(markup).toContain('The install could not be reached. Try again.');
+  });
+
+  it('shows the read refusal instead of missing when a later page fails', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    probe.subject = 'driver';
+    probe.id = 'd2';
+    probe.poll.mockImplementation((_path: string, options?: { query?: Record<string, string> }) => {
+      const page = Number(options?.query?.page ?? '1');
+      return page === 2
+        ? reading(null, { error: 'Network down' })
+        : reading({ due: [driver], total: 30, page: 1, pageSize: LIMITS.pageSize });
+    });
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <TachoDueScreen />
+          </ThemeProvider>,
+        );
+      });
+      expect(probe.poll.mock.calls.map(([, options]) => options?.query?.page)).toEqual(['1', '2']);
+      const markup = JSON.stringify(widget?.toJSON());
+      expect(markup).toContain('The install could not be reached. Try again.');
+      expect(markup).not.toContain('This download is not tracked on this install.');
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('staged hosted Tachograph fixture', () => {
+  it('turns the unfiltered list empty only after both populated detail flows', async () => {
+    type Page = { due: Array<{ subject: string; id: string; state: string }>; total: number };
+    const fixture = createFixtureTransport();
+    const readPage = async (query: Record<string, string>) => {
+      const url = new URL('/v1/tacho/due', FIXTURE_ORIGIN);
+      for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+      const response = await fixture.fetch(url);
+      expect(response.status).toBe(200);
+      return (await response.json()) as Page;
+    };
+    const page = { page: '1', pageSize: String(LIMITS.pageSize) };
+    expect((await readPage(page)).due.map((entry) => entry.state)).toEqual([
+      'overdue',
+      'soon',
+      'ok',
+    ]);
+    // The hosted flow filters driver cards before opening any detail; that list read must not
+    // count as the later driver-card detail lookup.
+    expect((await readPage({ subject: 'driver', ...page })).total).toBe(2);
+    expect((await readPage(page)).total).toBe(3);
+    expect((await readPage({ subject: 'driver', state: 'overdue', ...page })).due).toEqual([]);
+    expect((await readPage({ subject: 'driver', ...page })).total).toBe(2);
+    expect((await readPage(page)).total).toBe(3);
+    const vehicle = await readPage({ subject: 'vehicle', ...page });
+    expect(vehicle.due).toMatchObject([{ subject: 'vehicle', id: 'fixture-1' }]);
+    expect((await readPage(page)).total).toBe(3);
+    expect((await readPage({ subject: 'driver', ...page })).total).toBe(2);
+    const empty = await readPage(page);
+    expect(empty).toMatchObject({ due: [], total: 0 });
+    expect((await readPage({ subject: 'driver', ...page })).total).toBe(0);
+    expect((await readPage({ subject: 'vehicle', ...page })).total).toBe(0);
+    const unlisted = new URL('/v1/tacho/due', FIXTURE_ORIGIN);
+    for (const [name, value] of Object.entries({ subject: 'driver', state: 'soon', ...page })) {
+      unlisted.searchParams.set(name, value);
+    }
+    expect((await fixture.fetch(unlisted)).status).toBe(400);
   });
 });
 
@@ -533,7 +772,8 @@ describe('calendar days on due dates', () => {
         expect(calendarDay('2024-01-01')).toBe('Mon, Jan 1');
       }
     } finally {
-      process.env.TZ = original;
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
     }
   });
 });

@@ -187,7 +187,7 @@ const read = (data: unknown) => ({
 const fetched = vi.fn<typeof fetch>();
 
 beforeEach(() => {
-  probe.allowed = ['report.run', 'tacho.read'];
+  probe.allowed = ['report.run'];
   probe.rows.length = 0;
   probe.segments.length = 0;
   probe.buttons.length = 0;
@@ -235,6 +235,7 @@ describe('reports catalogue', () => {
   });
 
   it('offers Reports in More without removing any existing entry', () => {
+    probe.allowed = ['report.run', 'tacho.read'];
     probe.rows.length = 0;
     probe.pushes.length = 0;
     renderToStaticMarkup(<More />);

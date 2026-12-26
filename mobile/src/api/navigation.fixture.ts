@@ -11,12 +11,7 @@ import {
   requestPath,
 } from './fixtures';
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
-import {
-  TACHO_DUE,
-  TACHO_DUE_DRIVER,
-  TACHO_DUE_DRIVER_OVERDUE,
-  TACHO_DUE_PAGE,
-} from './tacho.fixture';
+import { newTachoFixtureStage, tachoDueRead, tachoReads } from './tacho.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
@@ -186,24 +181,9 @@ export const navigationReads: readonly FixtureRead[] = [
     ],
     answer: { media: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
   }),
-  // Tachograph is in More, the due list, and the two cards the hosted flow opens. The detail
-  // screen finds its row in the same unfiltered first page the list reads.
-  listed({ path: '/v1/tacho/due', query: TACHO_DUE_PAGE, answer: TACHO_DUE }),
-  listed({
-    path: '/v1/tacho/due',
-    query: TACHO_DUE_DRIVER,
-    answer: {
-      due: TACHO_DUE.due.filter((due) => due.subject === 'driver'),
-      total: 2,
-      page: 1,
-      pageSize: LIMITS.pageSize,
-    },
-  }),
-  listed({
-    path: '/v1/tacho/due',
-    query: TACHO_DUE_DRIVER_OVERDUE,
-    answer: { due: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
-  }),
+  // Tachograph is in More, the due list, and the two cards the hosted flow opens. The list and
+  // the subject-filtered detail lookups are staged; the empty answer appears after driver detail.
+  ...tachoReads,
 ];
 
 // Screen-only reads: the hosted navigation flow never opens More -> Zones or a zone detail, so
@@ -252,6 +232,7 @@ export const screenReads: readonly FixtureRead[] = [
 const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
 
 export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
+  const tachoStage = newTachoFixtureStage();
   return fixtureTransport((url, init): FixtureResponse | null => {
     if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/users/join') {
       const cookie = init.headers ? new Headers(init.headers).get('Cookie') : null;
@@ -299,6 +280,8 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
       return { status: 401, answer: { error: 'Could not sign in with those details.' } };
     }
     if (init?.method && init.method.toUpperCase() !== 'GET') return null; // Shared transport refuses writes.
+    const tacho = tachoDueRead(url, tachoStage);
+    if (tacho) return tacho;
     if (
       allReads.some((fixture) => requestPath(fixture) === url.pathname) &&
       !allReads.some((fixture) => read(url, fixture))
