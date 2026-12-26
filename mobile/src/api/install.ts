@@ -41,9 +41,7 @@ export const addressOf = (typed: string): string => {
  */
 export const lastInstall = async (): Promise<string> => {
   const held =
-    (await Store.getItemAsync('routly.install').catch(() => null)) ??
-    process.env.EXPO_PUBLIC_ROUTLY_URL ??
-    '';
+    (await Store.getItemAsync('routly.install')) ?? process.env.EXPO_PUBLIC_ROUTLY_URL ?? '';
   if (!held) return '';
   try {
     return addressOf(held);

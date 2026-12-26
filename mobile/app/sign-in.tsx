@@ -12,7 +12,7 @@ import { GUTTER, SPACE } from '@/theme';
 import { Button, Field, Icon, Refusal, Txt } from '@/ui';
 
 export default function SignIn() {
-  const { phase, signIn } = useSession();
+  const { phase, signIn, cleanupPending, retryDeletion, trouble } = useSession();
   const { base: handedOff } = useLocalSearchParams<RouteParams['signIn']>();
   const linked = installOrigin(handedOff);
   const [base, setBase] = useState(linked ?? '');
@@ -38,7 +38,22 @@ export default function SignIn() {
 
   if (phase === 'in') return <Redirect href={to('fleet')} />;
 
-  const ready = base.trim().length > 0 && email.trim().length > 0 && password.length > 0;
+  const recover = async () => {
+    if (busy) return;
+    setBusy(true);
+    setRefusal(null);
+    // A failure belongs to pending recovery; do not erase its provider explanation.
+    try {
+      await retryDeletion();
+    } catch (reason) {
+      setRefusal(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ready =
+    base.trim().length > 0 && email.trim().length > 0 && password.length > 0 && !cleanupPending;
 
   const submit = async () => {
     // The keyboard's own Go key reaches here without the button's disabled state: a second press
@@ -123,7 +138,16 @@ export default function SignIn() {
             onSubmitEditing={() => void submit()}
           />
         ) : null}
-        <Refusal>{refusal}</Refusal>
+        <Refusal>{cleanupPending ? (trouble ?? refusal) : refusal}</Refusal>
+        {cleanupPending ? (
+          <>
+            <Txt>
+              Local cleanup could not be checked. Retry before signing in. If an account deletion
+              was accepted, no password or code is needed to finish clearing the device.
+            </Txt>
+            <Button label="Retry local cleanup" busy={busy} onPress={() => void recover()} />
+          </>
+        ) : null}
         <Button
           label={wantsCode ? 'Confirm' : 'Sign in'}
           onPress={() => void submit()}

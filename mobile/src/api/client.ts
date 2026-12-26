@@ -36,7 +36,7 @@ export interface Options<P extends Route, M extends Verb<P>> {
   signal?: AbortSignal;
   /** A `Cookie` header value to send instead of the held one: revoking a session the phone has left. */
   cookie?: string | null;
-  /** The named, explicitly cookied revocation write outlives the session it is ending. */
+  /** A named, explicitly cookied write outlives the session but not its normal timeout. */
   independent?: true;
 }
 
@@ -169,8 +169,8 @@ async function request<T, P extends Route, M extends Verb<P>>(
 }
 
 /**
- * The raw answer, for the two callers that need more than the JSON: sign-in reads `Set-Cookie`,
- * and the clip player needs the URL and the headers rather than the bytes.
+ * The raw answer, for callers needing more than JSON: sign-in reads `Set-Cookie`, account deletion
+ * gates cleanup on its exact status, and the clip player needs the URL and headers rather than bytes.
  */
 export const send = <P extends Route, M extends Verb<P>>(
   base: string,

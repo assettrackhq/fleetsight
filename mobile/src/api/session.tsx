@@ -11,10 +11,11 @@ import {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
+import { createAccountDeletion } from './account-deletion';
 import { ApiError, call, cancelRequests, holdCookie, receive } from './client';
 import { addressOf, cookieOf, lastInstall } from './install';
 import { same } from './same';
-import type { Me, Measurement } from './schema';
+import type { AccountDeletion, Me, Measurement } from './schema';
 import { closeSession, cookieHeader, retryPending } from './sign-out';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
@@ -29,21 +30,21 @@ export interface Session {
   /** The install this phone is pointed at, without a trailing slash. */
   base: string;
   me: Me | null;
-  /** The signed-in person's units; the plain metric set when nobody is signed in. */
   measurement: Measurement;
-  /** The server's reader zone for moments and named days; null before sign-in means the phone's. */
   readerTimezone: string | null;
-  /** The zone of organization-counted calendar days, UTC when the organization never chose one. */
   organizationTimezone: string;
-  /** Why the install could not be asked who is signed in: set while `phase` is 'starting'. */
+  cleanupPending: boolean;
   trouble: string | null;
-  /** Asks the install again after `trouble`. */
   retry: () => void;
   /** What the clip player must send, because it opens its own connection. */
   headers: Record<string, string>;
   /** Resolves to 'code' when the account wants its second step, leaving the form standing. */
   signIn: (base: string, email: string, password: string, code?: string) => Promise<'in' | 'code'>;
   signOut: () => Promise<void>;
+  // Account deletion must remove accepted credentials even when no request remains current.
+  deleteAccount: (body: AccountDeletion) => Promise<void>;
+  /** After acceptance, even after a restart: no password or code is persisted or requested. */
+  retryDeletion: () => Promise<void>;
   /** Folds a change the install has accepted into `me`, so a screen opened later reads it. */
   amend: (change: Partial<Me>) => void;
   /** What a 401 on any later read means: the session ended somewhere else. */
@@ -68,11 +69,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
+  const [cleanupPending, setCleanupPending] = useState(false);
   // A refresh carries the session and amendment it started under; any change drops its answer.
   const sequence = useRef(0);
   const writing = useRef<Promise<void>>(Promise.resolve());
   const epoch = useRef(0);
   const amended = useRef(0);
+  const bootEpoch = useRef(0);
   const refreshing = useRef<AbortController | null>(null);
 
   // Set before state so a request issued in the same commit already carries it.
@@ -81,49 +84,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setCookie(fresh);
   }, []);
 
-  // The cookie outlives the process, so a launch asks the install who this is before it asks
-  // for a password. Only a 401 means signed out; an install that does not answer leaves the saved
-  // session alone.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: turn is what retry() bumps
-  useEffect(() => {
-    let alive = true;
-    let outstanding: AbortController | null = null;
-    (async () => {
-      const mine = new AbortController();
-      outstanding = mine;
-      await retryPending();
-      const saved = await lastInstall();
-      if (!alive) return;
-      setBase(saved);
-      keep(null);
-      setTrouble(null);
-      if (!saved) return setPhase('out');
-      try {
-        // A Keychain refusal is not an absent session. Keep the credential error visible and
-        // retryable instead of replacing it with an anonymous request that must answer 401.
-        const held = await Store.getItemAsync(COOKIE);
-        if (!alive) return;
-        keep(held);
-        const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
-        if (!alive) return;
-        setMe(who);
-        setPhase('in');
-      } catch (reason) {
-        if (!alive) return;
-        if (reason instanceof ApiError && reason.status === 401) return setPhase('out');
-        setTrouble(reason instanceof Error ? reason.message : String(reason));
-      }
-    })();
-    return () => {
-      alive = false;
-      outstanding?.abort();
-    };
-  }, [keep, turn]);
-
-  const retry = useCallback(() => setTurn((n) => n + 1), []);
-
-  // Secure-storage calls may finish out of order; one queue makes a sign-in's install and cookie
-  // writes indivisible with respect to a later login or deletion. The generation guards each await.
+  // Queue storage commits so late writes cannot overtake another login or deletion.
   const commitStore = useCallback(<T,>(write: () => Promise<T>): Promise<T> => {
     const committed = writing.current.then(write);
     writing.current = committed.then(
@@ -133,12 +94,102 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return committed;
   }, []);
 
+  // Only a 401 signs out; an unreachable install leaves the saved session alone.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: turn is what retry() bumps
+  useEffect(() => {
+    let alive = true;
+    let outstanding: AbortController | null = null;
+    (async () => {
+      const mine = new AbortController();
+      outstanding = mine;
+      const started = bootEpoch.current;
+      try {
+        const cleared = await commitStore(retryPending).catch((reason: unknown) => {
+          setCleanupPending(true);
+          throw reason;
+        });
+        const saved = await lastInstall();
+        if (!alive || started !== bootEpoch.current) return;
+        setCleanupPending(false);
+        setBase(cleared?.base ?? saved);
+        keep(null);
+        setTrouble(null);
+        if (cleared || !saved) return setPhase('out');
+        const held = await Store.getItemAsync(COOKIE);
+        if (!alive || started !== bootEpoch.current) return;
+        keep(held);
+        const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
+        if (!alive || started !== bootEpoch.current) return;
+        setMe(who);
+        deletionOwner.current = { base: saved, cookie: held, id: who.id };
+        setPhase('in');
+      } catch (reason) {
+        // This flag is synchronous: no state render is needed to supersede a delayed boot.
+        if (!alive || started !== bootEpoch.current) return;
+        if (reason instanceof ApiError && reason.status === 401) return setPhase('out');
+        setPhase('out');
+        setTrouble(reason instanceof Error ? reason.message : String(reason));
+      }
+    })();
+    return () => {
+      alive = false;
+      outstanding?.abort();
+    };
+  }, [commitStore, keep, turn]);
+
+  const retry = useCallback(() => setTurn((n) => n + 1), []);
+
+  // Runs synchronously so a delayed boot or response cannot overtake a session change.
+  const invalidate = useCallback((): number => {
+    bootEpoch.current += 1;
+    epoch.current += 1;
+    cancelRequests();
+    refreshing.current?.abort();
+    refreshing.current = null;
+    setMe(null);
+    keep(null);
+    setPhase('out');
+    return ++sequence.current;
+  }, [keep]);
+  const forget = useCallback(async () => {
+    invalidate();
+    await commitStore(() => Store.deleteItemAsync(COOKIE).catch(() => {}));
+  }, [commitStore, invalidate]);
+
+  const deletionOwner = useRef({ base, cookie, id: me?.id });
+  deletionOwner.current = { base, cookie, id: me?.id };
+  const deletion = useMemo(
+    () =>
+      createAccountDeletion({
+        get base() {
+          return deletionOwner.current.base;
+        },
+        get cookie() {
+          return deletionOwner.current.cookie;
+        },
+        get id() {
+          return deletionOwner.current.id;
+        },
+        commit: commitStore,
+        invalidate,
+        setBase,
+        report: setTrouble,
+        setPending: setCleanupPending,
+      }),
+    [commitStore, invalidate],
+  );
+  const { retryDeletion, deleteAccount } = deletion;
+
   const signIn = useCallback(
     async (url: string, email: string, password: string, code?: string) => {
       const at = addressOf(url);
-      // A sign-in attempt selects the install and person whose late answers may now arrive.
       const loginSequence = ++sequence.current;
       cancelRequests();
+      bootEpoch.current += 1;
+      if (!(await deletion.admit())) {
+        throw new ApiError(0, 'Finish the deleted account’s local cleanup before signing in.');
+      }
+      if (loginSequence !== sequence.current) return 'code' as const;
       try {
         const { answer, read } = await receive(
           at,
@@ -165,20 +216,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (loginSequence !== sequence.current) return 'code' as const;
           await Store.setItemAsync(INSTALL, at).catch(() => {});
           if (loginSequence !== sequence.current) return 'code' as const;
-          // The cookie is a bearer of the whole session: keep it inaccessible while the phone is
-          // locked, and never enter Fleet before this write has actually succeeded.
+          // Never enter Fleet before the whole-session bearer is unlock-gated and durable.
           await Store.setItemAsync(COOKIE, fresh, {
             keychainAccessible: Store.WHEN_UNLOCKED,
           });
           if (loginSequence !== sequence.current) {
-            // An unfinished successor must not leave this obsolete cookie behind. The queue keeps
-            // this deletion before a later successful commit, so that cookie cannot be removed.
+            // A queued obsolete cookie must not survive a newer successful commit.
             await Store.deleteItemAsync(COOKIE).catch(() => {});
             return 'code' as const;
           }
           epoch.current += 1;
           refreshing.current?.abort();
           refreshing.current = null;
+          deletionOwner.current = { base: at, cookie: fresh, id: read.id };
           setBase(at);
           setMe(read);
           keep(fresh);
@@ -190,38 +240,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         throw reason;
       }
     },
-    [commitStore, keep],
+    [commitStore, deletion, keep],
   );
-  // This runs synchronously at the start of forget/sign-out, never after a remote round trip.
-  const invalidate = useCallback((): number => {
-    epoch.current += 1;
-    sequence.current += 1;
-    cancelRequests();
-    refreshing.current?.abort();
-    refreshing.current = null;
-    setMe(null);
-    keep(null);
-    setPhase('out');
-    return sequence.current;
-  }, [keep]);
-  const forget = useCallback(async () => {
-    invalidate();
-    await commitStore(() => Store.deleteItemAsync(COOKIE).catch(() => {}));
-  }, [commitStore, invalidate]);
-
   const signOut = useCallback(async () => {
+    // Never abandon accepted deletion; a later sign-out retries incomplete local cleanup.
+    if (deletion.inFlight()) await deletion.settle();
+    if (deletion.claimed()) return retryDeletion();
     const closing = invalidate();
-    await closeSession(base, cookie, async () => {
-      // A newer sign-in owns its own session; a late revocation may not clear or cancel it again.
-      if (closing === sequence.current) await forget();
-    });
-  }, [base, cookie, forget, invalidate]);
+    await closeSession(
+      base,
+      cookie,
+      async () => {
+        // A newer sign-in owns the session a late revocation may no longer clear.
+        if (closing === sequence.current) await forget();
+      },
+      me?.id,
+    );
+  }, [base, cookie, deletion, forget, invalidate, me?.id, retryDeletion]);
 
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;
     setMe((held) => (held ? { ...held, ...change } : held));
   }, []);
-  const lost = useCallback(() => void forget(), [forget]);
+  const lost = useCallback(() => {
+    if (deletion.claimed()) return;
+    void forget();
+  }, [deletion, forget]);
 
   const reread = useCallback(
     async (at: string) => {
@@ -232,10 +276,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         const who = await call(at, 'get', '/v1/auth/me', { signal: mine.signal });
         if (mine.signal.aborted) return;
-        setMe((held) => {
-          if (epoch.current !== origin || amended.current !== version) return held;
-          return held && same(held, who) ? held : who;
-        });
+        if (epoch.current !== origin || amended.current !== version) return;
+        setMe((held) => (held && same(held, who) ? held : who));
       } catch (reason) {
         if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401 && epoch.current === origin) lost();
@@ -260,8 +302,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshing.current = null;
     };
   }, [phase, base, reread]);
-  // Held apart from the rest: the player's source is rebuilt when this object changes, and a clip
-  // must not restart because `me` was amended.
+  // Keep `headers` apart so an account amendment never restarts the clip player's source.
   const headers = useMemo<Record<string, string>>(() => {
     const held: Record<string, string> = {};
     const header = cookieHeader(cookie);
@@ -269,22 +310,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return held;
   }, [cookie]);
 
-  const measurement = me?.measurement ?? PLAIN;
-  const readerTimezone = me?.readerTimezone ?? null;
-  const organizationTimezone = me?.organizationTimezone ?? 'UTC';
   const value = useMemo<Session>(
     () => ({
       phase,
       base,
       me,
-      measurement,
-      readerTimezone,
-      organizationTimezone,
+      measurement: me?.measurement ?? PLAIN,
+      readerTimezone: me?.readerTimezone ?? null,
+      organizationTimezone: me?.organizationTimezone ?? 'UTC',
+      cleanupPending,
       trouble,
       retry,
       headers,
       signIn,
       signOut,
+      deleteAccount,
+      retryDeletion,
       amend,
       lost,
     }),
@@ -292,14 +333,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       phase,
       base,
       me,
-      measurement,
-      readerTimezone,
-      organizationTimezone,
+      cleanupPending,
       trouble,
       retry,
       headers,
       signIn,
       signOut,
+      deleteAccount,
+      retryDeletion,
       amend,
       lost,
     ],
