@@ -7,19 +7,22 @@ import { useSession } from '@/api/session';
 import { installOrigin, signInAfterJoin } from '@/invitation/handoff';
 import { joinFailure, joinInstall, PASSWORD_MINIMUM } from '@/invitation/join';
 import { feel } from '@/lib/feel';
-import { GUTTER, SPACE } from '@/theme';
-import { Busy, Button, Field, Icon, Refusal, Txt } from '@/ui';
+import { useBack } from '@/navigation/back';
+import { GUTTER, SPACE, useTheme } from '@/theme';
+import { Busy, Button, Empty, Field, Icon, Refusal, Txt } from '@/ui';
 
 const INSTALL_REFUSAL = 'No validated install address is available. Choose an install first.';
 
 export default function JoinInvitation() {
   const { token } = useLocalSearchParams<{ token: string }>();
-  const { phase, base, me, signOut } = useSession();
+  const { phase, base, me, trouble, retry, signOut } = useSession();
+  const goBack = useBack('/');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  const { c } = useTheme();
   // The ref guards the keyboard's immediate second submit; the generation disowns an old answer.
   const submitting = useRef(false);
   const running = useRef<{ generation: number; stop: AbortController } | null>(null);
@@ -37,6 +40,15 @@ export default function JoinInvitation() {
     [],
   );
 
+  if (phase === 'starting' && trouble)
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}>
+        <Empty icon="wifi.exclamationmark">{trouble}</Empty>
+        <View style={{ alignItems: 'center' }}>
+          <Button label="Try again" kind="tinted" onPress={() => void retry()} />
+        </View>
+      </View>
+    );
   if (phase === 'starting') return <Busy label="Looking for your install…" />;
 
   if (phase === 'in') {
@@ -61,7 +73,7 @@ export default function JoinInvitation() {
           <Txt tone="muted">Sign out before accepting this invitation for somebody else.</Txt>
         </View>
         <Button label="Sign out and join" onPress={() => void signOut()} />
-        <Button label="Cancel" kind="tinted" onPress={() => router.back()} />
+        <Button label="Cancel" kind="tinted" onPress={goBack} />
       </ScrollView>
     );
   }

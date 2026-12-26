@@ -17,6 +17,8 @@ const probe = vi.hoisted(() => ({
   phase: 'out',
   base: '',
   me: null as { name: string; email: string } | null,
+  trouble: null as string | null,
+  retry: vi.fn(),
   join: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
@@ -32,11 +34,13 @@ const probe = vi.hoisted(() => ({
     onChangeText: (value: string) => void;
   }>,
   buttons: [] as Array<{ label: string; disabled?: boolean; onPress?: () => void }>,
+  hasHistory: true,
 }));
 
 vi.mock('expo-router', () => ({
   router: { back: probe.back, replace: probe.replace },
   useLocalSearchParams: () => probe.params,
+  useCanGoBack: () => probe.hasHistory,
   Redirect: () => null,
 }));
 vi.mock('expo-secure-store', () => ({
@@ -64,11 +68,17 @@ vi.mock('@/api/session', () => ({
     phase: probe.phase,
     base: probe.base,
     me: probe.me,
+    trouble: probe.trouble,
+    retry: probe.retry,
     signOut: probe.signOut,
     signIn: probe.signIn,
   }),
 }));
 vi.mock('@/lib/feel', () => ({ feel: { refused: vi.fn() } }));
+vi.mock('@/theme', async (actual) => ({
+  ...(await actual<typeof import('@/theme')>()),
+  useTheme: () => ({ c: { background: '#ffffff' } }),
+}));
 vi.mock('@/ui', () => ({
   Busy: ({ label }: { label: string }) => <span>{label}</span>,
   Icon: () => null,
@@ -78,6 +88,7 @@ vi.mock('@/ui', () => ({
     probe.fields.push(field as (typeof probe.fields)[number]);
     return <input aria-label={field.label} type={field.secure ? 'password' : 'text'} />;
   },
+  Empty: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
   Button: (button: { label: string; onPress?: () => void; disabled?: boolean }) => {
     probe.buttons.push(button);
     return <button type="button">{button.label}</button>;
@@ -121,6 +132,9 @@ beforeEach(() => {
   probe.phase = 'out';
   probe.base = BASE;
   probe.me = null;
+  probe.trouble = null;
+  probe.retry.mockReset();
+  probe.retry.mockResolvedValue(undefined);
   probe.saved.mockResolvedValue('');
   probe.join.mockReset();
   probe.signIn.mockReset();
@@ -130,10 +144,30 @@ beforeEach(() => {
   probe.writes.mockReset();
   probe.fields = [];
   probe.buttons = [];
+  probe.hasHistory = true;
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe('invitation join', () => {
+  it('retries failed session restoration without losing the invitation route', async () => {
+    probe.phase = 'starting';
+    probe.trouble = 'The saved install could not be reached.';
+    await joinScreen();
+    await press('Try again');
+    expect(probe.retry).toHaveBeenCalledOnce();
+    expect(probe.join).not.toHaveBeenCalled();
+  });
+
+  it('returns a cold-opened signed-in invitation to the fleet on cancel', async () => {
+    probe.phase = 'in';
+    probe.hasHistory = false;
+    await joinScreen();
+    await press('Cancel');
+    expect(probe.replace).toHaveBeenCalledWith('/');
+    expect(probe.back).not.toHaveBeenCalled();
+    expect(probe.join).not.toHaveBeenCalled();
+  });
+
   it('validates the form, sends one anonymous join and routes without signing in', async () => {
     probe.join.mockResolvedValue({ ok: true });
     const view = await joinScreen();
