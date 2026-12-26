@@ -5,6 +5,8 @@ import { ApiError } from './client';
  * The Keychain copy is the only one: the app's own requests and the video player, which opens its
  * own connection, both send it by hand, and the platform's cookie jar is never used.
  */
+export const INSTALL = 'routly.install';
+
 const JAR = /fs_session=([^;,]+)/;
 
 export const cookieOf = (answer: Response): string | null => {
@@ -40,8 +42,7 @@ export const addressOf = (typed: string): string => {
  * A build may name one install; a signed-in one takes it over, which is why the store wins.
  */
 export const lastInstall = async (): Promise<string> => {
-  const held =
-    (await Store.getItemAsync('routly.install')) ?? process.env.EXPO_PUBLIC_ROUTLY_URL ?? '';
+  const held = (await Store.getItemAsync(INSTALL)) ?? process.env.EXPO_PUBLIC_ROUTLY_URL ?? '';
   if (!held) return '';
   try {
     return addressOf(held);

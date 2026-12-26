@@ -283,6 +283,7 @@ it('keeps a failed session read visible and retries it before asking the install
       unreadable = false;
       throw new Error('Keychain read failed');
     }
+    if (key === 'routly.signout' || key === 'routly.deletion') return null;
     return 'session-secret';
   });
   let mounted: ReactTestRenderer | undefined;

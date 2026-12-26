@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, type TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PendingSignOut } from '@/account/PendingSignOut';
 import { lastInstall, useSession } from '@/api/session';
 import { installOrigin } from '@/invitation/handoff';
 import { feel } from '@/lib/feel';
@@ -154,6 +155,7 @@ export default function SignIn() {
           busy={busy}
           disabled={!ready}
         />
+        <PendingSignOut />
       </ScrollView>
     </KeyboardAvoidingView>
   );

@@ -1,6 +1,12 @@
 import { ApiError, cancelRequests, send } from './client';
 import type { AccountDeletion } from './schema';
-import { cookieHeader, markDeletion, type Pending, readDeletion, retryPending } from './sign-out';
+import {
+  cookieHeader,
+  markDeletion,
+  type Pending,
+  readDeletion,
+  recoverDeletion,
+} from './sign-out';
 
 export interface AccountDeletionOwner {
   base: string;
@@ -30,7 +36,7 @@ export function createAccountDeletion(owner: AccountDeletionOwner) {
   async function finish(record: Pending): Promise<void> {
     // The durable acceptance write precedes every auth or file removal.
     await markDeletion(record);
-    await retryPending();
+    await recoverDeletion();
   }
 
   async function retry(): Promise<void> {
@@ -42,7 +48,7 @@ export function createAccountDeletion(owner: AccountDeletionOwner) {
         } catch (reason) {
           // An unreadable marker must recover through the guarded store path, never a new identity.
           if (accepted !== null) throw reason;
-          await owner.commit(retryPending);
+          await owner.commit(recoverDeletion);
         }
         if (record !== null) await owner.commit(() => finish(record));
         accepted = null;

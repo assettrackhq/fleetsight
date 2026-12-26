@@ -138,14 +138,12 @@ describe('native session transport', () => {
   });
 
   it('treats a 401 sign-out as already gone rather than retaining a failed write', async () => {
+    const disk = memoryStore();
     fetched.mockResolvedValue(Response.json({ error: 'gone' }, { status: 401 }));
     const forget = vi.fn().mockResolvedValue(undefined);
     await closeSession(BASE, 'session-secret', forget);
-    expect(store.set).not.toHaveBeenCalledWith(
-      'routly.signout',
-      expect.anything(),
-      expect.anything(),
-    );
+    await vi.waitFor(() => expect(store.remove).toHaveBeenCalledWith('routly.signout'));
+    expect(disk.has('routly.signout')).toBe(false);
     expect(forget).toHaveBeenCalledOnce();
   });
 

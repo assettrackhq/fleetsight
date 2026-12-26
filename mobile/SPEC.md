@@ -69,8 +69,10 @@ or the signed-in user, and sets an HttpOnly cookie `fs_session`. The cookie valu
 really remove it on every platform. The install address must use HTTPS outside a development build.
 
 `expo-video` likewise receives that explicit header rather than relying on AVPlayer, NSURLSession
-or Android to share a cookie store with `fetch`. Signing out first asks `POST /v1/auth/sign-out`;
-if that request cannot complete, its install and cookie stay in secure storage for a later attempt.
+or Android to share a cookie store with `fetch`. Signing out clears the session on the phone at once
+and asks `POST /v1/auth/sign-out` without waiting for the answer. The install and cookie of that
+request stay in secure storage, apart from the current session, until the install confirms it (a
+success or a 401) or the reader stops it on the sign-in screen; each start of the app tries again.
 A later 401 ends the local session, while other refusals do not. No `POST /v1/auth/token`, bearer
 token, API-key sign-in or CSRF mechanism is invented here.
 

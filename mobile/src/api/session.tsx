@@ -13,15 +13,22 @@ import {
 import { AppState } from 'react-native';
 import { createAccountDeletion } from './account-deletion';
 import { ApiError, call, cancelRequests, holdCookie, receive } from './client';
-import { addressOf, cookieOf, lastInstall } from './install';
+import { addressOf, cookieOf, INSTALL, lastInstall } from './install';
 import { same } from './same';
 import type { AccountDeletion, Me, Measurement } from './schema';
-import { closeSession, cookieHeader, retryPending } from './sign-out';
+import {
+  abandonSignOut,
+  COOKIE,
+  closeSession,
+  commitStore,
+  cookieHeader,
+  recoverDeletion,
+  retryRevocations,
+  savedCookie,
+  useStalledSignOut,
+} from './sign-out';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
-
-const INSTALL = 'routly.install';
-const COOKIE = 'routly.cookie';
 
 export type Phase = 'starting' | 'out' | 'in';
 
@@ -41,6 +48,9 @@ export interface Session {
   /** Resolves to 'code' when the account wants its second step, leaving the form standing. */
   signIn: (base: string, email: string, password: string, code?: string) => Promise<'in' | 'code'>;
   signOut: () => Promise<void>;
+  /** A recorded sign-out the install has not confirmed when asked. */
+  signOutStalled: boolean;
+  abandonSignOut: () => Promise<void>;
   // Account deletion must remove accepted credentials even when no request remains current.
   deleteAccount: (body: AccountDeletion) => Promise<void>;
   /** After acceptance, even after a restart: no password or code is persisted or requested. */
@@ -70,9 +80,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [trouble, setTrouble] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
   const [cleanupPending, setCleanupPending] = useState(false);
+  const signOutStalled = useStalledSignOut();
   // A refresh carries the session and amendment it started under; any change drops its answer.
   const sequence = useRef(0);
-  const writing = useRef<Promise<void>>(Promise.resolve());
   const epoch = useRef(0);
   const amended = useRef(0);
   const bootEpoch = useRef(0);
@@ -82,16 +92,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const keep = useCallback((fresh: string | null) => {
     holdCookie(cookieHeader(fresh));
     setCookie(fresh);
-  }, []);
-
-  // Queue storage commits so late writes cannot overtake another login or deletion.
-  const commitStore = useCallback(<T,>(write: () => Promise<T>): Promise<T> => {
-    const committed = writing.current.then(write);
-    writing.current = committed.then(
-      () => undefined,
-      () => undefined,
-    );
-    return committed;
   }, []);
 
   // Only a 401 signs out; an unreachable install leaves the saved session alone.
@@ -104,10 +104,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       outstanding = mine;
       const started = bootEpoch.current;
       try {
-        const cleared = await commitStore(retryPending).catch((reason: unknown) => {
+        const cleared = await commitStore(recoverDeletion).catch((reason: unknown) => {
           setCleanupPending(true);
           throw reason;
         });
+        void retryRevocations();
         const saved = await lastInstall();
         if (!alive || started !== bootEpoch.current) return;
         setCleanupPending(false);
@@ -115,7 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         keep(null);
         setTrouble(null);
         if (cleared || !saved) return setPhase('out');
-        const held = await Store.getItemAsync(COOKIE);
+        const held = await commitStore(savedCookie);
         if (!alive || started !== bootEpoch.current) return;
         keep(held);
         const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
@@ -135,7 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       alive = false;
       outstanding?.abort();
     };
-  }, [commitStore, keep, turn]);
+  }, [keep, turn]);
 
   const retry = useCallback(() => setTurn((n) => n + 1), []);
 
@@ -154,7 +155,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(async () => {
     invalidate();
     await commitStore(() => Store.deleteItemAsync(COOKIE).catch(() => {}));
-  }, [commitStore, invalidate]);
+  }, [invalidate]);
 
   const deletionOwner = useRef({ base, cookie, id: me?.id });
   deletionOwner.current = { base, cookie, id: me?.id };
@@ -176,7 +177,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         report: setTrouble,
         setPending: setCleanupPending,
       }),
-    [commitStore, invalidate],
+    [invalidate],
   );
   const { retryDeletion, deleteAccount } = deletion;
 
@@ -191,6 +192,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       if (loginSequence !== sequence.current) return 'code' as const;
       try {
+        // An unreadable owed session needs explicit abandonment before a new credential is stored.
+        await commitStore(savedCookie);
         const { answer, read } = await receive(
           at,
           'post',
@@ -240,23 +243,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         throw reason;
       }
     },
-    [commitStore, deletion, keep],
+    [deletion, keep],
   );
   const signOut = useCallback(async () => {
     // Never abandon accepted deletion; a later sign-out retries incomplete local cleanup.
     if (deletion.inFlight()) await deletion.settle();
     if (deletion.claimed()) return retryDeletion();
-    const closing = invalidate();
-    await closeSession(
-      base,
-      cookie,
-      async () => {
-        // A newer sign-in owns the session a late revocation may no longer clear.
-        if (closing === sequence.current) await forget();
-      },
-      me?.id,
-    );
-  }, [base, cookie, deletion, forget, invalidate, me?.id, retryDeletion]);
+    invalidate();
+    await closeSession(base, cookie, () => Store.deleteItemAsync(COOKIE).catch(() => {}), me?.id);
+  }, [base, cookie, deletion, invalidate, me?.id, retryDeletion]);
 
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;
@@ -324,6 +319,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       headers,
       signIn,
       signOut,
+      signOutStalled,
+      abandonSignOut,
       deleteAccount,
       retryDeletion,
       amend,
@@ -339,6 +336,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       headers,
       signIn,
       signOut,
+      signOutStalled,
       deleteAccount,
       retryDeletion,
       amend,
