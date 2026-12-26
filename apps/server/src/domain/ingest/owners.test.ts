@@ -1,7 +1,7 @@
 // The gateway is shared by every organisation of an install, so its batches are cut by owner.
 
 import type { IngestBatch, IngestPosition } from '@routly/contract';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
 
 const ports = await import('../../ports/index.js');
@@ -19,6 +19,7 @@ const { splitByOrg } = await import('./owners.js');
 const control = vi.hoisted(() => ({
   held: null as null | Promise<void>,
   started: [] as string[],
+  fixes: [] as (string | undefined)[],
   both: null as null | (() => void),
 }));
 vi.mock('./ingest.js', async (real) => {
@@ -28,6 +29,7 @@ vi.mock('./ingest.js', async (real) => {
     ingestBatch: async (batch: IngestBatch, seq?: number) => {
       const ident = batch.positions?.[0]?.ident ?? '';
       control.started.push(ident);
+      control.fixes.push(batch.positions?.[0]?.timestamp);
       if (control.started.length >= 2) control.both?.();
       await control.held;
       return actual.ingestBatch(batch, seq);
@@ -204,6 +206,62 @@ it('holds batches queued before deletion until the organization is restored', as
       db.update(organization).set({ deletedAt: null }).where(eq(organization.id, 'beta')),
     );
     await ports.jobs().run(INTAKE);
+  }
+});
+
+it('keeps the rows of an organisation deleted during a shared batch and stores the rest', async () => {
+  const mark = (deletedAt: Date | null) =>
+    acrossOrgs(() => db.update(organization).set({ deletedAt }).where(eq(organization.id, 'beta')));
+  const at = (ident: string, minute: number) => ({
+    ...fix(ident),
+    timestamp: `2026-12-05T08:0${minute}:00.000Z`,
+  });
+  const shared = (minute: number): IngestBatch => ({
+    gateway: batch.gateway,
+    sentAt: batch.sentAt,
+    positions: [at('cam-a', minute), at('cam-b', minute)],
+  });
+  const stored = async (ident: string) =>
+    (
+      await acrossOrgs(() =>
+        db
+          .select({ at: telemetry.at })
+          .from(telemetry)
+          .where(and(eq(telemetry.ident, ident), gte(telemetry.at, new Date('2026-12-05')))),
+      )
+    ).length;
+  let release!: () => void;
+  control.held = new Promise<void>((done) => {
+    release = done;
+  });
+  control.started = [];
+  try {
+    await queueBatch(shared(1));
+    await queueBatch(shared(2));
+    const running = ports.jobs().run(INTAKE);
+    await vi.waitFor(() => expect([...control.started].sort()).toEqual(['cam-a', 'cam-b']));
+    await mark(new Date());
+    release();
+    await running;
+    await ports.jobs().run(INTAKE);
+    expect([await stored('cam-a'), await stored('cam-b')]).toEqual([2, 0]);
+    const kept = await acrossOrgs(() => db.select().from(batchQueue));
+    expect(kept.map((row) => [row.orgId, row.tries])).toEqual([
+      ['beta', 0],
+      ['beta', 0],
+    ]);
+
+    await mark(null);
+    control.fixes = [];
+    await ports.jobs().run(INTAKE);
+    expect(control.fixes).toEqual(['2026-12-05T08:01:00.000Z', '2026-12-05T08:02:00.000Z']);
+    expect([await stored('cam-a'), await stored('cam-b')]).toEqual([2, 2]);
+    expect(await acrossOrgs(() => db.select().from(batchQueue))).toEqual([]);
+  } finally {
+    release();
+    control.held = null;
+    await mark(null);
+    await acrossOrgs(() => db.delete(telemetry).where(gte(telemetry.at, new Date('2026-12-05'))));
   }
 });
 

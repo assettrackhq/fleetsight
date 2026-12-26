@@ -5,10 +5,10 @@ import { bytes, dateTime, duration } from '@/lib/format';
 import { to } from '@/navigation/routes';
 import { GUTTER, SPACE } from '@/theme';
 import { Group, ListRow, Refusal, Txt } from '@/ui';
+import { fileLabel } from './retention';
 import { useFileDownload } from './save';
 
-export const fileLabel = (file: MediaRow) =>
-  `${file.ident}${file.channel === null ? '' : ` · Channel ${file.channel}`}`;
+export { fileLabel } from './retention';
 
 function Download({ file }: { file: MediaRow }) {
   const state = useFileDownload();

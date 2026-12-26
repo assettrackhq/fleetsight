@@ -4185,12 +4185,14 @@
               "shape": "text"
             },
             {
+              "additive": false,
               "key": "began",
               "kind": "measure",
               "label": "Began",
               "shape": "stamp"
             },
             {
+              "additive": false,
               "key": "ended",
               "kind": "measure",
               "label": "Ended",
@@ -4762,12 +4764,14 @@
               "shape": "text"
             },
             {
+              "additive": false,
               "key": "entered",
               "kind": "measure",
               "label": "Entered",
               "shape": "stamp"
             },
             {
+              "additive": false,
               "key": "left",
               "kind": "measure",
               "label": "Left",
@@ -4847,12 +4851,14 @@
               "shape": "text"
             },
             {
+              "additive": false,
               "key": "began",
               "kind": "measure",
               "label": "Began",
               "shape": "stamp"
             },
             {
+              "additive": false,
               "key": "ended",
               "kind": "measure",
               "label": "Ended",
