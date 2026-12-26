@@ -22,6 +22,7 @@ const { retryScheduleRun } = await import('./scheduleRetry.js');
 const { submitRecipient } = await import('./scheduleProgress.js');
 const { findOrCreateRun } = await import('./scheduleRuns.js');
 const { maintainReportSchedules } = await import('./scheduleSweep.js');
+const { reconcileScheduleZones } = await import('./scheduleZones.js');
 
 const clock = {
   cadence: 'daily' as const,
@@ -100,6 +101,10 @@ async function enabledSchedule(
   );
   if ('error' in saved) throw new Error(saved.error);
   return saved.id;
+}
+
+async function setZone(zone: string) {
+  await db.update(setting).set({ value: zone }).where(eq(setting.key, 'timezone'));
 }
 
 async function setNext(
@@ -196,6 +201,149 @@ it('runs a due boundary once, advances the next wall and records the audit outco
   expect(
     await db.select().from(reportScheduleRun).where(eq(reportScheduleRun.scheduleId, scheduleId)),
   ).toHaveLength(1);
+});
+
+it('rekeys an unclaimed pending run when a due wall moves zones, then delivers it once', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer');
+  const report = await keepReport('Rebased Due Fleet', 'owner');
+  const scheduleId = await enabledSchedule(owner, report.id, [recipient.id]);
+  await setNext(scheduleId, { wall: WALL, at: AT, dst: 'normal' });
+  const original = await findOrCreateRun(await scheduleRow(scheduleId), DUE);
+  const moved = occurrenceOf(
+    { ...clock, zone: 'America/New_York' },
+    { wall: WALL, at: new Date('2026-01-15T14:00:00Z'), dst: 'normal' },
+  );
+  await setZone(moved.boundaryKey.split('|')[1]!);
+  mail.send.mockResolvedValue({ sent: true, attempted: true });
+
+  await maintainReportSchedules(new Date(moved.scheduledAt!.getTime() + 30_000));
+
+  const rows = await db
+    .select()
+    .from(reportScheduleRun)
+    .where(eq(reportScheduleRun.scheduleId, scheduleId));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: original.id,
+    boundaryKey: moved.boundaryKey,
+    scheduledAt: moved.scheduledAt,
+    zone: 'America/New_York',
+    status: 'sent',
+  });
+  expect(mail.send).toHaveBeenCalledTimes(1);
+});
+
+it('overdue handling claims the rebased pending row rather than creating a second run', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer');
+  const report = await keepReport('Rebased Overdue Fleet', 'owner');
+  const scheduleId = await enabledSchedule(owner, report.id, [recipient.id]);
+  await setNext(scheduleId, { wall: WALL, at: AT, dst: 'normal' });
+  const original = await findOrCreateRun(await scheduleRow(scheduleId), DUE);
+  const movedAt = new Date('2026-01-15T14:00:00Z');
+  await setZone('America/New_York');
+
+  await maintainReportSchedules(new Date(movedAt.getTime() + limits.reports.schedule.latestMs + 1));
+
+  expect(mail.send).not.toHaveBeenCalled();
+  const rows = await db
+    .select()
+    .from(reportScheduleRun)
+    .where(eq(reportScheduleRun.scheduleId, scheduleId));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: original.id,
+    boundaryKey: `${WALL}|America/New_York|normal`,
+    status: 'failed',
+    tries: 1,
+  });
+  expect((await scheduleRow(scheduleId)).nextWall).toBe('2026-01-16T09:00');
+});
+
+it('records one rebased run for a missing wall in both the old and new zone', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer');
+  const report = await keepReport('Rebased Gap Fleet', 'owner');
+  const scheduleId = await enabledSchedule(owner, report.id, [recipient.id]);
+  const wall = '2026-03-29T02:30';
+  const old = occurrenceOf(clock, { wall, at: new Date('2026-03-29T01:30:00Z'), dst: 'normal' });
+  await setNext(scheduleId, { wall, at: old.scheduledAt, dst: 'normal' });
+  const original = await findOrCreateRun(await scheduleRow(scheduleId), old);
+  await setZone('Europe/Berlin');
+
+  await maintainReportSchedules(new Date('2026-03-29T01:05:00Z'));
+
+  expect(mail.send).not.toHaveBeenCalled();
+  const rows = await db
+    .select()
+    .from(reportScheduleRun)
+    .where(eq(reportScheduleRun.scheduleId, scheduleId));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: original.id,
+    boundaryKey: `${wall}|Europe/Berlin|gap`,
+    scheduledAt: null,
+    dst: 'gap',
+    status: 'failed',
+  });
+  expect((await scheduleRow(scheduleId)).nextWall).toBe('2026-03-29T09:00');
+});
+
+it('keeps the new-boundary claimant when a zone move collides with its run', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer');
+  const report = await keepReport('Rebased Claim Fleet', 'owner');
+  const scheduleId = await enabledSchedule(owner, report.id, [recipient.id]);
+  await setNext(scheduleId, { wall: WALL, at: AT, dst: 'normal' });
+  const original = await findOrCreateRun(await scheduleRow(scheduleId), DUE);
+  const zone = 'America/New_York';
+  const moved = occurrenceOf(
+    { ...clock, zone },
+    { wall: WALL, at: new Date('2026-01-15T14:00:00Z'), dst: 'normal' },
+  );
+  const claimant = await findOrCreateRun({ ...(await scheduleRow(scheduleId)), zone }, moved);
+  await db
+    .update(reportScheduleRun)
+    .set({ processingAt: NOW, processingToken: 'new-boundary-owner' })
+    .where(eq(reportScheduleRun.id, claimant.id));
+
+  await reconcileScheduleZones(NOW, zone);
+
+  const rows = await db
+    .select()
+    .from(reportScheduleRun)
+    .where(eq(reportScheduleRun.scheduleId, scheduleId));
+  expect(rows).toEqual([
+    expect.objectContaining({
+      id: claimant.id,
+      boundaryKey: moved.boundaryKey,
+      processingToken: 'new-boundary-owner',
+    }),
+  ]);
+  await expect(runRow(original.id)).rejects.toThrow('missing run');
+});
+
+it('leaves the schedule in its old zone while a pending sender still holds its claim', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer');
+  const report = await keepReport('Live Rebase Fleet', 'owner');
+  const scheduleId = await enabledSchedule(owner, report.id, [recipient.id]);
+  await setNext(scheduleId, { wall: WALL, at: AT, dst: 'normal' });
+  const original = await findOrCreateRun(await scheduleRow(scheduleId), DUE);
+  await db
+    .update(reportScheduleRun)
+    .set({ processingAt: NOW, processingToken: 'old-boundary-owner' })
+    .where(eq(reportScheduleRun.id, original.id));
+
+  await reconcileScheduleZones(NOW, 'America/New_York');
+
+  expect(await runRow(original.id)).toMatchObject({
+    boundaryKey: DUE.boundaryKey,
+    zone: clock.zone,
+    processingToken: 'old-boundary-owner',
+  });
+  expect(await scheduleRow(scheduleId)).toMatchObject({ zone: clock.zone, nextRunAt: AT });
 });
 
 it('does not execute a boundary again when its finished run already exists', async () => {

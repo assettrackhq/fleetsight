@@ -4,9 +4,9 @@
 // whether that instant is still deliverable, missed or future.
 import type { ReportScheduleCadence, ReportScheduleDst } from '@routly/contract';
 import { instantsOf } from '@routly/contract/plain';
-import { and, eq, isNull, ne } from 'drizzle-orm';
-import { db } from '../../db/client.js';
-import { reportSchedule, reportScheduleRun } from '../../db/schema.js';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { db, violatedUnique } from '../../db/client.js';
+import { type ReportScheduleRunRow, reportSchedule, reportScheduleRun } from '../../db/schema.js';
 import { writeAudit } from '../../infra/audit.js';
 import { nextBoundary, occurrenceOf } from './scheduleBoundary.js';
 
@@ -20,18 +20,31 @@ function slotInZone(wall: string, zone: string): WallSlot {
   };
 }
 
-async function movePendingRuns(now: Date, zone: string): Promise<void> {
+/** A live sender and its row lock keep the original report-period snapshot until it finishes. */
+export async function movePendingRuns(
+  now: Date,
+  scheduleId: string,
+  zone: string,
+): Promise<boolean> {
   const pending = await db
     .select()
     .from(reportScheduleRun)
     .where(
       and(
+        eq(reportScheduleRun.scheduleId, scheduleId),
         eq(reportScheduleRun.status, 'pending'),
-        isNull(reportScheduleRun.processingAt),
         ne(reportScheduleRun.zone, zone),
       ),
     );
+  let ready = true;
   for (const row of pending) {
+    if (row.processingAt || row.processingToken) {
+      ready = false;
+      continue;
+    }
+    // Until an old-key sender stops holding its row lock, this schedule must keep using that
+    // occurrence.reconcile Occurrences does not inspect the sending row before its next claim.
+    if (!ready && row.processingToken === 'running') continue;
     const slot = slotInZone(row.wall, zone);
     const occurrence = occurrenceOf(
       {
@@ -43,49 +56,84 @@ async function movePendingRuns(now: Date, zone: string): Promise<void> {
       },
       { wall: row.wall, at: slot.at, dst: slot.dst },
     );
-    const [moved] = await db
-      .update(reportScheduleRun)
-      .set({
-        zone,
-        scheduledAt: slot.at,
-        dst: slot.dst,
-        periodFrom: occurrence.from.toISOString(),
-        periodTo: occurrence.to.toISOString(),
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(reportScheduleRun.id, row.id),
-          eq(reportScheduleRun.status, 'pending'),
-          isNull(reportScheduleRun.processingAt),
-          ne(reportScheduleRun.zone, zone),
-        ),
-      )
-      .returning();
-    if (!moved) continue;
-    await writeAudit({
-      actorKind: 'alert',
-      actorId: row.scheduleId,
-      actorName: 'Report schedule',
-      action: 'report.schedule.zone',
-      target: moved.id,
-      detail: {
-        reportId: moved.reportId,
-        scheduleId: moved.scheduleId,
-        wall: moved.wall,
-        previousZone: row.zone,
-        zone: moved.zone,
-        scheduledAt: moved.scheduledAt?.toISOString() ?? null,
-        dst: moved.dst,
-        reason: 'organization_zone_changed',
-      },
-    });
+    let moved: ReportScheduleRunRow | undefined;
+    try {
+      [moved] = await db
+        .update(reportScheduleRun)
+        .set({
+          boundaryKey: occurrence.boundaryKey,
+          zone,
+          scheduledAt: slot.at,
+          dst: slot.dst,
+          periodFrom: occurrence.from.toISOString(),
+          periodTo: occurrence.to.toISOString(),
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(reportScheduleRun.id, row.id),
+            eq(reportScheduleRun.boundaryKey, row.boundaryKey),
+            eq(reportScheduleRun.status, 'pending'),
+            isNull(reportScheduleRun.processingAt),
+            isNull(reportScheduleRun.processingToken),
+            ne(reportScheduleRun.zone, zone),
+          ),
+        )
+        .returning();
+    } catch (error) {
+      const constraint = violatedUnique(error);
+      if (constraint === null || (constraint && constraint !== 'report_schedule_run_boundary')) {
+        throw error;
+      }
+    }
+    if (moved) {
+      await writeAudit({
+        actorKind: 'alert',
+        actorId: row.scheduleId,
+        actorName: 'Report schedule',
+        action: 'report.schedule.zone',
+        target: moved.id,
+        detail: {
+          reportId: row.reportId,
+          scheduleId: row.scheduleId,
+          wall: row.wall,
+          previousZone: row.zone,
+          zone,
+          scheduledAt: occurrence.scheduledAt?.toISOString() ?? null,
+          dst: occurrence.dst,
+          reason: 'organization_zone_changed',
+        },
+      });
+    } else {
+      const [discarded] = await discardDuplicate(row, occurrence.boundaryKey);
+      if (!discarded) ready = false;
+    }
   }
+  return ready;
+}
+
+/** A collision means the new boundary already exists. Remove only this unclaimed, undelivered
+ * duplicate; conditional deletion cannot take a row whose claim started after the zone sweep. */
+function discardDuplicate(row: ReportScheduleRunRow, key: string) {
+  return db
+    .delete(reportScheduleRun)
+    .where(
+      and(
+        eq(reportScheduleRun.id, row.id),
+        eq(reportScheduleRun.boundaryKey, row.boundaryKey),
+        eq(reportScheduleRun.status, 'pending'),
+        isNull(reportScheduleRun.processingAt),
+        isNull(reportScheduleRun.processingToken),
+        sql`exists (select 1 from report_schedule_run twin where twin.schedule_id = ${row.scheduleId} and twin.boundary_key = ${key})`,
+      ),
+    )
+    .returning({ id: reportScheduleRun.id });
 }
 
 export async function reconcileScheduleZones(now: Date, zone: string): Promise<void> {
   const changed = await db.select().from(reportSchedule).where(ne(reportSchedule.zone, zone));
   for (const row of changed) {
+    if (!(await movePendingRuns(now, row.id, zone))) continue;
     let nextWall = row.nextWall;
     let nextRunAt = row.nextRunAt;
     let nextDst = row.nextDst;
@@ -131,5 +179,4 @@ export async function reconcileScheduleZones(now: Date, zone: string): Promise<v
       },
     });
   }
-  await movePendingRuns(now, zone);
 }

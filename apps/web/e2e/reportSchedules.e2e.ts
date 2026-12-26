@@ -52,7 +52,7 @@ async function recipients(page: Page, width: number, names: string[]) {
 }
 async function open(page: Page, report: string, width: number, origin?: string) {
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(`${origin ?? ''}/reports/${report}`);
+  await page.goto(`${origin ?? ''}/reports/${report}?schedule`);
   await expect(page.getByTestId('report-schedules')).toBeVisible();
 }
 async function create(page: Page, report: string, width: number, names: string[]) {

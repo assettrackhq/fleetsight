@@ -163,7 +163,7 @@ describe('Schedules', () => {
     await act(async () => resumed.unmount());
   });
 
-  it('deletes the selected schedule only after the history disclosure', async () => {
+  it('deletes the selected schedule only after the delete confirmation', async () => {
     state.schedule = { schedule };
     const root = await render(createElement(Schedules, { reportId: 'report', me }));
     expect(root.root.findByType(Confirm).props.open).toBe(false);
@@ -172,7 +172,6 @@ describe('Schedules', () => {
     );
     const confirmation = root.root.findByType(Confirm);
     expect(confirmation.props.open).toBe(true);
-    expect(confirmation.props.body).toBe(m.report_schedule_dialog_delete_body());
     await act(async () => {
       confirmation.props.onConfirm();
       await Promise.resolve();

@@ -98,7 +98,6 @@ export function Schedules({ reportId, me }: { reportId: string; me: Me }) {
     <div className="grid gap-5 border-t border-border pt-5" data-testid="report-schedules">
       <div>
         <h3 className="text-heading font-medium">{m.report_schedule_title_schedules()}</h3>
-        <p className="text-label text-muted-foreground">{m.report_schedule_tip_recipients()}</p>
       </div>
       {schedule && !editing ? (
         <section data-testid="schedule-summary">
